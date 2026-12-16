@@ -1,4 +1,5 @@
 import { mock } from "bun:test";
+import { strictEqual } from "node:assert/strict";
 import { resolveSync as bunResolveSync, sleep as bunSleep } from "bun";
 import { check } from "../check.js";
 
@@ -21,8 +22,8 @@ const held = Promise.withResolvers();
 globalThis.fetch = async (req, init) => {
   const signal = init?.signal ?? req?.signal;
   fetchCount++;
-  if (fetchCount === 2) {
-    throw new Error("simulated failure on second request");
+  if (fetchCount === 3) {
+    throw new Error("simulated failure after a successful response");
   }
   await new Promise((resolve, reject) => {
     signal?.addEventListener(
@@ -67,9 +68,11 @@ const result = instance.reason(context).then((r) => {
 });
 await bunSleep(100);
 console.log("held after configured deadline", { fetchCount, aborts, settled });
-check("deadline", [settled, aborts], [false, 0], [true, 1]);
+const deadline = [settled, aborts];
 held.resolve();
-const one = await result;
+await result;
+const one = await instance.reason(context);
+strictEqual(one.tokenCount, 1281);
 const two = await instance.reason(context);
 console.log({
   fetchCount,
@@ -79,3 +82,4 @@ console.log({
   failedTokens: two.tokenCount,
 });
 check("usage", two.tokenCount, 1281, 0);
+check("deadline", deadline, [false, 0], [true, 1]);

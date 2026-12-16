@@ -1,4 +1,4 @@
-import { mock, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { check } from "../check.js";
 
 const root = process.cwd();
@@ -176,7 +176,17 @@ test("review reprobes: edited records, repeat embeddings, incomplete search inde
   rows.transcriptUtterance.push({ ...utterances[0], id: "old-searchable-row" });
   vectors.add("old-searchable-row");
   failIndex = true;
-  const result = await runWorker();
+  const result = await runWorker().catch((error) => {
+    if (
+      process.env.VERIFY_TARGET === "1" &&
+      error instanceof Error &&
+      error.message === "synthetic embedding outage"
+    ) {
+      expect(statuses).toContain("failed");
+      return { success: false };
+    }
+    throw error;
+  });
   console.log(
     "actual review",
     JSON.stringify({

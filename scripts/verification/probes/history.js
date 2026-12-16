@@ -65,7 +65,11 @@ const engine = new MeetingPipelineEngine({
           tone: "neutral",
           riskSignals: [],
           confidence: 1,
-          extractedData: { deadline: "Friday" },
+          extractedData: {
+            deadline: input.utterance.includes("Tuesday")
+              ? "Tuesday"
+              : "Friday",
+          },
         }),
         promptTokens: 1,
         completionTokens: 1,

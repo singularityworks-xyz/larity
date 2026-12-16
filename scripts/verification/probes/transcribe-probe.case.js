@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, test } from "bun:test";
 import { check } from "../check.js";
 
 const root = process.cwd();
@@ -136,6 +136,14 @@ const run = () =>
     id: "transcribe-id",
     data: { sessionId: "s", orgId: "org", meetingId: "m", s3Prefix: "org/s" },
   });
+beforeEach(() => {
+  failRemoteAudio = false;
+  failCleanup = false;
+  sentAudio.splice(0);
+  storedTranscripts.splice(0);
+  statuses.splice(0);
+  summaryJobs.splice(0);
+});
 test("client channel STT failure discards available live client transcript and completes", async () => {
   failRemoteAudio = true;
   const result = await run();
@@ -165,10 +173,6 @@ test("client channel STT failure discards available live client transcript and c
 test("optional cleanup failure reruns both STT channels and queues duplicate summaries", async () => {
   failRemoteAudio = false;
   failCleanup = true;
-  sentAudio.splice(0);
-  storedTranscripts.splice(0);
-  statuses.splice(0);
-  summaryJobs.splice(0);
   if (process.env.VERIFY_TARGET === "1") {
     expect((await run()).success).toBe(true);
   } else {
