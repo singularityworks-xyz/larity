@@ -12,7 +12,13 @@ cleanup() {
     kill -KILL "$runner" 2>/dev/null || true
     wait "$runner" || true
   fi
-  "${stack[@]}" down -v
+  # Large soaks can leave hundreds of thousands of temporary objects.
+  if ! timeout --kill-after=15 600 "${stack[@]}" down -v; then
+    printf 'Fixture cleanup failed or timed out. Retry with ' >&2
+    printf '%q ' "${stack[@]}" >&2
+    printf 'down -v\n' >&2
+    exit 1
+  fi
 }
 trap cleanup EXIT
 "${stack[@]}" up -d --wait --wait-timeout 90
