@@ -76,7 +76,10 @@ export class ConstraintManager {
     let skippedFromContext = 0;
     for (const input of preloadInputs) {
       const existing = ledger.findByValue(input.value, input.type);
-      if (existing) {
+      if (
+        existing &&
+        !(input.severity === "BLOCK" && existing.severity !== "BLOCK")
+      ) {
         skippedFromContext += 1;
         continue;
       }
@@ -241,6 +244,7 @@ function buildPreloadedConstraintInputs(
   for (const guardrail of payload.activePolicyGuardrails) {
     inputs.push({
       id: `preloaded-guardrail-${guardrail.id}`,
+      severity: guardrail.severity,
       type: "policy",
       value: `${guardrail.name}: ${guardrail.description}`,
       source: "preloaded",
@@ -251,6 +255,7 @@ function buildPreloadedConstraintInputs(
     if (guardrail.pattern) {
       inputs.push({
         id: `preloaded-guardrail-pattern-${guardrail.id}`,
+        severity: guardrail.severity,
         type: "policy",
         value: `${guardrail.name} pattern: ${guardrail.pattern}`,
         source: "preloaded",

@@ -134,5 +134,5 @@ console.log({
 });
 await f.closeSession("session");
 engine.closeAll();
-check("future", prompts[0].includes(second), true, false);
-check("date", r.tier2?.extractedData.deadline, "Friday", "Tuesday");
+check("future", prompts[0].includes(second), false, false);
+check("date", r.tier2?.extractedData.deadline, "Tuesday", "Tuesday");

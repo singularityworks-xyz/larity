@@ -136,3 +136,71 @@ describe("bounded alert decisions", () => {
     expect(result.response?.alertType).toBe("self_contradiction");
   });
 });
+
+test("only material risks with valid evidence can surface", () => {
+  const ctx = context();
+  const decision = {
+    alertType: "policy_violation" as const,
+    confidence: 0.99,
+    severity: "critical" as const,
+    evidenceId: "current",
+  };
+  expect(buildDecisionAlert(ctx, decision)).toBeNull();
+  ctx.relevantConstraints.push({
+    id: "nda",
+    source: "preloaded",
+    type: "legal",
+    topicIds: [],
+    confidence: 1,
+    value: "Do not disclose pricing",
+  });
+  expect(
+    buildDecisionAlert(ctx, { ...decision, evidenceId: "constraint:nda" })
+      ?.routing
+  ).toBe("shared");
+  for (const alertType of [
+    "missing_clarity",
+    "tone_warning",
+    "client_disengagement",
+    "undiscussed_agenda",
+    "pressure_detected",
+  ] as const) {
+    expect(buildDecisionAlert(ctx, { ...decision, alertType })).toBeNull();
+  }
+  expect(
+    buildDecisionAlert(ctx, {
+      ...decision,
+      alertType: "risky_commitment",
+      severity: "low",
+    })
+  ).toBeNull();
+  ctx.speaker.userId = undefined;
+  expect(
+    buildDecisionAlert(ctx, { ...decision, alertType: "risky_commitment" })
+  ).toBeNull();
+});
+
+test("two unknown voices do not prove a client backtracked", () => {
+  const ctx = context();
+  const anonymous = {
+    ...ctx.speaker,
+    userId: undefined,
+    type: "EXTERNAL" as const,
+    speakerId: "spk_1999",
+    confidence: 0,
+  };
+  ctx.speaker = anonymous;
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("Missing fixture");
+  }
+  prior.speaker = anonymous;
+  expect(
+    buildDecisionAlert(ctx, {
+      alertType: "client_backtrack",
+      confidence: 1,
+      severity: "critical",
+      evidenceId: "utterance:s:0",
+    })
+  ).toBeNull();
+});

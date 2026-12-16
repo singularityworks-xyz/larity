@@ -18,11 +18,62 @@ import {
 import { addConnection } from "../../apps/realtime/src/sessions/session.ts";
 import { validateSession } from "../../apps/realtime/src/sessions/validate-session.ts";
 import { dispatchDue } from "../../apps/workers/src/runtime/outbox.ts";
+import { CommitmentLedger } from "../../packages/meeting-mode/src/commitment/ledger";
+import { CostManager } from "../../packages/meeting-mode/src/cost/manager";
 
 for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   strictEqual(new URL(process.env[key]).hostname, "127.0.0.1");
 }
 strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
+{
+  const id = crypto.randomUUID();
+  let attempt = 0;
+  const usage = new CostManager({
+    get: (key) => redis.get(key),
+    eval: async (...args) => {
+      attempt++;
+      if (attempt === 1) {
+        throw new Error("injected outage");
+      }
+      const stored = await redis.eval(...args);
+      if (attempt === 2) {
+        throw new Error("injected lost acknowledgement");
+      }
+      return stored;
+    },
+  });
+  for (let i = 0; i < 3; i++) {
+    await usage.recordCost(id, 1e6, 0, "gemini-3.1-flash-lite");
+  }
+  await usage.closeSession(id);
+  const replacement = new CostManager(redis);
+  await replacement.primeSessionCost(id);
+  strictEqual(await replacement.getSessionCost(id), 0.75);
+  strictEqual(
+    await replacement.recordCost(id, 1e6, 0, "gemini-3.1-flash-lite"),
+    1
+  );
+  await replacement.closeSession(id);
+  const ledger = new CommitmentLedger(redis, id);
+  await ledger.insert({
+    statement: "Tomorrow",
+    normalizedStatement: "Tomorrow",
+    timestamp: 1,
+    utteranceId: "t",
+    speaker: { speakerId: "u", type: "TEAM" },
+    topicId: "t",
+    type: "timeline",
+    embedding: [],
+  });
+  await ledger.flushPendingSnapshot();
+  const restored = new CommitmentLedger(redis, id);
+  await restored.hydrateFromSnapshot();
+  strictEqual(restored.getAll()[0].statement, "Tomorrow");
+  deepStrictEqual(restored.search([1, 0]), []);
+  console.log(
+    "Verified outage, lost acknowledgement, usage handoff and text-only commitment recovery"
+  );
+}
 const org = await prisma.org.create({
   data: { name: "runtime", slug: crypto.randomUUID() },
 });

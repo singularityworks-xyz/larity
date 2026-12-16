@@ -21,26 +21,6 @@ export const TIER4_CATEGORY_TITLE: Record<AlertCategory, string> = {
   undiscussed_agenda: "Undiscussed agenda",
 };
 
-export function coerceTier4RoutingForPublication(params: {
-  response: Tier4Response;
-  triggerSpeaker: SpeakerIdentity;
-}): Pick<Alert, "routing" | "targetUserId"> {
-  const { response, triggerSpeaker } = params;
-  let routing = response.routing;
-  let targetUserId =
-    response.targetUserId ??
-    ((routing === "personal" || routing === "both") && triggerSpeaker.userId
-      ? triggerSpeaker.userId
-      : undefined);
-
-  if ((routing === "personal" || routing === "both") && !targetUserId) {
-    routing = "shared";
-    targetUserId = undefined;
-  }
-
-  return { routing, targetUserId };
-}
-
 export function shouldTier4Respond(response: Tier4Response): boolean {
   if (response.alertType === "none" || !response.shouldSurface) {
     return false;
@@ -94,10 +74,16 @@ export function buildAlertFromTier4Response(params: {
 
   const category = response.alertType as AlertCategory;
 
-  const { routing, targetUserId } = coerceTier4RoutingForPublication({
-    response,
-    triggerSpeaker: speaker,
-  });
+  const routing = response.routing;
+  const targetUserId = routing === "shared" ? undefined : speaker.userId;
+  if (
+    routing !== "shared" &&
+    (speaker.type !== "TEAM" ||
+      !targetUserId ||
+      (response.targetUserId && response.targetUserId !== targetUserId))
+  ) {
+    return null;
+  }
 
   const title = TIER4_CATEGORY_TITLE[category];
 

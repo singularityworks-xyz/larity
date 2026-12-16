@@ -8,11 +8,11 @@ let fail = true;
 const redis = {
   status: "ready",
   get: async () => String(stored),
-  incrbyfloat: (_key, cost) => {
+  eval: (_script, _count, _key, _owner, cost) => {
     if (fail) {
       throw new Error("unavailable");
     }
-    stored += cost;
+    stored = Math.max(stored, Number(cost));
     return String(stored);
   },
 };
@@ -29,4 +29,9 @@ console.log(
   "redis",
   stored
 );
-check("usage", await m.getSessionCost("session"), 0.25, 0.5);
+check(
+  "usage",
+  await new CostManager(redis).getSessionCost("session"),
+  0.5,
+  0.5
+);

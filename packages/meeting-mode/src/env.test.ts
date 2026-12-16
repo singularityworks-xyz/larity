@@ -12,8 +12,8 @@ import {
 } from "./env";
 
 describe("meeting-mode env defaults", () => {
-  test("experimental live analysis stays opt-in with bounded overlap", () => {
-    expect(MEETING_PIPELINE_MODE).toBe("legacy");
+  test("live analysis is the default with bounded overlap", () => {
+    expect(MEETING_PIPELINE_MODE).toBe("live");
     expect(LIVE_PIPELINE_CONCURRENCY).toBe(2);
   });
   test("merger publish gap stays short (P2.3)", () => {

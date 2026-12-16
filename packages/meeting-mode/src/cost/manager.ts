@@ -54,11 +54,26 @@ export interface CostManagerOptions {
   hotCacheTtlMs?: number;
 }
 
+// Each owner reports cumulative usage. Retrying a lost acknowledgement or
+// receiving reports out of order adds only the previously unseen part.
+const reconcileCost = `
+local previous=tonumber(redis.call('GET',KEYS[2]) or '0')
+local current=tonumber(ARGV[1])
+if current>previous then
+  redis.call('INCRBYFLOAT',KEYS[1],current-previous)
+  redis.call('SET',KEYS[2],ARGV[1],'EX',86400)
+  redis.call('EXPIRE',KEYS[1],86400)
+end
+return redis.call('GET',KEYS[1]) or '0'
+`;
+
 const REDIS_ERROR_THRESHOLD = 3;
 const REDIS_COOLDOWN_MS = 30_000;
 
 export class CostManager {
   private readonly redis: Redis | null;
+  private readonly writer = crypto.randomUUID();
+  private readonly reported = new Map<string, number>();
   private readonly costs = new Map<string, number>();
   private readonly trackedCosts = new Map<string, number>();
   private readonly sessionTracks = new Map<string, Set<string>>();
@@ -138,18 +153,9 @@ export class CostManager {
     if (redis && this.redisAvailableForSession(sessionId)) {
       try {
         const val = await redis.get(`${COST_KEY_PREFIX}${sessionId}`);
-        if (val === null) {
-          return 0;
-        }
-        const parsed = Number.parseFloat(val);
-        if (!Number.isFinite(parsed)) {
-          log.warn(
-            { sessionId, rawValue: val },
-            "Redis returned non-numeric cost value, falling back to 0"
-          );
-          return 0;
-        }
-        return parsed;
+        const local = this.costs.get(sessionId) ?? 0;
+        const parsed = Number(val);
+        return Number.isFinite(parsed) ? Math.max(local, parsed) : local;
       } catch (error) {
         log.error(
           { err: error, sessionId },
@@ -177,6 +183,23 @@ export class CostManager {
     }
   }
 
+  private accrue(key: string, cost: number) {
+    const next = (this.reported.get(key) ?? 0) + cost;
+    this.reported.set(key, next);
+    return next;
+  }
+
+  private reconcile(redis: Redis, key: string, amount: number) {
+    const totalKey = COST_KEY_PREFIX + key;
+    return redis.eval(
+      reconcileCost,
+      2,
+      totalKey,
+      `${totalKey}:writer:${this.writer}`,
+      String(amount)
+    );
+  }
+
   async recordCost(
     sessionId: string,
     promptTokens: number,
@@ -195,13 +218,11 @@ export class CostManager {
       1_000_000;
 
     const redis = this.redis;
-    let total: number;
+    const amount = this.accrue(sessionId, cost);
+    let total = this.addInMemoryCost(sessionId, cost);
     if (redis && this.redisAvailableForSession(sessionId)) {
       try {
-        const stored = await redis.incrbyfloat(
-          `${COST_KEY_PREFIX}${sessionId}`,
-          cost
-        );
+        const stored = await this.reconcile(redis, sessionId, amount);
         log.info(
           {
             sessionId,
@@ -213,17 +234,17 @@ export class CostManager {
           },
           "Cost recorded"
         );
-        const numTotal = Number(stored);
+        const numTotal = Math.max(
+          Number(stored),
+          this.costs.get(sessionId) ?? total
+        );
         this.costs.set(sessionId, numTotal);
         this.setHotCost(sessionId, numTotal);
         total = numTotal;
       } catch (error) {
         log.error({ err: error, sessionId }, "Failed to record cost to Redis");
         this.recordRedisError(sessionId);
-        total = this.addInMemoryCost(sessionId, cost);
       }
-    } else {
-      total = this.addInMemoryCost(sessionId, cost);
     }
 
     if (options.trackAs) {
@@ -252,15 +273,17 @@ export class CostManager {
       this.sessionTracks.set(sessionId, tracks);
     }
     tracks.add(track);
+    const amount = this.accrue(key, cost);
+    this.trackedCosts.set(key, (this.trackedCosts.get(key) ?? 0) + cost);
 
     const redis = this.redis;
     if (redis && this.redisAvailableForSession(sessionId)) {
       try {
-        const stored = await redis.incrbyfloat(
-          `${COST_KEY_PREFIX}${key}`,
-          cost
+        const stored = await this.reconcile(redis, key, amount);
+        this.trackedCosts.set(
+          key,
+          Math.max(Number(stored), this.trackedCosts.get(key) ?? 0)
         );
-        this.trackedCosts.set(key, Number(stored));
         return;
       } catch (error) {
         // Deliberately not recordRedisError: the main path already reflects
@@ -271,7 +294,6 @@ export class CostManager {
         );
       }
     }
-    this.trackedCosts.set(key, (this.trackedCosts.get(key) ?? 0) + cost);
   }
 
   async getTrackedCost(sessionId: string, track: string): Promise<number> {
@@ -283,7 +305,7 @@ export class CostManager {
         if (val !== null) {
           const parsed = Number.parseFloat(val);
           if (Number.isFinite(parsed)) {
-            return parsed;
+            return Math.max(parsed, this.trackedCosts.get(key) ?? 0);
           }
         }
       } catch {
@@ -314,17 +336,17 @@ export class CostManager {
 
   async closeSession(sessionId: string): Promise<void> {
     const tracks = this.sessionTracks.get(sessionId);
-    if (this.redis) {
-      try {
-        const keys = [`${COST_KEY_PREFIX}${sessionId}`];
-        if (tracks) {
-          for (const track of tracks) {
-            keys.push(`${COST_KEY_PREFIX}${sessionId}:${track}`);
-          }
-        }
-        await this.redis.del(...keys);
-      } catch (error) {
-        log.error({ err: error, sessionId }, "Failed to clear Redis cost");
+    const keys = [
+      sessionId,
+      ...Array.from(tracks ?? [], (track) => `${sessionId}:${track}`),
+    ];
+    for (const key of keys) {
+      const amount = this.reported.get(key);
+      this.reported.delete(key);
+      if (this.redis && amount) {
+        await this.reconcile(this.redis, key, amount).catch((err: unknown) =>
+          log.error({ err, sessionId }, "Final usage reconciliation failed")
+        );
       }
     }
     if (tracks) {

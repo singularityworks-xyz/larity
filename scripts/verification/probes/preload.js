@@ -11,6 +11,12 @@ const { sessionChannels, sessionPatterns } = await import(
 const sid = "fixture";
 const payload = {
   activePolicyGuardrails: [
+    ...Array.from({ length: 26 }, (_, i) => ({
+      id: `warn${i}`,
+      name: `A${i}`,
+      description: "Guidance",
+      severity: "WARN",
+    })),
     {
       id: "limit",
       name: "Approval",
@@ -68,6 +74,6 @@ await mgr.closeAll();
 check(
   "policy",
   ctx.relevantConstraints.some((c) => c.value.includes("require approval")),
-  false,
+  true,
   true
 );

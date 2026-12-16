@@ -11,7 +11,6 @@ import type { PredictivePreloader } from "./speculative/predictive-preloader";
 import type { SpeculativeProcessor } from "./speculative/processor";
 import type { Tier1StructuralDetector } from "./tiers/tier1/tier1";
 import type { Tier2Classifier } from "./tiers/tier2/tier2";
-import type { Tier2SemanticCache } from "./tiers/tier2/tier2-cache";
 import type { Tier3SearchEngine } from "./tiers/tier3/tier3";
 import type { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 import type {
@@ -120,7 +119,6 @@ export interface PipelineEngineDependencies {
   speculativeProcessor?: SpeculativeProcessor;
   tier1?: Tier1StructuralDetector;
   tier2?: Tier2Classifier;
-  tier2Cache?: Tier2SemanticCache;
   tier3?: Tier3SearchEngine;
   tier4?: Tier4DeepReasoner;
   tier4Alerts?: Tier4AlertsPublisher;

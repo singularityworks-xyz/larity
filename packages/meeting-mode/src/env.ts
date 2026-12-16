@@ -57,7 +57,7 @@ export const TIER2_REASONING_EFFORT =
   process.env.TIER2_REASONING_EFFORT || "low";
 
 export const MEETING_PIPELINE_MODE =
-  process.env.MEETING_PIPELINE_MODE === "live" ? "live" : "legacy";
+  process.env.MEETING_PIPELINE_MODE === "legacy" ? "legacy" : "live";
 
 export const LIVE_PIPELINE_CONCURRENCY = Math.min(
   4,

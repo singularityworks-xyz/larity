@@ -388,14 +388,13 @@ export class UtteranceFinalizer {
       return [];
     }
 
-    const sameSpeakerUtterances = ringBuffer
-      .getBySpeakerId(speakerId)
-      .filter((utterance) => utterance.utteranceId !== currentUtteranceId)
-      .sort((left, right) => right.timestamp - left.timestamp)
-      .slice(0, limit)
-      .reverse();
-
-    return sameSpeakerUtterances.map((utterance) => utterance.text);
+    return this.getRecentUtterancesChronological(sessionId, {
+      excludeUtteranceId: currentUtteranceId,
+      limit: 100,
+    })
+      .filter((u) => u.speaker.speakerId === speakerId)
+      .slice(-limit)
+      .map((u) => u.text);
   }
 
   getRecentEmbeddings(sessionId: string, limit = 10): number[][] {
@@ -423,15 +422,12 @@ export class UtteranceFinalizer {
     const excludeId = options?.excludeUtteranceId;
     const limitOut = Math.min(Math.max(options?.limit ?? 48, 1), 120);
 
-    const stats = ringBuffer.getStats();
-    const fetch = Math.min(Math.max(stats.count, 1), 120);
-
-    let recentNewestFirst = ringBuffer.getRecent(fetch);
-    if (excludeId) {
-      recentNewestFirst = recentNewestFirst.filter(
-        (utterance) => utterance.utteranceId !== excludeId
-      );
-    }
+    const turns = ringBuffer.getAll();
+    const end = excludeId
+      ? turns.findIndex((u) => u.utteranceId === excludeId)
+      : turns.length;
+    // An evicted trigger has no provably earlier history left.
+    const recentNewestFirst = turns.slice(0, Math.max(0, end));
 
     const ascending = [...recentNewestFirst].sort(
       (first, second) => first.timestamp - second.timestamp
@@ -467,7 +463,10 @@ export class UtteranceFinalizer {
     return topic?.label;
   }
 
-  async closeSession(sessionId: string): Promise<void> {
+  async closeSession(
+    sessionId: string,
+    drain?: () => Promise<void>
+  ): Promise<void> {
     log.info({ sessionId }, "Closing session");
 
     this.clearMergerFlushTimer(sessionId);
@@ -492,6 +491,7 @@ export class UtteranceFinalizer {
     }
 
     await this.awaitPublishedHandlersForSession(sessionId);
+    await drain?.();
 
     this.mergers.delete(sessionId);
     this.sequences.delete(sessionId);

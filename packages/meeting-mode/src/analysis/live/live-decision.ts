@@ -134,6 +134,9 @@ export function buildDecisionAlert(
       routing: "shared",
     };
   }
+  if (decision.severity !== "high" && decision.severity !== "critical") {
+    return null;
+  }
   const evidence = evidenceFor(context).find(
     (e) => e.id === decision.evidenceId
   );
@@ -169,56 +172,49 @@ function allowedDecision(
   kind: Exclude<Tier4AlertKind, "none">,
   evidence: Evidence
 ): boolean {
-  const team = context.speaker.type === "TEAM";
+  const { speaker } = context;
+  const team = speaker.type === "TEAM";
   const source = evidence.speaker;
-  const own = source && sameSpeaker(context.speaker, source);
-  if (
-    kind === "self_contradiction" &&
-    (!(team && own) || evidence.id === "current")
-  ) {
-    return false;
+  const identified =
+    source &&
+    source.confidence > 0 &&
+    speaker.confidence > 0 &&
+    speaker.type === source.type &&
+    evidence.id !== "current";
+  switch (kind) {
+    case "self_contradiction":
+      return !!(
+        team &&
+        speaker.userId &&
+        identified &&
+        source &&
+        sameSpeaker(speaker, source)
+      );
+    case "team_inconsistency":
+      return !!(team && identified && source && !sameSpeaker(speaker, source));
+    case "client_backtrack":
+      return !!(!team && identified && source && sameSpeaker(speaker, source));
+    case "scope_creep":
+      return !team && evidence.id !== "current";
+    case "risky_commitment":
+      return team && !!speaker.userId && speaker.confidence > 0;
+    case "policy_violation":
+      return context.relevantConstraints.some(
+        (c) =>
+          evidence.id === `constraint:${c.id}` &&
+          (c.type === "policy" || c.type === "legal")
+      );
+    case "information_risk":
+      return true;
+    default:
+      return false;
   }
-  if (
-    kind === "client_backtrack" &&
-    (team || !own || evidence.id === "current")
-  ) {
-    return false;
-  }
-  if (
-    kind === "team_inconsistency" &&
-    (!team || source?.type !== "TEAM" || own)
-  ) {
-    return false;
-  }
-  if ((kind === "scope_creep" || kind === "pressure_detected") && team) {
-    return false;
-  }
-  if (kind === "tone_warning" && !team) {
-    return false;
-  }
-  if (
-    kind === "client_disengagement" &&
-    (team || !context.speakerStates?.length)
-  ) {
-    return false;
-  }
-  if (kind === "undiscussed_agenda") {
-    return false;
-  }
-  return true;
 }
 
 function decisionRouting(
   kind: Exclude<Tier4AlertKind, "none">
 ): Tier4Response["routing"] {
-  if (kind === "information_risk" || kind === "policy_violation") {
-    return "both";
-  }
-  if (
-    kind === "self_contradiction" ||
-    kind === "risky_commitment" ||
-    kind === "tone_warning"
-  ) {
+  if (kind === "self_contradiction" || kind === "risky_commitment") {
     return "personal";
   }
   return "shared";
@@ -315,7 +311,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         "## Decision contract (supersedes the output instructions above)",
         "Infer intent, commitment type, tone and risk signals internally from the current utterance and evidence. The separate classifier is not a prerequisite. Ordinary confident speech is not a risky promise. Preserve negations, dates, prices and speaker attribution.",
         "For contradiction categories, an earlier raw utterance is valid commitment evidence even if extraction is unfinished. Compare userId when both exist, otherwise speakerId. Missing userIds never establish identity. A retrieved org fact may establish a policy/scope/price/timeline conflict without a disclosure tag; cite that fact. Similarity alone is not a conflict. Do not invent historical speaker attribution.",
-        "Return ONLY alertType, severity, confidence, evidenceId. Select evidenceId from the supplied evidence table. Intrinsic risks may cite current; contradictions must cite an earlier statement or baseline. Use none and null when unsupported. Do not output prose, classification, suggestions or reasoning.",
+        "Surface only high or critical contradictions, policy violations, risky promises and material information or scope risks. Cite the applicable constraint for a policy violation. Return ONLY alertType, severity, confidence, evidenceId. Select evidenceId from the supplied evidence table. Intrinsic risks may cite current; contradictions must cite an earlier statement or baseline. Use none and null when unsupported. Do not output prose, classification, suggestions or reasoning.",
         JSON.stringify({
           currentSpeaker: context.speaker,
           currentUtterance: context.utterance,
