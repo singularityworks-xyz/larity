@@ -30,6 +30,14 @@ export function enqueuePreMeetingBrief(
   );
 }
 
+export function summaryJobId({
+  meetingId,
+  sessionId,
+  revision = 1,
+}: SummaryJobData) {
+  return `summary-${meetingId}-${sessionId}-${revision}`;
+}
+
 export async function enqueueTranscriptionSummary(
   queue: {
     getJob?: (
@@ -43,9 +51,9 @@ export async function enqueueTranscriptionSummary(
       options: { jobId: string }
     ): Promise<unknown>;
   },
-  { sessionId, orgId, meetingId }: SummaryJobData
+  data: SummaryJobData
 ): Promise<unknown> {
-  const jobId = `summary-${meetingId}-${sessionId}`;
+  const jobId = summaryJobId(data);
   const existing = await queue.getJob?.(jobId);
   if (existing) {
     if (await existing.isFailed()) {
@@ -53,5 +61,5 @@ export async function enqueueTranscriptionSummary(
     }
     return existing;
   }
-  return queue.add(SUMMARY_QUEUE, { sessionId, orgId, meetingId }, { jobId });
+  return queue.add(SUMMARY_QUEUE, data, { jobId });
 }

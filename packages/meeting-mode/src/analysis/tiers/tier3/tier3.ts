@@ -174,7 +174,7 @@ export class Tier3SearchEngine {
             1 - (embedding <=> ${vectorStr}::vector) AS score,
             "createdAt"::text AS "meetingDate", category::text AS status
            FROM important_points
-           WHERE "clientId" = ${clientId} AND embedding IS NOT NULL
+           WHERE ("commitmentStatus" IS NULL OR "commitmentStatus" NOT IN ('contradicted','superseded')) AND "clientId" = ${clientId} AND embedding IS NOT NULL
            ORDER BY embedding <=> ${vectorStr}::vector LIMIT 2)
         ) AS evidence
         WHERE score >= ${this.MEMORY_THRESHOLD}

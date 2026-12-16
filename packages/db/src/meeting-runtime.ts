@@ -331,3 +331,24 @@ export function recordTurn(lease: Lease, turn: TranscriptRevision) {
     await tx.canonicalTurn.create({ data });
   });
 }
+
+// Imported transcripts have no recording and no socket ticket. Only ended
+// meetings with a stored transcript can bypass live ownership.
+export function importTranscriptRuntime(scope: Scope) {
+  const { meetingId } = scope;
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`INSERT INTO meeting_runtimes ("meetingId","sessionId")
+     SELECT m.id,gen_random_uuid()::text FROM meetings m JOIN clients c ON c.id=m."clientId"
+     JOIN transcripts t ON t."meetingId"=m.id
+     WHERE m.id=${meetingId} AND c."orgId"=${scope.orgId} AND m.status='ENDED'
+     ON CONFLICT DO NOTHING`;
+    await tx.$executeRaw`UPDATE meeting_runtimes r SET state='PROCESSING',
+      "endedAt"=statement_timestamp(),"deleteBy"=statement_timestamp()+interval '3 hours',
+      manifest='{"source":"import","commitments":[]}'::jsonb
+      WHERE ${scoped(scope)} AND state='CREATED'`;
+    return tx.meetingRuntime.findFirstOrThrow({
+      where: { meetingId, meeting: { client: { orgId: scope.orgId } } },
+      select: { sessionId: true },
+    });
+  });
+}

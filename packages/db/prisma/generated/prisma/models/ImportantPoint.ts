@@ -25,6 +25,7 @@ export type AggregateImportantPoint = {
 }
 
 export type ImportantPointMinAggregateOutputType = {
+  commitmentStatus: string | null
   id: string | null
   clientId: string | null
   meetingId: string | null
@@ -36,6 +37,7 @@ export type ImportantPointMinAggregateOutputType = {
 }
 
 export type ImportantPointMaxAggregateOutputType = {
+  commitmentStatus: string | null
   id: string | null
   clientId: string | null
   meetingId: string | null
@@ -47,6 +49,7 @@ export type ImportantPointMaxAggregateOutputType = {
 }
 
 export type ImportantPointCountAggregateOutputType = {
+  commitmentStatus: number
   id: number
   clientId: number
   meetingId: number
@@ -60,6 +63,7 @@ export type ImportantPointCountAggregateOutputType = {
 
 
 export type ImportantPointMinAggregateInputType = {
+  commitmentStatus?: true
   id?: true
   clientId?: true
   meetingId?: true
@@ -71,6 +75,7 @@ export type ImportantPointMinAggregateInputType = {
 }
 
 export type ImportantPointMaxAggregateInputType = {
+  commitmentStatus?: true
   id?: true
   clientId?: true
   meetingId?: true
@@ -82,6 +87,7 @@ export type ImportantPointMaxAggregateInputType = {
 }
 
 export type ImportantPointCountAggregateInputType = {
+  commitmentStatus?: true
   id?: true
   clientId?: true
   meetingId?: true
@@ -166,6 +172,7 @@ export type ImportantPointGroupByArgs<ExtArgs extends runtime.Types.Extensions.I
 }
 
 export type ImportantPointGroupByOutputType = {
+  commitmentStatus: string | null
   id: string
   clientId: string
   meetingId: string | null
@@ -198,6 +205,7 @@ export type ImportantPointWhereInput = {
   AND?: Prisma.ImportantPointWhereInput | Prisma.ImportantPointWhereInput[]
   OR?: Prisma.ImportantPointWhereInput[]
   NOT?: Prisma.ImportantPointWhereInput | Prisma.ImportantPointWhereInput[]
+  commitmentStatus?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
   id?: Prisma.StringFilter<"ImportantPoint"> | string
   clientId?: Prisma.StringFilter<"ImportantPoint"> | string
   meetingId?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
@@ -212,6 +220,7 @@ export type ImportantPointWhereInput = {
 }
 
 export type ImportantPointOrderByWithRelationInput = {
+  commitmentStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   clientId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -230,6 +239,7 @@ export type ImportantPointWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.ImportantPointWhereInput | Prisma.ImportantPointWhereInput[]
   OR?: Prisma.ImportantPointWhereInput[]
   NOT?: Prisma.ImportantPointWhereInput | Prisma.ImportantPointWhereInput[]
+  commitmentStatus?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
   clientId?: Prisma.StringFilter<"ImportantPoint"> | string
   meetingId?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
   speakerId?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
@@ -243,6 +253,7 @@ export type ImportantPointWhereUniqueInput = Prisma.AtLeast<{
 }, "id">
 
 export type ImportantPointOrderByWithAggregationInput = {
+  commitmentStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   clientId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -260,6 +271,7 @@ export type ImportantPointScalarWhereWithAggregatesInput = {
   AND?: Prisma.ImportantPointScalarWhereWithAggregatesInput | Prisma.ImportantPointScalarWhereWithAggregatesInput[]
   OR?: Prisma.ImportantPointScalarWhereWithAggregatesInput[]
   NOT?: Prisma.ImportantPointScalarWhereWithAggregatesInput | Prisma.ImportantPointScalarWhereWithAggregatesInput[]
+  commitmentStatus?: Prisma.StringNullableWithAggregatesFilter<"ImportantPoint"> | string | null
   id?: Prisma.StringWithAggregatesFilter<"ImportantPoint"> | string
   clientId?: Prisma.StringWithAggregatesFilter<"ImportantPoint"> | string
   meetingId?: Prisma.StringNullableWithAggregatesFilter<"ImportantPoint"> | string | null
@@ -271,6 +283,7 @@ export type ImportantPointScalarWhereWithAggregatesInput = {
 }
 
 export type ImportantPointCreateInput = {
+  commitmentStatus?: string | null
   id?: string
   content: string
   category?: $Enums.ImportantPointCategory
@@ -282,6 +295,7 @@ export type ImportantPointCreateInput = {
 }
 
 export type ImportantPointUncheckedCreateInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   meetingId?: string | null
@@ -293,6 +307,7 @@ export type ImportantPointUncheckedCreateInput = {
 }
 
 export type ImportantPointUpdateInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.EnumImportantPointCategoryFieldUpdateOperationsInput | $Enums.ImportantPointCategory
@@ -304,6 +319,7 @@ export type ImportantPointUpdateInput = {
 }
 
 export type ImportantPointUncheckedUpdateInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -315,6 +331,7 @@ export type ImportantPointUncheckedUpdateInput = {
 }
 
 export type ImportantPointCreateManyInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   meetingId?: string | null
@@ -326,6 +343,7 @@ export type ImportantPointCreateManyInput = {
 }
 
 export type ImportantPointUpdateManyMutationInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.EnumImportantPointCategoryFieldUpdateOperationsInput | $Enums.ImportantPointCategory
@@ -334,6 +352,7 @@ export type ImportantPointUpdateManyMutationInput = {
 }
 
 export type ImportantPointUncheckedUpdateManyInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -355,6 +374,7 @@ export type ImportantPointOrderByRelationAggregateInput = {
 }
 
 export type ImportantPointCountOrderByAggregateInput = {
+  commitmentStatus?: Prisma.SortOrder
   id?: Prisma.SortOrder
   clientId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
@@ -366,6 +386,7 @@ export type ImportantPointCountOrderByAggregateInput = {
 }
 
 export type ImportantPointMaxOrderByAggregateInput = {
+  commitmentStatus?: Prisma.SortOrder
   id?: Prisma.SortOrder
   clientId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
@@ -377,6 +398,7 @@ export type ImportantPointMaxOrderByAggregateInput = {
 }
 
 export type ImportantPointMinOrderByAggregateInput = {
+  commitmentStatus?: Prisma.SortOrder
   id?: Prisma.SortOrder
   clientId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
@@ -518,6 +540,7 @@ export type EnumImportantPointCategoryFieldUpdateOperationsInput = {
 }
 
 export type ImportantPointCreateWithoutClientInput = {
+  commitmentStatus?: string | null
   id?: string
   content: string
   category?: $Enums.ImportantPointCategory
@@ -528,6 +551,7 @@ export type ImportantPointCreateWithoutClientInput = {
 }
 
 export type ImportantPointUncheckedCreateWithoutClientInput = {
+  commitmentStatus?: string | null
   id?: string
   meetingId?: string | null
   speakerId?: string | null
@@ -567,6 +591,7 @@ export type ImportantPointScalarWhereInput = {
   AND?: Prisma.ImportantPointScalarWhereInput | Prisma.ImportantPointScalarWhereInput[]
   OR?: Prisma.ImportantPointScalarWhereInput[]
   NOT?: Prisma.ImportantPointScalarWhereInput | Prisma.ImportantPointScalarWhereInput[]
+  commitmentStatus?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
   id?: Prisma.StringFilter<"ImportantPoint"> | string
   clientId?: Prisma.StringFilter<"ImportantPoint"> | string
   meetingId?: Prisma.StringNullableFilter<"ImportantPoint"> | string | null
@@ -578,6 +603,7 @@ export type ImportantPointScalarWhereInput = {
 }
 
 export type ImportantPointCreateWithoutSpeakerInput = {
+  commitmentStatus?: string | null
   id?: string
   content: string
   category?: $Enums.ImportantPointCategory
@@ -588,6 +614,7 @@ export type ImportantPointCreateWithoutSpeakerInput = {
 }
 
 export type ImportantPointUncheckedCreateWithoutSpeakerInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   meetingId?: string | null
@@ -624,6 +651,7 @@ export type ImportantPointUpdateManyWithWhereWithoutSpeakerInput = {
 }
 
 export type ImportantPointCreateWithoutMeetingInput = {
+  commitmentStatus?: string | null
   id?: string
   content: string
   category?: $Enums.ImportantPointCategory
@@ -634,6 +662,7 @@ export type ImportantPointCreateWithoutMeetingInput = {
 }
 
 export type ImportantPointUncheckedCreateWithoutMeetingInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   speakerId?: string | null
@@ -670,6 +699,7 @@ export type ImportantPointUpdateManyWithWhereWithoutMeetingInput = {
 }
 
 export type ImportantPointCreateManyClientInput = {
+  commitmentStatus?: string | null
   id?: string
   meetingId?: string | null
   speakerId?: string | null
@@ -680,6 +710,7 @@ export type ImportantPointCreateManyClientInput = {
 }
 
 export type ImportantPointUpdateWithoutClientInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.EnumImportantPointCategoryFieldUpdateOperationsInput | $Enums.ImportantPointCategory
@@ -690,6 +721,7 @@ export type ImportantPointUpdateWithoutClientInput = {
 }
 
 export type ImportantPointUncheckedUpdateWithoutClientInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   speakerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -700,6 +732,7 @@ export type ImportantPointUncheckedUpdateWithoutClientInput = {
 }
 
 export type ImportantPointUncheckedUpdateManyWithoutClientInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   speakerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -710,6 +743,7 @@ export type ImportantPointUncheckedUpdateManyWithoutClientInput = {
 }
 
 export type ImportantPointCreateManySpeakerInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   meetingId?: string | null
@@ -720,6 +754,7 @@ export type ImportantPointCreateManySpeakerInput = {
 }
 
 export type ImportantPointUpdateWithoutSpeakerInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.EnumImportantPointCategoryFieldUpdateOperationsInput | $Enums.ImportantPointCategory
@@ -730,6 +765,7 @@ export type ImportantPointUpdateWithoutSpeakerInput = {
 }
 
 export type ImportantPointUncheckedUpdateWithoutSpeakerInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -740,6 +776,7 @@ export type ImportantPointUncheckedUpdateWithoutSpeakerInput = {
 }
 
 export type ImportantPointUncheckedUpdateManyWithoutSpeakerInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   meetingId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -750,6 +787,7 @@ export type ImportantPointUncheckedUpdateManyWithoutSpeakerInput = {
 }
 
 export type ImportantPointCreateManyMeetingInput = {
+  commitmentStatus?: string | null
   id?: string
   clientId: string
   speakerId?: string | null
@@ -760,6 +798,7 @@ export type ImportantPointCreateManyMeetingInput = {
 }
 
 export type ImportantPointUpdateWithoutMeetingInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   category?: Prisma.EnumImportantPointCategoryFieldUpdateOperationsInput | $Enums.ImportantPointCategory
@@ -770,6 +809,7 @@ export type ImportantPointUpdateWithoutMeetingInput = {
 }
 
 export type ImportantPointUncheckedUpdateWithoutMeetingInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   speakerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -780,6 +820,7 @@ export type ImportantPointUncheckedUpdateWithoutMeetingInput = {
 }
 
 export type ImportantPointUncheckedUpdateManyWithoutMeetingInput = {
+  commitmentStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   clientId?: Prisma.StringFieldUpdateOperationsInput | string
   speakerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -792,6 +833,7 @@ export type ImportantPointUncheckedUpdateManyWithoutMeetingInput = {
 
 
 export type ImportantPointSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  commitmentStatus?: boolean
   id?: boolean
   clientId?: boolean
   meetingId?: boolean
@@ -806,6 +848,7 @@ export type ImportantPointSelect<ExtArgs extends runtime.Types.Extensions.Intern
 }, ExtArgs["result"]["importantPoint"]>
 
 export type ImportantPointSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  commitmentStatus?: boolean
   id?: boolean
   clientId?: boolean
   meetingId?: boolean
@@ -820,6 +863,7 @@ export type ImportantPointSelectCreateManyAndReturn<ExtArgs extends runtime.Type
 }, ExtArgs["result"]["importantPoint"]>
 
 export type ImportantPointSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  commitmentStatus?: boolean
   id?: boolean
   clientId?: boolean
   meetingId?: boolean
@@ -834,6 +878,7 @@ export type ImportantPointSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
 }, ExtArgs["result"]["importantPoint"]>
 
 export type ImportantPointSelectScalar = {
+  commitmentStatus?: boolean
   id?: boolean
   clientId?: boolean
   meetingId?: boolean
@@ -844,7 +889,7 @@ export type ImportantPointSelectScalar = {
   createdAt?: boolean
 }
 
-export type ImportantPointOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clientId" | "meetingId" | "speakerId" | "content" | "category" | "transcriptEvidence" | "createdAt", ExtArgs["result"]["importantPoint"]>
+export type ImportantPointOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"commitmentStatus" | "id" | "clientId" | "meetingId" | "speakerId" | "content" | "category" | "transcriptEvidence" | "createdAt", ExtArgs["result"]["importantPoint"]>
 export type ImportantPointInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
   meeting?: boolean | Prisma.ImportantPoint$meetingArgs<ExtArgs>
@@ -869,6 +914,7 @@ export type $ImportantPointPayload<ExtArgs extends runtime.Types.Extensions.Inte
     speaker: Prisma.$UserPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    commitmentStatus: string | null
     id: string
     clientId: string
     meetingId: string | null
@@ -960,8 +1006,8 @@ export interface ImportantPointDelegate<ExtArgs extends runtime.Types.Extensions
    * // Get first 10 ImportantPoints
    * const importantPoints = await prisma.importantPoint.findMany({ take: 10 })
    * 
-   * // Only select the `id`
-   * const importantPointWithIdOnly = await prisma.importantPoint.findMany({ select: { id: true } })
+   * // Only select the `commitmentStatus`
+   * const importantPointWithCommitmentStatusOnly = await prisma.importantPoint.findMany({ select: { commitmentStatus: true } })
    * 
    */
   findMany<T extends ImportantPointFindManyArgs>(args?: Prisma.SelectSubset<T, ImportantPointFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ImportantPointPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -1005,9 +1051,9 @@ export interface ImportantPointDelegate<ExtArgs extends runtime.Types.Extensions
    *   ]
    * })
    * 
-   * // Create many ImportantPoints and only return the `id`
-   * const importantPointWithIdOnly = await prisma.importantPoint.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many ImportantPoints and only return the `commitmentStatus`
+   * const importantPointWithCommitmentStatusOnly = await prisma.importantPoint.createManyAndReturn({
+   *   select: { commitmentStatus: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1096,9 +1142,9 @@ export interface ImportantPointDelegate<ExtArgs extends runtime.Types.Extensions
    *   ]
    * })
    * 
-   * // Update zero or more ImportantPoints and only return the `id`
-   * const importantPointWithIdOnly = await prisma.importantPoint.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more ImportantPoints and only return the `commitmentStatus`
+   * const importantPointWithCommitmentStatusOnly = await prisma.importantPoint.updateManyAndReturn({
+   *   select: { commitmentStatus: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1303,6 +1349,7 @@ export interface Prisma__ImportantPointClient<T, Null = never, ExtArgs extends r
  * Fields of the ImportantPoint model
  */
 export interface ImportantPointFieldRefs {
+  readonly commitmentStatus: Prisma.FieldRef<"ImportantPoint", 'String'>
   readonly id: Prisma.FieldRef<"ImportantPoint", 'String'>
   readonly clientId: Prisma.FieldRef<"ImportantPoint", 'String'>
   readonly meetingId: Prisma.FieldRef<"ImportantPoint", 'String'>

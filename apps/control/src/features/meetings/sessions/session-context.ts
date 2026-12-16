@@ -108,6 +108,14 @@ export async function preloadContext(input: {
         where: {
           clientId,
           category: "COMMITMENT",
+          AND: [
+            {
+              OR: [
+                { commitmentStatus: null },
+                { commitmentStatus: { in: ["tentative", "confirmed"] } },
+              ],
+            },
+          ],
           OR: [{ meetingId: null }, { meetingId: { not: meetingId } }],
         },
         orderBy: { createdAt: "desc" },

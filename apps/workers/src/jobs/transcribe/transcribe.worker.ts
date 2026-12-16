@@ -162,6 +162,11 @@ export class TranscribeWorker extends BaseWorker<
     try {
       const result = await fetchAndTranscribeAudio(job.data);
       if (!result) {
+        const meeting = await prisma.meeting.findUnique({
+          where: { id: meetingId, client: { orgId } },
+          select: { speakerMappings: true },
+        });
+        await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
         await setJobStatus(sessionId, "transcribe", "done");
         return { success: true };
       }
@@ -239,44 +244,21 @@ export class TranscribeWorker extends BaseWorker<
         })
       );
 
-      await this.saveTranscriptToPostgres(meetingId, mergedUtterances);
+      await this.saveTranscriptToPostgres(
+        meetingId,
+        mergedUtterances,
+        revision
+      );
 
       this.log.info({ meetingId }, "Chaining summary extraction job");
       await enqueueTranscriptionSummary(summaryQueue, {
+        revision,
         sessionId,
         orgId,
         meetingId,
       });
 
-      if (meeting?.speakerMappings) {
-        const mappings = meeting.speakerMappings as Record<string, string>;
-        const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
-        for (const memberId of uniqueMemberIds) {
-          this.log.info(
-            { meetingId, clientMemberId: memberId },
-            "Chaining client persona extraction job"
-          );
-          await clientPersonaQueue.add(
-            "client.personaExtraction",
-            {
-              meetingId,
-              clientMemberId: memberId,
-            },
-            {
-              jobId: `client.personaExtraction-${meetingId}-${memberId}`,
-            }
-          );
-        }
-      }
-
-      await prisma.meetingStage.updateMany({
-        where: {
-          meetingId,
-          revision,
-          stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
-        },
-        data: { finishedAt: new Date() },
-      });
+      await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
       await setJobStatus(sessionId, "transcribe", "done");
       return { success: true };
     } catch (error) {
@@ -286,9 +268,32 @@ export class TranscribeWorker extends BaseWorker<
     }
   }
 
+  private async enqueuePersonas(meetingId: string, speakerMappings: unknown) {
+    if (speakerMappings) {
+      const mappings = speakerMappings as Record<string, string>;
+      const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
+      for (const memberId of uniqueMemberIds) {
+        this.log.info(
+          { meetingId, clientMemberId: memberId },
+          "Chaining client persona extraction job"
+        );
+        await clientPersonaQueue.add(
+          "client.personaExtraction",
+          {
+            meetingId,
+            clientMemberId: memberId,
+          },
+          {
+            jobId: `client.personaExtraction-${meetingId}-${memberId}`,
+          }
+        );
+      }
+    }
+  }
   private async saveTranscriptToPostgres(
     meetingId: string,
-    mergedUtterances: NormalizedUtterance[]
+    mergedUtterances: NormalizedUtterance[],
+    revision: number
   ): Promise<void> {
     const durationSec =
       mergedUtterances.length > 0
@@ -308,21 +313,40 @@ export class TranscribeWorker extends BaseWorker<
       "Saving refined transcript to Postgres"
     );
 
-    await prisma.transcript.upsert({
-      where: { meetingId },
-      create: {
-        meetingId,
-        content: JSON.stringify(mergedUtterances),
-        format: "NORMALIZED",
-        duration: Math.round(durationSec),
-        wordCount: totalWords,
-      },
-      update: {
-        content: JSON.stringify(mergedUtterances),
-        format: "NORMALIZED",
-        duration: Math.round(durationSec),
-        wordCount: totalWords,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.meetingRuntime.update({
+        where: {
+          meetingId,
+          revision,
+          state: { in: ["SEALED", "PROCESSING", "PARTIAL"] },
+        },
+        data: { state: "PROCESSING" },
+      });
+      await tx.transcript.upsert({
+        where: { meetingId },
+        create: {
+          meetingId,
+          content: JSON.stringify(mergedUtterances),
+          format: "NORMALIZED",
+          duration: Math.round(durationSec),
+          wordCount: totalWords,
+        },
+        update: {},
+      });
+      await tx.meetingStage.updateMany({
+        where: {
+          meetingId,
+          revision,
+          stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
+        },
+        data: { finishedAt: new Date() },
+      });
+      const key = { meetingId, revision, stage: "SUMMARY" as const };
+      await tx.meetingStage.upsert({
+        where: { meetingId_revision_stage: key },
+        create: { ...key, dispatch: { create: {} } },
+        update: {},
+      });
     });
   }
 }

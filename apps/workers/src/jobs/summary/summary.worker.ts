@@ -17,7 +17,7 @@ import {
   type RedisCommitment,
 } from "./commitments";
 import { deduplicateItems } from "./deduplication";
-import { generateEmbedding } from "./embeddings";
+
 import {
   type ExtractedDecision,
   type ExtractedImportantPoint,
@@ -33,7 +33,11 @@ import {
   persistOpenQuestionsTx,
   persistTasksTx,
 } from "./persist-records";
-import { persistUtterances } from "./persist-transcript";
+import {
+  embeddingCache,
+  mapBatches,
+  persistUtterances,
+} from "./persist-transcript";
 import { computeTalkTime } from "./talk-time";
 
 interface Utterance {
@@ -206,7 +210,7 @@ export class SummaryWorker extends BaseWorker<
       };
     } catch (err) {
       this.log.error({ err }, "Failed to generate structured meeting analysis");
-      return null;
+      throw err;
     }
   }
 
@@ -220,11 +224,14 @@ export class SummaryWorker extends BaseWorker<
       "Starting post-meeting insights extraction"
     );
 
-    await setJobStatus(sessionId, "summary", "processing");
+    const revision = job.data.revision ?? 1;
+    const statusId =
+      revision === 1 ? sessionId : `${sessionId}:summary:${revision}`;
+    await setJobStatus(statusId, "summary", "processing");
 
     try {
       const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
+        where: { id: meetingId, client: { orgId }, runtime: { sessionId } },
         include: {
           participants: {
             include: {
@@ -232,6 +239,7 @@ export class SummaryWorker extends BaseWorker<
             },
           },
           client: true,
+          runtime: { select: { revision: true } },
         },
       });
 
@@ -244,14 +252,20 @@ export class SummaryWorker extends BaseWorker<
       });
 
       if (!transcript) {
-        this.log.warn(
-          { meetingId },
-          "No transcript found for meeting, extraction skipped"
-        );
-        await setJobStatus(sessionId, "summary", "failed");
-        return { success: false };
+        throw new Error("Missing transcript for summary");
+      }
+      if (!meeting.runtime) {
+        throw new Error("Missing meeting runtime");
       }
 
+      const checkpoint = await prisma.meetingStage.findUnique({
+        where: {
+          meetingId_revision_stage: { meetingId, revision, stage: "SUMMARY" },
+        },
+      });
+      if (!checkpoint) {
+        throw new Error("Unscheduled summary revision");
+      }
       let utterances: Utterance[] = [];
       try {
         utterances = JSON.parse(transcript.content);
@@ -261,281 +275,354 @@ export class SummaryWorker extends BaseWorker<
         );
       }
 
-      if (!Array.isArray(utterances) || utterances.length === 0) {
-        this.log.warn(
-          { meetingId },
-          "Transcript content is empty, extraction skipped"
-        );
-        await setJobStatus(sessionId, "summary", "failed");
+      if (!Array.isArray(utterances)) {
+        throw new Error("Invalid transcript");
+      }
+      if (!utterances.length) {
+        await prisma.$transaction(async (tx) => {
+          await tx.meetingStage.updateMany({
+            where: { meetingId, stage: "SUMMARY", revision, finishedAt: null },
+            data: { finishedAt: new Date(), result: { reason: "NO_SPEECH" } },
+          });
+          await tx.meetingRuntime.updateMany({
+            where: { meetingId, revision, state: "PROCESSING" },
+            data: { state: "PARTIAL" },
+          });
+        });
+        await setJobStatus(statusId, "summary", "failed");
         return { success: false };
       }
-
       utterances.sort((a, b) => a.timestamp - b.timestamp);
-
-      const WINDOW_SIZE_SEC = 15 * 60;
-      const OVERLAP_SEC = 2 * 60;
-      const chunks = chunkUtterances(utterances, WINDOW_SIZE_SEC, OVERLAP_SEC);
-
-      this.log.info(
-        {
+      const embed = embeddingCache();
+      if (!checkpoint?.result) {
+        await this.extract(meeting, utterances, job.data, revision, embed);
+      }
+      if (!checkpoint?.finishedAt) {
+        await persistUtterances(
+          meeting.clientId,
           meetingId,
-          totalUtterances: utterances.length,
-          numChunks: chunks.length,
-        },
-        "Chunked transcript for extraction"
-      );
-
-      const participantNames = meeting.participants
-        .map((p) => p.user?.name || p.externalName)
-        .filter(Boolean)
-        .join(", ");
-      const contextMetadata = `Meeting Title: ${meeting.title}\nClient: ${meeting.client.name}\nParticipants: ${participantNames}`;
-
-      const rawDecisions: ExtractedDecision[] = [];
-      const rawTasks: ExtractedTask[] = [];
-      const rawQuestions: ExtractedOpenQuestion[] = [];
-      const rawPoints: ExtractedImportantPoint[] = [];
-
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        if (!chunk) {
-          continue;
-        }
-        const chunkText = chunk
-          .map((u) => `[${u.speaker}]: ${u.text}`)
-          .join("\n");
-        this.log.info(
-          { meetingId, chunkIndex: i },
-          `Extracting insights from chunk ${i + 1}/${chunks.length}`
+          revision,
+          utterances,
+          embed
         );
-
-        try {
-          const result = await extractInsightsFromTranscriptChunk(
-            chunkText,
-            contextMetadata
-          );
-          rawDecisions.push(...result.decisions);
-          rawTasks.push(...result.tasks);
-          rawQuestions.push(...result.openQuestions);
-          rawPoints.push(...result.importantPoints);
-        } catch (error) {
-          this.log.error(
-            { err: error, chunkIndex: i },
-            `Failed to extract insights from chunk ${i}`
-          );
-          throw error;
-        }
       }
 
-      this.log.info(
-        { meetingId },
-        "Starting deduplication of extracted insights"
-      );
-      const decisions = await deduplicateItems(
-        rawDecisions.map((d) => ({
-          ...d,
-          textToEmbed: `${d.title} ${d.content}`,
-        }))
-      );
-      const tasks = await deduplicateItems(
-        rawTasks.map((t) => ({
-          ...t,
-          textToEmbed: `${t.title} ${t.description || ""}`,
-        }))
-      );
-      const openQuestions = await deduplicateItems(
-        rawQuestions.map((q) => ({ ...q, textToEmbed: q.question }))
-      );
-      const importantPoints = await deduplicateItems(
-        rawPoints.map((p) => ({ ...p, textToEmbed: p.content }))
-      );
-
-      this.log.info(
-        {
-          decisions: decisions.length,
-          tasks: tasks.length,
-          questions: openQuestions.length,
-          points: importantPoints.length,
-        },
-        "Deduplication completed"
-      );
-
-      this.log.info({ sessionId }, "Fetching commitments from ledger");
-      const commitments = await getSessionCommitments(orgId, sessionId);
-      this.log.info(
-        { sessionId, numCommitments: commitments.length },
-        "Retrieved commitments"
-      );
-
-      const resolveUserOrParticipant = (
-        hint: string | undefined
-      ): string | null => {
-        if (!hint) {
-          return null;
-        }
-        const cleaned = hint.trim().toLowerCase();
-        for (const p of meeting.participants) {
-          if (p.user && p.user.name.toLowerCase() === cleaned) {
-            return p.user.id;
-          }
-        }
-        return null;
-      };
-
-      const parseOptionalDate = (
-        dateStr: string | undefined | null
-      ): Date | null => {
-        if (!dateStr) {
-          return null;
-        }
-        const parsed = new Date(dateStr);
-        return Number.isNaN(parsed.getTime()) ? null : parsed;
-      };
-
-      const decisionsWithEmbeddings = await Promise.all(
-        decisions.map(async (d) => {
-          const text = `${d.title} ${d.content}`;
-          const embedding = await generateEmbedding(text);
-          return { d, embedding };
-        })
-      );
-
-      const pointsWithEmbeddings = await Promise.all(
-        importantPoints.map(async (p) => {
-          const embedding = await generateEmbedding(p.content);
-          return { p, embedding };
-        })
-      );
-
-      const commitmentsWithEmbeddings = await Promise.all(
-        commitments.map(async (c) => {
-          let embedding = getCommitmentEmbedding(c);
-          if (embedding.length === 0) {
-            embedding = await generateEmbedding(c.statement);
-          }
-          return { c, embedding };
-        })
-      );
-
-      const analysis = await this.generateMeetingAnalysisWrapper(
-        meeting,
-        utterances,
-        decisions,
-        tasks,
-        openQuestions,
-        importantPoints,
-        commitments
-      );
-
+      await setJobStatus(statusId, "summary", "done");
       await prisma.$transaction(async (tx) => {
-        const existingDecisions = await tx.decision.findMany({
-          where: { meetingId },
-          orderBy: { version: "desc" },
+        await tx.$queryRaw`SELECT 1 FROM meeting_runtimes WHERE "meetingId"=${meetingId} FOR UPDATE`;
+        const latest = await tx.meetingStage.findFirst({
+          where: { meetingId, stage: "SUMMARY" },
+          orderBy: { revision: "desc" },
+          select: { revision: true },
         });
-
-        const existingIds = existingDecisions.map((d) => d.id);
-        const oldEmbeddings =
-          existingIds.length > 0
-            ? await tx.$queryRaw<{ id: string; embedding: string | null }[]>(
-                Prisma.sql`SELECT id, embedding::text FROM decisions WHERE id IN (${Prisma.join(existingIds)})`
-              )
-            : [];
-
-        const oldEmbeddingMap = new Map<string, number[]>();
-        for (const row of oldEmbeddings) {
-          if (row.embedding) {
-            const values = row.embedding
-              .replace(/[[\]]/g, "")
-              .split(",")
-              .map(Number);
-            oldEmbeddingMap.set(row.id, values);
-          }
+        if (latest?.revision !== revision) {
+          return;
         }
-
-        await tx.decision.deleteMany({ where: { meetingId } });
-        await tx.task.deleteMany({ where: { meetingId } });
-        await tx.openQuestion.deleteMany({ where: { meetingId } });
-        await tx.importantPoint.deleteMany({ where: { meetingId } });
-
-        await persistDecisionsTx(
-          tx,
-          meeting.clientId,
-          meetingId,
-          decisionsWithEmbeddings,
-          existingDecisions,
-          oldEmbeddingMap
-        );
-
-        await persistTasksTx(
-          tx,
-          meeting.clientId,
-          meetingId,
-          tasks,
-          resolveUserOrParticipant,
-          parseOptionalDate
-        );
-
-        await persistOpenQuestionsTx(
-          tx,
-          meeting.clientId,
-          meetingId,
-          openQuestions,
-          resolveUserOrParticipant,
-          parseOptionalDate
-        );
-
-        await persistImportantPointsTx(
-          tx,
-          meeting.clientId,
-          meetingId,
-          pointsWithEmbeddings,
-          resolveUserOrParticipant
-        );
-
-        await persistCommitmentsTx(
-          tx,
-          meeting.clientId,
-          meetingId,
-          commitmentsWithEmbeddings,
-          resolveUserOrParticipant
-        );
-
-        if (analysis) {
-          await tx.meeting.update({
-            where: { id: meetingId },
-            data: { summary: analysis as unknown as Prisma.InputJsonValue },
-          });
+        await publishMeetingProcessed(meetingId, sessionId, revision);
+        if (revision === 1) {
+          await cleanupMeetingStateKeys(meetingId, sessionId);
         }
       });
-
-      this.log.info(
-        { meetingId },
-        "Insights extraction and persistence finished successfully"
-      );
-
-      try {
-        await persistUtterances(
-          this.log,
-          meeting.clientId,
-          meetingId,
-          utterances
-        );
-      } catch (err) {
-        this.log.error(
-          { err, meetingId },
-          "Failed to embed and persist utterances for Assistant"
-        );
-      }
-
-      await setJobStatus(sessionId, "summary", "done");
-      await publishMeetingProcessed(meetingId, sessionId);
-      await cleanupMeetingStateKeys(meetingId, sessionId);
 
       return { success: true };
     } catch (error) {
       this.log.error({ err: error, meetingId }, "Insights extraction failed");
-      await setJobStatus(sessionId, "summary", "failed");
+      const retries = (job.opts?.attempts ?? 1) - (job.attemptsMade ?? 0) - 1;
+      await setJobStatus(
+        statusId,
+        "summary",
+        retries > 0 ? "queued" : "failed"
+      );
       throw error;
     }
   }
+  private async extract(
+    meeting: MeetingWithRelations,
+    utterances: Utterance[],
+    { meetingId, sessionId, orgId }: SummaryJobData,
+    revision: number,
+    embed: ReturnType<typeof embeddingCache>
+  ) {
+    const WINDOW_SIZE_SEC = 15 * 60;
+    const OVERLAP_SEC = 2 * 60;
+    const chunks = chunkUtterances(utterances, WINDOW_SIZE_SEC, OVERLAP_SEC);
+
+    this.log.info(
+      {
+        meetingId,
+        totalUtterances: utterances.length,
+        numChunks: chunks.length,
+      },
+      "Chunked transcript for extraction"
+    );
+
+    const participantNames = meeting.participants
+      .map((p) => p.user?.name || p.externalName)
+      .filter(Boolean)
+      .join(", ");
+    const contextMetadata = `Meeting Title: ${meeting.title}\nClient: ${meeting.client.name}\nParticipants: ${participantNames}`;
+
+    const rawDecisions: ExtractedDecision[] = [];
+    const rawTasks: ExtractedTask[] = [];
+    const rawQuestions: ExtractedOpenQuestion[] = [];
+    const rawPoints: ExtractedImportantPoint[] = [];
+
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      if (!chunk) {
+        continue;
+      }
+      const chunkText = chunk
+        .map((u) => `[${u.speaker}]: ${u.text}`)
+        .join("\n");
+      this.log.info(
+        { meetingId, chunkIndex: i },
+        `Extracting insights from chunk ${i + 1}/${chunks.length}`
+      );
+
+      try {
+        const result = await extractInsightsFromTranscriptChunk(
+          chunkText,
+          contextMetadata
+        );
+        rawDecisions.push(...result.decisions);
+        rawTasks.push(...result.tasks);
+        rawQuestions.push(...result.openQuestions);
+        rawPoints.push(...result.importantPoints);
+      } catch (error) {
+        this.log.error(
+          { err: error, chunkIndex: i },
+          `Failed to extract insights from chunk ${i}`
+        );
+        throw error;
+      }
+    }
+
+    this.log.info(
+      { meetingId },
+      "Starting deduplication of extracted insights"
+    );
+    const decisions = deduplicateItems(rawDecisions);
+    const tasks = deduplicateItems(rawTasks);
+    const openQuestions = deduplicateItems(rawQuestions);
+    const commitments = await getSessionCommitments(orgId, sessionId);
+    // The live ledger owns commitment status. A paraphrase from extraction
+    // cannot revive a superseded promise as a second, unversioned point.
+    const importantPoints = deduplicateItems(rawPoints).filter(
+      (p) => !commitments.length || p.category !== "COMMITMENT"
+    );
+
+    this.log.info(
+      {
+        decisions: decisions.length,
+        tasks: tasks.length,
+        questions: openQuestions.length,
+        points: importantPoints.length,
+      },
+      "Deduplication completed"
+    );
+
+    this.log.info(
+      { sessionId, numCommitments: commitments.length },
+      "Retrieved commitments"
+    );
+
+    const resolveUserOrParticipant = (
+      hint: string | undefined
+    ): string | null => {
+      if (!hint) {
+        return null;
+      }
+      const cleaned = hint.trim().toLowerCase();
+      for (const p of meeting.participants) {
+        if (p.user && p.user.name.toLowerCase() === cleaned) {
+          return p.user.id;
+        }
+      }
+      return null;
+    };
+
+    const parseOptionalDate = (
+      dateStr: string | undefined | null
+    ): Date | null => {
+      if (!dateStr) {
+        return null;
+      }
+      const parsed = new Date(dateStr);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+
+    const decisionsWithEmbeddings = await mapBatches(
+      revision === 1 ? decisions : [],
+      async (d) => ({
+        d,
+        embedding: await embed(`${d.title} ${d.content}`),
+      })
+    );
+    const pointsWithEmbeddings = await mapBatches(
+      revision === 1 ? importantPoints : [],
+      async (p) => ({ p, embedding: await embed(p.content) })
+    );
+    const commitmentsWithEmbeddings = await mapBatches(
+      revision === 1 ? commitments : [],
+      async (c) => {
+        const vector = getCommitmentEmbedding(c);
+        return {
+          c,
+          embedding: vector.length ? vector : await embed(c.statement),
+        };
+      }
+    );
+
+    const analysis = await this.generateMeetingAnalysisWrapper(
+      meeting,
+      utterances,
+      decisions,
+      tasks,
+      openQuestions,
+      importantPoints,
+      commitments
+    );
+
+    await prisma.$transaction(
+      async (tx) => {
+        const claimed = await tx.meetingStage.updateMany({
+          where: {
+            meetingId,
+            revision,
+            stage: "SUMMARY",
+            result: { equals: Prisma.DbNull },
+          },
+          data: {
+            result: JSON.parse(
+              JSON.stringify({
+                analysis,
+                decisions,
+                tasks,
+                openQuestions,
+                importantPoints,
+                commitments: commitments.map(
+                  ({
+                    embedding: _vector,
+                    embeddingBase64: _packed,
+                    ...record
+                  }) => record
+                ),
+              })
+            ),
+          },
+        });
+        if (!claimed.count) {
+          return;
+        }
+        const where = { meetingId };
+        const [hasDecisions, hasTasks, hasQuestions, hasPoints] =
+          await Promise.all([
+            tx.decision.count({ where }),
+            tx.task.count({ where }),
+            tx.openQuestion.count({ where }),
+            tx.importantPoint.count({ where }),
+          ]);
+        // Existing records may carry human edits. Keep new suggestions in
+        // the revision draft instead of reviving, replacing or deleting them.
+        if (revision === 1 && !hasDecisions) {
+          await persistDecisionsTx(
+            tx,
+            meeting.clientId,
+            meetingId,
+            decisionsWithEmbeddings
+          );
+        }
+
+        if (revision === 1 && !hasTasks) {
+          await persistTasksTx(
+            tx,
+            meeting.clientId,
+            meetingId,
+            tasks,
+            resolveUserOrParticipant,
+            parseOptionalDate
+          );
+        }
+
+        if (revision === 1 && !hasQuestions) {
+          await persistOpenQuestionsTx(
+            tx,
+            meeting.clientId,
+            meetingId,
+            openQuestions,
+            resolveUserOrParticipant,
+            parseOptionalDate
+          );
+        }
+
+        if (revision === 1 && !hasPoints) {
+          await persistImportantPointsTx(
+            tx,
+            meeting.clientId,
+            meetingId,
+            pointsWithEmbeddings,
+            resolveUserOrParticipant
+          );
+        }
+
+        if (revision === 1) {
+          const saved = await tx.importantPoint.findMany({
+            where: { meetingId, category: "COMMITMENT" },
+            select: { transcriptEvidence: true },
+          });
+          const evidence = new Set(saved.map((p) => p.transcriptEvidence));
+          await persistCommitmentsTx(
+            tx,
+            meeting.clientId,
+            meetingId,
+            commitmentsWithEmbeddings.filter(
+              ({ c }) => !evidence.has(c.utteranceId)
+            ),
+            resolveUserOrParticipant
+          );
+        }
+
+        if (analysis) {
+          await saveGeneratedSummary(tx, meetingId, revision, analysis);
+        }
+        await tx.meetingStage.create({
+          data: { meetingId, revision, stage: "INDEX" },
+        });
+      },
+      { timeout: 30_000 }
+    );
+  }
+}
+
+async function saveGeneratedSummary(
+  tx: Prisma.TransactionClient,
+  meetingId: string,
+  revision: number,
+  analysis: MeetingAnalysis
+) {
+  const previous =
+    revision > 1
+      ? await tx.meetingStage.findUnique({
+          where: {
+            meetingId_revision_stage: {
+              meetingId,
+              revision: revision - 1,
+              stage: "SUMMARY",
+            },
+          },
+        })
+      : null;
+  const draft = previous?.result;
+  const previousSummary =
+    draft && typeof draft === "object" && !Array.isArray(draft)
+      ? draft.analysis
+      : null;
+  await tx.meeting.updateMany({
+    where: {
+      id: meetingId,
+      summary: { equals: previousSummary ?? Prisma.DbNull },
+    },
+    data: { summary: analysis as unknown as Prisma.InputJsonValue },
+  });
 }

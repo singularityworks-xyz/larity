@@ -51,7 +51,11 @@ mockPackage("@larity/db/client", {
         },
       ],
     },
+    $transaction(callback) {
+      return callback(this);
+    },
     meetingRuntime: {
+      update: async () => ({}),
       findFirstOrThrow: () => ({
         revision: 1,
         deleteBy: new Date(Date.now() + 3_600_000),
@@ -66,6 +70,7 @@ mockPackage("@larity/db/client", {
       }),
     },
     meetingStage: {
+      upsert: async () => ({}),
       update: ({ where, data }) =>
         Object.assign(
           stages.find((t) => t.stage === where.meetingId_revision_stage.stage),
@@ -79,7 +84,7 @@ mockPackage("@larity/db/client", {
     },
     meeting: { findUnique: async () => ({}) },
     transcript: {
-      upsert: async (q) => saved.push(...JSON.parse(q.update.content)),
+      upsert: async (q) => saved.push(...JSON.parse(q.create.content)),
     },
   },
 });

@@ -2544,6 +2544,7 @@ export type OpenQuestionScalarFieldEnum = (typeof OpenQuestionScalarFieldEnum)[k
 
 
 export const ImportantPointScalarFieldEnum = {
+  commitmentStatus: 'commitmentStatus',
   id: 'id',
   clientId: 'clientId',
   meetingId: 'meetingId',

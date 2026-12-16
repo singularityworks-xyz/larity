@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import type { Prisma } from "@larity/db/prisma";
 import type { RedisCommitment } from "./commitments";
-import { cosineSimilarity } from "./deduplication";
+
 import type {
   ExtractedDecision,
   ExtractedImportantPoint,
@@ -16,42 +15,11 @@ export async function persistDecisionsTx(
   decisionsWithEmbeddings: Array<{
     d: ExtractedDecision;
     embedding: number[];
-  }>,
-  existingDecisions: Array<{
-    id: string;
-    decisionRef: string;
-    version: number;
-  }>,
-  oldEmbeddingMap: Map<string, number[]>
+  }>
 ): Promise<void> {
-  const updatedRefs = new Set<string>();
-
   for (const { d, embedding } of decisionsWithEmbeddings) {
-    let decisionRef: string = randomUUID();
-    const version = 1;
-
-    for (const old of existingDecisions) {
-      if (updatedRefs.has(old.decisionRef)) {
-        continue;
-      }
-
-      const oldEmbedding = oldEmbeddingMap.get(old.id);
-      if (oldEmbedding) {
-        const similarity = cosineSimilarity(embedding, oldEmbedding);
-
-        if (similarity >= 0.85) {
-          decisionRef = old.decisionRef;
-          updatedRefs.add(decisionRef);
-          break;
-        }
-      }
-    }
-
     const created = await tx.decision.create({
       data: {
-        decisionRef:
-          decisionRef as `${string}-${string}-${string}-${string}-${string}`,
-        version,
         clientId,
         meetingId,
         title: d.title,
@@ -173,6 +141,7 @@ export async function persistCommitmentsTx(
         speakerId,
         content: c.statement,
         category: "COMMITMENT",
+        commitmentStatus: c.status,
         transcriptEvidence: c.utteranceId || null,
       },
     });

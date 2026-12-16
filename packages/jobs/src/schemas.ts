@@ -10,6 +10,7 @@ export const TranscribeJobSchema = z.object({
 export type TranscribeJobData = z.infer<typeof TranscribeJobSchema>;
 
 export const SummaryJobSchema = z.object({
+  revision: z.number().int().positive().optional(),
   sessionId: z.string().min(1),
   orgId: z.string().min(1),
   meetingId: z.string().min(1),

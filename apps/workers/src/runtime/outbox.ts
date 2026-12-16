@@ -1,5 +1,9 @@
 import { prisma } from "@larity/db/client";
-import { audioCleanupQueue, transcribeQueue } from "@larity/jobs";
+import { audioCleanupQueue, summaryQueue, transcribeQueue } from "@larity/jobs";
+import {
+  enqueueTranscriptionSummary,
+  summaryJobId,
+} from "@larity/jobs/meeting-handoffs";
 import { rootLogger } from "../logger";
 
 interface Dispatch {
@@ -7,7 +11,7 @@ interface Dispatch {
   orgId: string;
   revision: number;
   sessionId: string;
-  stage: "CLEANUP" | "TRANSCRIBE_MIC";
+  stage: "CLEANUP" | "TRANSCRIBE_MIC" | "SUMMARY";
 }
 
 // Each pair of channel stages feeds one reconciliation job. Keep the outbox
@@ -20,8 +24,8 @@ async function reserve() {
  JOIN meeting_runtimes r ON r."meetingId"=o."meetingId"
  JOIN meetings m ON m.id=r."meetingId" JOIN clients c ON c.id=m."clientId"
  WHERE t."finishedAt" IS NULL AND r."sessionId" IS NOT NULL
- AND o.stage IN ('CLEANUP','TRANSCRIBE_MIC')
- AND (o.stage='CLEANUP' OR r."deleteBy">clock_timestamp()+interval '5 minutes')
+ AND o.stage IN ('CLEANUP','TRANSCRIBE_MIC','SUMMARY')
+ AND (o.stage IN ('CLEANUP','SUMMARY') OR r."deleteBy">clock_timestamp()+interval '5 minutes')
  AND o."availableAt"<=clock_timestamp()
  ORDER BY o."availableAt" LIMIT 25 FOR UPDATE OF o SKIP LOCKED
  )
@@ -32,6 +36,26 @@ async function reserve() {
 
 async function enqueue(row: Dispatch) {
   const { sessionId, meetingId, orgId, revision, stage } = row;
+  if (stage === "SUMMARY") {
+    const key = { meetingId, revision, stage };
+    const job = await summaryQueue.getJob(
+      summaryJobId({ meetingId, sessionId, orgId, revision })
+    );
+    if (job && (!(await job.isFailed()) || job.attemptsMade >= 9)) {
+      return;
+    }
+    await enqueueTranscriptionSummary(summaryQueue, {
+      revision,
+      meetingId,
+      sessionId,
+      orgId,
+    });
+    await prisma.meetingOutbox.updateMany({
+      where: key,
+      data: { sentAt: new Date() },
+    });
+    return;
+  }
   const cleanup = stage === "CLEANUP";
   const queue = cleanup ? audioCleanupQueue : transcribeQueue;
   const jobId = `${meetingId}-${revision}-${stage}`;
