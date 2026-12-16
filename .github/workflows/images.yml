@@ -1,10 +1,17 @@
 name: Images
 
 # Builds and pushes the backend container images to GHCR on every push to main.
-# This is the fast, cheap path that feeds Dokploy (which pulls :latest).
+# Only an explicit main-branch dispatch promotes verified images to latest.
 # Desktop release packaging is handled separately by release.yml on version tags.
 
 on:
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: Promote tested images and deploy to Dokploy
+        type: boolean
+        required: true
+        default: false
   push:
     branches: [main]
     paths-ignore:
@@ -16,7 +23,7 @@ on:
 
 concurrency:
   group: images-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -61,7 +68,6 @@ jobs:
           file: apps/realtime/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/realtime:latest-${{ matrix.platform }}
             ghcr.io/${{ github.repository }}/realtime:${{ env.SHA_SHORT }}-${{ matrix.platform }}
           platforms: ${{ matrix.docker_platform }}
           cache-from: type=gha
@@ -106,7 +112,6 @@ jobs:
           file: apps/control/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/control:latest-${{ matrix.platform }}
             ghcr.io/${{ github.repository }}/control:${{ env.SHA_SHORT }}-${{ matrix.platform }}
           platforms: ${{ matrix.docker_platform }}
           cache-from: type=gha
@@ -151,7 +156,6 @@ jobs:
           file: apps/workers/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/workers:latest-${{ matrix.platform }}
             ghcr.io/${{ github.repository }}/workers:${{ env.SHA_SHORT }}-${{ matrix.platform }}
           platforms: ${{ matrix.docker_platform }}
           cache-from: type=gha
@@ -186,11 +190,6 @@ jobs:
           #!/bin/bash
           # shellcheck disable=SC2086
           for img in realtime control workers; do
-            docker buildx imagetools create \
-              -t ghcr.io/${{ github.repository }}/$img:latest \
-              ghcr.io/${{ github.repository }}/$img:latest-amd64 \
-              ghcr.io/${{ github.repository }}/$img:latest-arm64
-
             docker buildx imagetools create \
               -t ghcr.io/${{ github.repository }}/$img:${{ env.SHA_SHORT }} \
               ghcr.io/${{ github.repository }}/$img:${{ env.SHA_SHORT }}-amd64 \
@@ -349,13 +348,21 @@ jobs:
           docker rm -f smoke-control smoke-workers smoke-realtime smoke-pg smoke-redis >/dev/null 2>&1 || true
           docker network rm smoke-net >/dev/null 2>&1 || true
 
-  # Trigger the Dokploy deploy once images are built and smoke-tested.
+  # Automatic builds never change the tags consumed by Dokploy.
   # Requires DOKPLOY_API_KEY secret (generated in Dokploy profile → API/CLI).
   deploy-dokploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.promote
     needs: [smoke-test, scan]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Login to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Trigger Dokploy deploy
         env:
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
@@ -363,9 +370,13 @@ jobs:
           DOKPLOY_ORIGIN_IP: ${{ secrets.DOKPLOY_ORIGIN_IP }}
         run: |
           if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$COMPOSE_ID" ]; then
-            echo "::warning::DOKPLOY_API_KEY or DOKPLOY_COMPOSE_ID not set — skipping auto-deploy"
-            exit 0
+            echo "::error::DOKPLOY_API_KEY or DOKPLOY_COMPOSE_ID not set — cannot promote"
+            exit 1
           fi
+          for img in realtime control workers; do
+            ref="ghcr.io/$GITHUB_REPOSITORY/$img"
+            docker buildx imagetools create -t "$ref:latest" "$ref:${GITHUB_SHA:0:7}"
+          done
           # GitHub runner IPs hit a Cloudflare JS challenge (HTTP 403) on
           # dokploy.aamn.dev, so bypass it by resolving the hostname to the
           # GCE origin's static IP directly (kept as a repo secret).
@@ -374,7 +385,7 @@ jobs:
           else
             RESOLVE_ARGS=()
           fi
-          curl -sS --retry 3 --retry-delay 5 "${RESOLVE_ARGS[@]}" \
+          curl -fsS --retry 3 --retry-delay 5 "${RESOLVE_ARGS[@]}" \
             -X POST "https://dokploy.aamn.dev/api/compose.deploy" \
             -H "Content-Type: application/json" \
             -H "x-api-key: ${DOKPLOY_API_KEY}" \
