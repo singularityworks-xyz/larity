@@ -17,6 +17,8 @@ Use no application secrets or meeting data.
 3. Run `bun scripts/verification/run.js`. Expect every applicable reproduction to match the recorded baseline. Run `bun scripts/verification/run.js --target` to check desired outcomes. A nonzero exit here blocks release certification. Run the Clef case from the checkout containing the adapter using the absolute path to this checkout's probes/enrichment.js under scripts/verification.
 4. Run `DATABASE_URL=postgresql://unit:unit@127.0.0.1:1/unused bun test` and `bun run lint`. Record the revision, counts, skips, and failure output.
 
+5. Run `MEETINGS=5 SECONDS_TO_RUN=6 bash scripts/verification/services.sh capacity` for the CI smoke workload. Run `bash scripts/verification/services.sh capacity` for the 100-meeting exercise. Require zero failures and overload recovery. See the capacity drill in the production refactor plan for soak prerequisites.
+
 ## Boundaries
 
 The probes run in separate processes because they replace module dependencies.

@@ -1,4 +1,3 @@
-import { redis } from "@larity/db/redis";
 import type { SessionEndEvent, SessionStartEvent } from "@larity/stt";
 import { publishLocalEvent } from "@larity/stt/local-events";
 import { createRealtimeLogger } from "../../logger";
@@ -18,41 +17,11 @@ import {
 
 const log = createRealtimeLogger("publisher");
 
-const VAD_HISTORY_TTL_SECONDS = 2 * 60 * 60;
-
-export interface VadRedisMulti {
-  exec(): Promise<unknown>;
-  rpush(key: string, message: string): VadRedisMulti;
-}
-
-export interface VadRedisClient {
-  expire(key: string, seconds: number): Promise<unknown>;
-  multi(): VadRedisMulti;
-}
-
-export async function publishVadSignal(
-  payload: VadSignal,
-  client?: VadRedisClient | null
-): Promise<void> {
-  const channel = vadChannel(payload.sessionId);
-  const vadHistoryKey = `meeting.vad.${payload.sessionId}`;
-  const redisClient = client ?? redis;
-  try {
-    const message = JSON.stringify(payload);
-    await publishLocalEvent(channel, message);
-    const results = (await redisClient
-      .multi()
-      .rpush(vadHistoryKey, message)
-      .exec()) as [unknown, number][] | undefined;
-    if (results?.[0]?.[1] === 1) {
-      await redisClient.expire(vadHistoryKey, VAD_HISTORY_TTL_SECONDS);
-    }
-  } catch (error) {
-    log.error(
-      { err: error, sessionId: payload.sessionId, userId: payload.userId },
-      "Failed to publish VAD signal"
-    );
-  }
+export function publishVadSignal(payload: VadSignal): Promise<void> {
+  return publishLocalEvent(
+    vadChannel(payload.sessionId),
+    JSON.stringify(payload)
+  );
 }
 
 export async function publishSessionStart(
