@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 stack=(docker compose -p "larity-verify-$$-$RANDOM" -f scripts/verification/services.yml)
-cleanup() { "${stack[@]}" down -v; }
+runner=
+cleanup() {
+  if [[ -n ${runner:-} ]]; then
+    kill "$runner" 2>/dev/null || true
+    for _ in {1..5}; do
+      kill -0 "$runner" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL "$runner" 2>/dev/null || true
+    wait "$runner" || true
+  fi
+  "${stack[@]}" down -v
+}
 trap cleanup EXIT
 "${stack[@]}" up -d --wait --wait-timeout 90
 database=$("${stack[@]}" port database 5432)
@@ -22,6 +34,31 @@ if [[ ${1:-} == capacity ]]; then
   # The default Compose fixtures share the Docker storage filesystem.
   free_kib=$("${stack[@]}" exec -T database df -Pk / | awk 'NR==2 { print $4 }')
   required_kib=$((MAX_CONNECTIONS * SECONDS_TO_RUN * 96 + 1048576))
+  if [[ ${COMPRESSED_FIXTURE:-0} == 1 ]]; then
+    # Only for compressible test tones after a measured storage calibration.
+    # Check the actual Docker filesystem throughout the run, even if Bun stalls.
+    floor_kib=$((16 * 1024 * 1024))
+    (( free_kib > floor_kib + 1024 * 1024 )) || { echo "Insufficient headroom" >&2; exit 1; }
+    bun scripts/verification/capacity.js &
+    runner=$!
+    deadline=$((SECONDS + SECONDS_TO_RUN + 300))
+    while kill -0 "$runner" 2>/dev/null; do
+      if (( SECONDS > deadline )); then
+        echo "Recording exercise exceeded its wall-clock limit" >&2
+        exit 1
+      fi
+      if ! remaining=$(timeout --kill-after=5 10 "${stack[@]}" exec -T storage df -Pk /data | awk 'NR==2 { print $4 }') ||
+        [[ ! $remaining =~ ^[0-9]+$ ]] || (( remaining < floor_kib )); then
+        echo "Stopping recording exercise at the Docker free space limit or probe failure" >&2
+        exit 1
+      fi
+      sleep 15
+    done
+    status=0
+    wait "$runner" || status=$?
+    unset runner
+    exit "$status"
+  fi
   if (( free_kib < required_kib )); then
     echo "Insufficient Docker storage for this recording exercise ($required_kib KiB required, $free_kib available)" >&2
     exit 1
