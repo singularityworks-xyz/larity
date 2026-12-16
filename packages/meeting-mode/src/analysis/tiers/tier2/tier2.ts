@@ -188,7 +188,7 @@ export function buildTier2Request(input: Tier2Input): Tier2ChatRequest {
     model: GENERALCOMPUTE_TIER2_MODEL,
     messages: [
       { role: "system", content: TIER2_CLASSIFICATION_PROMPT },
-      { role: "user", content: buildUserMessage(input) },
+      { role: "user", content: buildTier2UserMessage(input) },
     ],
     temperature: 0,
     max_tokens: TIER2_MAX_COMPLETION_TOKENS,
@@ -281,7 +281,7 @@ Classify the CURRENT utterance; use recentSameSpeaker only as short local contex
 {"intent":"concern","commitmentType":null,"tone":"hesitant","riskSignals":["manipulation","pricing_discussed"],"extractedData":{"deadline":null,"quantity":null,"scope":null,"amount":null,"currency":null},"confidence":0.8,"topicDelta":null}`,
 ].join("\n");
 
-function buildUserMessage(input: Tier2Input): string {
+export function buildTier2UserMessage(input: Tier2Input): string {
   const recentBlock = input.recentSameSpeaker.length
     ? input.recentSameSpeaker
         .map((utterance, index) => `${index + 1}. ${utterance}`)

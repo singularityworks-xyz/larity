@@ -34,12 +34,17 @@ self/team/client contradictions, enforces category roles and confidence floors,
 and constructs an alert with quoted evidence and a category-specific suggestion.
 It does not wait for generated headlines or suggestions.
 
-The existing classifier runs concurrently and preserves all intent, tone, risk,
-commitment type, exact extracted values, topic delta and identity fields. Alerts
-publish before extraction and ledger/topic updates. State updates retain admission
-order. Two evaluations overlap per session; an earlier stalled request cannot hold
-up the second ready alert. Slots remain occupied through enrichment and ordered
-commit, bounding the number of pending state updates.
+Tier 2 enrichment runs concurrently with the alert decision. The live provider
+defaults to General Compute. The Clef option runs Clef-flash for labels alongside
+Gemini for exact values, topic updates, and speaker identity. Gemini supplies
+uncertain labels and resolves disagreements about ledger entries. Both
+enrichment calls share a three-second deadline. The Gemini option runs extraction
+and classification in one call.
+
+Alerts publish before enrichment and ledger/topic updates. State updates retain
+admission order. Two evaluations overlap per session so an earlier stalled
+request cannot hold up the second ready alert. Slots remain occupied through
+enrichment and ordered commit, bounding the number of pending state updates.
 
 ## Organization evidence
 
@@ -92,7 +97,9 @@ gating; compare cost per meeting along with precision and recall.
 | `LIVE_PIPELINE_CONCURRENCY` | `2` | Overlapping evaluations per session, clamped to 1–4 |
 | `GEMINI_TIER4_MODEL` | Repo: `gemini-3.5-flash-lite` | Decision model / legacy final reasoner |
 | `GEMINI_TIER4_TIMEOUT_MS` | `1500` | Decision inference deadline |
-| `GENERALCOMPUTE_*` | Existing values | Detailed classification/extraction in both modes |
+| `LIVE_TIER2_PROVIDER` | `generalcompute` | `clef` enables Clef-flash labels + Gemini extraction. `gemini` runs Gemini-only enrichment and provides a rollback independent of General Compute. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN` | Unset | Required for the Clef live provider |
+| `GENERALCOMPUTE_*` | Existing values | Required for legacy mode or the General Compute live provider |
 | `SPECULATIVE_ENABLED` | `false` | Legacy partial classification; unused in live mode |
 
 The active deployment was verified separately: `larity-prod` runs in Mumbai,

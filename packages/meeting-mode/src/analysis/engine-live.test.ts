@@ -5,8 +5,13 @@ import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
+import {
+  createLiveTier2Enricher,
+  type LiveTier2Enricher,
+} from "./live/tier2-enrichment";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 import { PreFilter } from "./pre-filter";
+import { SpeakerStateTracker } from "./speaker-state/tracker";
 import { Tier2Classifier, type Tier2InvokeResult } from "./tiers/tier2/tier2";
 import { Tier3SearchEngine } from "./tiers/tier3/tier3";
 import { Tier4DeepReasoner } from "./tiers/tier4/tier4";
@@ -93,14 +98,17 @@ function analysis(): LiveAnalysis {
 function fixture(
   analyzer: LiveAnalyzer,
   history: Utterance[] = [],
-  enrichment?: () => Promise<Tier2InvokeResult>
+  enrichment?: () => Promise<Tier2InvokeResult>,
+  liveTier2Enricher?: LiveTier2Enricher
 ) {
   const alerts: Alert[] = [];
   const commits: string[] = [];
   const persisted: unknown[] = [];
   const contexts: Tier4Context[] = [];
   const costManager = new CostManager();
+  const speakerStateTracker = new SpeakerStateTracker();
   const hydrate = mock(async () => null);
+  const degraded = mock(async (_sessionId: string) => undefined);
   const tier2Invoke = mock(() =>
     enrichment
       ? enrichment()
@@ -132,7 +140,10 @@ function fixture(
       },
     },
     liveConcurrency: 2,
+    liveTier2Enricher,
     costManager,
+    onLiveTier2Degraded: degraded,
+    speakerStateTracker,
     tier3,
     tier2: new Tier2Classifier({ invoke: tier2Invoke }),
     tier4: new Tier4DeepReasoner({ invoke: tier4Invoke }),
@@ -178,6 +189,8 @@ function fixture(
     tier2Invoke,
     tier4Invoke,
     costManager,
+    degraded,
+    speakerStateTracker,
     tier3,
   };
 }
@@ -340,6 +353,90 @@ describe("single-call live pipeline", () => {
     expect(f.persisted[0]).toMatchObject({
       extractedData: { deadline: "June", amount: 4000 },
     });
+  });
+
+  test("a live Tier 2 provider can fail independently of publishing a ready alert", async () => {
+    const extraction = Promise.withResolvers<null>();
+    const classify = mock(() => Promise.reject(new Error("provider offline")));
+    const f = fixture(
+      {
+        requiresClassification: true,
+        analyze: async () => ({ ...analysis(), classification: null }),
+      },
+      [],
+      undefined,
+      createLiveTier2Enricher({
+        classify,
+        extract: async () => ({
+          classification: await extraction.promise,
+          promptTokens: 10,
+          completionTokens: 0,
+        }),
+      })
+    );
+    f.engine.evaluateUtteranceQueued(utterance(0));
+    await until(() => f.alerts.length === 1);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(f.tier2Invoke).not.toHaveBeenCalled();
+    expect(f.degraded).not.toHaveBeenCalled();
+    extraction.resolve(null);
+    await f.engine.waitForIdle("live-test");
+    expect(f.alerts).toHaveLength(1);
+    expect(f.degraded).toHaveBeenCalledTimes(1);
+    expect(f.degraded).toHaveBeenCalledWith("live-test");
+    expect(
+      f.speakerStateTracker.getSpeakerState("live-test", "spk_0")
+    ).toMatchObject({ utteranceCount: 1, lastSpoke: utterance(0).timestamp });
+    expect(f.commits).toEqual([]);
+    expect(f.persisted).toEqual([]);
+    expect(getMetricsSnapshot().counters).toMatchObject({
+      "pipeline.tier4_gemini_input_tokens_total": 100,
+      "pipeline.tier2_gemini_extraction_input_tokens_total": 10,
+    });
+  });
+
+  test("records completed enrichment usage when session close cancels the other provider", async () => {
+    const f = fixture(
+      {
+        requiresClassification: true,
+        analyze: async () => ({
+          ...analysis(),
+          classification: null,
+          promptTokens: 0,
+          completionTokens: 0,
+        }),
+      },
+      [],
+      undefined,
+      createLiveTier2Enricher({
+        classify: () => new Promise<never>(() => undefined),
+        extract: async () => ({
+          classification: analysis().classification,
+          promptTokens: 10,
+          completionTokens: 5,
+        }),
+      })
+    );
+    f.engine.evaluateUtteranceQueued(utterance(0));
+    await until(
+      () =>
+        getMetricsSnapshot().histograms["pipeline.tier2_gemini_extraction_ms"]
+          ?.count === 1
+    );
+    const idle = f.engine.waitForIdle("live-test");
+    f.engine.closeSession("live-test");
+    await idle;
+    await until(
+      () =>
+        getMetricsSnapshot().counters[
+          "pipeline.tier2_gemini_extraction_input_tokens_total"
+        ] === 10
+    );
+    expect(await f.costManager.getSessionCost("live-test")).toBeGreaterThan(0);
+    expect(f.degraded).not.toHaveBeenCalled();
+    expect(f.commits).toEqual([]);
+    expect(f.persisted).toEqual([]);
+    expect(f.speakerStateTracker.getAllStates("live-test")).toEqual([]);
   });
 
   test("hard cost cap prevents analysis; low-confidence alerts remain suppressed", async () => {

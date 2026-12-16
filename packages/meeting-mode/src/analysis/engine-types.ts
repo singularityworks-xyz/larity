@@ -5,6 +5,7 @@ import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
 import type { LiveAnalyzer } from "./live/live-analyzer";
+import type { LiveTier2Enricher } from "./live/tier2-enrichment";
 import type { PreFilter } from "./pre-filter";
 import type { SpeakerStateTracker } from "./speaker-state/tracker";
 import type { PredictivePreloader } from "./speculative/predictive-preloader";
@@ -108,6 +109,8 @@ export interface PipelineEngineDependencies {
   getTopics?: (sessionId: string) => TopicState[];
   liveAnalyzer?: LiveAnalyzer;
   liveConcurrency?: number;
+  liveTier2Enricher?: LiveTier2Enricher;
+  onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
     sessionId: string,

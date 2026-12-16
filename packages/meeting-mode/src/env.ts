@@ -64,6 +64,18 @@ export const TIER2_REASONING_EFFORT =
 export const MEETING_PIPELINE_MODE =
   process.env.MEETING_PIPELINE_MODE === "live" ? "live" : "legacy";
 
+const liveTier2Provider = process.env.LIVE_TIER2_PROVIDER;
+const CLOUDFLARE_ACCOUNT_ID_PATTERN = /^[a-f\d]{32}$/i;
+
+export const LIVE_TIER2_PROVIDER =
+  liveTier2Provider === "clef" || liveTier2Provider === "gemini"
+    ? liveTier2Provider
+    : "generalcompute";
+
+export const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
+export const CLOUDFLARE_AUTH_TOKEN = process.env.CLOUDFLARE_AUTH_TOKEN || "";
+export const CLEF_TIER2_MODEL = "@cf/cloudflare/clef-flash";
+
 export const LIVE_PIPELINE_CONCURRENCY = Math.min(
   4,
   Math.max(1, parsePositiveInt(process.env.LIVE_PIPELINE_CONCURRENCY, 2))
@@ -90,6 +102,15 @@ export function validateEnv(): void {
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
   }
+  if (
+    MEETING_PIPELINE_MODE === "live" &&
+    liveTier2Provider &&
+    liveTier2Provider !== LIVE_TIER2_PROVIDER
+  ) {
+    throw new Error(
+      "LIVE_TIER2_PROVIDER must be generalcompute, gemini, or clef"
+    );
+  }
   const isDev = process.env.NODE_ENV !== "production";
   if (!GEMINI_API_KEY) {
     if (isDev) {
@@ -102,7 +123,11 @@ export function validateEnv(): void {
       );
     }
   }
-  if (!GENERALCOMPUTE_API_KEY) {
+  if (
+    (MEETING_PIPELINE_MODE === "legacy" ||
+      LIVE_TIER2_PROVIDER === "generalcompute") &&
+    !GENERALCOMPUTE_API_KEY
+  ) {
     if (isDev) {
       console.warn(
         "[meeting-mode] GENERALCOMPUTE_API_KEY not set — Tier 2 classification disabled"
@@ -112,5 +137,17 @@ export function validateEnv(): void {
         "GENERALCOMPUTE_API_KEY is required for Tier 2 classification (meeting-mode)"
       );
     }
+  }
+  if (
+    MEETING_PIPELINE_MODE === "live" &&
+    LIVE_TIER2_PROVIDER === "clef" &&
+    !(
+      CLOUDFLARE_ACCOUNT_ID_PATTERN.test(CLOUDFLARE_ACCOUNT_ID) &&
+      CLOUDFLARE_AUTH_TOKEN.trim()
+    )
+  ) {
+    throw new Error(
+      "Live Clef Tier 2 requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AUTH_TOKEN"
+    );
   }
 }
