@@ -110,6 +110,7 @@ export interface PipelineEngineDependencies {
   liveAnalyzer?: LiveAnalyzer;
   liveConcurrency?: number;
   liveTier2Enricher?: LiveTier2Enricher;
+  onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
     sessionId: string,

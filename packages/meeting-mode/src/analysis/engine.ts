@@ -112,6 +112,7 @@ export class MeetingPipelineEngine {
   private readonly evaluationDepth = new Map<string, number>();
   private readonly liveAnalyzer?: LiveAnalyzer;
   private readonly liveTier2Enricher?: PipelineEngineDependencies["liveTier2Enricher"];
+  private readonly onLiveTier2Degraded?: PipelineEngineDependencies["onLiveTier2Degraded"];
   private readonly liveScheduler: LiveEvaluationScheduler;
   private readonly liveCommitOrder = new LiveCommitOrder();
   private readonly sessionControllers = new Map<string, AbortController>();
@@ -124,6 +125,7 @@ export class MeetingPipelineEngine {
     this.tier3 = deps.tier3 ?? new Tier3SearchEngine();
     this.liveAnalyzer = deps.liveAnalyzer;
     this.liveTier2Enricher = deps.liveTier2Enricher;
+    this.onLiveTier2Degraded = deps.onLiveTier2Degraded;
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
     );
@@ -661,7 +663,8 @@ export class MeetingPipelineEngine {
       const speakerAlerts = await this.commitLiveState(
         utterance,
         classification,
-        signal
+        signal,
+        enrichment ? unknown : undefined
       );
       this.recordSpeakerAlertLatency(surfaced, speakerAlerts, queuedAtMs);
 
@@ -713,27 +716,30 @@ export class MeetingPipelineEngine {
     }
     if (this.liveTier2Enricher) {
       return this.liveTier2Enricher.enrich(input, signal).then((outcome) => {
-        if (!signal.aborted) {
-          for (const usage of outcome.usage) {
-            incrementCounter(
-              `pipeline.${usage.source}_input_tokens_total`,
-              usage.promptTokens
+        for (const usage of outcome.usage) {
+          incrementCounter(
+            `pipeline.${usage.source}_input_tokens_total`,
+            usage.promptTokens
+          );
+          incrementCounter(
+            `pipeline.${usage.source}_output_tokens_total`,
+            usage.completionTokens
+          );
+          this.costManager
+            .recordCost(
+              sessionId,
+              usage.promptTokens,
+              usage.completionTokens,
+              usage.model
+            )
+            .catch((error) =>
+              log.warn({ err: error }, "Enrichment cost recording failed")
             );
-            incrementCounter(
-              `pipeline.${usage.source}_output_tokens_total`,
-              usage.completionTokens
-            );
-            this.costManager
-              .recordCost(
-                sessionId,
-                usage.promptTokens,
-                usage.completionTokens,
-                usage.model
-              )
-              .catch((error) =>
-                log.warn({ err: error }, "Enrichment cost recording failed")
-              );
-          }
+        }
+        if (!(outcome.classification || signal.aborted)) {
+          this.onLiveTier2Degraded?.(sessionId).catch((error) =>
+            log.warn({ err: error }, "Enrichment warning publication failed")
+          );
         }
         return outcome.classification;
       });
@@ -788,24 +794,25 @@ export class MeetingPipelineEngine {
   private async commitLiveState(
     utterance: Utterance,
     classification: Tier2Classification | null,
-    signal: AbortSignal
+    signal: AbortSignal,
+    fallback?: Tier2Classification
   ): Promise<number> {
     await this.constraintManager.processUtterance(utterance).catch((error) => {
       log.warn({ err: error }, "Live constraint update failed");
     });
-    if (!classification || signal.aborted) {
-      return 0;
+    if (classification) {
+      await this.applyTier2SideEffects(utterance, classification, signal);
     }
-    await this.applyTier2SideEffects(utterance, classification, signal);
-    if (signal.aborted) {
+    const speakerClassification = classification ?? fallback;
+    if (!speakerClassification || signal.aborted) {
       return 0;
     }
     this.speakerStateTracker.ingest(
       utterance.sessionId,
       utterance,
-      classification
+      speakerClassification
     );
-    if (classification.identityGuess) {
+    if (classification?.identityGuess) {
       const guess = classification.identityGuess;
       this.onSpeakerIdentityGuessed?.(
         utterance.sessionId,
@@ -813,7 +820,7 @@ export class MeetingPipelineEngine {
         guess.memberId
       );
     }
-    return this.publishSpeakerStateAlerts(utterance, classification);
+    return this.publishSpeakerStateAlerts(utterance, speakerClassification);
   }
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {

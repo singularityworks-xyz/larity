@@ -3,6 +3,7 @@ import {
   connectRedis,
   disconnectRedis,
   getRedisClient,
+  publishSystemEvent,
 } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
@@ -176,6 +177,14 @@ export async function startMeetingModeService(): Promise<void> {
     liveAnalyzer:
       MEETING_PIPELINE_MODE === "live" ? new LiveDecisionAnalyzer() : undefined,
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),
+    onLiveTier2Degraded: (sessionId) =>
+      publishSystemEvent(sessionId, {
+        source: "gemini",
+        severity: "warning",
+        code: "TIER2_EXTRACTION_DEGRADED",
+        message:
+          "Meeting detail extraction was unavailable for a recent utterance. Live alert checks can continue.",
+      }),
     tier4: new Tier4DeepReasoner(),
     tier4Alerts: {
       publish: async (sessionId: string, alert: Alert) => {
