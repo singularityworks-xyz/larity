@@ -17,12 +17,14 @@ export async function setJobStatus(
 
 export async function publishMeetingProcessed(
   meetingId: string,
-  sessionId: string
+  sessionId: string,
+  revision: number
 ): Promise<void> {
   const channel = redisKeys.meetingProcessingComplete(sessionId);
   const payload = JSON.stringify({
     meetingId,
     sessionId,
+    revision,
     status: "complete",
     type: "meeting_processed",
   });

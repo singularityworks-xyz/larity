@@ -68,6 +68,7 @@ const utterances = [
 let failIndex = false;
 const checkpoint = { result: null, finishedAt: null };
 const stageStore = {
+  findFirst: async () => ({ revision: 1 }),
   findUnique: () => ({ ...checkpoint }),
   create: async () => ({}),
   updateMany: ({ where, data }) => {
@@ -257,7 +258,7 @@ test("review reprobes: edited records, repeat embeddings, incomplete search inde
   );
   check(
     "index",
-    vectors.has("old-searchable-row") ||
+    vectors.has("old-searchable-row") &&
       !statuses.includes("published complete"),
     true,
     true

@@ -43,6 +43,7 @@ const emptyTable = {
 };
 const checkpoint = { result: null, finishedAt: null };
 const stageStore = {
+  findFirst: async () => ({ revision: 1 }),
   findUnique: () => ({ ...checkpoint }),
   create: async () => ({}),
   updateMany: ({ where, data }) => {
@@ -59,6 +60,7 @@ const stageStore = {
   },
 };
 const fakeDb = {
+  $queryRaw: async () => [],
   meetingRuntime: {
     updateMany: async () => ({ count: 1 }),
     update: async () => ({}),

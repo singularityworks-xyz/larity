@@ -1,7 +1,11 @@
-// Overlapping transcript windows may extract the same record. Compare the
-// complete payload so dates, assignees and contradictory wording survive.
-export function deduplicateItems<T>(items: T[]): T[] {
-  return [
-    ...new Map(items.map((item) => [JSON.stringify(item), item])).values(),
-  ];
+// Extraction omits optional fields or returns null for the same empty value.
+function stableKey(item: object) {
+  return JSON.stringify(
+    Object.entries(item)
+      .filter(([, value]) => value != null && value !== "")
+      .sort(([a], [b]) => a.localeCompare(b))
+  );
+}
+export function deduplicateItems<T extends object>(items: T[]): T[] {
+  return [...new Map(items.map((item) => [stableKey(item), item])).values()];
 }

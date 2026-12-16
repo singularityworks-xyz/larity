@@ -4,6 +4,7 @@ import { prisma } from "@larity/db/client";
 import {
   claimMeeting,
   drainMeeting,
+  importTranscriptRuntime,
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 import { summaryQueue } from "@larity/jobs";
@@ -215,6 +216,29 @@ strictEqual(
   }),
   0
 );
+const imported = await prisma.meeting.create({
+  data: {
+    title: "Imported",
+    clientId: client.id,
+    status: "ENDED",
+    transcript: { create: { content: JSON.stringify([row]) } },
+  },
+});
+const importScope = { meetingId: imported.id, orgId: org.id };
+await rejects(importTranscriptRuntime({ ...importScope, orgId: "other" }));
+const first = await importTranscriptRuntime(importScope);
+deepStrictEqual(await importTranscriptRuntime(importScope), first);
+strictEqual(
+  (
+    await prisma.meetingRuntime.findUniqueOrThrow({
+      where: { meetingId: imported.id },
+    })
+  ).state,
+  "PROCESSING"
+);
+const before = complete;
+await run();
+strictEqual(complete, before);
 console.log(
   "Verified durable summary dispatch, one extraction, edited records and atomic search recovery"
 );

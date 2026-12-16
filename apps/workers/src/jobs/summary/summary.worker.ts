@@ -224,7 +224,10 @@ export class SummaryWorker extends BaseWorker<
       "Starting post-meeting insights extraction"
     );
 
-    await setJobStatus(sessionId, "summary", "processing");
+    const revision = job.data.revision ?? 1;
+    const statusId =
+      revision === 1 ? sessionId : `${sessionId}:summary:${revision}`;
+    await setJobStatus(statusId, "summary", "processing");
 
     try {
       const meeting = await prisma.meeting.findUnique({
@@ -254,7 +257,7 @@ export class SummaryWorker extends BaseWorker<
       if (!meeting.runtime) {
         throw new Error("Missing meeting runtime");
       }
-      const revision = job.data.revision ?? meeting.runtime.revision;
+
       const checkpoint = await prisma.meetingStage.findUnique({
         where: {
           meetingId_revision_stage: { meetingId, revision, stage: "SUMMARY" },
@@ -286,7 +289,7 @@ export class SummaryWorker extends BaseWorker<
             data: { state: "PARTIAL" },
           });
         });
-        await setJobStatus(sessionId, "summary", "failed");
+        await setJobStatus(statusId, "summary", "failed");
         return { success: false };
       }
       utterances.sort((a, b) => a.timestamp - b.timestamp);
@@ -304,14 +307,32 @@ export class SummaryWorker extends BaseWorker<
         );
       }
 
-      await setJobStatus(sessionId, "summary", "done");
-      await publishMeetingProcessed(meetingId, sessionId);
-      await cleanupMeetingStateKeys(meetingId, sessionId);
+      await setJobStatus(statusId, "summary", "done");
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM meeting_runtimes WHERE "meetingId"=${meetingId} FOR UPDATE`;
+        const latest = await tx.meetingStage.findFirst({
+          where: { meetingId, stage: "SUMMARY" },
+          orderBy: { revision: "desc" },
+          select: { revision: true },
+        });
+        if (latest?.revision !== revision) {
+          return;
+        }
+        await publishMeetingProcessed(meetingId, sessionId, revision);
+        if (revision === 1) {
+          await cleanupMeetingStateKeys(meetingId, sessionId);
+        }
+      });
 
       return { success: true };
     } catch (error) {
       this.log.error({ err: error, meetingId }, "Insights extraction failed");
-      await setJobStatus(sessionId, "summary", "failed");
+      const retries = (job.opts?.attempts ?? 1) - (job.attemptsMade ?? 0) - 1;
+      await setJobStatus(
+        statusId,
+        "summary",
+        retries > 0 ? "queued" : "failed"
+      );
       throw error;
     }
   }
@@ -385,13 +406,10 @@ export class SummaryWorker extends BaseWorker<
     const tasks = deduplicateItems(rawTasks);
     const openQuestions = deduplicateItems(rawQuestions);
     const commitments = await getSessionCommitments(orgId, sessionId);
-    const spoken = new Set(
-      commitments.map((c) => c.statement.trim().normalize("NFC").toLowerCase())
-    );
+    // The live ledger owns commitment status. A paraphrase from extraction
+    // cannot revive a superseded promise as a second, unversioned point.
     const importantPoints = deduplicateItems(rawPoints).filter(
-      (p) =>
-        p.category !== "COMMITMENT" ||
-        !spoken.has(p.content.trim().normalize("NFC").toLowerCase())
+      (p) => !commitments.length || p.category !== "COMMITMENT"
     );
 
     this.log.info(
@@ -434,16 +452,19 @@ export class SummaryWorker extends BaseWorker<
       return Number.isNaN(parsed.getTime()) ? null : parsed;
     };
 
-    const decisionsWithEmbeddings = await mapBatches(decisions, async (d) => ({
-      d,
-      embedding: await embed(`${d.title} ${d.content}`),
-    }));
+    const decisionsWithEmbeddings = await mapBatches(
+      revision === 1 ? decisions : [],
+      async (d) => ({
+        d,
+        embedding: await embed(`${d.title} ${d.content}`),
+      })
+    );
     const pointsWithEmbeddings = await mapBatches(
-      importantPoints,
+      revision === 1 ? importantPoints : [],
       async (p) => ({ p, embedding: await embed(p.content) })
     );
     const commitmentsWithEmbeddings = await mapBatches(
-      commitments,
+      revision === 1 ? commitments : [],
       async (c) => {
         const vector = getCommitmentEmbedding(c);
         return {

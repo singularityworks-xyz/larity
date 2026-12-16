@@ -17,6 +17,7 @@ const decisions = [{ title: "Existing signed contract", status: "ACTIVE" }];
 let savedBrief = null;
 let activeDecisionReads = 0;
 const fakeDb = {
+  $transaction: (callback) => callback(fakeDb),
   meeting: {
     findUnique: async () => ({
       id: meetingId,

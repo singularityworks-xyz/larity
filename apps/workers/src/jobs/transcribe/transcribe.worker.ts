@@ -162,6 +162,11 @@ export class TranscribeWorker extends BaseWorker<
     try {
       const result = await fetchAndTranscribeAudio(job.data);
       if (!result) {
+        const meeting = await prisma.meeting.findUnique({
+          where: { id: meetingId, client: { orgId } },
+          select: { speakerMappings: true },
+        });
+        await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
         await setJobStatus(sessionId, "transcribe", "done");
         return { success: true };
       }
@@ -253,27 +258,7 @@ export class TranscribeWorker extends BaseWorker<
         meetingId,
       });
 
-      if (meeting?.speakerMappings) {
-        const mappings = meeting.speakerMappings as Record<string, string>;
-        const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
-        for (const memberId of uniqueMemberIds) {
-          this.log.info(
-            { meetingId, clientMemberId: memberId },
-            "Chaining client persona extraction job"
-          );
-          await clientPersonaQueue.add(
-            "client.personaExtraction",
-            {
-              meetingId,
-              clientMemberId: memberId,
-            },
-            {
-              jobId: `client.personaExtraction-${meetingId}-${memberId}`,
-            }
-          );
-        }
-      }
-
+      await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
       await setJobStatus(sessionId, "transcribe", "done");
       return { success: true };
     } catch (error) {
@@ -283,6 +268,28 @@ export class TranscribeWorker extends BaseWorker<
     }
   }
 
+  private async enqueuePersonas(meetingId: string, speakerMappings: unknown) {
+    if (speakerMappings) {
+      const mappings = speakerMappings as Record<string, string>;
+      const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
+      for (const memberId of uniqueMemberIds) {
+        this.log.info(
+          { meetingId, clientMemberId: memberId },
+          "Chaining client persona extraction job"
+        );
+        await clientPersonaQueue.add(
+          "client.personaExtraction",
+          {
+            meetingId,
+            clientMemberId: memberId,
+          },
+          {
+            jobId: `client.personaExtraction-${meetingId}-${memberId}`,
+          }
+        );
+      }
+    }
+  }
   private async saveTranscriptToPostgres(
     meetingId: string,
     mergedUtterances: NormalizedUtterance[],
