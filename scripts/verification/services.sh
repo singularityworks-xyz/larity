@@ -9,3 +9,6 @@ queue=$("${stack[@]}" port queue 6379)
 storage=$("${stack[@]}" port storage 9000)
 curl --retry 20 --retry-connrefused --retry-delay 1 -fsS "http://$storage/health" >/dev/null
 bun scripts/verification/services.js "$database" "$queue" "$storage"
+export DATABASE_URL="postgresql://postgres:fixture@$database/postgres"
+(cd packages/db && bun run deploy)
+bun scripts/verification/domain.js

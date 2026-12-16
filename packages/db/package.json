@@ -19,6 +19,7 @@
     "./client": "./src/client.ts",
     "./prisma.config": "./prisma.config.ts",
     "./meeting-analysis.types": "./src/meeting-analysis.types.ts",
+    "./meeting-runtime": "./src/meeting-runtime.ts",
     "./redis": "./redis/index.ts",
     "./redis/keys": "./redis/keys.ts",
     "./redis/ttl": "./redis/ttl.ts"

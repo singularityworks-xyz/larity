@@ -69,7 +69,13 @@ export const ModelName = {
   PolicyGuardrail: 'PolicyGuardrail',
   Document: 'Document',
   Reminder: 'Reminder',
-  TranscriptUtterance: 'TranscriptUtterance'
+  TranscriptUtterance: 'TranscriptUtterance',
+  MeetingRuntime: 'MeetingRuntime',
+  RecordingSegment: 'RecordingSegment',
+  CanonicalTurn: 'CanonicalTurn',
+  TurnEvidence: 'TurnEvidence',
+  MeetingStage: 'MeetingStage',
+  MeetingOutbox: 'MeetingOutbox'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -399,6 +405,81 @@ export const TranscriptUtteranceScalarFieldEnum = {
 export type TranscriptUtteranceScalarFieldEnum = (typeof TranscriptUtteranceScalarFieldEnum)[keyof typeof TranscriptUtteranceScalarFieldEnum]
 
 
+export const MeetingRuntimeScalarFieldEnum = {
+  meetingId: 'meetingId',
+  state: 'state',
+  generation: 'generation',
+  owner: 'owner',
+  leaseUntil: 'leaseUntil',
+  endedAt: 'endedAt',
+  deleteBy: 'deleteBy',
+  revision: 'revision',
+  manifest: 'manifest'
+} as const
+
+export type MeetingRuntimeScalarFieldEnum = (typeof MeetingRuntimeScalarFieldEnum)[keyof typeof MeetingRuntimeScalarFieldEnum]
+
+
+export const RecordingSegmentScalarFieldEnum = {
+  meetingId: 'meetingId',
+  generation: 'generation',
+  channel: 'channel',
+  offsetSamples: 'offsetSamples',
+  lengthSamples: 'lengthSamples',
+  objectKey: 'objectKey',
+  gapReason: 'gapReason'
+} as const
+
+export type RecordingSegmentScalarFieldEnum = (typeof RecordingSegmentScalarFieldEnum)[keyof typeof RecordingSegmentScalarFieldEnum]
+
+
+export const CanonicalTurnScalarFieldEnum = {
+  meetingId: 'meetingId',
+  turnId: 'turnId',
+  revision: 'revision',
+  channel: 'channel',
+  offsetSamples: 'offsetSamples',
+  lengthSamples: 'lengthSamples',
+  speaker: 'speaker',
+  text: 'text'
+} as const
+
+export type CanonicalTurnScalarFieldEnum = (typeof CanonicalTurnScalarFieldEnum)[keyof typeof CanonicalTurnScalarFieldEnum]
+
+
+export const TurnEvidenceScalarFieldEnum = {
+  meetingId: 'meetingId',
+  turnId: 'turnId',
+  turnRevision: 'turnRevision',
+  factId: 'factId',
+  factVersion: 'factVersion'
+} as const
+
+export type TurnEvidenceScalarFieldEnum = (typeof TurnEvidenceScalarFieldEnum)[keyof typeof TurnEvidenceScalarFieldEnum]
+
+
+export const MeetingStageScalarFieldEnum = {
+  meetingId: 'meetingId',
+  revision: 'revision',
+  stage: 'stage',
+  attempts: 'attempts',
+  finishedAt: 'finishedAt'
+} as const
+
+export type MeetingStageScalarFieldEnum = (typeof MeetingStageScalarFieldEnum)[keyof typeof MeetingStageScalarFieldEnum]
+
+
+export const MeetingOutboxScalarFieldEnum = {
+  meetingId: 'meetingId',
+  revision: 'revision',
+  stage: 'stage',
+  availableAt: 'availableAt',
+  sentAt: 'sentAt'
+} as const
+
+export type MeetingOutboxScalarFieldEnum = (typeof MeetingOutboxScalarFieldEnum)[keyof typeof MeetingOutboxScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -413,6 +494,13 @@ export const NullableJsonNullValueInput = {
 } as const
 
 export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
