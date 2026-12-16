@@ -75,3 +75,22 @@ Each owner reports cumulative inference spend atomically to Redis. A later write
 Apply the additive commitment status migration before deploying control or workers. The initial summary stores revision drafts and fills empty record categories. Manual regeneration creates a new summary revision and preserves authoritative records. A generated summary is replaced only if the old one still matches the previous draft. Search indexing completes in a separate database stage within the same job. An indexing retry reuses the draft. Provider calls that fail before the draft commits can run again.
 
 A silent transcript finishes as partial. The outbox retains unfinished summary work independently of the audio deadline. Briefs cache shared prose against a fingerprint and project task ownership per authorized participant. A changed fingerprint invalidates the prose. Roll back on an idle stack with no pending jobs and retain the additive column and draft records.
+
+## Regional platform
+
+Target a private regional cluster with schedulable capacity in Mumbai zones asia-south1-a, b and c. Reserve enough compute and connection pool capacity for one zone to fail. CPU and memory requests are starting values pending load trials. Provide regional PostgreSQL with pgvector, automated backups and point-in-time recovery, persistent replicated Redis with no eviction, and encrypted regional object storage with versioning disabled for temporary audio. Require private connectivity, scoped identities, TLS, firewall controls and a deletion alarm independent of the worker. Verify provider regions and quotas before admission.
+
+Provide a namespace with a ghcr pull secret and separate larity-control, larity-realtime and larity-workers environment secrets matching the services. Give only larity-migration the schema owner DATABASE_URL. Set REALTIME_WS_URL to the public WSS root and match the release URLs. Expose only control port 3000 and edge port 8080 through a TLS gateway supporting four-hour upgrades. Disable query logging at every hop. Keep owner admin routes private. Route health checks to /health.
+
+1. Disable admission outside the cluster. Wait for live and draining meetings and in-flight work to finish. Capture a database restore point and the previous manifests, secrets versions and image digests.
+2. Export CONTROL_DIGEST, REALTIME_DIGEST and WORKERS_DIGEST as sha256 values from the same scanned Images build. Set KUBE_CONTEXT and NAMESPACE explicitly. Render the migration with bun infra/platform.js migrate. Review and apply that Job to the intended namespace and wait for Complete before continuing. Stop on failure.
+3. Set DATABASE_URL for read-only psql access to the same database. Run bash infra/rollout.sh. It checks for idle meetings before each slot and waits for readiness before proceeding. Keep admission disabled through the checks. For rollback run the same script with the previous digests and matching routing config and secrets. Retain additive schema changes. Never delete an owner service during an update.
+4. In staging lose one zone during a meeting. Check reconnection, generation fencing, acknowledged audio, gaps, recipient isolation and purge deadlines. Fail over each managed store. Restore a backup into an isolated network with outbound delivery and inference disabled. Compare meeting data and reviewed records, reconcile pending stages against actual object retention and record recovery time and lost writes. Rehearse rollback before opening admission.
+
+Linux Docker CI tests proxy routing and a disposable PostgreSQL dump and restore. It cannot certify a regional outage or managed backups. This branch creates no cloud resources.
+
+### Desktop signing
+
+Use protected version tags matching the desktop version. Store a base64 PFX and its password in WINDOWS_PFX and WINDOWS_PFX_PASSWORD. Provide the Developer ID certificate and notarization secrets named in release.yml. Set RELEASE_GPG_PRIVATE_KEY to a dedicated non-interactive armored signing key and RELEASE_GPG_FINGERPRINT to its uppercase public fingerprint as a repository variable. Publish the public key independently. Verify sha256sums.txt.asc with that trusted key before checking downloaded files. The Nix derivation ships as a release asset. Update the tracked copy through a reviewed PR.
+
+Verify real installations, OS permissions and capture on clean machines before distributing a release. The local signing drill uses a disposable key. No platform signing credentials were available for the rehearsal.

@@ -275,8 +275,17 @@ export class AudioStreamingClient {
     this.log.info("Connecting to", url.split("?")[0]);
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
+    const handshake = setTimeout(() => {
+      if (this.socket === ws && ws.readyState === WebSocket.CONNECTING) {
+        this.socket = null;
+        this.warning = "Realtime connection timed out. Reconnecting…";
+        this.scheduleReconnect();
+        ws.close();
+      }
+    }, 6000);
 
     ws.onopen = () => {
+      clearTimeout(handshake);
       this.log.info("WebSocket connected");
       if (this.socket === ws) {
         this.warning = "";
@@ -289,6 +298,7 @@ export class AudioStreamingClient {
     };
 
     ws.onclose = (event) => {
+      clearTimeout(handshake);
       this.log.info(`WebSocket closed (code: ${event.code})`);
       if (this.socket !== ws) {
         this.log.info("Ignoring close event from stale socket");
