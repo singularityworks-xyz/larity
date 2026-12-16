@@ -53,6 +53,9 @@ export function useAudioCapture({
         "audio_capture_status"
       );
       setStatus(nextStatus);
+      if (nextStatus.error) {
+        setWarning(`System audio unavailable: ${nextStatus.error}`);
+      }
       setIsStreamActive(nextStatus?.active ?? false);
     } catch (error) {
       setWarning(`Unable to read capture status: ${String(error)}`);
@@ -61,14 +64,17 @@ export function useAudioCapture({
   }, [setWarning]);
 
   const startCapture = useCallback(async (): Promise<void> => {
-    if (!sessionId) {
+    if (!sessionId || audioChannelRef.current) {
       return;
     }
 
+    const audioChannel = new Channel<ArrayBuffer>();
     try {
       streamingClient.connect(sessionId);
-      const audioChannel = new Channel<ArrayBuffer>();
       audioChannel.onmessage = (buffer) => {
+        if (audioChannelRef.current !== audioChannel) {
+          return;
+        }
         const frame = parseRawAudioFrame(buffer);
         if (!frame) {
           return;
@@ -78,6 +84,7 @@ export function useAudioCapture({
         counts.lastTs = frame.ts;
         streamingClient.handleRawAudioFrame(frame, sessionId);
       };
+      streamingClient.beginCapture();
       audioChannelRef.current = audioChannel;
       await invoke("audio_capture_start", {
         sessionId,
@@ -88,6 +95,9 @@ export function useAudioCapture({
       });
       await refreshStatus();
     } catch (error) {
+      if (audioChannelRef.current === audioChannel) {
+        audioChannelRef.current = null;
+      }
       const message = String(error);
       if (!message.includes("already running")) {
         setWarning(`Failed to start capture: ${message}`);

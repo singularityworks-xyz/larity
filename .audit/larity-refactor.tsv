@@ -1,3 +1,4 @@
 timestamp	phase	decision	why	evidence	result
 2026-12-16T05:24:31Z	verification	Separate main and Clef baselines	Adapter only present on PR 85	f8d9ea6 and f995210	15 main probes reproduce known failures
 2026-12-16T05:52:42Z	domain	Schedule cleanup during drain	A failed seal cannot orphan recordings	Disposable PostgreSQL claim and rollback test	Verified winner, takeover cursors, pending deletion guard and outbox
+2026-12-16T06:19:20Z	audio	Keep acknowledgements behind durable writes	A socket write can precede storage failure	Disposable object readback and database takeover	Replay and gap tests pass, physical device checks pending

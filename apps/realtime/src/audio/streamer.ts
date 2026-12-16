@@ -3,6 +3,7 @@ import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { createS3Client, getS3Config } from "@larity/infra/s3";
 import { createRealtimeLogger } from "../logger";
+import { AudioTimeline, type Gap } from "./timeline";
 
 const log = createRealtimeLogger("audio-streamer");
 
@@ -25,6 +26,7 @@ export interface AudioManifest {
     ch1: ChannelInfo;
   };
   codec: "pcm16";
+  gaps: Gap[];
   orgId: string;
   sampleRate: 16000;
   sessionId: string;
@@ -32,6 +34,7 @@ export interface AudioManifest {
 }
 
 export class AudioStreamer {
+  readonly timeline = new AudioTimeline();
   private readonly ch0Stream: PassThrough;
   private readonly ch1Stream: PassThrough;
   private readonly ch0Upload: Upload;
@@ -213,6 +216,7 @@ export class AudioStreamer {
       const ch1DurationMs = this.ch1StartedAt ? now - this.ch1StartedAt : 0;
 
       const manifest: AudioManifest = {
+        gaps: this.timeline.gaps,
         sessionId: this.sessionId,
         orgId: this.orgId,
         codec: "pcm16",

@@ -1,4 +1,5 @@
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import { encodeAudio } from "@larity/contracts/audio";
 import { serve, sleep } from "bun";
 import { AudioStreamingClient } from "../../apps/desktop/src/features/meetings/live/capture/audio-streaming.ts";
 
@@ -41,7 +42,7 @@ try {
           );
         }
       }
-      expected.push(Buffer.concat([Buffer.from([tag]), samples]));
+      expected.push(Buffer.from(encodeAudio(tag, i, ts, samples)));
       client.handleRawAudioFrame({ tag, ts, samples }, "fixture");
     }
   }

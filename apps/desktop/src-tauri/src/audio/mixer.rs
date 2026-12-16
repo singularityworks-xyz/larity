@@ -6,14 +6,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::ipc::{Channel, Response};
 use tokio::sync::Notify;
 
-/// Must match `packages/stt/src/deepgram/dual-channel-session.ts` (`WS_AUDIO_TAG_MIC` / `WS_AUDIO_TAG_SYS`).
+/// Low bits identify the mic or system audio channel.
 const WS_AUDIO_TAG_MIC: u8 = 0;
 const WS_AUDIO_TAG_SYS: u8 = 1;
+const SEQUENCED_FRAME_FLAG: u8 = 0x80;
 
-/// Frame layout: `[tag: u8][ts: u64 LE][linear16 LE samples…]`.
-/// `sessionId` is intentionally absent — the client knows it. `ts` (first
-/// audio frame) anchors `audio_stream_start` and per-frame metrics.
-pub const FRAME_HEADER_LEN: usize = 1 + 8;
+/// Native frame: `[0x80 | channel][timestamp_ms: u64 LE][sequence: u32 LE][PCM16 LE…]`.
+pub const FRAME_HEADER_LEN: usize = 1 + 8 + 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceType {
@@ -36,11 +35,14 @@ pub struct MixerMessage {
     pub samples: Vec<i16>,
 }
 
-pub fn build_tagged_frame(tag: u8, timestamp_ms: u64, samples: &[i16]) -> Vec<u8> {
+fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]) -> Vec<u8> {
     let mut payload = Vec::with_capacity(FRAME_HEADER_LEN + samples.len() * 2);
-    payload.push(tag);
+    payload.push(SEQUENCED_FRAME_FLAG | tag);
     payload
         .write_u64::<LittleEndian>(timestamp_ms)
+        .expect("Vec write cannot fail");
+    payload
+        .write_u32::<LittleEndian>(sequence)
         .expect("Vec write cannot fail");
     for &sample in samples {
         payload
@@ -68,10 +70,15 @@ pub struct BoundedMixerQueue {
 }
 
 struct SharedQueue {
-    frames: Mutex<VecDeque<MixerMessage>>,
+    state: Mutex<QueueState>,
     notify: Notify,
     dropped: Arc<AtomicU64>,
     closed: AtomicBool,
+}
+
+struct QueueState {
+    frames: VecDeque<(u32, MixerMessage)>,
+    next_sequence: [u32; 2],
 }
 
 pub const MIXER_CHANNEL_CAPACITY: usize = 16;
@@ -80,7 +87,10 @@ impl BoundedMixerQueue {
     fn new() -> Self {
         Self {
             shared: Arc::new(SharedQueue {
-                frames: Mutex::new(VecDeque::with_capacity(MIXER_CHANNEL_CAPACITY)),
+                state: Mutex::new(QueueState {
+                    frames: VecDeque::with_capacity(MIXER_CHANNEL_CAPACITY),
+                    next_sequence: [0; 2],
+                }),
                 notify: Notify::new(),
                 dropped: Arc::new(AtomicU64::new(0)),
                 closed: AtomicBool::new(false),
@@ -89,12 +99,15 @@ impl BoundedMixerQueue {
     }
 
     pub fn send_drop_oldest(&self, msg: MixerMessage) {
-        let mut frames = self.shared.frames.lock().expect("mixer queue lock");
-        if frames.len() >= MIXER_CHANNEL_CAPACITY {
-            frames.pop_front();
+        let mut state = self.shared.state.lock().expect("mixer queue lock");
+        let next = &mut state.next_sequence[usize::from(msg.source.wire_tag())];
+        let sequence = *next;
+        *next = sequence.wrapping_add(1);
+        if state.frames.len() >= MIXER_CHANNEL_CAPACITY {
+            state.frames.pop_front();
             self.shared.dropped.fetch_add(1, Ordering::Relaxed);
         }
-        frames.push_back(msg);
+        state.frames.push_back((sequence, msg));
         self.shared.notify.notify_one();
     }
 
@@ -114,13 +127,14 @@ impl BoundedMixerQueue {
     pub fn is_closed(&self) -> bool {
         self.shared.closed.load(Ordering::Acquire)
     }
+}
 
-    #[cfg(test)]
-    fn drain_for_test(&self) -> Vec<MixerMessage> {
-        self.shared
-            .frames
+impl SharedQueue {
+    fn drain_frames(&self) -> Vec<(u32, MixerMessage)> {
+        self.state
             .lock()
             .expect("mixer queue lock")
+            .frames
             .drain(..)
             .collect()
     }
@@ -163,12 +177,7 @@ impl Drop for AudioMixer {
 
 async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Response>) {
     loop {
-        let batch: Vec<MixerMessage> = shared
-            .frames
-            .lock()
-            .expect("mixer queue lock")
-            .drain(..)
-            .collect();
+        let batch = shared.drain_frames();
         if batch.is_empty() {
             if shared.closed.load(Ordering::Acquire) {
                 return;
@@ -176,8 +185,13 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
             shared.notify.notified().await;
             continue;
         }
-        for msg in batch {
-            let payload = build_tagged_frame(msg.source.wire_tag(), msg.timestamp_ms, &msg.samples);
+        for (sequence, msg) in batch {
+            let payload = build_tagged_frame(
+                msg.source.wire_tag(),
+                msg.timestamp_ms,
+                sequence,
+                &msg.samples,
+            );
             let _ = on_audio_frame.send(Response::new(payload));
         }
     }
@@ -223,11 +237,18 @@ mod tests {
             samples: vec![0; 8],
         });
         assert_eq!(queue.dropped_count(), 2);
-        let drained = queue.drain_for_test();
+        let drained = queue.shared.drain_frames();
         assert_eq!(drained.len(), MIXER_CHANNEL_CAPACITY);
-        assert_eq!(drained[0].source, SourceType::Mic);
-        assert_eq!(drained[MIXER_CHANNEL_CAPACITY - 2].timestamp_ms, 2);
-        assert_eq!(drained[MIXER_CHANNEL_CAPACITY - 1].timestamp_ms, 3);
+        assert_eq!((drained[0].0, drained[0].1.source), (2, SourceType::Mic));
+        let last = &drained[MIXER_CHANNEL_CAPACITY - 2..];
+        assert_eq!((last[0].0, last[0].1.timestamp_ms), (0, 2));
+        assert_eq!((last[1].0, last[1].1.timestamp_ms), (1, 3));
+
+        queue.send_drop_oldest(test_message(SourceType::Mic));
+        queue.send_drop_oldest(test_message(SourceType::Sys));
+        let after_drain = queue.shared.drain_frames();
+        assert_eq!(after_drain[0].0, MIXER_CHANNEL_CAPACITY as u32);
+        assert_eq!(after_drain[1].0, 2);
     }
 
     #[test]
@@ -238,22 +259,31 @@ mod tests {
             queue.send_drop_oldest(test_message(SourceType::Sys));
         }
         assert_eq!(queue.dropped_count(), 5);
-        let drained = queue.drain_for_test();
+        let drained = queue.shared.drain_frames();
         assert_eq!(drained.len(), MIXER_CHANNEL_CAPACITY);
-        assert_eq!(drained[MIXER_CHANNEL_CAPACITY - 1].source, SourceType::Sys);
+        assert_eq!(
+            drained[MIXER_CHANNEL_CAPACITY - 1].1.source,
+            SourceType::Sys
+        );
     }
 
     #[test]
     fn tagged_frame_layout_round_trips() {
-        let samples = [0i16, 1, -1, i16::MAX, i16::MIN];
-        let frame = build_tagged_frame(WS_AUDIO_TAG_SYS, 0x0102030405060708, &samples);
-        assert_eq!(frame.len(), FRAME_HEADER_LEN + samples.len() * 2);
-        assert_eq!(frame[0], WS_AUDIO_TAG_SYS);
+        let mut samples = [0i16; 512];
+        samples[..5].copy_from_slice(&[0, 1, -1, i16::MAX, i16::MIN]);
+        let frame = build_tagged_frame(WS_AUDIO_TAG_SYS, 0x0102030405060708, 0x11223344, &samples);
+        assert_eq!(frame.len(), 1037);
+        assert_eq!(frame[0], 0x81);
+        assert_eq!(
+            build_tagged_frame(WS_AUDIO_TAG_MIC, 0, 0, &samples)[0],
+            0x80
+        );
         assert_eq!(
             u64::from_le_bytes(frame[1..9].try_into().unwrap()),
             0x0102030405060708
         );
-        let decoded: Vec<i16> = frame[9..]
+        assert_eq!(&frame[9..13], &[0x44, 0x33, 0x22, 0x11]);
+        let decoded: Vec<i16> = frame[13..]
             .as_chunks::<2>()
             .0
             .iter()

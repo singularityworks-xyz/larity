@@ -37,7 +37,9 @@ export async function closeStreamer(
 
   try {
     const manifest = await streamer.end();
-    streamers.delete(sessionId);
+    if (streamers.get(sessionId) === streamer) {
+      streamers.delete(sessionId);
+    }
     log.info({ sessionId }, "AudioStreamer removed from registry");
     return manifest;
   } catch (error) {

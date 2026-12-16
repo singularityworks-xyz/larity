@@ -12,3 +12,4 @@ bun scripts/verification/services.js "$database" "$queue" "$storage"
 export DATABASE_URL="postgresql://postgres:fixture@$database/postgres"
 (cd packages/db && bun run deploy)
 bun scripts/verification/domain.js
+bun scripts/verification/recording.js "$storage"

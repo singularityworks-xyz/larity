@@ -13,6 +13,7 @@ import {
   isActiveConnection,
   removeConnection,
 } from "../sessions/session";
+import { waitForHost } from "./reconnect";
 import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-close");
@@ -29,6 +30,10 @@ export function onClose(
   // session. Capture identity before removal, since removal deletes it.
   const wasActive = isActiveConnection(sessionId, userId, ws);
 
+  if (wasActive && role === "host" && code !== 1000) {
+    waitForHost(ws, () => onClose(ws, 1000, "host reconnect timeout"));
+    return;
+  }
   const sessionRemoved = removeConnection(sessionId, userId, ws);
 
   if (sessionRemoved) {

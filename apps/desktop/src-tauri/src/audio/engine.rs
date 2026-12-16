@@ -188,6 +188,8 @@ fn run_capture_worker(
 }
 
 pub struct CaptureHandles {
+    #[cfg(target_os = "macos")]
+    pub mac_capture: Option<super::macos_capture::SystemCapture>,
     pub _mic_stream: Option<Stream>,
     pub _sys_stream: Option<Stream>,
     pub _mic_worker: Option<StreamWorker>,
@@ -392,6 +394,8 @@ pub fn start_capture(
 
     mic_stream.play().map_err(|e| e.to_string())?;
 
+    #[cfg(target_os = "macos")]
+    let mut mac_capture = None;
     let mut sys_stream = None;
     let mut sys_worker = None;
     let mut sys_task = None;
@@ -408,8 +412,26 @@ pub fn start_capture(
                     let task = crate::audio::linux_capture::start_linux_sys_capture(m.queue())?;
                     sys_task = Some(task);
                 }
+            } else if cfg!(target_os = "macos") {
+                #[cfg(target_os = "macos")]
+                {
+                    let ring = Arc::new(SpscRing::new(RING_CAPACITY));
+                    let worker = StreamWorker::spawn(WorkerParams {
+                        amplitude: amplitude.clone(),
+                        app: app.clone(),
+                        is_mic: false,
+                        mixer: Some(m.clone()),
+                        name: "larity-sys-capture",
+                        processor: AudioProcessor::new(48000, 1),
+                        ring: ring.clone(),
+                        running: Arc::new(AtomicBool::new(true)),
+                        source: SourceType::Sys,
+                    });
+                    mac_capture = Some(super::macos_capture::start(ring, worker.thread_handle())?);
+                    sys_worker = Some(worker);
+                }
             } else {
-                // macOS / Windows fallback to loopback with cpal
+                // WASAPI loopback uses the output device's mix format.
                 let sys_device = host
                     .default_output_device()
                     .ok_or("No default output device available for loopback")?;
@@ -480,6 +502,8 @@ pub fn start_capture(
     }
 
     Ok(CaptureHandles {
+        #[cfg(target_os = "macos")]
+        mac_capture,
         _mic_stream: Some(mic_stream),
         _sys_stream: sys_stream,
         _mic_worker: Some(mic_worker),

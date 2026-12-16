@@ -273,3 +273,52 @@ describe("flush on open and timer (P4.9)", () => {
     client.disconnect();
   });
 });
+
+test("only committed audio is discarded on reconnect, and STT retains the original anchor", async () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({ wsBaseUrl: "ws://localhost:9001" });
+  client.connect("s");
+  const first = manualSockets[0];
+  first?.open();
+  for (let i = 0; i < 3; i++) {
+    client.handleRawAudioFrame(
+      { tag: 0, ts: 1000 + 32 * i, sequence: i, samples: new Uint8Array(1024) },
+      "s"
+    );
+  }
+  first?.onmessage?.({
+    data: JSON.stringify({
+      type: "audio_recorded",
+      channel: 0,
+      nextSequence: 1,
+    }),
+  });
+  first?.onmessage?.({
+    data: JSON.stringify({
+      type: "audio_received",
+      channel: 0,
+      nextSequence: 3,
+    }),
+  });
+  first?.onclose?.({ code: 1006 });
+  client.handleRawAudioFrame(
+    { tag: 0, ts: 1096, sequence: 3, samples: new Uint8Array(1024) },
+    "s"
+  );
+  client.connect("s");
+  const second = manualSockets[1];
+  second?.open();
+  expect(
+    second?.sent.map((d) =>
+      d instanceof Uint8Array
+        ? new DataView(d.buffer, d.byteOffset).getUint32(9, true)
+        : "anchor"
+    )
+  ).toEqual([1, 2, 3]);
+  expect(await client.drain()).toBe(true);
+  expect(JSON.parse(String(second?.sent[3]))).toMatchObject({
+    type: "audio_end",
+    nextSequence: [4, 0],
+  });
+  client.disconnect();
+});

@@ -268,13 +268,17 @@ export function MeetingPage() {
 
     setIsBusy(true);
     try {
+      await stopCapture();
       if (isHost) {
+        const complete = await streamingClient.drain();
+        if (!complete) {
+          setWarning(streamingClient.getWarning());
+        }
         await api.post("/meeting-session/end", {
           sessionId,
           reason: "user_ended",
         });
       }
-      await stopCapture();
     } catch (error) {
       setWarning(
         error instanceof Error

@@ -11,6 +11,7 @@ import {
   getSession,
   removeConnection,
 } from "../sessions/session";
+import { resumeHost } from "./reconnect";
 import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-open");
@@ -19,6 +20,7 @@ export function onOpen(ws: RealtimeSocket): void {
   const data = ws.data;
   const { sessionId, userId, role } = data;
 
+  const resumed = role === "host" && resumeHost(sessionId);
   addConnection(sessionId, ws);
 
   const session = getSession(sessionId);
@@ -62,7 +64,7 @@ export function onOpen(ws: RealtimeSocket): void {
 
   log.info({ sessionId, userId, role }, "Connection established");
 
-  if (isFirstConnection) {
+  if (isFirstConnection && !resumed) {
     publishSessionStart({
       sessionId,
       ts: data.connectedAt,

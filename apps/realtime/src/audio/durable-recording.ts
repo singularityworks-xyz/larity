@@ -1,0 +1,174 @@
+import {
+  type Channel,
+  frameBytes,
+  frameSamples,
+} from "@larity/contracts/audio";
+import {
+  type Lease,
+  recordingCheckpoint,
+  recordSegment,
+} from "@larity/db/meeting-runtime";
+import { PutObjectCommand, type S3Client } from "@larity/infra/s3";
+
+const batchFrames = 128;
+const maxPendingBatches = 8;
+
+export async function openRecording(
+  lease: Lease,
+  client: S3Client,
+  bucket: string,
+  onRecorded: (channel: Channel, nextSequence: number) => void
+) {
+  const checkpoint = await recordingCheckpoint(lease);
+  if (!checkpoint) {
+    throw new Error("No active recording lease");
+  }
+  const channel = (id: Channel, offset: bigint) =>
+    new ChannelWriter(
+      { id, lease, client, bucket, onRecorded },
+      Number(offset)
+    );
+  const channels = [
+    channel(0, checkpoint.mic),
+    channel(1, checkpoint.system),
+  ] as const;
+  return {
+    append(id: Channel, sequence: number, pcm: Uint8Array) {
+      return channels[id].append(sequence, pcm);
+    },
+    async flush(): Promise<[number, number]> {
+      return await Promise.all([channels[0].flush(), channels[1].flush()]);
+    },
+  };
+}
+
+interface Destination {
+  bucket: string;
+  client: S3Client;
+  id: Channel;
+  lease: Lease;
+  onRecorded: (channel: Channel, nextSequence: number) => void;
+}
+
+class ChannelWriter {
+  private readonly destination: Destination;
+  private next: number;
+  private frames: Buffer[] = [];
+  private queue = Promise.resolve();
+  private pending = 0;
+  private failure: Error | null = null;
+
+  constructor(destination: Destination, offset: number) {
+    if (!Number.isSafeInteger(offset) || offset % frameSamples !== 0) {
+      throw new Error("Invalid recording cursor");
+    }
+    this.destination = destination;
+    this.next = offset / frameSamples;
+  }
+  append(sequence: number, pcm: Uint8Array) {
+    if (this.failure) {
+      throw this.failure;
+    }
+    if (
+      !Number.isSafeInteger(sequence) ||
+      sequence < 0 ||
+      sequence > 0xff_ff_ff_ff ||
+      pcm.length !== frameBytes
+    ) {
+      throw new Error("Invalid recording frame");
+    }
+    if (sequence < this.next) {
+      return false;
+    }
+    if (sequence > this.next) {
+      this.enqueue(sequence - this.next);
+      this.next = sequence;
+    }
+    this.frames.push(Buffer.from(pcm));
+    this.next++;
+    if (this.frames.length === batchFrames) {
+      this.enqueue(0);
+    }
+    return true;
+  }
+  async flush() {
+    this.enqueue(0);
+    const end = this.next * frameSamples;
+    await this.queue;
+    if (this.failure) {
+      throw this.failure;
+    }
+    return end;
+  }
+  private enqueue(missing: number) {
+    if (!(this.frames.length || missing)) {
+      return;
+    }
+    if (this.pending >= maxPendingBatches) {
+      this.failure = new Error(
+        "Recording storage stalled. Resume from durable cursor."
+      );
+      throw this.failure;
+    }
+    const start = this.next - this.frames.length;
+    const bytes = Buffer.concat(this.frames);
+    this.frames = [];
+    this.pending++;
+    this.queue = this.queue
+      .then(async () => {
+        if (this.failure) {
+          return;
+        }
+        const next = await this.write(start, bytes, missing);
+        this.destination.onRecorded(this.destination.id, next);
+      })
+      .catch((error: unknown) => {
+        this.failure =
+          error instanceof Error ? error : new Error("Recording commit failed");
+      })
+      .finally(() => {
+        this.pending--;
+      });
+  }
+
+  private async write(start: number, body: Buffer, missing: number) {
+    const { lease, id: channel, bucket, client } = this.destination;
+    const end = start + body.length / frameBytes;
+    if (body.length) {
+      const objectKey = `${lease.orgId}/${lease.meetingId}/${lease.generation}/${channel}/${start}-${crypto.randomUUID()}.pcm16`;
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+          Body: body,
+          IfNoneMatch: "*",
+          ContentType: "application/octet-stream",
+        }),
+        { abortSignal: AbortSignal.timeout(10_000) }
+      );
+      const recorded = await recordSegment(lease, {
+        kind: "audio",
+        objectKey,
+        channel,
+        offsetSamples: BigInt(start * frameSamples),
+        lengthSamples: body.length / 2,
+      });
+      if (!recorded) {
+        throw new Error("Recording ownership changed");
+      }
+    }
+    if (missing) {
+      const recorded = await recordSegment(lease, {
+        kind: "gap",
+        reason: "missing capture frames",
+        channel,
+        offsetSamples: BigInt(end * frameSamples),
+        lengthSamples: missing * frameSamples,
+      });
+      if (!recorded) {
+        throw new Error("Gap ownership changed");
+      }
+    }
+    return end + missing;
+  }
+}
