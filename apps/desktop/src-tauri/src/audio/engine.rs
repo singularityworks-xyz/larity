@@ -398,6 +398,9 @@ pub fn start_capture(
     let mut mac_capture = None;
     let mut sys_stream = None;
     let mut sys_worker = None;
+    #[cfg(not(target_os = "linux"))]
+    let sys_task = None;
+    #[cfg(target_os = "linux")]
     let mut sys_task = None;
     let mut sys_error: Option<String> = None;
 
