@@ -13,6 +13,7 @@
     "@types/node": "^26.0.1"
   },
   "dependencies": {
+    "@larity/contracts": "workspace:*",
     "@aws-sdk/client-s3": "^3.1075.0",
     "@aws-sdk/lib-storage": "^3.1075.0",
     "@larity/db": "workspace:*",

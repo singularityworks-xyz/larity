@@ -7,6 +7,8 @@ pub mod amplitude;
 pub mod engine;
 #[cfg(target_os = "linux")]
 pub mod linux_capture;
+#[cfg(target_os = "macos")]
+pub mod macos_capture;
 pub mod mixer;
 pub mod processor;
 pub mod ring;

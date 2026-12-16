@@ -30,3 +30,19 @@ The database owns each runtime and its generation. Control authenticates the cal
 Record immutable segments or explicit gaps in order. A drain records the end time and schedules cleanup five minutes before the three-hour deadline. Sealing checks both channel lengths and commits their processing jobs in the same transaction. A failed seal retains the cleanup job. Parent deletion waits for the purge to finish. The dispatcher must load organization identity from the meeting's client and use the meeting, revision and stage as its idempotency key.
 
 This schema is additive. Existing routes keep their current behavior until the live runtime cutover. Roll back the application by leaving the new tables in place. Do not enable admission to the new runtime until its outbox consumer, recovery loop and deletion monitor are live.
+
+## Audio transport verification
+
+The native mixer assigns each 512-sample frame a per-channel sequence before queue admission. The desktop retains about 30 seconds of dual-channel audio for replay. The server ignores repeated frames and records missing ranges in samples. The transitional streamer sends no durable acknowledgements. Only enable acknowledgements when the live owner uses the segment writer and the batch reader consumes that manifest. Roll back the desktop and realtime together if the protocol needs to revert.
+
+The accelerated timeline test processes 900,000 frames across two channels. It checks cursor arithmetic and duplicate handling. It does not measure elapsed-time stability. The disposable storage test verifies object readback, gap persistence and rejection of a stale writer.
+
+Before live admission, record the OS version, devices, channel samples, gaps and visible errors for each row. CI compilation and unit tests cover only part of this matrix.
+
+| Platform | System audio source | Physical acceptance |
+| --- | --- | --- |
+| Windows | WASAPI loopback | Pending |
+| Linux | PulseAudio or PipeWire monitor | Pending |
+| macOS | ScreenCaptureKit | Pending |
+
+On each platform use consented test audio on speakers and a headset. Verify isolated microphone and system tones, deny then grant permissions, unplug and switch devices, sleep and resume, interrupt the network for 5 and 45 seconds, then stop during replay. Compare both channel timelines to the known inputs. Require every missing range to be reported, no duplicate samples, a visible error on unavailable capture and no capture continuing after stop.

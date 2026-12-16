@@ -6,7 +6,7 @@ import {
   publishVadSignal,
 } from "../events/redis/publisher";
 import { createRealtimeLogger } from "../logger";
-import { updateLastFrameTs } from "../sessions/session";
+import { isActiveConnection, updateLastFrameTs } from "../sessions/session";
 import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-message");
@@ -50,6 +50,7 @@ function handleVadMessage(
 function handleParsedVadPayload(
   payload: {
     type: string;
+    nextSequence?: unknown;
     clientSendTs?: number;
     ts?: number;
     clientTs?: number;
@@ -59,7 +60,16 @@ function handleParsedVadPayload(
   ts: number,
   role?: "host" | "participant"
 ): void {
+  if (payload.type === "audio_end") {
+    if (role === "host") {
+      getStreamer(sessionId)?.timeline.finish(payload.nextSequence);
+    }
+    return;
+  }
   if (payload.type === "audio_stream_start") {
+    if (role !== "host") {
+      return;
+    }
     const { clientTs, clientSendTs } = payload;
     if (
       Number.isFinite(clientTs) &&
@@ -168,6 +178,9 @@ export function onMessage(
 ): void {
   const data = ws.data;
   const { sessionId, role, userId } = data;
+  if (!isActiveConnection(sessionId, userId, ws)) {
+    return;
+  }
   const ts = Date.now();
 
   if (
@@ -198,5 +211,37 @@ export function onMessage(
     return;
   }
 
-  handleBinaryFrame(message, sessionId, ts);
+  if (message[0] === 128 || message[0] === 129) {
+    handleSequencedAudio(ws, message, ts);
+    return;
+  }
+  if (message[0] === 0 || message[0] === 1) {
+    handleBinaryFrame(message, sessionId, ts);
+  }
+}
+
+function handleSequencedAudio(
+  ws: RealtimeSocket,
+  bytes: Uint8Array,
+  ts: number
+) {
+  const { sessionId } = ws.data;
+  const recorder = getStreamer(sessionId);
+  if (!recorder || recorder.done) {
+    ws.close();
+    return;
+  }
+  const packet = recorder.timeline.accept(bytes);
+  if (!packet) {
+    ws.close();
+    return;
+  }
+  if (packet.kind === "audio") {
+    const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
+    tagged[0] = packet.channel;
+    tagged.set(packet.pcm, 1);
+    handleBinaryFrame(tagged, sessionId, ts);
+  }
+  // A stream write does not prove durability. Only the segment writer
+  // may advance the desktop's replay cursor after committing storage.
 }

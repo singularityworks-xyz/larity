@@ -51,10 +51,8 @@ check(
   "gap",
   binaryFrames + dropped === 34 &&
     (dropped === 0 || control.includes("audio_gap")),
-  false,
+  true,
   true
 );
-if (process.env.VERIFY_TARGET !== "1") {
-  strictEqual(binaryFrames, 2);
-  strictEqual(dropped, 32);
-}
+strictEqual(binaryFrames, 34);
+strictEqual(dropped, 0);

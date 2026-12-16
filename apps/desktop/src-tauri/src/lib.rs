@@ -257,7 +257,10 @@ async fn audio_capture_start(
 
     *state.stop_tx.lock().await = Some(tx);
     *state.current_session.lock().await = Some(session_id);
-    *state.sys_active.lock().await = handles._sys_stream.is_some() || handles.sys_task.is_some();
+    let active = handles._sys_stream.is_some() || handles.sys_task.is_some();
+    #[cfg(target_os = "macos")]
+    let active = active || handles.mac_capture.is_some();
+    *state.sys_active.lock().await = active;
     *state.sys_error.lock().await = handles.sys_error.clone();
     *state.mixer_drops.lock().await = handles._mixer.as_ref().map(|m| m.dropped_handle());
     *is_capturing = true;
@@ -301,7 +304,7 @@ async fn audio_capture_status(
     let base_backend = if cfg!(target_os = "windows") {
         "wasapi"
     } else if cfg!(target_os = "macos") {
-        "screencapturekit-fallback"
+        "screencapturekit"
     } else {
         "alsa-monitor"
     };

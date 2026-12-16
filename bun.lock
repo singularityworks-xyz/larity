@@ -46,6 +46,7 @@
       "name": "@larity/desktop",
       "version": "0.1.0",
       "dependencies": {
+        "@larity/contracts": "workspace:*",
         "@fontsource/geist-mono": "^5.2.8",
         "@fontsource/geist-sans": "^5.2.5",
         "@fontsource/manrope": "^5.2.8",
@@ -109,6 +110,7 @@
       "dependencies": {
         "@aws-sdk/client-s3": "^3.1075.0",
         "@aws-sdk/lib-storage": "^3.1075.0",
+        "@larity/contracts": "workspace:*",
         "@larity/db": "workspace:*",
         "@larity/infra": "workspace:*",
         "@larity/jobs": "workspace:*",

@@ -1,4 +1,5 @@
 import { mock } from "bun:test";
+import { strictEqual } from "node:assert/strict";
 import { resolveSync as bunResolveSync, sleep as bunSleep } from "bun";
 import { check } from "../check.js";
 
@@ -95,6 +96,9 @@ console.log(
 check(
   "recorder",
   [jobs.length, Boolean(getStreamer("s"))],
-  [1, false],
+  [0, true],
   [0, true]
 );
+
+strictEqual(uploads.length, 2);
+strictEqual(pub.includes("realtime.session.end"), false);
