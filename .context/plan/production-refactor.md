@@ -46,3 +46,11 @@ Before live admission, record the OS version, devices, channel samples, gaps and
 | macOS | ScreenCaptureKit | Pending |
 
 On each platform use consented test audio on speakers and a headset. Verify isolated microphone and system tones, deny then grant permissions, unplug and switch devices, sleep and resume, interrupt the network for 5 and 45 seconds, then stop during replay. Compare both channel timelines to the known inputs. Require every missing range to be reported, no duplicate samples, a visible error on unavailable capture and no capture continuing after stop.
+
+## Live runtime cutover
+
+Deploy the runtime session migration first. Update Control, Realtime, the desktop and workers together on an idle prelaunch stack. The standalone meeting-mode container has been removed. Realtime now needs the database, speech and inference configuration. Route WebSocket upgrades consistently by sessionId across the full replica set. Keep tickets out of access logs and telemetry. A replica without the owner rejects participant connections. The host may reclaim an expired lease after 15 seconds. Multi-replica routing and zone loss require the platform drill before promotion.
+
+Control issues a user and role specific socket ticket and reserves the meeting after checking host eligibility. The host connection acquires the recording lease. The waiting room has the session lifetime of four hours. Established owners allow a 30-second interruption. A five-second recovery scan retries abandoned drains. Local STT and VAD delivery replace the standalone subscriber. The owner waits for the last speech delivery, ledger snapshot and recording flush before sealing. The worker reads both channels in bounded batches and retains each successful channel result for retry. The dispatcher pairs the channel stages in one job and independently schedules cleanup. The deletion worker verifies the prefix is empty before recording completion.
+
+Run scripts/verification/services.sh to test the real local WebSocket with the provider adapter stubbed, database, queue and object storage. Roll back only on an idle stack after checking for unsealed recordings and pending deletion jobs. Retain the new worker until all cleanup jobs finish. No old desktop protocol is supported.

@@ -1,0 +1,104 @@
+import { prisma } from "@larity/db/client";
+import { audioCleanupQueue, transcribeQueue } from "@larity/jobs";
+import { rootLogger } from "../logger";
+
+interface Dispatch {
+  meetingId: string;
+  orgId: string;
+  revision: number;
+  sessionId: string;
+  stage: "CLEANUP" | "TRANSCRIBE_MIC";
+}
+
+// Each pair of channel stages feeds one reconciliation job. Keep the outbox
+// until worker completion so a Redis restart cannot lose accepted work.
+async function reserve() {
+  return await prisma.$queryRaw<Dispatch[]>`
+ WITH due AS (
+ SELECT o."meetingId", o.revision, o.stage, r."sessionId", c."orgId"
+ FROM meeting_outbox o JOIN meeting_stages t USING ("meetingId",revision,stage)
+ JOIN meeting_runtimes r ON r."meetingId"=o."meetingId"
+ JOIN meetings m ON m.id=r."meetingId" JOIN clients c ON c.id=m."clientId"
+ WHERE t."finishedAt" IS NULL AND r."sessionId" IS NOT NULL
+ AND o.stage IN ('CLEANUP','TRANSCRIBE_MIC')
+ AND (o.stage='CLEANUP' OR (t.attempts < 3 AND r."deleteBy">clock_timestamp()+interval '5 minutes'))
+ AND o."availableAt"<=clock_timestamp()
+ ORDER BY o."availableAt" LIMIT 25 FOR UPDATE OF o SKIP LOCKED
+ )
+ UPDATE meeting_outbox o SET "availableAt"=clock_timestamp()+interval '30 seconds'
+ FROM due WHERE o."meetingId"=due."meetingId" AND o.revision=due.revision AND o.stage=due.stage
+ RETURNING due.*`;
+}
+
+async function enqueue(row: Dispatch) {
+  const { sessionId, meetingId, orgId, revision, stage } = row;
+  const cleanup = stage === "CLEANUP";
+  const queue = cleanup ? audioCleanupQueue : transcribeQueue;
+  const jobId = `${meetingId}-${revision}-${stage}`;
+  const data = {
+    sessionId,
+    meetingId,
+    orgId,
+    s3Prefix: `${orgId}/${meetingId}`,
+  };
+  const existing = await queue.getJob(jobId);
+  if (existing) {
+    if (await existing.isFailed()) {
+      await existing.retry();
+    } else {
+      return;
+    }
+  } else {
+    await queue.add(cleanup ? "audio.cleanup" : "meeting.transcribe", data, {
+      jobId,
+      removeOnComplete: { age: 3600 },
+    });
+  }
+  const where = {
+    meetingId,
+    revision,
+    stage: {
+      in: cleanup
+        ? ["CLEANUP" as const]
+        : ["TRANSCRIBE_MIC" as const, "TRANSCRIBE_SYSTEM" as const],
+    },
+  };
+  await prisma.$transaction([
+    prisma.meetingOutbox.updateMany({ where, data: { sentAt: new Date() } }),
+    prisma.meetingStage.updateMany({
+      where,
+      data: { attempts: { increment: 1 } },
+    }),
+  ]);
+}
+
+export async function dispatchDue() {
+  const rows = await reserve();
+  await Promise.all(
+    rows.map((row) =>
+      enqueue(row).catch((err) => {
+        rootLogger.error(
+          { err, meetingId: row.meetingId, stage: row.stage },
+          "Meeting handoff failed"
+        );
+      })
+    )
+  );
+  return rows.length;
+}
+
+export function startDispatcher() {
+  let running: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    running ??= dispatchDue()
+      .then(() => undefined)
+      .catch((err) => rootLogger.error({ err }, "Meeting outbox scan failed"))
+      .finally(() => {
+        running = undefined;
+      });
+  }, 1000);
+  return async () => {
+    clearInterval(timer);
+    await running;
+  };
+}

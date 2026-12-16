@@ -4,6 +4,11 @@ import {
   env as sttEnv,
   validateEnv as validateSttEnv,
 } from "@larity/stt";
+import { subscribeLocalEvents } from "@larity/stt/local-events";
+import {
+  startMeetingModeService,
+  shutdown as stopMeetingModeService,
+} from "meeting-mode";
 
 if (!process.env.DEEPGRAM_API_KEY && sttEnv.DEEPGRAM_API_KEY) {
   process.env.DEEPGRAM_API_KEY = sttEnv.DEEPGRAM_API_KEY;
@@ -13,13 +18,17 @@ if (!process.env.REDIS_URL && sttEnv.REDIS_URL) {
   process.env.REDIS_URL = sttEnv.REDIS_URL;
 }
 
+import { startRecovery } from "./audio/registry";
 import { env } from "./env";
+import { handleSttChannel } from "./events/redis/stt-forwarding";
 import { startSubscriber, stopSubscriber } from "./events/redis/subscriber";
 import { rootLogger } from "./logger";
 import { startServer, stopServer } from "./server";
 
 // biome-ignore lint/suspicious/noExplicitAny: complex Elysia type
 let appInstance: any | null = null;
+let unsubscribeStt: (() => void) | undefined;
+let stopRecovery: (() => Promise<void>) | undefined;
 
 async function main(): Promise<void> {
   rootLogger.info("Starting realtime plane...");
@@ -52,8 +61,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  startMeetingModeService();
+  unsubscribeStt = subscribeLocalEvents((channel, message) => {
+    if (channel.startsWith("meeting.stt.")) {
+      handleSttChannel(channel, message);
+    }
+  });
+
   try {
     appInstance = await startServer();
+    stopRecovery = startRecovery();
     rootLogger.info("Realtime plane is ready");
   } catch (error) {
     rootLogger.fatal({ err: error }, "FATAL: Failed to start WebSocket server");
@@ -75,10 +92,27 @@ async function shutdown(signal: string): Promise<void> {
     rootLogger.error({ err: error }, "Error while stopping Redis subscriber");
   }
 
+  if (stopRecovery) {
+    try {
+      await stopRecovery();
+    } catch (error) {
+      rootLogger.error({ err: error }, "Error while stopping recovery");
+    }
+    stopRecovery = undefined;
+  }
+
   try {
     await sessionManager.closeAll();
   } catch (error) {
     rootLogger.error({ err: error }, "Error while closing Deepgram sessions");
+  }
+
+  unsubscribeStt?.();
+  unsubscribeStt = undefined;
+  try {
+    await stopMeetingModeService(signal);
+  } catch (error) {
+    rootLogger.error({ err: error }, "Error while stopping meeting mode");
   }
 
   rootLogger.info("Shutdown complete");

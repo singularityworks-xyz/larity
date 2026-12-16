@@ -1,5 +1,6 @@
 import { sessionManager } from "@larity/stt";
-import { createStreamer } from "../audio/registry";
+import { getRecording } from "../audio/registry";
+
 import {
   publishParticipantJoin,
   publishSessionStart,
@@ -23,6 +24,15 @@ export function onOpen(ws: RealtimeSocket): void {
   const resumed = role === "host" && resumeHost(sessionId);
   addConnection(sessionId, ws);
 
+  if (role === "host") {
+    getRecording(sessionId)?.committed.forEach((nextSequence, channel) => {
+      if (nextSequence) {
+        ws.send(
+          JSON.stringify({ type: "audio_recorded", channel, nextSequence })
+        );
+      }
+    });
+  }
   const session = getSession(sessionId);
   const isFirstConnection = !!session && session.connections.size === 1;
   const shouldEnsureDeepgramSession =
@@ -38,19 +48,6 @@ export function onOpen(ws: RealtimeSocket): void {
         "Rejected connection: Deepgram session capacity reached"
       );
       return;
-    }
-
-    try {
-      createStreamer(sessionId, data.orgId);
-      log.info(
-        { sessionId, orgId: data.orgId },
-        "Audio persistence streamer created"
-      );
-    } catch (error) {
-      log.error(
-        { err: error, sessionId },
-        "Failed to create audio persistence streamer — continuing without persistence"
-      );
     }
 
     // Dial Deepgram now so the handshake overlaps the client's first audio

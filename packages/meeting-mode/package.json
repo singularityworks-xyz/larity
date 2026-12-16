@@ -7,7 +7,6 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "bun --env-file=../../.env src/index.ts",
     "test": "bun test",
     "check-types": "tsc --noEmit"
   },
@@ -23,6 +22,7 @@
     "@prisma/client": "^7.8.0",
     "ioredis": "^5.11.1",
     "openai": "^6.45.0",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "@larity/stt": "workspace:*"
   }
 }

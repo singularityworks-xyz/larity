@@ -607,6 +607,7 @@ enum RuntimeState {
 }
 
 model MeetingRuntime {
+  sessionId    String?      @unique
   meetingId    String       @id
   meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   state        RuntimeState @default(CREATED)
@@ -680,6 +681,7 @@ enum ProcessingStage {
 }
 
 model MeetingStage {
+  result     Json?
   meetingId  String
   runtime    MeetingRuntime @relation(fields: [meetingId], references: [meetingId], onDelete: Cascade)
   revision   Int

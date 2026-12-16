@@ -61,7 +61,7 @@ function getWsBaseUrl(websocketUrl: string | undefined): string {
 
   try {
     const parsed = new URL(websocketUrl);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+    return parsed.toString();
   } catch {
     return DEFAULT_WS_URL;
   }
@@ -400,7 +400,6 @@ export function MeetingPage() {
     streamingClient,
     syncFrameMetrics,
     userId,
-    wsBaseUrl: getWsBaseUrl(state.websocketUrl),
   });
 
   async function handleToggleNameCustomization() {

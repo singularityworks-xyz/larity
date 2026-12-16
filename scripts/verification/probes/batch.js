@@ -1,4 +1,5 @@
 import { mock } from "bun:test";
+import { deepStrictEqual, rejects } from "node:assert/strict";
 import { resolveSync as bunResolveSync } from "bun";
 import { check } from "../check.js";
 
@@ -32,8 +33,38 @@ const redis = {
   set: async (_k, v) => statuses.push(v),
 };
 mockPackage("@larity/db/redis", { redis, getRedisClient: () => redis });
+const stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"].map((stage) => ({
+  stage,
+  revision: 1,
+}));
 mockPackage("@larity/db/client", {
   prisma: {
+    meetingRuntime: {
+      findFirstOrThrow: () => ({
+        revision: 1,
+        deleteBy: new Date(Date.now() + 3_600_000),
+        stages,
+        manifest: { version: 1, finalSamples: [1, 1] },
+        segments: [0, 1].map((channel) => ({
+          channel,
+          offsetSamples: 0n,
+          lengthSamples: 1,
+          objectKey: `o/m/1/${channel}/ch${channel}`,
+        })),
+      }),
+    },
+    meetingStage: {
+      update: ({ where, data }) =>
+        Object.assign(
+          stages.find((t) => t.stage === where.meetingId_revision_stage.stage),
+          data
+        ),
+      updateMany: ({ data }) => {
+        for (const t of stages) {
+          Object.assign(t, data);
+        }
+      },
+    },
     meeting: { findUnique: async () => ({}) },
     transcript: {
       upsert: async (q) => saved.push(...JSON.parse(q.update.content)),
@@ -55,9 +86,10 @@ mockPackage("@larity/infra/s3", {
   },
   createS3Client: () => ({
     send: async (c) => ({
+      ContentLength: 2,
       Body: {
         transformToByteArray: async () =>
-          new Uint8Array([c.input.Key.includes("ch0") ? 0 : 1]),
+          new Uint8Array([c.input.Key.includes("ch0") ? 0 : 1, 0]),
       },
     }),
     destroy() {
@@ -68,12 +100,17 @@ mockPackage("@larity/infra/s3", {
 mockPackage("@larity/stt", {
   transcribeAudioBuffer: (b) => {
     calls.push(b[0]);
-    if (b[0] === 1) {
+    if (b[0] === 1 && calls.length === 2) {
       return Promise.reject(new Error("simulated retryable provider error"));
     }
     return Promise.resolve({
       utterances: [
-        { text: "Here is the offer.", speaker: 0, start: 0, end: 1 },
+        {
+          text: b[0] === 1 ? live.text : "Here is the offer.",
+          speaker: 0,
+          start: 0,
+          end: 1,
+        },
       ],
     });
   },
@@ -97,10 +134,16 @@ mock.module(`${src}/runtime/worker.ts`, () => ({
 const { TranscribeWorker } = await import(
   `${src}/jobs/transcribe/transcribe.worker.ts`
 );
-const result = await new TranscribeWorker().process({
-  id: "j",
-  data: { sessionId: "s", orgId: "o", meetingId: "m", s3Prefix: "o/s" },
-});
+const run = () =>
+  new TranscribeWorker().process({
+    id: "j",
+    data: { sessionId: "s", orgId: "o", meetingId: "m", s3Prefix: "o/m" },
+  });
+await rejects(run(), /retryable provider error/);
+deepStrictEqual(saved, []);
+deepStrictEqual(jobs, []);
+const result = await run();
+deepStrictEqual(calls, [0, 1, 1]);
 console.log(
   JSON.stringify({
     calls,
@@ -114,6 +157,6 @@ console.log(
 check(
   "reply",
   saved.map((row) => row.text),
-  ["Here is the offer."],
+  ["Here is the offer.", live.text],
   ["Here is the offer.", live.text]
 );

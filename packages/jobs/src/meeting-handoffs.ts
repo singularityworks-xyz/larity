@@ -31,8 +31,18 @@ export function enqueuePreMeetingBrief(
 }
 
 export function enqueueTranscriptionSummary(
-  queue: { add(name: string, data: SummaryJobData): Promise<unknown> },
+  queue: {
+    add(
+      name: string,
+      data: SummaryJobData,
+      options: { jobId: string }
+    ): Promise<unknown>;
+  },
   { sessionId, orgId, meetingId }: SummaryJobData
 ): Promise<unknown> {
-  return queue.add(SUMMARY_QUEUE, { sessionId, orgId, meetingId });
+  return queue.add(
+    SUMMARY_QUEUE,
+    { sessionId, orgId, meetingId },
+    { jobId: `summary-${meetingId}-${sessionId}` }
+  );
 }

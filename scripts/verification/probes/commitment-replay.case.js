@@ -41,6 +41,8 @@ const emptyTable = {
   findMany: async () => [],
 };
 const fakeDb = {
+  meetingRuntime: { findFirstOrThrow: () => ({ meetingId: "m", revision: 1 }) },
+  meetingStage: { update: () => true },
   decision: emptyTable,
   task: emptyTable,
   openQuestion: emptyTable,
@@ -112,6 +114,8 @@ mock.module(`${root}/packages/infra/s3/index.ts`, () => {
     }
   }
   return {
+    ListObjectsV2Command: class extends GetObjectCommand {},
+    DeleteObjectsCommand: class extends GetObjectCommand {},
     GetObjectCommand,
     DeleteObjectCommand,
     getS3Config: () => ({ bucket: "fixture" }),
@@ -166,7 +170,7 @@ const { AudioCleanupWorker } = await import(
 const summaryJob = {
   data: { sessionId: "s", orgId: "o", meetingId: "m" },
 };
-const cleanupJob = { data: { sessionId: "s", s3Prefix: "o/s" } };
+const cleanupJob = { data: { sessionId: "s", orgId: "o", s3Prefix: "o/m" } };
 test("audio cleanup makes the live ledger unreplayable and reprocess erases persisted commitment", async () => {
   await new SummaryWorker().process(summaryJob);
   const before = db.map((item) => item.content);

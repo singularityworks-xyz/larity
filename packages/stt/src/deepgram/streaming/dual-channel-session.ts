@@ -4,7 +4,7 @@ export const WS_AUDIO_TAG_MIC = 0;
 export const WS_AUDIO_TAG_SYS = 1;
 
 export interface DualChannelSession {
-  close: () => void;
+  close: () => Promise<void>;
   preconnect: () => void;
   sendAudio: (audioBuffer: Buffer) => void;
   setAudioStreamStart: (serverAudioStartTs: number) => void;
@@ -41,9 +41,8 @@ export function createDualChannelSession(
       sys.setAudioStreamStart(serverAudioStartTs);
     },
 
-    close(): void {
-      mic.close();
-      sys.close();
+    async close() {
+      await Promise.all([mic.close(), sys.close()]);
     },
   };
 }

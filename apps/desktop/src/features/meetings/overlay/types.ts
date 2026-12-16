@@ -29,5 +29,4 @@ export interface OverlaySearchParams {
   sessionId: string;
   startedAt: string;
   userId: string;
-  wsBaseUrl: string;
 }

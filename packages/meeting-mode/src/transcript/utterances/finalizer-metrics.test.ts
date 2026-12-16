@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SttResult } from "../../../../stt/src/types";
+import type { SttResult } from "@larity/stt";
 import { getMetricsSnapshot, resetMetrics } from "../../analysis/metrics";
 import { UtteranceFinalizer } from "./finalizer";
 

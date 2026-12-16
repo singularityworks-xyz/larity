@@ -9,7 +9,7 @@ export interface SocketData {
 }
 
 export interface RealtimeSocket {
-  close: () => void;
+  close: (code?: number, reason?: string) => void;
   data: SocketData;
   send: (
     data: string | Buffer | ArrayBuffer | Uint8Array | Record<string, unknown>

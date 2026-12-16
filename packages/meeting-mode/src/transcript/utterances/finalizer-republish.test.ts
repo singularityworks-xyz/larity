@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SttResult } from "../../../../stt/src/types";
+import type { SttResult } from "@larity/stt";
 import type { UtterancePublishOptions } from "./finalizer";
 import { UtteranceFinalizer } from "./finalizer";
 

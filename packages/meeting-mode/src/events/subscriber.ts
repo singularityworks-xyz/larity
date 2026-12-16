@@ -2,12 +2,13 @@ import { prisma } from "@larity/db/client";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { TTL } from "@larity/db/redis/ttl";
-import Redis from "ioredis";
-import type { SessionEndEvent, SttResult } from "../../../stt/src/types";
+import type { SessionEndEvent, SttResult } from "@larity/stt";
+import { subscribeLocalEvents } from "@larity/stt/local-events";
+import type Redis from "ioredis";
 import type { MeetingPipelineEngine } from "../analysis/engine";
 import type { CommitmentManager } from "../commitment/manager";
 import type { ConstraintManager } from "../constraint/manager";
-import { REDIS_URL, SPECULATIVE_ENABLED } from "../env";
+import { SPECULATIVE_ENABLED } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { SpeakerIdentifier } from "../transcript/speakers/identifier";
 import type { SpeakerManager } from "../transcript/speakers/manager";
@@ -16,20 +17,14 @@ import type { UtteranceFinalizer } from "../transcript/utterances/finalizer";
 import {
   extractSessionId,
   isFinalSttChannel,
-  isLegacyFinalSttChannel,
   isPartialSttChannel,
   PARTICIPANT_JOIN,
-  PARTICIPANT_ROLE_CHANGE_PATTERN,
   SESSION_END,
-  STT_FINAL_PATTERN,
-  STT_LEGACY_PATTERN,
-  STT_PARTIAL_PATTERN,
-  VAD_PATTERN,
 } from "./channels";
 
 const log = createMeetingModeLogger("subscriber");
 
-let subscriber: Redis | null = null;
+let unsubscribeLocal: (() => void) | null = null;
 let finalizerRef: UtteranceFinalizer | null = null;
 let speakerManagerRef: SpeakerManager | null = null;
 let commitmentManagerRef: CommitmentManager | null = null;
@@ -112,25 +107,6 @@ async function getHydratedIdentifier(
   return identifier;
 }
 
-export function resolveSttDispatch(
-  pattern: string,
-  channel: string
-): "final" | "partial" | null {
-  if (pattern === STT_LEGACY_PATTERN) {
-    // `meeting.stt.*` also matches the new shapes; only the true legacy shape
-    // (`meeting.stt.<sid>`) is handled here. New shapes resolve via their own
-    // patterns, so a new final is never handled twice.
-    return isLegacyFinalSttChannel(channel) ? "final" : null;
-  }
-  if (pattern === STT_FINAL_PATTERN && isFinalSttChannel(channel)) {
-    return "final";
-  }
-  if (pattern === STT_PARTIAL_PATTERN && isPartialSttChannel(channel)) {
-    return "partial";
-  }
-  return null;
-}
-
 export function dispatchSpeculativePartial(
   result: SttResult,
   identifier: SpeakerIdentifier,
@@ -201,6 +177,13 @@ async function handleSessionEnd(message: string): Promise<void> {
   try {
     const event = JSON.parse(message) as SessionEndEvent;
 
+    if (!finalizerRef) {
+      log.error("No finalizer registered!");
+      return;
+    }
+
+    await finalizerRef.closeSession(event.sessionId);
+
     if (speakerManagerRef) {
       try {
         const identifier = await getHydratedIdentifier(event.sessionId);
@@ -238,13 +221,6 @@ async function handleSessionEnd(message: string): Promise<void> {
         constraintManagerRef?.closeSessionAwaitSnapshots(event.sessionId),
       ].filter(Boolean) as Promise<void>[]
     );
-
-    if (!finalizerRef) {
-      log.error("No finalizer registered!");
-      return;
-    }
-
-    await finalizerRef.closeSession(event.sessionId);
 
     for (const result of closeResults) {
       if (result.status === "rejected") {
@@ -396,14 +372,14 @@ async function handleParticipantRoleChange(
   }
 }
 
-export async function startSubscriber(
+export function startSubscriber(
   finalizer: UtteranceFinalizer,
   speakerManager: SpeakerManager,
   redisClient: Redis,
   commitmentManager?: CommitmentManager,
   constraintManager?: ConstraintManager,
   pipelineEngine?: MeetingPipelineEngine
-): Promise<void> {
+): void {
   finalizerRef = finalizer;
   speakerManagerRef = speakerManager;
   commitmentManagerRef = commitmentManager ?? null;
@@ -411,94 +387,30 @@ export async function startSubscriber(
   pipelineEngineRef = pipelineEngine ?? null;
   _redisClientRef = redisClient;
 
-  subscriber = new Redis(REDIS_URL, {
-    lazyConnect: true,
-    maxRetriesPerRequest: 2,
-    enableReadyCheck: true,
-    showFriendlyErrorStack: true,
-  });
-
-  await subscriber.connect();
-  log.info("Connected to Redis");
-
-  await subscriber.subscribe(SESSION_END);
-  log.info({ channel: SESSION_END }, "Subscribed to session end channel");
-
-  await subscriber.subscribe(PARTICIPANT_JOIN);
-  log.info(
-    { channel: PARTICIPANT_JOIN },
-    "Subscribed to participant join channel"
-  );
-
-  await subscriber.psubscribe(STT_FINAL_PATTERN);
-  log.info({ pattern: STT_FINAL_PATTERN }, "Pattern subscribed to STT results");
-  await subscriber.psubscribe(STT_PARTIAL_PATTERN);
-  log.info(
-    { pattern: STT_PARTIAL_PATTERN },
-    "Pattern subscribed to STT partial results"
-  );
-  // Mixed-version safety: keep accepting the legacy `meeting.stt.<sid>`
-  // finals while older STT/realtime instances may still publish them.
-  await subscriber.psubscribe(STT_LEGACY_PATTERN);
-  log.info(
-    { pattern: STT_LEGACY_PATTERN },
-    "Pattern subscribed to legacy STT finals"
-  );
-
-  await subscriber.psubscribe(VAD_PATTERN);
-  log.info({ pattern: VAD_PATTERN }, "Pattern subscribed to VAD signals");
-
-  await subscriber.psubscribe(PARTICIPANT_ROLE_CHANGE_PATTERN);
-  log.info(
-    { pattern: PARTICIPANT_ROLE_CHANGE_PATTERN },
-    "Pattern subscribed to participant role changes"
-  );
-
-  subscriber.on("message", async (channel, message) => {
+  unsubscribeLocal = subscribeLocalEvents(async (channel, message) => {
     if (channel === SESSION_END) {
       await handleSessionEnd(message);
     } else if (channel === PARTICIPANT_JOIN) {
       await handleParticipantJoin(message);
+    } else if (isPartialSttChannel(channel)) {
+      await handleSttResult(channel, message, true);
+    } else if (isFinalSttChannel(channel)) {
+      await handleSttResult(channel, message);
+    } else if (channel.startsWith("realtime.vad.")) {
+      await handleVadSignal(message);
+    } else if (channel.startsWith("meeting.role.")) {
+      await handleParticipantRoleChange(channel, message);
     }
-  });
-
-  subscriber.on("pmessage", async (_pattern, channel, message) => {
-    try {
-      const sttRoute = resolveSttDispatch(_pattern, channel);
-      if (sttRoute) {
-        await handleSttResult(channel, message, sttRoute === "partial");
-      }
-      if (_pattern === VAD_PATTERN) {
-        await handleVadSignal(message);
-      }
-      if (_pattern === PARTICIPANT_ROLE_CHANGE_PATTERN) {
-        await handleParticipantRoleChange(channel, message);
-      }
-    } catch (error) {
-      log.error({ err: error, channel }, "Error handling message on pattern");
-    }
-  });
-
-  subscriber.on("error", (error) => {
-    log.error({ err: error }, "Redis error");
-  });
-
-  subscriber.on("reconnecting", () => {
-    log.warn("Reconnecting to Redis...");
   });
 }
 
 export function stopSubscriber(): void {
-  if (subscriber) {
-    log.info("Stopping...");
-    subscriber.disconnect();
-    subscriber = null;
-    finalizerRef = null;
-    speakerManagerRef = null;
-    commitmentManagerRef = null;
-    constraintManagerRef = null;
-    pipelineEngineRef = null;
-    _redisClientRef = null;
-    log.info("Disconnected");
-  }
+  unsubscribeLocal?.();
+  unsubscribeLocal = null;
+  finalizerRef = null;
+  speakerManagerRef = null;
+  commitmentManagerRef = null;
+  constraintManagerRef = null;
+  pipelineEngineRef = null;
+  _redisClientRef = null;
 }

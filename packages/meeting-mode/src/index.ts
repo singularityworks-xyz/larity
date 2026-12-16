@@ -23,11 +23,3 @@ export { SpeakerIdentifier } from "./transcript/speakers/identifier";
 export * from "./transcript/speakers/offline-correlation";
 export * from "./transcript/speakers/types";
 export * from "./transcript/utterances/types";
-
-if (import.meta.main) {
-  const { startMeetingModeService } = await import("./service");
-  startMeetingModeService().catch((error) => {
-    console.error("Unhandled error in meeting-mode service:", error);
-    process.exit(1);
-  });
-}

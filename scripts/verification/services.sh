@@ -13,3 +13,6 @@ export DATABASE_URL="postgresql://postgres:fixture@$database/postgres"
 (cd packages/db && bun run deploy)
 bun scripts/verification/domain.js
 bun scripts/verification/recording.js "$storage"
+export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
+export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
+bun scripts/verification/runtime.js

@@ -1,4 +1,13 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
+import { subscribeLocalEvents } from "../../local-events";
 import { getMetricsSnapshot, resetMetrics } from "../../metrics";
 
 type Handler = (...args: unknown[]) => void;
@@ -64,7 +73,6 @@ mock.module("../client", () => ({
 
 mock.module("@larity/db/redis", () => ({
   publishSystemEvent: () => Promise.resolve(),
-  redis: { publish: publishMock },
 }));
 
 afterAll(() => mock.restore());
@@ -82,11 +90,17 @@ async function connectLive(conn: DeepgramConnection): Promise<FakeLiveSocket> {
 }
 
 describe("DeepgramConnection reconnect ownership", () => {
+  let unsubscribe: () => void;
   beforeEach(() => {
+    unsubscribe = subscribeLocalEvents(() => {
+      publishMock();
+    });
     createdSockets.length = 0;
     publishMock.mockClear();
     resetMetrics();
   });
+
+  afterEach(() => unsubscribe());
 
   test("stale open/close/message events are ignored after reconnect", async () => {
     const conn = new DeepgramConnection("test-session", 0);

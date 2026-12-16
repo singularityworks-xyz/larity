@@ -1,9 +1,5 @@
 import { prisma } from "@larity/db/client";
-import {
-  connectRedis,
-  disconnectRedis,
-  getRedisClient,
-} from "@larity/db/redis";
+import { getRedisClient } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
 import { AlertPublisher } from "./alerts/publisher";
@@ -53,58 +49,42 @@ let pipelineEngine: MeetingPipelineEngine | null = null;
 let costManager: CostManager | null = null;
 
 const alertPublisherCache = new Map<string, AlertPublisher>();
+let metricsTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function shutdown(signal: string): Promise<void> {
-  rootLogger.info({ signal }, "Received signal, shutting down...");
-
-  try {
-    if (finalizer) {
-      await finalizer.closeAll();
-    }
-    if (commitmentManager) {
-      await commitmentManager.closeAll();
-    }
-    if (constraintManager) {
-      await constraintManager.closeAll();
-    }
-    alertPublisherCache.clear();
-    if (pipelineEngine) {
-      pipelineEngine.closeAll();
-    }
-
-    await stopSubscriber();
-    await disconnectRedis();
-
-    rootLogger.info("Shutdown complete");
-    process.exit(0);
-  } catch (error) {
-    rootLogger.error({ err: error }, "Error during shutdown");
-    process.exit(1);
+  rootLogger.info({ signal }, "Stopping meeting mode");
+  if (metricsTimer) {
+    clearInterval(metricsTimer);
   }
+  metricsTimer = undefined;
+  stopSubscriber();
+  if (finalizer) {
+    await finalizer.closeAll();
+  }
+  if (commitmentManager) {
+    await commitmentManager.closeAll();
+  }
+  if (constraintManager) {
+    await constraintManager.closeAll();
+  }
+  alertPublisherCache.clear();
+  pipelineEngine?.closeAll();
+  finalizer = null;
+  speakerManager = null;
+  commitmentManager = null;
+  constraintManager = null;
+  pipelineEngine = null;
+  costManager = null;
 }
 
-export async function startMeetingModeService(): Promise<void> {
+export function startMeetingModeService(): void {
   rootLogger.info("Starting Larity Meeting Mode service...");
-
-  try {
-    validateEnv();
-    assertModelPricing();
-    rootLogger.info("Environment variables validated");
-  } catch (error) {
-    rootLogger.fatal({ err: error }, "Environment validation failed");
-    process.exit(1);
-  }
-
-  const connected = await connectRedis();
-  if (!connected) {
-    rootLogger.fatal("Failed to connect to Redis. Exiting.");
-    process.exit(1);
-  }
+  validateEnv();
+  assertModelPricing();
 
   const redisClient = getRedisClient();
   if (!redisClient) {
-    rootLogger.fatal("Redis client is not available. Exiting.");
-    process.exit(1);
+    throw new Error("Redis client is not available");
   }
 
   speakerManager = new SpeakerManager();
@@ -318,7 +298,7 @@ export async function startMeetingModeService(): Promise<void> {
     }
   });
 
-  await startSubscriber(
+  startSubscriber(
     finalizer,
     speakerManager,
     redisClient as unknown as Parameters<typeof startSubscriber>[2],
@@ -328,16 +308,13 @@ export async function startMeetingModeService(): Promise<void> {
   );
   rootLogger.info("Utterance Finalizer is running");
 
-  const metricsTimer = setInterval(() => {
+  metricsTimer = setInterval(() => {
     rootLogger.info(
       { metrics: getMetricsSnapshot() },
       "Latency metrics snapshot"
     );
   }, METRICS_DUMP_INTERVAL_MS);
   metricsTimer.unref();
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   rootLogger.info("Ready to process STT results");
 }

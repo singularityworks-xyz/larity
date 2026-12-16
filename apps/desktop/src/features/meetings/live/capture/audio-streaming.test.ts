@@ -315,7 +315,15 @@ test("only committed audio is discarded on reconnect, and STT retains the origin
         : "anchor"
     )
   ).toEqual([1, 2, 3]);
-  expect(await client.drain()).toBe(true);
+  const draining = client.drain();
+  second?.onmessage?.({
+    data: JSON.stringify({
+      type: "audio_recorded",
+      channel: 0,
+      nextSequence: 4,
+    }),
+  });
+  expect(await draining).toBe(true);
   expect(JSON.parse(String(second?.sent[3]))).toMatchObject({
     type: "audio_end",
     nextSequence: [4, 0],

@@ -1,0 +1,240 @@
+import { deepStrictEqual, rejects, strictEqual } from "node:assert/strict";
+import { prisma } from "@larity/db";
+import {
+  claimMeeting,
+  requestDrain,
+  reserveMeeting,
+} from "@larity/db/meeting-runtime";
+import { redis } from "@larity/db/redis";
+import { redisKeys } from "@larity/db/redis/keys";
+import { audioCleanupQueue, transcribeQueue } from "@larity/jobs";
+import { sleep } from "bun";
+import {
+  admitHost,
+  closeRecording,
+  getRecording,
+  recover,
+} from "../../apps/realtime/src/audio/registry.ts";
+import { addConnection } from "../../apps/realtime/src/sessions/session.ts";
+import { validateSession } from "../../apps/realtime/src/sessions/validate-session.ts";
+import { dispatchDue } from "../../apps/workers/src/runtime/outbox.ts";
+
+for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
+  strictEqual(new URL(process.env[key]).hostname, "127.0.0.1");
+}
+strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
+const org = await prisma.org.create({
+  data: { name: "runtime", slug: crypto.randomUUID() },
+});
+const client = await prisma.client.create({
+  data: { name: "runtime", orgId: org.id, slug: "runtime" },
+});
+await prisma.user.create({
+  data: { id: "h", name: "test", email: "host@example.invalid", orgId: org.id },
+});
+const create = async () => {
+  const meeting = await prisma.meeting.create({
+    data: { title: "owner", clientId: client.id },
+  });
+  const scope = { meetingId: meeting.id, orgId: org.id };
+  const id = crypto.randomUUID();
+  const reserved = await reserveMeeting(scope, "h", id);
+  strictEqual(reserved.generation, 1);
+  strictEqual(await reserveMeeting(scope, "h", crypto.randomUUID()), null);
+  return { scope, id };
+};
+const { scope, id } = await create();
+const { meetingId } = scope;
+await prisma.meetingRuntime.update({
+  where: { meetingId },
+  data: { leaseUntil: new Date(Date.now() - 60_000) },
+});
+await recover();
+strictEqual(
+  (await prisma.meetingRuntime.findUniqueOrThrow({ where: { meetingId } }))
+    .state,
+  "LIVE"
+);
+const ticket = crypto.randomUUID();
+await redis.set(
+  redisKeys.socketTicket(ticket),
+  JSON.stringify({ sessionId: id, userId: "h", role: "host" }),
+  "EX",
+  60
+);
+deepStrictEqual(await validateSession(id, "h", "host", ticket), scope);
+strictEqual(await validateSession(id, "h", "participant", ticket), null);
+strictEqual(await validateSession(id, "other", "host", ticket), null);
+strictEqual(await validateSession(id, "h", "host"), null);
+const acks = [];
+addConnection(id, {
+  data: { role: "host", userId: "h" },
+  send: (message) => acks.push(JSON.parse(message)),
+});
+strictEqual(
+  (
+    await Promise.all(Array.from({ length: 10 }, () => admitHost(id, scope)))
+  ).every(Boolean),
+  true
+);
+const item = getRecording(id);
+strictEqual(item.lease.generation, 2);
+strictEqual(await claimMeeting(scope, "competing"), null);
+item.recording.append(0, 0, Buffer.alloc(1024, 12));
+item.recording.append(1, 0, Buffer.alloc(1024, 23));
+strictEqual(acks.length, 0);
+item.recording.finish([2, 1]);
+deepStrictEqual(await item.recording.flush(), [1024, 512]);
+deepStrictEqual(acks.map((a) => a.nextSequence).sort(), [1, 2]);
+strictEqual(await requestDrain(meetingId, "mismatch"), false);
+strictEqual(await requestDrain(meetingId, id), true);
+await Promise.all([closeRecording(id), closeRecording(id)]);
+strictEqual(await admitHost(id, scope), false);
+strictEqual(await validateSession(id, "h", "host", ticket), null);
+const runtime = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+strictEqual(runtime.state, "SEALED");
+deepStrictEqual(runtime.manifest.finalSamples, [1024, 512]);
+const count = await Promise.all([dispatchDue(), dispatchDue()]);
+strictEqual(count[0] + count[1], 1);
+const job = await transcribeQueue.getJob(`${meetingId}-1-TRANSCRIBE_MIC`);
+deepStrictEqual(job.data, {
+  orgId: org.id,
+  meetingId,
+  sessionId: id,
+  s3Prefix: `${org.id}/${meetingId}`,
+});
+await prisma.meetingOutbox.updateMany({
+  where: { meetingId },
+  data: { availableAt: new Date(0) },
+});
+await dispatchDue();
+strictEqual(await transcribeQueue.getWaitingCount(), 1);
+strictEqual(await audioCleanupQueue.getWaitingCount(), 1);
+const abandoned = await create();
+await requestDrain(abandoned.scope.meetingId, abandoned.id);
+await recover();
+strictEqual(
+  (
+    await prisma.meetingRuntime.findUniqueOrThrow({
+      where: { sessionId: abandoned.id },
+    })
+  ).state,
+  "SEALED"
+);
+console.log(
+  "Verified owner admission, committed ACKs, tail gaps, duplicate drain, outbox retries and crash recovery"
+);
+const { encodeAudio } = await import("@larity/contracts/audio");
+const { sessionManager } = await import("@larity/stt");
+const { startServer } = await import("../../apps/realtime/src/server.ts");
+const { id: socketId, scope: socketScope } = await create();
+const grant = crypto.randomUUID();
+await redis.set(
+  redisKeys.socketTicket(grant),
+  JSON.stringify({ sessionId: socketId, userId: "h", role: "host" }),
+  "EX",
+  60
+);
+const received = [];
+sessionManager.connectSession = () => true;
+sessionManager.sendAudio = (sid, frame) => received.push([sid, frame[0]]);
+process.env.REALTIME_PORT = "0";
+const server = await startServer();
+const endpoint = `ws://127.0.0.1:${server.server.port}/?sessionId=${socketId}&role=host&userId=h&ticket=${grant}`;
+const socket = new WebSocket(endpoint);
+const committed = Promise.withResolvers();
+socket.onmessage = (event) => {
+  const data = JSON.parse(event.data);
+  if (data.type === "audio_recorded") {
+    committed.resolve(data);
+  }
+};
+socket.onerror = () => committed.reject(new Error("Socket error"));
+socket.onopen = () => {
+  const frame = encodeAudio(0, 0, 123, new Uint8Array(1024));
+  socket.send(frame);
+  socket.send(frame);
+  socket.send(JSON.stringify({ type: "audio_end", nextSequence: [1, 0] }));
+};
+const timeout = setTimeout(
+  () => committed.reject(new Error("No durable ACK")),
+  5000
+);
+deepStrictEqual(await committed.promise, {
+  type: "audio_recorded",
+  channel: 0,
+  nextSequence: 1,
+});
+clearTimeout(timeout);
+deepStrictEqual(received, [[socketId, 0]]);
+socket.close(1000);
+for (let i = 0; i < 80; i++) {
+  const row = await prisma.meetingRuntime.findUnique({
+    where: { meetingId: socketScope.meetingId },
+  });
+  if (row.state === "SEALED") {
+    break;
+  }
+  await sleep(25);
+}
+strictEqual(
+  (
+    await prisma.meetingRuntime.findUniqueOrThrow({
+      where: { sessionId: socketId },
+    })
+  ).state,
+  "SEALED"
+);
+server.stop();
+console.log(
+  "Verified authenticated WebSocket, duplicate suppression, durable ACK and clean close"
+);
+const { purgeRecording } = await import(
+  "../../apps/workers/src/jobs/audio-cleanup/audio-cleanup.worker.ts"
+);
+const { createS3Client, PutObjectCommand, ListObjectsV2Command } = await import(
+  "@larity/infra/s3"
+);
+const expired = await create();
+const oldId = expired.scope.meetingId;
+await prisma.$executeRaw`UPDATE meeting_runtimes SET state='DRAINING',"endedAt"=statement_timestamp()-interval '176 minutes',"deleteBy"=statement_timestamp()+interval '4 minutes' WHERE "meetingId"=${oldId}`;
+await requestDrain(oldId, expired.id);
+const storage = createS3Client();
+const Bucket = "verification";
+const prefix = `${org.id}/${oldId}`;
+const write = (Key) =>
+  storage.send(new PutObjectCommand({ Bucket, Key, Body: "fixture" }));
+await write(`${prefix}/1/0/part.pcm16`);
+await write(`${prefix}/2/0/orphan.pcm16`);
+await write(`${prefix}-other/keep`);
+await write(`${org.id}/${expired.id}/session_state.json`);
+const data = { sessionId: expired.id, orgId: org.id, s3Prefix: prefix };
+await rejects(
+  purgeRecording(storage, Bucket, { ...data, s3Prefix: `${prefix}-other` }),
+  /scope/
+);
+await purgeRecording(storage, Bucket, data);
+await purgeRecording(storage, Bucket, data);
+const remaining = await storage.send(
+  new ListObjectsV2Command({ Bucket, Prefix: prefix })
+);
+deepStrictEqual(
+  remaining.Contents.map((item) => item.Key),
+  [`${prefix}-other/keep`]
+);
+strictEqual(
+  (
+    await storage.send(
+      new ListObjectsV2Command({ Bucket, Prefix: `${org.id}/${expired.id}/` })
+    )
+  ).KeyCount,
+  0
+);
+storage.destroy();
+console.log(
+  "Verified scoped purge, orphan deletion, duplicate cleanup and adjacent prefix isolation"
+);
+await prisma.$disconnect();
+process.exit(0);

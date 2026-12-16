@@ -36,3 +36,23 @@ describe("SessionManager.connectSession", () => {
     expect(() => manager.connectSession("s1")).not.toThrow();
   });
 });
+
+test("shutdown waits for the last channel delivery", async () => {
+  const final = Promise.withResolvers<void>();
+  const manager = new SessionManager(() => ({
+    close: () => final.promise,
+    sendAudio: () => undefined,
+    setAudioStreamStart: () => undefined,
+  }));
+  manager.createSession("closing");
+  let complete = false;
+  const stopping = manager.closeAll().then(() => {
+    complete = true;
+  });
+  await Promise.resolve();
+  expect(complete).toBe(false);
+  expect(manager.hasSession("closing")).toBe(false);
+  final.resolve();
+  await stopping;
+  expect(complete).toBe(true);
+});

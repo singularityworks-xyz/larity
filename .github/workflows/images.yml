@@ -327,6 +327,9 @@ jobs:
       - name: Boot realtime image and check readiness
         run: |
           docker run -d --name smoke-realtime --network smoke-net \
+            -e DATABASE_URL="postgresql://larity_user:smoke_pass@smoke-pg:5432/larity?schema=public" \
+            -e GENERALCOMPUTE_API_KEY="smoke" \
+            -e GEMINI_API_KEY="smoke" \
             -e REDIS_URL="redis://smoke-redis:6379" \
             -e DEEPGRAM_API_KEY="smoke" \
             -e S3_ENDPOINT="https://smoke.invalid" \
