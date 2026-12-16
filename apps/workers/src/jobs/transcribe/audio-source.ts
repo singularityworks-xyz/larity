@@ -21,12 +21,14 @@ async function readChannel(
   s3: S3Client,
   bucket: string,
   segments: Segment[],
-  prefix: string
+  prefix: string,
+  cutoff: number
 ) {
   const utterances: Utterance[] = [];
   let parts: Buffer[] = [];
   let bytes = 0;
   let start = 0;
+  let nextSpeaker = 0;
   async function submit() {
     if (!bytes) {
       return;
@@ -34,14 +36,29 @@ async function readChannel(
     const audio = Buffer.concat(parts, bytes);
     parts = [];
     bytes = 0;
+    if (Date.now() >= cutoff) {
+      throw new Error("Recording retention elapsed");
+    }
     const result = await transcribeAudioBuffer(audio);
+    const speakers = new Map<number, number>();
+    function identity(local: number) {
+      const existing = speakers.get(local);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const id = nextSpeaker++;
+      speakers.set(local, id);
+      return id;
+    }
     for (const u of result.utterances) {
       utterances.push({
         ...u,
+        speaker: identity(u.speaker),
         start: start + u.start,
         end: start + u.end,
         words: u.words?.map((w) => ({
           ...w,
+          speaker: w.speaker === undefined ? undefined : identity(w.speaker),
           start: start + w.start,
           end: start + w.end,
         })),
@@ -63,9 +80,13 @@ async function readChannel(
     if (!bytes) {
       start = Number(row.offsetSamples) / rate;
     }
+    const remaining = cutoff - Date.now();
+    if (remaining <= 0) {
+      throw new Error("Recording retention elapsed");
+    }
     const object = await s3.send(
       new GetObjectCommand({ Bucket: bucket, Key: row.objectKey }),
-      { abortSignal: AbortSignal.timeout(15_000) }
+      { abortSignal: AbortSignal.timeout(Math.min(15_000, remaining)) }
     );
     if (!object.Body || object.ContentLength !== size) {
       throw new Error("Incomplete recording object");
@@ -114,6 +135,7 @@ export async function fetchAndTranscribeAudio({
   if (!runtime.deleteBy || runtime.deleteBy.getTime() <= Date.now() + 300_000) {
     throw new Error("Recording retention elapsed");
   }
+  const cutoff = runtime.deleteBy.getTime() - 300_000;
   const { channels } = validateRecording(
     runtime.manifest,
     runtime.segments,
@@ -131,7 +153,8 @@ export async function fetchAndTranscribeAudio({
       client,
       bucket,
       channels[id],
-      `${s3Prefix}/`
+      `${s3Prefix}/`,
+      cutoff
     );
     await prisma.meetingStage.update({
       where: { meetingId_revision_stage: { meetingId, revision, stage } },

@@ -7,11 +7,7 @@ import {
 } from "../events/redis/publisher";
 import { subscribeSession } from "../events/redis/subscriber";
 import { createRealtimeLogger } from "../logger";
-import {
-  addConnection,
-  getSession,
-  removeConnection,
-} from "../sessions/session";
+import { addConnection, getSession } from "../sessions/session";
 import { resumeHost } from "./reconnect";
 import type { RealtimeSocket } from "./types";
 
@@ -35,23 +31,7 @@ export function onOpen(ws: RealtimeSocket): void {
   }
   const session = getSession(sessionId);
   const isFirstConnection = !!session && session.connections.size === 1;
-  const shouldEnsureDeepgramSession =
-    role === "host" && !sessionManager.hasSession(sessionId);
-
-  if (shouldEnsureDeepgramSession) {
-    const created = sessionManager.createSession(sessionId);
-    if (!created) {
-      removeConnection(sessionId, userId);
-      ws.close();
-      log.error(
-        { sessionId, userId },
-        "Rejected connection: Deepgram session capacity reached"
-      );
-      return;
-    }
-
-    // Dial Deepgram now so the handshake overlaps the client's first audio
-    // instead of serializing after it (lazy connect stays as the fallback).
+  if (role === "host" && !resumed) {
     sessionManager.connectSession(sessionId);
   }
 

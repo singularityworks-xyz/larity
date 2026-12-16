@@ -14,6 +14,7 @@ interface SessionConnection {
 type ConnectionFactory = (sessionId: string) => SessionConnection;
 
 export class SessionManager {
+  private readonly relayed = new Map<string, [number, number]>();
   private readonly connections: Map<string, SessionConnection> = new Map();
   private readonly createConnection: ConnectionFactory;
 
@@ -69,6 +70,7 @@ export class SessionManager {
     }
 
     this.connections.delete(sessionId);
+    this.relayed.delete(sessionId);
     await connection.close();
 
     log.info(
@@ -76,12 +78,23 @@ export class SessionManager {
     );
   }
 
-  sendAudio(sessionId: string, audioBuffer: Buffer): void {
+  sendAudio(sessionId: string, audioBuffer: Buffer, sequence?: number): void {
     const connection = this.connections.get(sessionId);
     if (!connection) {
       return;
     }
 
+    const channel = audioBuffer[0];
+    if (sequence !== undefined && (channel === 0 || channel === 1)) {
+      const next = this.relayed.get(sessionId) ?? [0, 0];
+      if (sequence < next[channel]) {
+        return;
+      }
+      connection.sendAudio(audioBuffer);
+      next[channel] = sequence + 1;
+      this.relayed.set(sessionId, next);
+      return;
+    }
     connection.sendAudio(audioBuffer);
   }
 

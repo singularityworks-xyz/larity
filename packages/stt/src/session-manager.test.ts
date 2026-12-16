@@ -56,3 +56,17 @@ test("shutdown waits for the last channel delivery", async () => {
   await stopping;
   expect(complete).toBe(true);
 });
+
+test("a storage replay cannot relay the same samples twice to an existing recognizer", () => {
+  const sendAudio = mock(() => undefined);
+  const manager = new SessionManager(() => ({
+    sendAudio,
+    close: () => undefined,
+    setAudioStreamStart: () => undefined,
+  }));
+  manager.createSession("s");
+  manager.sendAudio("s", Buffer.from([0, 1]), 12);
+  manager.sendAudio("s", Buffer.from([1, 1]), 12);
+  manager.sendAudio("s", Buffer.from([0, 1]), 12);
+  expect(sendAudio).toHaveBeenCalledTimes(2);
+});

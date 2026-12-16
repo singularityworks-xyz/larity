@@ -7,6 +7,8 @@ import {
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 import { createS3Client, getS3Config } from "@larity/infra/s3";
+import { sessionManager } from "@larity/stt";
+import { releaseCommitments } from "meeting-mode";
 import { createRealtimeLogger } from "../logger";
 import { getSession } from "../sessions/session";
 import { openRecording } from "./durable-recording";
@@ -25,7 +27,7 @@ interface Active {
   committed: [number, number];
   deadline: number;
   destroy: () => void;
-  finalize: () => Promise<void>;
+  finalize: () => Promise<unknown[]>;
   heartbeat: ReturnType<typeof setInterval>;
   idle: ReturnType<typeof setTimeout>;
   lease: Lease;
@@ -141,7 +143,7 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
     committed[1] = recording.cursors[1];
     const item: Active = {
       committed,
-      finalize: () => finalizeSession(id, lease, client),
+      finalize: () => finalizeSession(id),
       lease,
       recording,
       timeline: new AudioTimeline(recording.cursors),
@@ -180,10 +182,20 @@ export function admitHost(id: string, scope: Scope) {
   if (pending) {
     return pending;
   }
+  const fresh = !sessionManager.hasSession(id);
+  if (fresh && !sessionManager.createSession(id)) {
+    return Promise.resolve(false);
+  }
   const attempt = acquire(id, scope, false)
     .catch((err) => {
       log.error({ err, sessionId: id }, "Recording admission failed");
       return false;
+    })
+    .then(async (ok) => {
+      if (!ok && fresh) {
+        await sessionManager.closeSession(id);
+      }
+      return ok;
     })
     .finally(() => starting.delete(id));
   starting.set(id, attempt);
@@ -193,9 +205,11 @@ export function admitHost(id: string, scope: Scope) {
 export function closeRecording(id: string) {
   const item = active.get(id);
   if (!item) {
-    return Promise.resolve();
+    return sessionManager.closeSession(id);
   }
-  item.closing ??= seal(item).finally(() => release(id, item));
+  item.closing ??= seal(item)
+    .then(() => releaseCommitments(id))
+    .finally(() => release(id, item));
   return item.closing;
 }
 async function seal(item: Active) {
@@ -203,11 +217,11 @@ async function seal(item: Active) {
   if (!(await drainMeeting(lease))) {
     throw new Error("Owner lost before drain");
   }
-  const [finalSamples] = await Promise.all([
+  const [finalSamples, commitments] = await Promise.all([
     recording.flush(),
     item.finalize(),
   ]);
-  if (!(await sealMeeting(lease, { version: 1, finalSamples }))) {
+  if (!(await sealMeeting(lease, { version: 1, finalSamples, commitments }))) {
     throw new Error("Owner lost before seal");
   }
 }

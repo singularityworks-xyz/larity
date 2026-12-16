@@ -173,6 +173,14 @@ async function handleSttResult(
   }
 }
 
+export function closingCommitments(sessionId: string) {
+  return commitmentManagerRef?.getAll(sessionId) ?? [];
+}
+
+export function releaseCommitments(sessionId: string) {
+  commitmentManagerRef?.release(sessionId);
+}
+
 async function handleSessionEnd(message: string): Promise<void> {
   try {
     const event = JSON.parse(message) as SessionEndEvent;
@@ -217,7 +225,6 @@ async function handleSessionEnd(message: string): Promise<void> {
 
     const closeResults = await Promise.allSettled(
       [
-        commitmentManagerRef?.closeSessionAwaitSnapshots(event.sessionId),
         constraintManagerRef?.closeSessionAwaitSnapshots(event.sessionId),
       ].filter(Boolean) as Promise<void>[]
     );

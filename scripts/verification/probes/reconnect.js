@@ -4,6 +4,10 @@ import { encodeAudio } from "@larity/contracts/audio";
 import { check } from "../check.js";
 
 const src = `${process.cwd()}/apps/realtime/src`;
+mock.module("meeting-mode", () => ({
+  closingCommitments: () => [],
+  releaseCommitments: () => true,
+}));
 const active = new Set();
 const events = [];
 const frames = [];
@@ -70,6 +74,11 @@ const original = host();
 strictEqual(await admitHost("s", scope), true);
 onOpen(original);
 const frame = encodeAudio(0, 0, 0, new Uint8Array(1024));
+onMessage(original, {
+  type: "audio_end",
+  complete: false,
+  nextSequence: [2, 0],
+});
 onMessage(original, frame);
 onClose(original, 1006, "temporary network drop");
 const replacement = host();

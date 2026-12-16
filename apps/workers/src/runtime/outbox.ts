@@ -21,7 +21,7 @@ async function reserve() {
  JOIN meetings m ON m.id=r."meetingId" JOIN clients c ON c.id=m."clientId"
  WHERE t."finishedAt" IS NULL AND r."sessionId" IS NOT NULL
  AND o.stage IN ('CLEANUP','TRANSCRIBE_MIC')
- AND (o.stage='CLEANUP' OR (t.attempts < 3 AND r."deleteBy">clock_timestamp()+interval '5 minutes'))
+ AND (o.stage='CLEANUP' OR r."deleteBy">clock_timestamp()+interval '5 minutes')
  AND o."availableAt"<=clock_timestamp()
  ORDER BY o."availableAt" LIMIT 25 FOR UPDATE OF o SKIP LOCKED
  )
@@ -44,6 +44,9 @@ async function enqueue(row: Dispatch) {
   const existing = await queue.getJob(jobId);
   if (existing) {
     if (await existing.isFailed()) {
+      if (!cleanup && existing.attemptsMade >= 9) {
+        return;
+      }
       await existing.retry();
     } else {
       return;

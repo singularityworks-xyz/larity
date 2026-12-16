@@ -41,7 +41,13 @@ const emptyTable = {
   findMany: async () => [],
 };
 const fakeDb = {
-  meetingRuntime: { findFirstOrThrow: () => ({ meetingId: "m", revision: 1 }) },
+  meetingRuntime: {
+    findFirstOrThrow: () => ({
+      meetingId: "m",
+      revision: 1,
+      manifest: { commitments },
+    }),
+  },
   meetingStage: { update: () => true },
   decision: emptyTable,
   task: emptyTable,
@@ -171,7 +177,7 @@ const summaryJob = {
   data: { sessionId: "s", orgId: "o", meetingId: "m" },
 };
 const cleanupJob = { data: { sessionId: "s", orgId: "o", s3Prefix: "o/m" } };
-test("audio cleanup makes the live ledger unreplayable and reprocess erases persisted commitment", async () => {
+test("sealed commitments survive audio cleanup and summary replay", async () => {
   await new SummaryWorker().process(summaryJob);
   const before = db.map((item) => item.content);
   expect(before).toEqual(["I will schedule the required audit"]);
@@ -189,7 +195,7 @@ test("audio cleanup makes the live ledger unreplayable and reprocess erases pers
   check(
     "replay",
     db.map((item) => item.content),
-    [],
+    before,
     before
   );
   expect(result.success).toBe(true);

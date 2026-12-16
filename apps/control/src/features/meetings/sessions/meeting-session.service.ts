@@ -57,6 +57,30 @@ async function socketUrl(
   return url.toString();
 }
 
+async function advertise(
+  meetingId: string,
+  sessionId: string,
+  userId: string,
+  now: number
+): Promise<StartSessionResponse> {
+  const websocketUrl = await socketUrl(sessionId, userId, "host");
+  await redis.set(
+    redisKeys.meetingToSession(meetingId),
+    sessionId,
+    "EX",
+    SESSION_TTL
+  );
+
+  await redis.sadd(redisKeys.activeSessions(), sessionId);
+  return {
+    sessionId,
+    meetingId,
+    status: "initializing",
+    websocketUrl,
+    createdAt: now,
+    allowNameCustomization: true,
+  };
+}
 export const meetingSessionService = {
   async start(
     input: StartSessionInput,
@@ -71,6 +95,7 @@ export const meetingSessionService = {
         clientId: true,
         status: true,
         participants: { where: { role: "HOST" }, select: { userId: true } },
+        runtime: { select: { state: true, sessionId: true, owner: true } },
         title: true,
         agenda: true,
         client: {
@@ -108,6 +133,27 @@ export const meetingSessionService = {
       );
     }
 
+    if (
+      meeting.status === "LIVE" &&
+      meeting.runtime?.state === "LIVE" &&
+      meeting.runtime.owner === "awaiting-host" &&
+      meeting.runtime.sessionId
+    ) {
+      const sessionId = meeting.runtime.sessionId;
+      const prior = await redis.hgetall(redisKeys.meetingSession(sessionId));
+      if (prior.userId !== _userId || prior.meetingId !== meetingId) {
+        throw new MeetingSessionError(
+          "Reservation belongs to another host",
+          "UNAUTHORIZED"
+        );
+      }
+      return await advertise(
+        meetingId,
+        sessionId,
+        _userId,
+        Number(prior.startedAt)
+      );
+    }
     if (meeting.status !== "SCHEDULED") {
       throw new MeetingSessionError(
         `Cannot start session: meeting is ${meeting.status}`,
@@ -163,7 +209,6 @@ export const meetingSessionService = {
     await redis.hset(configKey, "allowNameCustomization", "true");
     await redis.expire(configKey, SESSION_TTL);
 
-    const websocketUrl = await socketUrl(sessionId, _userId, "host");
     const started = await reserveMeeting(
       { meetingId, orgId: meeting.client.orgId },
       _userId,
@@ -176,22 +221,7 @@ export const meetingSessionService = {
       );
     }
 
-    await redis.set(
-      redisKeys.meetingToSession(meetingId),
-      sessionId,
-      "EX",
-      SESSION_TTL
-    );
-
-    await redis.sadd(redisKeys.activeSessions(), sessionId);
-    return {
-      sessionId,
-      meetingId,
-      status: "initializing",
-      websocketUrl,
-      createdAt: now,
-      allowNameCustomization: true,
-    };
+    return await advertise(meetingId, sessionId, _userId, now);
   },
 
   async startAdhoc(

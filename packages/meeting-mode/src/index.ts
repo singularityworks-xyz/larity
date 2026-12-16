@@ -18,6 +18,7 @@ export * from "./briefs/ai-brief-generator";
 export * from "./commitment";
 export * from "./constraint";
 export * from "./events/channels";
+export { closingCommitments, releaseCommitments } from "./events/subscriber";
 export * from "./service";
 export { SpeakerIdentifier } from "./transcript/speakers/identifier";
 export * from "./transcript/speakers/offline-correlation";

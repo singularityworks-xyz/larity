@@ -47,12 +47,20 @@ function handleVadMessage(
   });
 }
 
-function finishAudio(sessionId: string, nextSequence: unknown) {
+function finishAudio(
+  sessionId: string,
+  nextSequence: unknown,
+  complete: unknown
+) {
   const item = getRecording(sessionId);
   if (!item) {
     return;
   }
   try {
+    if (complete === false) {
+      item.recording.flush().catch((err) => lost(sessionId, item, err));
+      return;
+    }
     if (!item.timeline.finish(nextSequence)) {
       throw new Error("Invalid recording tail");
     }
@@ -66,6 +74,7 @@ function handleParsedVadPayload(
   payload: {
     type: string;
     nextSequence?: unknown;
+    complete?: boolean;
     clientSendTs?: number;
     ts?: number;
     clientTs?: number;
@@ -76,7 +85,7 @@ function handleParsedVadPayload(
   role?: "host" | "participant"
 ): void {
   if (payload.type === "audio_end" && role === "host") {
-    finishAudio(sessionId, payload.nextSequence);
+    finishAudio(sessionId, payload.nextSequence, payload.complete);
     return;
   }
   if (payload.type === "audio_stream_start") {
@@ -147,7 +156,8 @@ function handleParsedVadPayload(
 function handleBinaryFrame(
   message: Buffer | Uint8Array,
   sessionId: string,
-  ts: number
+  ts: number,
+  sequence: number
 ): void {
   updateLastFrameTs(sessionId, ts);
   // P4.10: zero-copy view — `Buffer.from(u8)` copies, while
@@ -161,7 +171,7 @@ function handleBinaryFrame(
       );
   const recvTs = ts;
   try {
-    sessionManager.sendAudio(sessionId, frame);
+    sessionManager.sendAudio(sessionId, frame, sequence);
   } catch (err) {
     log.error({ err, sessionId }, "Failed to relay frame to Deepgram");
   }
@@ -240,6 +250,6 @@ function handleSequencedAudio(
     const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
     tagged[0] = packet.channel;
     tagged.set(packet.pcm, 1);
-    handleBinaryFrame(tagged, sessionId, ts);
+    handleBinaryFrame(tagged, sessionId, ts, packet.sequence);
   }
 }

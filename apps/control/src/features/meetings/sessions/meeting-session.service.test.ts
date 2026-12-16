@@ -6,6 +6,7 @@ const meetingRecord = {
   id: "meeting-1",
   clientId: "client-1",
   status: "SCHEDULED",
+  runtime: null as { owner: string; sessionId: string; state: string } | null,
   participants: [{ userId: "host-1" }],
   title: "Planning",
   agenda: "Milestones",
@@ -132,6 +133,30 @@ describe("meeting session side effects", () => {
     expect(redis.sadd).toHaveBeenCalledWith(
       redisKeys.activeSessions(),
       result.sessionId
+    );
+  });
+
+  test("the reserving host can repair publication without a second reservation", async () => {
+    prisma.meeting.findUnique.mockResolvedValueOnce({
+      ...meetingRecord,
+      status: "LIVE",
+      runtime: { owner: "awaiting-host", sessionId: "reserved", state: "LIVE" },
+    });
+    redis.hgetall.mockResolvedValueOnce({
+      meetingId: "meeting-1",
+      userId: "host-1",
+      startedAt: "42",
+    });
+    const result = await meetingSessionService.start(
+      { meetingId: "meeting-1" },
+      "host-1"
+    );
+    expect(result.sessionId).toBe("reserved");
+    expect(result.createdAt).toBe(42);
+    expect(operations).not.toContain("claim");
+    expect(redis.sadd).toHaveBeenCalledWith(
+      redisKeys.activeSessions(),
+      "reserved"
     );
   });
 

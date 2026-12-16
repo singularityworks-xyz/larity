@@ -232,6 +232,16 @@ strictEqual(
   ).KeyCount,
   0
 );
+await recover();
+const expiredRow = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId: oldId },
+  include: { stages: true },
+});
+strictEqual(expiredRow.state, "FAILED");
+deepStrictEqual(
+  expiredRow.stages.map((t) => t.stage),
+  ["CLEANUP"]
+);
 storage.destroy();
 console.log(
   "Verified scoped purge, orphan deletion, duplicate cleanup and adjacent prefix isolation"

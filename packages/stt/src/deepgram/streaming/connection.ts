@@ -691,9 +691,21 @@ export class DeepgramConnection {
 
   async close(): Promise<void> {
     this.isClosed = true;
-    await Promise.allSettled(this.deliveries);
+    this.stopKeepAlive();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await this.flushAccumulatedFinal();
+      await Promise.race([
+        Promise.allSettled([...this.deliveries, this.flushAccumulatedFinal()]),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            log.warn(
+              { sessionId: this.sessionId },
+              "Speech delivery drain timed out"
+            );
+            resolve();
+          }, 3000);
+        }),
+      ]);
     } catch (error) {
       log.error(
         error as Error,
@@ -701,9 +713,9 @@ export class DeepgramConnection {
       );
     }
 
+    clearTimeout(timer);
     this.isConnected = false;
     this.isConnecting = false;
-    this.stopKeepAlive();
 
     if (this.connection) {
       try {

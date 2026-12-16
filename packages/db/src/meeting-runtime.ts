@@ -223,7 +223,11 @@ export async function recordSegment(lease: Lease, segment: Segment) {
 
 export async function sealMeeting(
   lease: Lease,
-  manifest: { version: 1; finalSamples: [number, number] }
+  manifest: {
+    version: 1;
+    finalSamples: [number, number];
+    commitments?: unknown[];
+  }
 ) {
   if (
     manifest.version !== 1 ||
@@ -233,10 +237,12 @@ export async function sealMeeting(
     throw new Error("Invalid recording manifest");
   }
   return await prisma.$transaction(async (tx) => {
-    const [sealed] = await tx.$queryRaw<{ revision: number; endedAt: Date }[]>`
+    const [sealed] = await tx.$queryRaw<
+      { revision: number; endedAt: Date; expired: boolean }[]
+    >`
  UPDATE meeting_runtimes r SET state='SEALED',owner=NULL,"leaseUntil"=NULL,
  manifest=${JSON.stringify(manifest)}::jsonb WHERE ${owned(lease)} AND state='DRAINING'
- RETURNING revision,"endedAt"`;
+ RETURNING revision,"endedAt", "deleteBy"<=clock_timestamp()+interval '5 minutes' AS expired`;
     if (!sealed) {
       return false;
     }
@@ -252,6 +258,17 @@ export async function sealMeeting(
       where: { id: meetingId, status: "LIVE" },
       data: { status: "ENDED", endedAt },
     });
+    if (sealed.expired) {
+      await tx.meetingRuntime.update({
+        where: { meetingId },
+        data: { state: "PROCESSING" },
+      });
+      await tx.meetingRuntime.update({
+        where: { meetingId },
+        data: { state: "FAILED" },
+      });
+      return true;
+    }
     const stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] as const;
     for (const stage of stages) {
       await tx.meetingStage.create({
