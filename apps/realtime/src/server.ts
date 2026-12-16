@@ -1,3 +1,5 @@
+import { prisma } from "@larity/db/client";
+import { redis } from "@larity/db/redis";
 import { Elysia, t } from "elysia";
 import { addAdminRoutes } from "./admin/admin";
 import { admitHost, getRecording } from "./audio/registry";
@@ -35,12 +37,24 @@ export function startServer(
               query.ticket
             )
           : null;
-        return { sessionValidation };
+        return {
+          sessionValidation: sessionValidation ?? null,
+          unavailable: sessionValidation === undefined,
+        };
       });
 
       // biome-ignore lint/suspicious/noExplicitAny: complex Elysia generic types
       addAdminRoutes(app as any);
 
+      app.get("/health", async ({ set }) => {
+        try {
+          await Promise.all([redis.ping(), prisma.$queryRaw`SELECT 1`]);
+          return { status: "ok" };
+        } catch {
+          set.status = 503;
+          return { status: "unavailable" };
+        }
+      });
       app.ws("/*", {
         query: t.Object({
           sessionId: t.String({ error: "Missing sessionId query parameter" }),
@@ -52,7 +66,11 @@ export function startServer(
           name: t.Optional(t.String()),
         }),
 
-        async beforeHandle({ sessionValidation, query, set }) {
+        async beforeHandle({ sessionValidation, unavailable, query, set }) {
+          if (unavailable) {
+            set.status = 503;
+            return "Session store unavailable";
+          }
           if (!sessionValidation) {
             set.status = 401;
             return "Invalid or expired session";

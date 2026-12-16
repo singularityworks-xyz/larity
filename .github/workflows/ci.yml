@@ -169,6 +169,7 @@ jobs:
         run: |
           bun scripts/verification/run.js --target
           bun scripts/verification/replay.js
+          bun scripts/verification/platform.js
 
       - name: Exercise isolated pgvector, Redis and object storage
         run: bash scripts/verification/services.sh

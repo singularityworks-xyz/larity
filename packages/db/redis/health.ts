@@ -15,7 +15,7 @@ export async function checkRedisHealth(): Promise<RedisHealthStatus> {
   try {
     await redis.ping();
 
-    const testKey = redisKeys.health();
+    const testKey = `${redisKeys.health()}:${crypto.randomUUID()}`;
     const testValue = `health_check_${Date.now()}`;
 
     await redis.set(testKey, testValue, "EX", 10);

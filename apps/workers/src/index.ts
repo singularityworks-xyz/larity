@@ -51,7 +51,7 @@ export async function startWorkersApp(): Promise<void> {
 
   const stopDispatcher = startDispatcher();
   const app = new Elysia()
-    .get("/health", async () => {
+    .get("/health", async ({ set }) => {
       const redisHealth = await checkRedisHealth();
       const workerHealths = await Promise.all(
         activeWorkers.map(async (w) => {
@@ -68,6 +68,9 @@ export async function startWorkersApp(): Promise<void> {
         })
       );
       const allWorkersHealthy = workerHealths.every((h) => h.active);
+      if (!(redisHealth.healthy && allWorkersHealthy)) {
+        set.status = 503;
+      }
 
       return {
         status: redisHealth.healthy && allWorkersHealthy ? "ok" : "degraded",

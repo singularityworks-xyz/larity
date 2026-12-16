@@ -41,6 +41,6 @@ export async function validateSession(
     return { orgId, meetingId: runtime.meetingId };
   } catch (error) {
     log.error({ err: error, sessionId }, "Session validation failed");
-    return null;
+    return;
   }
 }
