@@ -43,6 +43,7 @@
   "overrides": {
     "brace-expansion": "^5.0.7",
     "deepmerge-ts": "^8.0.0",
+    "effect": "3.22.1",
     "fast-uri": "^4.1.4",
     "mysql2": "^3.22.0"
   },
