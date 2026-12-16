@@ -42,6 +42,7 @@ const f = new UtteranceFinalizer(
   }
 );
 const engine = new MeetingPipelineEngine({
+  offlineLegacyMode: true,
   finalizer: f,
   constraintManager: {
     ensureHydrated: () => Promise.resolve(),

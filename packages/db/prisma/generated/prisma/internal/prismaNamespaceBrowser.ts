@@ -75,7 +75,8 @@ export const ModelName = {
   CanonicalTurn: 'CanonicalTurn',
   TurnEvidence: 'TurnEvidence',
   MeetingStage: 'MeetingStage',
-  MeetingOutbox: 'MeetingOutbox'
+  MeetingOutbox: 'MeetingOutbox',
+  MeetingAdmission: 'MeetingAdmission'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -481,6 +482,16 @@ export const MeetingOutboxScalarFieldEnum = {
 } as const
 
 export type MeetingOutboxScalarFieldEnum = (typeof MeetingOutboxScalarFieldEnum)[keyof typeof MeetingOutboxScalarFieldEnum]
+
+
+export const MeetingAdmissionScalarFieldEnum = {
+  id: 'id',
+  release: 'release',
+  capacity: 'capacity',
+  evidence: 'evidence'
+} as const
+
+export type MeetingAdmissionScalarFieldEnum = (typeof MeetingAdmissionScalarFieldEnum)[keyof typeof MeetingAdmissionScalarFieldEnum]
 
 
 export const SortOrder = {

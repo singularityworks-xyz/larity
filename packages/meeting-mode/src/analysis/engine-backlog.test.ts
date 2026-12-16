@@ -75,6 +75,7 @@ describe("Tier 4 backlog shed (P2.8)", () => {
   test("oldest utterance skips Tier 4 when three wait behind it", async () => {
     const tier4Invoke = mock(() => Promise.resolve(NON_SURFACING_TIER4));
     const engine = new MeetingPipelineEngine({
+      offlineLegacyMode: true,
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],
@@ -132,6 +133,7 @@ describe("Tier 4 backlog shed (P2.8)", () => {
   test("no backlog means no skips", async () => {
     const tier4Invoke = mock(() => Promise.resolve(NON_SURFACING_TIER4));
     const engine = new MeetingPipelineEngine({
+      offlineLegacyMode: true,
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],

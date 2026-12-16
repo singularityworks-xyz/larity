@@ -64,6 +64,7 @@ function makeEngine(onAlert: () => void): MeetingPipelineEngine {
       ),
   });
   return new MeetingPipelineEngine({
+    offlineLegacyMode: true,
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

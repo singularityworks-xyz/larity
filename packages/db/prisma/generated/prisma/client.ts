@@ -166,3 +166,8 @@ export type MeetingStage = Prisma.MeetingStageModel
  * 
  */
 export type MeetingOutbox = Prisma.MeetingOutboxModel
+/**
+ * Model MeetingAdmission
+ *
+ */
+export type MeetingAdmission = Prisma.MeetingAdmissionModel

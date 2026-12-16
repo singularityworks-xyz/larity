@@ -11,6 +11,8 @@ curl --retry 20 --retry-connrefused --retry-delay 1 -fsS "http://$storage/health
 bun scripts/verification/services.js "$database" "$queue" "$storage"
 export DATABASE_URL="postgresql://postgres:fixture@$database/postgres"
 (cd packages/db && bun run deploy)
+export LARITY_RELEASE=fixture
+"${stack[@]}" exec -T database psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE meeting_admission SET release='fixture', capacity=100"
 export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
 if [[ ${1:-} == capacity ]]; then
@@ -28,6 +30,7 @@ if [[ ${1:-} == capacity ]]; then
   exit 0
 fi
 bun scripts/verification/domain.js
+bun scripts/verification/admission.js
 bun scripts/verification/recording.js "$storage"
 bun scripts/verification/runtime.js
 bun scripts/verification/memory.js

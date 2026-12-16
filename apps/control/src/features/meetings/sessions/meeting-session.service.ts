@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { requestDrain, reserveMeeting } from "@larity/db/meeting-runtime";
+import {
+  checkAdmission,
+  MeetingCapacityError,
+  requestDrain,
+  reserveMeeting,
+} from "@larity/db/meeting-runtime";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { prisma } from "../../../lib/prisma";
@@ -21,6 +26,16 @@ import {
   isValidSession,
   updateSessionActivity,
 } from "./session-status.service";
+
+function admissionFailure(error: unknown): never {
+  if (error instanceof MeetingCapacityError) {
+    throw new MeetingSessionError(
+      "New meetings are temporarily unavailable. Please retry later.",
+      "CAPACITY_UNAVAILABLE"
+    );
+  }
+  throw error;
+}
 
 const REALTIME_WS_URL = process.env.REALTIME_WS_URL || "ws://localhost:3001";
 
@@ -161,6 +176,7 @@ export const meetingSessionService = {
       );
     }
 
+    await checkAdmission().catch(admissionFailure);
     const sessionId = randomUUID();
     const now = Date.now();
 
@@ -213,7 +229,14 @@ export const meetingSessionService = {
       { meetingId, orgId: meeting.client.orgId },
       _userId,
       sessionId
-    );
+    ).catch(async (error: unknown) => {
+      if (error instanceof MeetingCapacityError) {
+        await redis
+          .del(sessionKey, configKey, redisKeys.meetingContext(sessionId))
+          .catch(() => undefined);
+      }
+      return admissionFailure(error);
+    });
     if (!started) {
       throw new MeetingSessionError(
         "Meeting already started",
@@ -256,6 +279,7 @@ export const meetingSessionService = {
       );
     }
 
+    await checkAdmission().catch(admissionFailure);
     const trimmedDescription = input.description?.trim();
     const trimmedAgenda = input.agenda?.trim();
 
@@ -267,36 +291,27 @@ export const meetingSessionService = {
         ...(trimmedAgenda ? { agenda: trimmedAgenda } : {}),
         status: "SCHEDULED",
         scheduledAt: input.scheduledAt ?? new Date(),
+        participants: { create: { userId, role: "HOST" } },
       },
       select: { id: true },
     });
 
-    await prisma.meetingParticipant.upsert({
-      where: {
-        meetingId_userId: {
-          meetingId: meeting.id,
-          userId,
-        },
-      },
-      update: {
-        role: "HOST",
-        attendedAt: new Date(),
-      },
-      create: {
-        meetingId: meeting.id,
-        userId,
-        role: "HOST",
-        attendedAt: new Date(),
-      },
-    });
-
-    return this.start(
-      {
-        meetingId: meeting.id,
-        metadata: input.metadata,
-      },
-      userId
-    );
+    try {
+      return await this.start(
+        { meetingId: meeting.id, metadata: input.metadata },
+        userId
+      );
+    } catch (error) {
+      if (
+        error instanceof MeetingSessionError &&
+        error.code === "CAPACITY_UNAVAILABLE"
+      ) {
+        await prisma.meeting.deleteMany({
+          where: { id: meeting.id, status: "SCHEDULED", runtime: null },
+        });
+      }
+      throw error;
+    }
   },
 
   async end(

@@ -11,6 +11,16 @@ const configName = `routing-${createHash("sha256").update(config).digest("hex").
 const zoneKey = "topology.kubernetes.io/zone";
 const digestPattern = /^sha256:[0-9a-f]{64}$/;
 
+export function releaseId(env) {
+  const images = [env.CONTROL_DIGEST, env.REALTIME_DIGEST, env.WORKERS_DIGEST];
+  if (!images.every((v) => digestPattern.test(v))) {
+    throw new Error("Supply all three image digests");
+  }
+  return createHash("sha256")
+    .update([...images, proxy, configName].join("/"))
+    .digest("hex");
+}
+
 function pod(service, digest) {
   const edge = service === "edge";
   if (!(edge || digestPattern.test(digest))) {
@@ -105,6 +115,11 @@ export function render(action, env) {
     const labels = { app: name, service };
     const selector = { matchLabels: { app: name } };
     const spec = pod(service, env[`${service.toUpperCase()}_DIGEST`]);
+    if (service === "control") {
+      spec.containers[0].env = [
+        { name: "LARITY_RELEASE", value: releaseId(env) },
+      ];
+    }
     if (zone) {
       spec.nodeSelector = { [zoneKey]: `asia-south1-${zone}` };
     } else {

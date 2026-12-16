@@ -12,7 +12,6 @@ import { publishPipelineEvaluationTrace } from "./analysis/pipeline-trace";
 import { PreFilter } from "./analysis/pre-filter";
 import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
-import { Tier4DeepReasoner } from "./analysis/tiers/tier4/tier4";
 import { CommitmentManager } from "./commitment/manager";
 import { ConstraintManager } from "./constraint/manager";
 import type { PreloadedContextPayload } from "./constraint/types";
@@ -20,7 +19,6 @@ import { CostManager, hasPricingForModel } from "./cost/manager";
 import {
   GEMINI_TIER4_MODEL,
   GENERALCOMPUTE_TIER2_MODEL,
-  MEETING_PIPELINE_MODE,
   validateEnv,
 } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
@@ -149,9 +147,7 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     preFilter: new PreFilter(),
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
-    liveAnalyzer:
-      MEETING_PIPELINE_MODE === "live" ? new LiveDecisionAnalyzer() : undefined,
-    tier4: new Tier4DeepReasoner(),
+    liveAnalyzer: new LiveDecisionAnalyzer(),
     tier4Alerts: {
       publish: async (sessionId: string, alert: Alert) => {
         let pub = alertPublisherCache.get(sessionId);

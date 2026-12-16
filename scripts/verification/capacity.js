@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { encodeAudio } from "@larity/contracts/audio";
 import { prisma } from "@larity/db";
-import { reserveMeeting } from "@larity/db/meeting-runtime";
+import {
+  MeetingCapacityError,
+  reserveMeeting,
+} from "@larity/db/meeting-runtime";
 import { redis, redisKeys } from "@larity/db/redis";
 import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
@@ -189,18 +192,10 @@ function percentile(fraction) {
   throw new Error("missing deliveries");
 }
 
-async function run() {
-  const active = [];
-  for (let i = 0; i < meetings; i++) {
-    const room = await reserve();
-    await connect(room, 0);
-    await Promise.all(room.users.slice(1).map((_, j) => connect(room, j + 1)));
-    await subscribeSession(room.id);
-    active.push(room);
-  }
-  const overflow = await reserve();
-  overflow.url = await grant(overflow, 0);
-  const denied = await fetch(`http://${overflow.url}`, {
+async function overload(overflow) {
+  assert(sessionManager.createSession("occupied"));
+  const url = await grant(overflow, 0);
+  const denied = await fetch(`http://${url}`, {
     headers: {
       Connection: "Upgrade",
       Upgrade: "websocket",
@@ -210,9 +205,25 @@ async function run() {
   });
   assert.equal(denied.status, 503);
   assert.equal(await denied.text(), "Meeting owner unavailable");
+  await sessionManager.closeSession("occupied");
+  return url;
+}
+async function run() {
+  const active = [];
+  for (let i = 0; i < meetings; i++) {
+    const room = await reserve();
+    const url = i === meetings - 1 ? await overload(room) : undefined;
+    await connect(room, 0, url);
+    await Promise.all(room.users.slice(1).map((_, j) => connect(room, j + 1)));
+    await subscribeSession(room.id);
+    active.push(room);
+  }
+  if (meetings === 100) {
+    await assert.rejects(reserve(), MeetingCapacityError);
+  }
   assert.equal(peers.length, meetings * people);
   const { rounds, elapsed } = await stream(active);
-  await verify(active, overflow, rounds, elapsed);
+  await verify(active, rounds, elapsed);
 }
 async function notify(room, round) {
   const send = [
@@ -298,7 +309,7 @@ async function readBack(active) {
     store.destroy();
   }
 }
-async function verify(active, overflow, rounds, elapsed) {
+async function verify(active, rounds, elapsed) {
   for (const room of active) {
     room.sockets[0].send(
       JSON.stringify({
@@ -350,8 +361,7 @@ async function verify(active, overflow, rounds, elapsed) {
     }),
     0
   );
-  await connect(overflow, 0, overflow.url);
-  await closeRecording(overflow.id);
+
   assert.equal(failures, 0);
   assert(
     maxLag < 1500 && percentile(0.95) <= 800,

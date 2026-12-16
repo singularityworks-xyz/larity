@@ -56,9 +56,6 @@ export const GENERALCOMPUTE_TIER2_TIMEOUT_MS =
 export const TIER2_REASONING_EFFORT =
   process.env.TIER2_REASONING_EFFORT || "low";
 
-export const MEETING_PIPELINE_MODE =
-  process.env.MEETING_PIPELINE_MODE === "legacy" ? "legacy" : "live";
-
 export const LIVE_PIPELINE_CONCURRENCY = Math.min(
   4,
   Math.max(1, parsePositiveInt(process.env.LIVE_PIPELINE_CONCURRENCY, 2))
