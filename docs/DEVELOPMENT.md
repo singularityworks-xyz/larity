@@ -21,7 +21,7 @@ bun run apps/workers/index.ts
 bun run packages/meeting-mode/src/index.ts
 ```
 
-Set `MEETING_PIPELINE_MODE=live` for the live analysis path. The unset default is legacy. Keep the same database, Redis, and bucket configuration across the services handling a local meeting.
+Live analysis is the default. Use `MEETING_PIPELINE_MODE=legacy` for offline comparisons only. Keep the same database, Redis, and bucket configuration across the services handling a local meeting.
 
 ## Verification
 

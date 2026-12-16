@@ -118,6 +118,6 @@ engine.closeAll();
 check(
   "delivery",
   [failedPublishes, results[0].tier4Outcome.surfaced],
-  [1, true],
+  [1, false],
   [1, false]
 );

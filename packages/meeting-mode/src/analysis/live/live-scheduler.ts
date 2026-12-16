@@ -17,14 +17,18 @@ export class LiveEvaluationScheduler {
     this.concurrency = Math.max(1, Math.floor(concurrency));
   }
 
-  enqueue(sessionId: string, run: () => Promise<void>): void {
+  enqueue(sessionId: string, run: () => Promise<void>): boolean {
     let queue = this.sessions.get(sessionId);
     if (!queue) {
       queue = { active: 0, pending: [], idle: [] };
       this.sessions.set(sessionId, queue);
     }
+    if (queue.pending.length >= 16) {
+      return false;
+    }
     queue.pending.push({ run });
     this.pump(sessionId, queue);
+    return true;
   }
 
   waitForIdle(sessionId: string): Promise<void> {

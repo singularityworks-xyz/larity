@@ -1,9 +1,7 @@
 import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
-import { createMeetingModeLogger } from "../logger";
-import type { Alert } from "./types";
 
-const log = createMeetingModeLogger("alert-publisher");
+import type { Alert } from "./types";
 
 export interface AlertPublisherConfig {
   redis: Redis;
@@ -20,82 +18,27 @@ export class AlertPublisher {
   }
 
   async publish(alert: Alert): Promise<void> {
-    const tasks: Promise<void>[] = [];
-
-    switch (alert.routing) {
-      case "shared":
-        tasks.push(this.publishToShared(alert));
-        break;
-      case "personal":
-        tasks.push(this.publishToPersonal(alert));
-        break;
-      case "both":
-        tasks.push(this.publishToShared(alert));
-        tasks.push(this.publishToPersonal(alert));
-        break;
-      default:
-        log.warn(
-          { routing: alert.routing, alertId: alert.id },
-          "Unknown alert routing, skipping"
-        );
-    }
-
-    await Promise.all(tasks);
-  }
-
-  private async publishToShared(alert: Alert): Promise<void> {
-    const channel = redisKeys.meetingAlertShared(this.sessionId);
-
-    try {
-      await this.redis.publish(
-        channel,
-        JSON.stringify({ ...alert, type: "alert" })
-      );
-      log.debug(
-        { alertId: alert.id, category: alert.category, channel },
-        "Published shared alert"
-      );
-    } catch (error) {
-      log.error(
-        { err: error, alertId: alert.id, channel },
-        "Failed to publish shared alert"
+    const keys: string[] = [];
+    if (alert.routing === "personal" || alert.routing === "both") {
+      if (!alert.targetUserId) {
+        throw new Error("Alert missing recipient");
+      }
+      keys.push(
+        redisKeys.meetingAlertPersonal(this.sessionId, alert.targetUserId)
       );
     }
-  }
-
-  private async publishToPersonal(alert: Alert): Promise<void> {
-    if (!alert.targetUserId) {
-      log.warn(
-        { alertId: alert.id, category: alert.category },
-        "Personal alert missing targetUserId, skipping personal channel"
-      );
-      return;
+    if (alert.routing === "shared" || alert.routing === "both") {
+      keys.push(redisKeys.meetingAlertShared(this.sessionId));
     }
-
-    const channel = redisKeys.meetingAlertPersonal(
-      this.sessionId,
-      alert.targetUserId
+    if (keys.length === 0) {
+      throw new Error("Invalid alert routing");
+    }
+    const payload = JSON.stringify({ ...alert, type: "alert" });
+    const deliveries = await Promise.all(
+      keys.map((key) => this.redis.publish(key, payload))
     );
-
-    try {
-      await this.redis.publish(
-        channel,
-        JSON.stringify({ ...alert, type: "alert" })
-      );
-      log.debug(
-        {
-          alertId: alert.id,
-          category: alert.category,
-          channel,
-          targetUserId: alert.targetUserId,
-        },
-        "Published personal alert"
-      );
-    } catch (error) {
-      log.error(
-        { err: error, alertId: alert.id, channel },
-        "Failed to publish personal alert"
-      );
+    if (deliveries.some((count) => count < 1)) {
+      throw new Error("No realtime subscriber for alert");
     }
   }
 }

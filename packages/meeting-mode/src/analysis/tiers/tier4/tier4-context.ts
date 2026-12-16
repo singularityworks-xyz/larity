@@ -211,7 +211,24 @@ function capConstraints(
   constraints: readonly Constraint[],
   limit: number
 ): Constraint[] {
-  const sorted = [...constraints].slice(-limit);
+  const priority = (c: Constraint) => {
+    if (c.severity === "BLOCK") {
+      return -1;
+    }
+    if (c.id.startsWith("preloaded-guardrail-")) {
+      return 0;
+    }
+    if (c.type === "legal" || c.type === "policy") {
+      return 1;
+    }
+    return c.source === "meeting" ? 2 : 3;
+  };
+  const sorted = [...constraints]
+    .sort((a, b) => priority(a) - priority(b) || b.confidence - a.confidence)
+    .slice(
+      0,
+      Math.max(constraints.filter((c) => c.severity === "BLOCK").length, limit)
+    );
 
   const capValue = (v: string) => {
     const maxLen = 400;
@@ -223,7 +240,10 @@ function capConstraints(
 
   return sorted.map((constraint) => ({
     ...constraint,
-    value: capValue(constraint.value),
+    value:
+      constraint.severity === "BLOCK"
+        ? constraint.value
+        : capValue(constraint.value),
   }));
 }
 

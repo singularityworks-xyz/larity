@@ -392,3 +392,32 @@ describe("contradiction evidence prefilter", () => {
     );
   });
 });
+
+test("live decisions proceed when optional retrieval embeddings stall", async () => {
+  const f = fixture({ analyze: async () => analysis() });
+  const turn = utterance(0);
+  turn.embedding = undefined;
+  turn.embeddingPromise = deferred<number[]>().promise;
+  await f.engine.evaluateUtterance(turn);
+  expect(f.alerts).toHaveLength(1);
+  expect(f.persisted[0]).toMatchObject({ statement: turn.text, embedding: [] });
+  f.engine.closeAll();
+}, 1000);
+
+test("a personal decision cannot name another user or fall back to shared", async () => {
+  const f = fixture({
+    analyze: () => {
+      const result = analysis();
+      if (result.response) {
+        result.response.targetUserId = "other";
+      }
+      return Promise.resolve(result);
+    },
+  });
+  await f.engine.evaluateUtterance(utterance(0));
+  const missing = utterance(1);
+  missing.speaker.userId = undefined;
+  await f.engine.evaluateUtterance(missing);
+  expect(f.alerts).toHaveLength(0);
+  f.engine.closeAll();
+});

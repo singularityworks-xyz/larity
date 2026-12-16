@@ -191,7 +191,9 @@ async function handleSessionEnd(message: string): Promise<void> {
     }
 
     const [transcript] = await Promise.allSettled([
-      finalizerRef.closeSession(event.sessionId),
+      finalizerRef.closeSession(event.sessionId, async () => {
+        await pipelineEngineRef?.drain(event.sessionId);
+      }),
     ]);
 
     if (speakerManagerRef) {

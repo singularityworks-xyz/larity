@@ -81,5 +81,5 @@ console.log({
   failedResponse: two.response,
   failedTokens: two.tokenCount,
 });
-check("usage", two.tokenCount, 1281, 0);
-check("deadline", deadline, [false, 0], [true, 1]);
+check("usage", two.tokenCount, 0, 0);
+check("deadline", deadline, [true, 1], [true, 1]);
