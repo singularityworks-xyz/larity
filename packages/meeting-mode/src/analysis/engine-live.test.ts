@@ -5,6 +5,10 @@ import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
+import {
+  createLiveTier2Enricher,
+  type LiveTier2Enricher,
+} from "./live/tier2-enrichment";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 import { PreFilter } from "./pre-filter";
 import { Tier2Classifier, type Tier2InvokeResult } from "./tiers/tier2/tier2";
@@ -93,7 +97,8 @@ function analysis(): LiveAnalysis {
 function fixture(
   analyzer: LiveAnalyzer,
   history: Utterance[] = [],
-  enrichment?: () => Promise<Tier2InvokeResult>
+  enrichment?: () => Promise<Tier2InvokeResult>,
+  liveTier2Enricher?: LiveTier2Enricher
 ) {
   const alerts: Alert[] = [];
   const commits: string[] = [];
@@ -132,6 +137,7 @@ function fixture(
       },
     },
     liveConcurrency: 2,
+    liveTier2Enricher,
     costManager,
     tier3,
     tier2: new Tier2Classifier({ invoke: tier2Invoke }),
@@ -339,6 +345,40 @@ describe("single-call live pipeline", () => {
     expect(f.persisted).toHaveLength(1);
     expect(f.persisted[0]).toMatchObject({
       extractedData: { deadline: "June", amount: 4000 },
+    });
+  });
+
+  test("a live Tier 2 provider can fail independently of publishing a ready alert", async () => {
+    const extraction = Promise.withResolvers<null>();
+    const classify = mock(() => Promise.reject(new Error("provider offline")));
+    const f = fixture(
+      {
+        requiresClassification: true,
+        analyze: async () => ({ ...analysis(), classification: null }),
+      },
+      [],
+      undefined,
+      createLiveTier2Enricher({
+        classify,
+        extract: async () => ({
+          classification: await extraction.promise,
+          promptTokens: 10,
+          completionTokens: 0,
+        }),
+      })
+    );
+    f.engine.evaluateUtteranceQueued(utterance(0));
+    await until(() => f.alerts.length === 1);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(f.tier2Invoke).not.toHaveBeenCalled();
+    extraction.resolve(null);
+    await f.engine.waitForIdle("live-test");
+    expect(f.alerts).toHaveLength(1);
+    expect(f.commits).toEqual([]);
+    expect(f.persisted).toEqual([]);
+    expect(getMetricsSnapshot().counters).toMatchObject({
+      "pipeline.tier4_gemini_input_tokens_total": 100,
+      "pipeline.tier2_gemini_extraction_input_tokens_total": 10,
     });
   });
 

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
   GEMINI_TIER4_MODEL,
   GENERALCOMPUTE_BASE_URL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
   LIVE_PIPELINE_CONCURRENCY,
+  LIVE_TIER2_PROVIDER,
   MEETING_PIPELINE_MODE,
   MERGE_GROUPING_MS,
   MERGE_PUBLISH_GAP_MS,
@@ -15,6 +17,7 @@ describe("meeting-mode env defaults", () => {
   test("experimental live analysis stays opt-in with bounded overlap", () => {
     expect(MEETING_PIPELINE_MODE).toBe("legacy");
     expect(LIVE_PIPELINE_CONCURRENCY).toBe(2);
+    expect(LIVE_TIER2_PROVIDER).toBe("generalcompute");
   });
   test("merger publish gap stays short (P2.3)", () => {
     expect(process.env.MERGE_PUBLISH_GAP_MS).toBeUndefined();
@@ -45,5 +48,68 @@ describe("meeting-mode env defaults", () => {
   test("Tier 4 defaults to gemini-3.5-flash-lite", () => {
     expect(process.env.GEMINI_TIER4_MODEL).toBeUndefined();
     expect(GEMINI_TIER4_MODEL).toBe("gemini-3.5-flash-lite");
+  });
+});
+
+describe("live Tier 2 provider configuration", () => {
+  function validateProvider(
+    provider: string,
+    overrides: Record<string, string> = {}
+  ) {
+    return spawnSync(
+      process.execPath,
+      [
+        "--no-env-file",
+        "-e",
+        "import { validateEnv } from './env.ts'; validateEnv()",
+      ],
+      {
+        cwd: import.meta.dir,
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          MEETING_PIPELINE_MODE: "live",
+          LIVE_TIER2_PROVIDER: provider,
+          GEMINI_API_KEY: "fixture",
+          GENERALCOMPUTE_API_KEY: "",
+          CLOUDFLARE_ACCOUNT_ID: "",
+          CLOUDFLARE_AUTH_TOKEN: "",
+          ...overrides,
+        },
+      }
+    );
+  }
+
+  test("Gemini rollback needs neither Cloudflare nor General Compute", () => {
+    expect(validateProvider("gemini").status).toBe(0);
+  });
+
+  test("Clef requires Cloudflare credentials but works without General Compute", () => {
+    expect(validateProvider("clef").stderr.toString()).toContain(
+      "Live Clef Tier 2 requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AUTH_TOKEN"
+    );
+    expect(
+      validateProvider("clef", {
+        CLOUDFLARE_ACCOUNT_ID: "a".repeat(32),
+        CLOUDFLARE_AUTH_TOKEN: "fixture",
+      }).status
+    ).toBe(0);
+  });
+
+  test("the General Compute key is still required where that provider runs", () => {
+    expect(validateProvider("generalcompute").stderr.toString()).toContain(
+      "GENERALCOMPUTE_API_KEY is required"
+    );
+    expect(
+      validateProvider("clef", {
+        MEETING_PIPELINE_MODE: "legacy",
+      }).stderr.toString()
+    ).toContain("GENERALCOMPUTE_API_KEY is required");
+  });
+
+  test("rejects unknown live providers", () => {
+    expect(validateProvider("typo").stderr.toString()).toContain(
+      "LIVE_TIER2_PROVIDER must be generalcompute, gemini, or clef"
+    );
   });
 });

@@ -8,6 +8,7 @@ const COST_KEY_PREFIX = "meeting:cost:";
 
 const MODEL_PRICING: Record<string, { inputRate: number; outputRate: number }> =
   {
+    "@cf/cloudflare/clef-flash": { inputRate: 0.038, outputRate: 0 },
     "gemini-3.1-flash-lite": { inputRate: 0.25, outputRate: 1.5 },
     "gemini-3.5-flash-lite": { inputRate: 0.3, outputRate: 2.5 },
     "gemini-pro": { inputRate: 1.25, outputRate: 1.25 },

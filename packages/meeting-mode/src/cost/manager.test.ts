@@ -19,6 +19,17 @@ describe("CostManager model pricing", () => {
     expect(total).toBeCloseTo(0.21, 10);
   });
 
+  test("Clef-flash charges only for input tokens", async () => {
+    const manager = new CostManager();
+    const total = await manager.recordCost(
+      "s1",
+      1_000_000,
+      1_000_000,
+      "@cf/cloudflare/clef-flash"
+    );
+    expect(total).toBeCloseTo(0.038, 10);
+  });
+
   test("prefixed alias bills identically", async () => {
     const manager = new CostManager();
     const total = await manager.recordCost(

@@ -111,6 +111,7 @@ export class MeetingPipelineEngine {
   private readonly evaluationChains = new Map<string, Promise<unknown>>();
   private readonly evaluationDepth = new Map<string, number>();
   private readonly liveAnalyzer?: LiveAnalyzer;
+  private readonly liveTier2Enricher?: PipelineEngineDependencies["liveTier2Enricher"];
   private readonly liveScheduler: LiveEvaluationScheduler;
   private readonly liveCommitOrder = new LiveCommitOrder();
   private readonly sessionControllers = new Map<string, AbortController>();
@@ -122,6 +123,7 @@ export class MeetingPipelineEngine {
     this.tier2 = deps.tier2 ?? new Tier2Classifier();
     this.tier3 = deps.tier3 ?? new Tier3SearchEngine();
     this.liveAnalyzer = deps.liveAnalyzer;
+    this.liveTier2Enricher = deps.liveTier2Enricher;
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
     );
@@ -601,7 +603,8 @@ export class MeetingPipelineEngine {
       const enrichment = this.startLiveEnrichment(
         runAnalysis,
         input,
-        sessionId
+        sessionId,
+        signal
       );
       const analysisStart = PERF.now();
       const analysis =
@@ -618,6 +621,14 @@ export class MeetingPipelineEngine {
         recordHistogram("pipeline.analysis_ms", analysisMs);
       }
       if (analysis.promptTokens || analysis.completionTokens) {
+        incrementCounter(
+          "pipeline.tier4_gemini_input_tokens_total",
+          analysis.promptTokens
+        );
+        incrementCounter(
+          "pipeline.tier4_gemini_output_tokens_total",
+          analysis.completionTokens
+        );
         this.costManager
           .recordCost(
             sessionId,
@@ -644,6 +655,9 @@ export class MeetingPipelineEngine {
       const classification = enrichment
         ? await enrichment
         : analysis.classification;
+      if (signal.aborted) {
+        return emptyResult();
+      }
       const speakerAlerts = await this.commitLiveState(
         utterance,
         classification,
@@ -691,10 +705,38 @@ export class MeetingPipelineEngine {
   private startLiveEnrichment(
     run: boolean,
     input: Tier2Input,
-    sessionId: string
-  ): Promise<Tier2Classification> | undefined {
+    sessionId: string,
+    signal: AbortSignal
+  ): Promise<Tier2Classification | null> | undefined {
     if (!(run && this.liveAnalyzer?.requiresClassification)) {
       return;
+    }
+    if (this.liveTier2Enricher) {
+      return this.liveTier2Enricher.enrich(input, signal).then((outcome) => {
+        if (!signal.aborted) {
+          for (const usage of outcome.usage) {
+            incrementCounter(
+              `pipeline.${usage.source}_input_tokens_total`,
+              usage.promptTokens
+            );
+            incrementCounter(
+              `pipeline.${usage.source}_output_tokens_total`,
+              usage.completionTokens
+            );
+            this.costManager
+              .recordCost(
+                sessionId,
+                usage.promptTokens,
+                usage.completionTokens,
+                usage.model
+              )
+              .catch((error) =>
+                log.warn({ err: error }, "Enrichment cost recording failed")
+              );
+          }
+        }
+        return outcome.classification;
+      });
     }
     return this.tier2.classify(input, sessionId).then((outcome) => {
       this.costManager
