@@ -20,6 +20,28 @@ function owned(lease: Lease) {
  AND r.generation=${lease.generation} AND r."leaseUntil">clock_timestamp()`;
 }
 
+const releasePattern = /^[a-f0-9]{64}$/;
+export class MeetingCapacityError extends Error {}
+
+export async function checkAdmission(db: Prisma.TransactionClient = prisma) {
+  const release = process.env.LARITY_RELEASE;
+  const policy = await db.meetingAdmission.findUnique({ where: { id: 1 } });
+  if (
+    !(release && policy) ||
+    (process.env.NODE_ENV === "production" &&
+      !(
+        releasePattern.test(release) && releasePattern.test(policy.evidence)
+      )) ||
+    policy.release !== release ||
+    policy.capacity === 0 ||
+    (await db.meetingRuntime.count({
+      where: { state: { in: ["LIVE", "DRAINING"] } },
+    })) >= policy.capacity
+  ) {
+    throw new MeetingCapacityError("Meeting capacity unavailable");
+  }
+}
+
 // Called by the authenticated control service after checking the host's membership.
 export function reserveMeeting(
   scope: Scope,
@@ -38,6 +60,11 @@ async function acquire(
 ): Promise<Lease | null> {
   const sessionId = reservation?.sessionId;
   return await prisma.$transaction(async (tx) => {
+    if (reservation) {
+      // The operator changes admission under the same transaction lock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731013,1)`;
+      await checkAdmission(tx);
+    }
     await tx.$executeRaw`INSERT INTO meeting_runtimes ("meetingId","sessionId")
    SELECT m.id,${sessionId ?? null} FROM meetings m JOIN clients c ON c.id=m."clientId"
    WHERE m.id=${scope.meetingId} AND c."orgId"=${scope.orgId} AND m.status='SCHEDULED'

@@ -4,6 +4,7 @@ set -euo pipefail
 cluster=(kubectl --context "$KUBE_CONTEXT" -n "$NAMESPACE")
 idle() {
   local count
+  [[ $(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SELECT capacity FROM meeting_admission WHERE id=1") == 0 ]] || { echo "Pause admission before rollout" >&2; exit 1; }
   count=$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM meeting_runtimes WHERE state IN ('LIVE','DRAINING')")
   [[ $count == 0 ]] || { echo "Close admission and drain meetings first" >&2; exit 1; }
 }

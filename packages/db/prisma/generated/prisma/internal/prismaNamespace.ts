@@ -408,7 +408,8 @@ export const ModelName = {
   CanonicalTurn: 'CanonicalTurn',
   TurnEvidence: 'TurnEvidence',
   MeetingStage: 'MeetingStage',
-  MeetingOutbox: 'MeetingOutbox'
+  MeetingOutbox: 'MeetingOutbox',
+  MeetingAdmission: 'MeetingAdmission'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -424,7 +425,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingParticipant" | "transcript" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox"
+    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingParticipant" | "transcript" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2278,6 +2279,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    MeetingAdmission: {
+      payload: Prisma.$MeetingAdmissionPayload<ExtArgs>
+      fields: Prisma.MeetingAdmissionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.MeetingAdmissionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.MeetingAdmissionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        findFirst: {
+          args: Prisma.MeetingAdmissionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.MeetingAdmissionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        findMany: {
+          args: Prisma.MeetingAdmissionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>[]
+        }
+        create: {
+          args: Prisma.MeetingAdmissionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        createMany: {
+          args: Prisma.MeetingAdmissionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.MeetingAdmissionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>[]
+        }
+        delete: {
+          args: Prisma.MeetingAdmissionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        update: {
+          args: Prisma.MeetingAdmissionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        deleteMany: {
+          args: Prisma.MeetingAdmissionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.MeetingAdmissionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.MeetingAdmissionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>[]
+        }
+        upsert: {
+          args: Prisma.MeetingAdmissionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingAdmissionPayload>
+        }
+        aggregate: {
+          args: Prisma.MeetingAdmissionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMeetingAdmission>
+        }
+        groupBy: {
+          args: Prisma.MeetingAdmissionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingAdmissionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.MeetingAdmissionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingAdmissionCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2704,6 +2779,16 @@ export const MeetingOutboxScalarFieldEnum = {
 } as const
 
 export type MeetingOutboxScalarFieldEnum = (typeof MeetingOutboxScalarFieldEnum)[keyof typeof MeetingOutboxScalarFieldEnum]
+
+
+export const MeetingAdmissionScalarFieldEnum = {
+  id: 'id',
+  release: 'release',
+  capacity: 'capacity',
+  evidence: 'evidence'
+} as const
+
+export type MeetingAdmissionScalarFieldEnum = (typeof MeetingAdmissionScalarFieldEnum)[keyof typeof MeetingAdmissionScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -3265,6 +3350,7 @@ export type GlobalOmitConfig = {
   turnEvidence?: Prisma.TurnEvidenceOmit
   meetingStage?: Prisma.MeetingStageOmit
   meetingOutbox?: Prisma.MeetingOutboxOmit
+  meetingAdmission?: Prisma.MeetingAdmissionOmit
 }
 
 /* Types for Logging */

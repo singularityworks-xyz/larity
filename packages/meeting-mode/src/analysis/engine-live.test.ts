@@ -91,7 +91,7 @@ function analysis(): LiveAnalysis {
 }
 
 function fixture(
-  analyzer: LiveAnalyzer,
+  analyzer: LiveAnalyzer | undefined,
   history: Utterance[] = [],
   enrichment?: () => Promise<Tier2InvokeResult>
 ) {
@@ -124,7 +124,7 @@ function fixture(
     ],
   }));
   const engine = new MeetingPipelineEngine({
-    liveAnalyzer: {
+    liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
       analyze: (context, input, signal) => {
         contexts.push(context);
@@ -183,6 +183,25 @@ function fixture(
 }
 
 describe("single-call live pipeline", () => {
+  test("omitting the analyzer defaults to live even with the retired mode variable", async () => {
+    const previous = process.env.MEETING_PIPELINE_MODE;
+    process.env.MEETING_PIPELINE_MODE = "legacy";
+    try {
+      const { engine, costManager, tier4Invoke } = fixture(undefined);
+      costManager._seedCost("live-test", 2);
+      const result = await engine.evaluateUtterance(utterance(0));
+      expect(result.mode).toBe("live");
+      expect(result.runTier4).toBe(false);
+      expect(tier4Invoke).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.MEETING_PIPELINE_MODE;
+      } else {
+        process.env.MEETING_PIPELINE_MODE = previous;
+      }
+    }
+  });
+
   beforeEach(resetMetrics);
 
   test("retrieves org evidence before one analysis and preserves extraction fields", async () => {

@@ -29,6 +29,7 @@ import {
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import { LiveCommitOrder } from "./live/commit-order";
 import type { LiveAnalyzer } from "./live/live-analyzer";
+import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
@@ -118,7 +119,9 @@ export class MeetingPipelineEngine {
     this.tier1 = deps.tier1 ?? new Tier1StructuralDetector();
     this.tier2 = deps.tier2 ?? new Tier2Classifier();
     this.tier3 = deps.tier3 ?? new Tier3SearchEngine();
-    this.liveAnalyzer = deps.liveAnalyzer;
+    this.liveAnalyzer = deps.offlineLegacyMode
+      ? undefined
+      : (deps.liveAnalyzer ?? new LiveDecisionAnalyzer());
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
     );

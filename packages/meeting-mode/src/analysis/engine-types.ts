@@ -107,6 +107,8 @@ export interface PipelineEngineDependencies {
   getTopics?: (sessionId: string) => TopicState[];
   liveAnalyzer?: LiveAnalyzer;
   liveConcurrency?: number;
+  /** Offline comparison only; production always uses the live analyzer. */
+  offlineLegacyMode?: true;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
     sessionId: string,

@@ -4,7 +4,6 @@ import {
   GENERALCOMPUTE_BASE_URL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
   LIVE_PIPELINE_CONCURRENCY,
-  MEETING_PIPELINE_MODE,
   MERGE_GROUPING_MS,
   MERGE_PUBLISH_GAP_MS,
   PIPELINE_TRACE_PRETTY_JSON,
@@ -12,8 +11,7 @@ import {
 } from "./env";
 
 describe("meeting-mode env defaults", () => {
-  test("live analysis is the default with bounded overlap", () => {
-    expect(MEETING_PIPELINE_MODE).toBe("live");
+  test("live analysis has bounded overlap", () => {
     expect(LIVE_PIPELINE_CONCURRENCY).toBe(2);
   });
   test("merger publish gap stays short (P2.3)", () => {

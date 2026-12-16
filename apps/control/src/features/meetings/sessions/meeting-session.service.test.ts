@@ -24,6 +24,7 @@ const prisma = {
   },
   meeting: {
     create: mock(async () => ({ id: "meeting-2" })),
+    deleteMany: mock(async () => ({ count: 1 })),
     findUnique: mock(async () => meetingRecord),
     update: mock(() => {
       operations.push("meeting.update");
@@ -59,6 +60,8 @@ const preloadContext = mock(() => {
   operations.push("context.preload");
   return Promise.resolve();
 });
+class MeetingCapacityError extends Error {}
+const checkAdmission = mock(async () => undefined);
 const reserveMeeting = mock(() => {
   operations.push("claim");
   return Promise.resolve({ generation: 1 });
@@ -69,6 +72,8 @@ const requestDrain = mock(() => {
 });
 mock.module("@larity/db/meeting-runtime", () => ({
   reserveMeeting,
+  checkAdmission,
+  MeetingCapacityError,
   requestDrain,
 }));
 mock.module("@larity/db/client", () => ({ prisma }));
@@ -99,6 +104,13 @@ beforeEach(() => {
 afterAll(() => mock.restore());
 
 describe("meeting session side effects", () => {
+  test("rejects closed admission before preloading or advertising", async () => {
+    checkAdmission.mockRejectedValueOnce(new MeetingCapacityError());
+    await expect(
+      meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+    ).rejects.toMatchObject({ code: "CAPACITY_UNAVAILABLE" });
+    expect(operations).toEqual([]);
+  });
   test("prepares private state before reserving the meeting and advertising the winner", async () => {
     const result = await meetingSessionService.start(
       { meetingId: "meeting-1" },
@@ -134,6 +146,21 @@ describe("meeting session side effects", () => {
       redisKeys.activeSessions(),
       result.sessionId
     );
+  });
+
+  test("losing the last slot removes only an unclaimed ad hoc meeting", async () => {
+    prisma.meeting.findUnique.mockResolvedValueOnce({
+      ...meetingRecord,
+      id: "meeting-2",
+    });
+    reserveMeeting.mockRejectedValueOnce(new MeetingCapacityError());
+    await expect(
+      meetingSessionService.startAdhoc({ clientId: "client-1" }, "host-1")
+    ).rejects.toMatchObject({ code: "CAPACITY_UNAVAILABLE" });
+    expect(prisma.meeting.deleteMany).toHaveBeenCalledWith({
+      where: { id: "meeting-2", status: "SCHEDULED", runtime: null },
+    });
+    expect(redis.del).toHaveBeenCalledTimes(1);
   });
 
   test("the reserving host can repair publication without a second reservation", async () => {

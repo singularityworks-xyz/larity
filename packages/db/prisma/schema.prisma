@@ -707,3 +707,12 @@ model MeetingOutbox {
   @@index([sentAt, availableAt])
   @@map("meeting_outbox")
 }
+
+model MeetingAdmission {
+  id       Int    @id
+  release  String
+  capacity Int
+  evidence String
+
+  @@map("meeting_admission")
+}
