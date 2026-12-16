@@ -163,6 +163,8 @@ export class AudioStreamingClient {
     this.replay.push({ data, ts });
     if (this.replay.length > this.maxPendingFrames) {
       this.replay.shift();
+      this.warning =
+        "Recording confirmation is delayed. Some audio may be missing.";
     }
   }
 
@@ -431,11 +433,14 @@ export class AudioStreamingClient {
         })
       );
     }
-    if (!complete) {
+    while (complete && this.replay.length && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    if (!complete || this.replay.length || this.pendingFrames.length) {
       this.warning =
         "Audio could not finish uploading. The meeting may be incomplete.";
     }
-    return complete;
+    return complete && !this.replay.length && !this.pendingFrames.length;
   }
 
   disconnect(): void {

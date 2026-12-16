@@ -53,6 +53,7 @@ export type MeetingStageMaxAggregateOutputType = {
 }
 
 export type MeetingStageCountAggregateOutputType = {
+  result: number
   meetingId: number
   revision: number
   stage: number
@@ -89,6 +90,7 @@ export type MeetingStageMaxAggregateInputType = {
 }
 
 export type MeetingStageCountAggregateInputType = {
+  result?: true
   meetingId?: true
   revision?: true
   stage?: true
@@ -184,6 +186,7 @@ export type MeetingStageGroupByArgs<ExtArgs extends runtime.Types.Extensions.Int
 }
 
 export type MeetingStageGroupByOutputType = {
+  result: runtime.JsonValue | null
   meetingId: string
   revision: number
   stage: $Enums.ProcessingStage
@@ -215,6 +218,7 @@ export type MeetingStageWhereInput = {
   AND?: Prisma.MeetingStageWhereInput | Prisma.MeetingStageWhereInput[]
   OR?: Prisma.MeetingStageWhereInput[]
   NOT?: Prisma.MeetingStageWhereInput | Prisma.MeetingStageWhereInput[]
+  result?: Prisma.JsonNullableFilter<"MeetingStage">
   meetingId?: Prisma.StringFilter<"MeetingStage"> | string
   revision?: Prisma.IntFilter<"MeetingStage"> | number
   stage?: Prisma.EnumProcessingStageFilter<"MeetingStage"> | $Enums.ProcessingStage
@@ -225,6 +229,7 @@ export type MeetingStageWhereInput = {
 }
 
 export type MeetingStageOrderByWithRelationInput = {
+  result?: Prisma.SortOrderInput | Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   revision?: Prisma.SortOrder
   stage?: Prisma.SortOrder
@@ -239,6 +244,7 @@ export type MeetingStageWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.MeetingStageWhereInput | Prisma.MeetingStageWhereInput[]
   OR?: Prisma.MeetingStageWhereInput[]
   NOT?: Prisma.MeetingStageWhereInput | Prisma.MeetingStageWhereInput[]
+  result?: Prisma.JsonNullableFilter<"MeetingStage">
   meetingId?: Prisma.StringFilter<"MeetingStage"> | string
   revision?: Prisma.IntFilter<"MeetingStage"> | number
   stage?: Prisma.EnumProcessingStageFilter<"MeetingStage"> | $Enums.ProcessingStage
@@ -249,6 +255,7 @@ export type MeetingStageWhereUniqueInput = Prisma.AtLeast<{
 }, "meetingId_revision_stage">
 
 export type MeetingStageOrderByWithAggregationInput = {
+  result?: Prisma.SortOrderInput | Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   revision?: Prisma.SortOrder
   stage?: Prisma.SortOrder
@@ -265,6 +272,7 @@ export type MeetingStageScalarWhereWithAggregatesInput = {
   AND?: Prisma.MeetingStageScalarWhereWithAggregatesInput | Prisma.MeetingStageScalarWhereWithAggregatesInput[]
   OR?: Prisma.MeetingStageScalarWhereWithAggregatesInput[]
   NOT?: Prisma.MeetingStageScalarWhereWithAggregatesInput | Prisma.MeetingStageScalarWhereWithAggregatesInput[]
+  result?: Prisma.JsonNullableWithAggregatesFilter<"MeetingStage">
   meetingId?: Prisma.StringWithAggregatesFilter<"MeetingStage"> | string
   revision?: Prisma.IntWithAggregatesFilter<"MeetingStage"> | number
   stage?: Prisma.EnumProcessingStageWithAggregatesFilter<"MeetingStage"> | $Enums.ProcessingStage
@@ -273,6 +281,7 @@ export type MeetingStageScalarWhereWithAggregatesInput = {
 }
 
 export type MeetingStageCreateInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision: number
   stage: $Enums.ProcessingStage
   attempts?: number
@@ -282,6 +291,7 @@ export type MeetingStageCreateInput = {
 }
 
 export type MeetingStageUncheckedCreateInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId: string
   revision: number
   stage: $Enums.ProcessingStage
@@ -291,6 +301,7 @@ export type MeetingStageUncheckedCreateInput = {
 }
 
 export type MeetingStageUpdateInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -300,6 +311,7 @@ export type MeetingStageUpdateInput = {
 }
 
 export type MeetingStageUncheckedUpdateInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
@@ -309,6 +321,7 @@ export type MeetingStageUncheckedUpdateInput = {
 }
 
 export type MeetingStageCreateManyInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId: string
   revision: number
   stage: $Enums.ProcessingStage
@@ -317,6 +330,7 @@ export type MeetingStageCreateManyInput = {
 }
 
 export type MeetingStageUpdateManyMutationInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -324,6 +338,7 @@ export type MeetingStageUpdateManyMutationInput = {
 }
 
 export type MeetingStageUncheckedUpdateManyInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
@@ -348,6 +363,7 @@ export type MeetingStageMeetingIdRevisionStageCompoundUniqueInput = {
 }
 
 export type MeetingStageCountOrderByAggregateInput = {
+  result?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   revision?: Prisma.SortOrder
   stage?: Prisma.SortOrder
@@ -447,6 +463,7 @@ export type MeetingStageUpdateOneRequiredWithoutDispatchNestedInput = {
 }
 
 export type MeetingStageCreateWithoutRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision: number
   stage: $Enums.ProcessingStage
   attempts?: number
@@ -455,6 +472,7 @@ export type MeetingStageCreateWithoutRuntimeInput = {
 }
 
 export type MeetingStageUncheckedCreateWithoutRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision: number
   stage: $Enums.ProcessingStage
   attempts?: number
@@ -492,6 +510,7 @@ export type MeetingStageScalarWhereInput = {
   AND?: Prisma.MeetingStageScalarWhereInput | Prisma.MeetingStageScalarWhereInput[]
   OR?: Prisma.MeetingStageScalarWhereInput[]
   NOT?: Prisma.MeetingStageScalarWhereInput | Prisma.MeetingStageScalarWhereInput[]
+  result?: Prisma.JsonNullableFilter<"MeetingStage">
   meetingId?: Prisma.StringFilter<"MeetingStage"> | string
   revision?: Prisma.IntFilter<"MeetingStage"> | number
   stage?: Prisma.EnumProcessingStageFilter<"MeetingStage"> | $Enums.ProcessingStage
@@ -500,6 +519,7 @@ export type MeetingStageScalarWhereInput = {
 }
 
 export type MeetingStageCreateWithoutDispatchInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision: number
   stage: $Enums.ProcessingStage
   attempts?: number
@@ -508,6 +528,7 @@ export type MeetingStageCreateWithoutDispatchInput = {
 }
 
 export type MeetingStageUncheckedCreateWithoutDispatchInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId: string
   revision: number
   stage: $Enums.ProcessingStage
@@ -532,6 +553,7 @@ export type MeetingStageUpdateToOneWithWhereWithoutDispatchInput = {
 }
 
 export type MeetingStageUpdateWithoutDispatchInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -540,6 +562,7 @@ export type MeetingStageUpdateWithoutDispatchInput = {
 }
 
 export type MeetingStageUncheckedUpdateWithoutDispatchInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
@@ -548,6 +571,7 @@ export type MeetingStageUncheckedUpdateWithoutDispatchInput = {
 }
 
 export type MeetingStageCreateManyRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision: number
   stage: $Enums.ProcessingStage
   attempts?: number
@@ -555,6 +579,7 @@ export type MeetingStageCreateManyRuntimeInput = {
 }
 
 export type MeetingStageUpdateWithoutRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -563,6 +588,7 @@ export type MeetingStageUpdateWithoutRuntimeInput = {
 }
 
 export type MeetingStageUncheckedUpdateWithoutRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -571,6 +597,7 @@ export type MeetingStageUncheckedUpdateWithoutRuntimeInput = {
 }
 
 export type MeetingStageUncheckedUpdateManyWithoutRuntimeInput = {
+  result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   stage?: Prisma.EnumProcessingStageFieldUpdateOperationsInput | $Enums.ProcessingStage
   attempts?: Prisma.IntFieldUpdateOperationsInput | number
@@ -580,6 +607,7 @@ export type MeetingStageUncheckedUpdateManyWithoutRuntimeInput = {
 
 
 export type MeetingStageSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  result?: boolean
   meetingId?: boolean
   revision?: boolean
   stage?: boolean
@@ -590,6 +618,7 @@ export type MeetingStageSelect<ExtArgs extends runtime.Types.Extensions.Internal
 }, ExtArgs["result"]["meetingStage"]>
 
 export type MeetingStageSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  result?: boolean
   meetingId?: boolean
   revision?: boolean
   stage?: boolean
@@ -599,6 +628,7 @@ export type MeetingStageSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
 }, ExtArgs["result"]["meetingStage"]>
 
 export type MeetingStageSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  result?: boolean
   meetingId?: boolean
   revision?: boolean
   stage?: boolean
@@ -608,6 +638,7 @@ export type MeetingStageSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
 }, ExtArgs["result"]["meetingStage"]>
 
 export type MeetingStageSelectScalar = {
+  result?: boolean
   meetingId?: boolean
   revision?: boolean
   stage?: boolean
@@ -615,7 +646,7 @@ export type MeetingStageSelectScalar = {
   finishedAt?: boolean
 }
 
-export type MeetingStageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"meetingId" | "revision" | "stage" | "attempts" | "finishedAt", ExtArgs["result"]["meetingStage"]>
+export type MeetingStageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"result" | "meetingId" | "revision" | "stage" | "attempts" | "finishedAt", ExtArgs["result"]["meetingStage"]>
 export type MeetingStageInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   runtime?: boolean | Prisma.MeetingRuntimeDefaultArgs<ExtArgs>
   dispatch?: boolean | Prisma.MeetingStage$dispatchArgs<ExtArgs>
@@ -634,6 +665,7 @@ export type $MeetingStagePayload<ExtArgs extends runtime.Types.Extensions.Intern
     dispatch: Prisma.$MeetingOutboxPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    result: runtime.JsonValue | null
     meetingId: string
     revision: number
     stage: $Enums.ProcessingStage
@@ -722,8 +754,8 @@ export interface MeetingStageDelegate<ExtArgs extends runtime.Types.Extensions.I
    * // Get first 10 MeetingStages
    * const meetingStages = await prisma.meetingStage.findMany({ take: 10 })
    * 
-   * // Only select the `meetingId`
-   * const meetingStageWithMeetingIdOnly = await prisma.meetingStage.findMany({ select: { meetingId: true } })
+   * // Only select the `result`
+   * const meetingStageWithResultOnly = await prisma.meetingStage.findMany({ select: { result: true } })
    * 
    */
   findMany<T extends MeetingStageFindManyArgs>(args?: Prisma.SelectSubset<T, MeetingStageFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MeetingStagePayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -767,9 +799,9 @@ export interface MeetingStageDelegate<ExtArgs extends runtime.Types.Extensions.I
    *   ]
    * })
    * 
-   * // Create many MeetingStages and only return the `meetingId`
-   * const meetingStageWithMeetingIdOnly = await prisma.meetingStage.createManyAndReturn({
-   *   select: { meetingId: true },
+   * // Create many MeetingStages and only return the `result`
+   * const meetingStageWithResultOnly = await prisma.meetingStage.createManyAndReturn({
+   *   select: { result: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -858,9 +890,9 @@ export interface MeetingStageDelegate<ExtArgs extends runtime.Types.Extensions.I
    *   ]
    * })
    * 
-   * // Update zero or more MeetingStages and only return the `meetingId`
-   * const meetingStageWithMeetingIdOnly = await prisma.meetingStage.updateManyAndReturn({
-   *   select: { meetingId: true },
+   * // Update zero or more MeetingStages and only return the `result`
+   * const meetingStageWithResultOnly = await prisma.meetingStage.updateManyAndReturn({
+   *   select: { result: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1064,6 +1096,7 @@ export interface Prisma__MeetingStageClient<T, Null = never, ExtArgs extends run
  * Fields of the MeetingStage model
  */
 export interface MeetingStageFieldRefs {
+  readonly result: Prisma.FieldRef<"MeetingStage", 'Json'>
   readonly meetingId: Prisma.FieldRef<"MeetingStage", 'String'>
   readonly revision: Prisma.FieldRef<"MeetingStage", 'Int'>
   readonly stage: Prisma.FieldRef<"MeetingStage", 'ProcessingStage'>

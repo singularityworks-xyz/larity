@@ -17,7 +17,8 @@ export async function openRecording(
   lease: Lease,
   client: S3Client,
   bucket: string,
-  onRecorded: (channel: Channel, nextSequence: number) => void
+  onRecorded: (channel: Channel, nextSequence: number) => void,
+  onFailure?: (error: Error) => void
 ) {
   const checkpoint = await recordingCheckpoint(lease);
   if (!checkpoint) {
@@ -25,7 +26,7 @@ export async function openRecording(
   }
   const channel = (id: Channel, offset: bigint) =>
     new ChannelWriter(
-      { id, lease, client, bucket, onRecorded },
+      { id, lease, client, bucket, onRecorded, onFailure },
       Number(offset)
     );
   const channels = [
@@ -33,6 +34,15 @@ export async function openRecording(
     channel(1, checkpoint.system),
   ] as const;
   return {
+    state: checkpoint.state,
+    cursors: [
+      Number(checkpoint.mic) / frameSamples,
+      Number(checkpoint.system) / frameSamples,
+    ] as const,
+    finish(next: readonly [number, number]) {
+      channels[0].finish(next[0]);
+      channels[1].finish(next[1]);
+    },
     append(id: Channel, sequence: number, pcm: Uint8Array) {
       return channels[id].append(sequence, pcm);
     },
@@ -47,6 +57,7 @@ interface Destination {
   client: S3Client;
   id: Channel;
   lease: Lease;
+  onFailure?: (error: Error) => void;
   onRecorded: (channel: Channel, nextSequence: number) => void;
 }
 
@@ -91,6 +102,13 @@ class ChannelWriter {
     }
     return true;
   }
+  finish(end: number) {
+    if (end < this.next || !Number.isSafeInteger(end)) {
+      throw new Error("Invalid final cursor");
+    }
+    this.enqueue(end - this.next);
+    this.next = end;
+  }
   async flush() {
     this.enqueue(0);
     const end = this.next * frameSamples;
@@ -125,6 +143,7 @@ class ChannelWriter {
       .catch((error: unknown) => {
         this.failure =
           error instanceof Error ? error : new Error("Recording commit failed");
+        this.destination.onFailure?.(this.failure);
       })
       .finally(() => {
         this.pending--;

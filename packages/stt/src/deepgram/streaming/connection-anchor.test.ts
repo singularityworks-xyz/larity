@@ -1,4 +1,13 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
+import { subscribeLocalEvents } from "../../local-events";
 import { resetMetrics } from "../../metrics";
 import type { SttResult } from "../../types";
 
@@ -59,12 +68,6 @@ mock.module("../client", () => ({
 
 mock.module("@larity/db/redis", () => ({
   publishSystemEvent: () => Promise.resolve(),
-  redis: {
-    publish: (channel: string, message: string) => {
-      published.push({ channel, result: JSON.parse(message) as SttResult });
-      return Promise.resolve(1);
-    },
-  },
 }));
 
 afterAll(() => mock.restore());
@@ -89,11 +92,17 @@ function finalResult(start: number, duration = 2): Record<string, unknown> {
 }
 
 describe("DeepgramConnection speech-timestamp anchor", () => {
+  let unsubscribe: () => void;
   beforeEach(() => {
+    unsubscribe = subscribeLocalEvents((channel, message) => {
+      published.push({ channel, result: JSON.parse(message) as SttResult });
+    });
     createdSockets.length = 0;
     published.length = 0;
     resetMetrics();
   });
+
+  afterEach(() => unsubscribe());
 
   test("first generation uses the client stream anchor plus dropped audio", async () => {
     const conn = new DeepgramConnection("test-session", 0);
@@ -112,6 +121,26 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     expect(published.length).toBe(1);
     expect(published[0]?.result.speechTimestamp).toBe(1_010_192);
     expect(published[0]?.channel).toBe("meeting.stt.final.test-session");
+  });
+
+  test("delivers transcript locally when the embedded runtime is listening", async () => {
+    const received: string[] = [];
+    const unsubscribe = subscribeLocalEvents((channel) => {
+      received.push(channel);
+    });
+    try {
+      const conn = new DeepgramConnection("test-session", 0);
+      const pending = conn.sendAudio(Buffer.alloc(1024));
+      await tick(10);
+      (createdSockets[0] as ManualLiveSocket).emit("open");
+      await pending;
+      (createdSockets[0] as ManualLiveSocket).emit("message", finalResult(1));
+      await tick(10);
+      expect(received).toEqual(["meeting.stt.final.test-session"]);
+      expect(published).toHaveLength(1);
+    } finally {
+      unsubscribe();
+    }
   });
 
   test("anchor is re-derived from server time after reconnect", async () => {

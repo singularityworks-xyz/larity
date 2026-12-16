@@ -12,7 +12,6 @@ interface OverlayWindowParams {
   sessionId: string;
   startedAt: number;
   userId: string;
-  wsBaseUrl: string;
 }
 
 export async function createOverlayWindow(
@@ -24,7 +23,6 @@ export async function createOverlayWindow(
     clientName: params.clientName,
     meetingTitle: params.meetingTitle,
     startedAt: String(params.startedAt),
-    wsBaseUrl: params.wsBaseUrl,
     userId: params.userId,
   });
 

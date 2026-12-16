@@ -6,7 +6,9 @@ export type { S3Client } from "@aws-sdk/client-s3";
 // biome-ignore lint/performance/noBarrelFile: shared s3 entrypoint
 export {
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 

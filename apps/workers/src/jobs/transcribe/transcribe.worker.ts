@@ -2,7 +2,6 @@ import { prisma } from "@larity/db/client";
 import { getRedisClient } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import {
-  audioCleanupQueue,
   clientPersonaQueue,
   summaryQueue,
   type TranscribeJobData,
@@ -133,7 +132,7 @@ export class TranscribeWorker extends BaseWorker<
   protected async process(
     job: Job<TranscribeJobData, { success: boolean }>
   ): Promise<{ success: boolean }> {
-    const { sessionId, orgId, meetingId, s3Prefix } = job.data;
+    const { sessionId, orgId, meetingId } = job.data;
 
     this.log.info(
       { jobId: job.id, sessionId, meetingId },
@@ -148,10 +147,12 @@ export class TranscribeWorker extends BaseWorker<
     await setJobStatus(sessionId, "transcribe", "processing");
 
     try {
-      const { ch0Result, ch1Result } = await fetchAndTranscribeAudio(
-        s3Prefix,
-        this.log
-      );
+      const result = await fetchAndTranscribeAudio(job.data);
+      if (!result) {
+        await setJobStatus(sessionId, "transcribe", "done");
+        return { success: true };
+      }
+      const { ch0Result, ch1Result, revision } = result;
 
       const { liveUtterances, sessionState } = await fetchRedisState(
         redis,
@@ -226,8 +227,6 @@ export class TranscribeWorker extends BaseWorker<
 
       await this.saveTranscriptToPostgres(meetingId, mergedUtterances);
 
-      await setJobStatus(sessionId, "transcribe", "done");
-
       this.log.info({ meetingId }, "Chaining summary extraction job");
       await enqueueTranscriptionSummary(summaryQueue, {
         sessionId,
@@ -250,25 +249,21 @@ export class TranscribeWorker extends BaseWorker<
               clientMemberId: memberId,
             },
             {
-              jobId: `client.personaExtraction:${meetingId}:${memberId}`,
+              jobId: `client.personaExtraction-${meetingId}-${memberId}`,
             }
           );
         }
       }
 
-      this.log.info({ sessionId }, "Scheduling audio cleanup job (3-hour TTL)");
-      await audioCleanupQueue.add(
-        "meeting.cleanupAudio",
-        {
-          sessionId,
-          orgId,
-          s3Prefix,
+      await prisma.meetingStage.updateMany({
+        where: {
+          meetingId,
+          revision,
+          stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
         },
-        {
-          delay: 3 * 60 * 60 * 1000,
-        }
-      );
-
+        data: { finishedAt: new Date() },
+      });
+      await setJobStatus(sessionId, "transcribe", "done");
       return { success: true };
     } catch (error) {
       this.log.error({ err: error }, "TranscribeWorker failed");

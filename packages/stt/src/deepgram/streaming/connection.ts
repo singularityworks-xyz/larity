@@ -1,5 +1,6 @@
-import { publishSystemEvent, redis } from "@larity/db/redis";
+import { publishSystemEvent } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
 import type { SttResult } from "../../types";
@@ -53,6 +54,7 @@ export class DeepgramConnection {
   private readonly logicalChannel: number;
   private isConnected = false;
   private isConnecting = false;
+  private readonly deliveries = new Set<Promise<void>>();
   private isClosed = false;
   private connectionStartTime = 0;
   private connectStartMs = 0;
@@ -270,7 +272,7 @@ export class DeepgramConnection {
     });
 
     socket.on("message", (data: unknown) => {
-      if (ignoreStale("message")) {
+      if (this.isClosed || ignoreStale("message")) {
         return;
       }
       const result = data as TranscriptResult | { type: "UtteranceEnd" };
@@ -550,7 +552,13 @@ export class DeepgramConnection {
       : redisKeys.meetingSttPartial(result.sessionId);
 
     try {
-      await redis.publish(channel, JSON.stringify(result));
+      const delivery = publishLocalEvent(channel, JSON.stringify(result));
+      this.deliveries.add(delivery);
+      try {
+        await delivery;
+      } finally {
+        this.deliveries.delete(delivery);
+      }
     } catch (error) {
       log.error(
         error as Error,
@@ -682,8 +690,22 @@ export class DeepgramConnection {
   }
 
   async close(): Promise<void> {
+    this.isClosed = true;
+    this.stopKeepAlive();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await this.flushAccumulatedFinal();
+      await Promise.race([
+        Promise.allSettled([...this.deliveries, this.flushAccumulatedFinal()]),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            log.warn(
+              { sessionId: this.sessionId },
+              "Speech delivery drain timed out"
+            );
+            resolve();
+          }, 3000);
+        }),
+      ]);
     } catch (error) {
       log.error(
         error as Error,
@@ -691,10 +713,9 @@ export class DeepgramConnection {
       );
     }
 
-    this.isClosed = true;
+    clearTimeout(timer);
     this.isConnected = false;
     this.isConnecting = false;
-    this.stopKeepAlive();
 
     if (this.connection) {
       try {

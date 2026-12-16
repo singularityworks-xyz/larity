@@ -37,6 +37,7 @@ export type MeetingRuntimeSumAggregateOutputType = {
 }
 
 export type MeetingRuntimeMinAggregateOutputType = {
+  sessionId: string | null
   meetingId: string | null
   state: $Enums.RuntimeState | null
   generation: number | null
@@ -48,6 +49,7 @@ export type MeetingRuntimeMinAggregateOutputType = {
 }
 
 export type MeetingRuntimeMaxAggregateOutputType = {
+  sessionId: string | null
   meetingId: string | null
   state: $Enums.RuntimeState | null
   generation: number | null
@@ -59,6 +61,7 @@ export type MeetingRuntimeMaxAggregateOutputType = {
 }
 
 export type MeetingRuntimeCountAggregateOutputType = {
+  sessionId: number
   meetingId: number
   state: number
   generation: number
@@ -83,6 +86,7 @@ export type MeetingRuntimeSumAggregateInputType = {
 }
 
 export type MeetingRuntimeMinAggregateInputType = {
+  sessionId?: true
   meetingId?: true
   state?: true
   generation?: true
@@ -94,6 +98,7 @@ export type MeetingRuntimeMinAggregateInputType = {
 }
 
 export type MeetingRuntimeMaxAggregateInputType = {
+  sessionId?: true
   meetingId?: true
   state?: true
   generation?: true
@@ -105,6 +110,7 @@ export type MeetingRuntimeMaxAggregateInputType = {
 }
 
 export type MeetingRuntimeCountAggregateInputType = {
+  sessionId?: true
   meetingId?: true
   state?: true
   generation?: true
@@ -204,6 +210,7 @@ export type MeetingRuntimeGroupByArgs<ExtArgs extends runtime.Types.Extensions.I
 }
 
 export type MeetingRuntimeGroupByOutputType = {
+  sessionId: string | null
   meetingId: string
   state: $Enums.RuntimeState
   generation: number
@@ -239,6 +246,7 @@ export type MeetingRuntimeWhereInput = {
   AND?: Prisma.MeetingRuntimeWhereInput | Prisma.MeetingRuntimeWhereInput[]
   OR?: Prisma.MeetingRuntimeWhereInput[]
   NOT?: Prisma.MeetingRuntimeWhereInput | Prisma.MeetingRuntimeWhereInput[]
+  sessionId?: Prisma.StringNullableFilter<"MeetingRuntime"> | string | null
   meetingId?: Prisma.StringFilter<"MeetingRuntime"> | string
   state?: Prisma.EnumRuntimeStateFilter<"MeetingRuntime"> | $Enums.RuntimeState
   generation?: Prisma.IntFilter<"MeetingRuntime"> | number
@@ -255,6 +263,7 @@ export type MeetingRuntimeWhereInput = {
 }
 
 export type MeetingRuntimeOrderByWithRelationInput = {
+  sessionId?: Prisma.SortOrderInput | Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   state?: Prisma.SortOrder
   generation?: Prisma.SortOrder
@@ -271,6 +280,7 @@ export type MeetingRuntimeOrderByWithRelationInput = {
 }
 
 export type MeetingRuntimeWhereUniqueInput = Prisma.AtLeast<{
+  sessionId?: string
   meetingId?: string
   AND?: Prisma.MeetingRuntimeWhereInput | Prisma.MeetingRuntimeWhereInput[]
   OR?: Prisma.MeetingRuntimeWhereInput[]
@@ -287,9 +297,10 @@ export type MeetingRuntimeWhereUniqueInput = Prisma.AtLeast<{
   segments?: Prisma.RecordingSegmentListRelationFilter
   turns?: Prisma.CanonicalTurnListRelationFilter
   stages?: Prisma.MeetingStageListRelationFilter
-}, "meetingId">
+}, "meetingId" | "sessionId">
 
 export type MeetingRuntimeOrderByWithAggregationInput = {
+  sessionId?: Prisma.SortOrderInput | Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   state?: Prisma.SortOrder
   generation?: Prisma.SortOrder
@@ -310,6 +321,7 @@ export type MeetingRuntimeScalarWhereWithAggregatesInput = {
   AND?: Prisma.MeetingRuntimeScalarWhereWithAggregatesInput | Prisma.MeetingRuntimeScalarWhereWithAggregatesInput[]
   OR?: Prisma.MeetingRuntimeScalarWhereWithAggregatesInput[]
   NOT?: Prisma.MeetingRuntimeScalarWhereWithAggregatesInput | Prisma.MeetingRuntimeScalarWhereWithAggregatesInput[]
+  sessionId?: Prisma.StringNullableWithAggregatesFilter<"MeetingRuntime"> | string | null
   meetingId?: Prisma.StringWithAggregatesFilter<"MeetingRuntime"> | string
   state?: Prisma.EnumRuntimeStateWithAggregatesFilter<"MeetingRuntime"> | $Enums.RuntimeState
   generation?: Prisma.IntWithAggregatesFilter<"MeetingRuntime"> | number
@@ -322,6 +334,7 @@ export type MeetingRuntimeScalarWhereWithAggregatesInput = {
 }
 
 export type MeetingRuntimeCreateInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -337,6 +350,7 @@ export type MeetingRuntimeCreateInput = {
 }
 
 export type MeetingRuntimeUncheckedCreateInput = {
+  sessionId?: string | null
   meetingId: string
   state?: $Enums.RuntimeState
   generation?: number
@@ -352,6 +366,7 @@ export type MeetingRuntimeUncheckedCreateInput = {
 }
 
 export type MeetingRuntimeUpdateInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -367,6 +382,7 @@ export type MeetingRuntimeUpdateInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
@@ -382,6 +398,7 @@ export type MeetingRuntimeUncheckedUpdateInput = {
 }
 
 export type MeetingRuntimeCreateManyInput = {
+  sessionId?: string | null
   meetingId: string
   state?: $Enums.RuntimeState
   generation?: number
@@ -394,6 +411,7 @@ export type MeetingRuntimeCreateManyInput = {
 }
 
 export type MeetingRuntimeUpdateManyMutationInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -405,6 +423,7 @@ export type MeetingRuntimeUpdateManyMutationInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateManyInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
@@ -422,6 +441,7 @@ export type MeetingRuntimeNullableScalarRelationFilter = {
 }
 
 export type MeetingRuntimeCountOrderByAggregateInput = {
+  sessionId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   state?: Prisma.SortOrder
   generation?: Prisma.SortOrder
@@ -439,6 +459,7 @@ export type MeetingRuntimeAvgOrderByAggregateInput = {
 }
 
 export type MeetingRuntimeMaxOrderByAggregateInput = {
+  sessionId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   state?: Prisma.SortOrder
   generation?: Prisma.SortOrder
@@ -450,6 +471,7 @@ export type MeetingRuntimeMaxOrderByAggregateInput = {
 }
 
 export type MeetingRuntimeMinOrderByAggregateInput = {
+  sessionId?: Prisma.SortOrder
   meetingId?: Prisma.SortOrder
   state?: Prisma.SortOrder
   generation?: Prisma.SortOrder
@@ -549,6 +571,7 @@ export type MeetingRuntimeUpdateOneRequiredWithoutStagesNestedInput = {
 }
 
 export type MeetingRuntimeCreateWithoutMeetingInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -563,6 +586,7 @@ export type MeetingRuntimeCreateWithoutMeetingInput = {
 }
 
 export type MeetingRuntimeUncheckedCreateWithoutMeetingInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -593,6 +617,7 @@ export type MeetingRuntimeUpdateToOneWithWhereWithoutMeetingInput = {
 }
 
 export type MeetingRuntimeUpdateWithoutMeetingInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -607,6 +632,7 @@ export type MeetingRuntimeUpdateWithoutMeetingInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateWithoutMeetingInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -621,6 +647,7 @@ export type MeetingRuntimeUncheckedUpdateWithoutMeetingInput = {
 }
 
 export type MeetingRuntimeCreateWithoutSegmentsInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -635,6 +662,7 @@ export type MeetingRuntimeCreateWithoutSegmentsInput = {
 }
 
 export type MeetingRuntimeUncheckedCreateWithoutSegmentsInput = {
+  sessionId?: string | null
   meetingId: string
   state?: $Enums.RuntimeState
   generation?: number
@@ -665,6 +693,7 @@ export type MeetingRuntimeUpdateToOneWithWhereWithoutSegmentsInput = {
 }
 
 export type MeetingRuntimeUpdateWithoutSegmentsInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -679,6 +708,7 @@ export type MeetingRuntimeUpdateWithoutSegmentsInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateWithoutSegmentsInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
@@ -693,6 +723,7 @@ export type MeetingRuntimeUncheckedUpdateWithoutSegmentsInput = {
 }
 
 export type MeetingRuntimeCreateWithoutTurnsInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -707,6 +738,7 @@ export type MeetingRuntimeCreateWithoutTurnsInput = {
 }
 
 export type MeetingRuntimeUncheckedCreateWithoutTurnsInput = {
+  sessionId?: string | null
   meetingId: string
   state?: $Enums.RuntimeState
   generation?: number
@@ -737,6 +769,7 @@ export type MeetingRuntimeUpdateToOneWithWhereWithoutTurnsInput = {
 }
 
 export type MeetingRuntimeUpdateWithoutTurnsInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -751,6 +784,7 @@ export type MeetingRuntimeUpdateWithoutTurnsInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateWithoutTurnsInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
@@ -765,6 +799,7 @@ export type MeetingRuntimeUncheckedUpdateWithoutTurnsInput = {
 }
 
 export type MeetingRuntimeCreateWithoutStagesInput = {
+  sessionId?: string | null
   state?: $Enums.RuntimeState
   generation?: number
   owner?: string | null
@@ -779,6 +814,7 @@ export type MeetingRuntimeCreateWithoutStagesInput = {
 }
 
 export type MeetingRuntimeUncheckedCreateWithoutStagesInput = {
+  sessionId?: string | null
   meetingId: string
   state?: $Enums.RuntimeState
   generation?: number
@@ -809,6 +845,7 @@ export type MeetingRuntimeUpdateToOneWithWhereWithoutStagesInput = {
 }
 
 export type MeetingRuntimeUpdateWithoutStagesInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
   owner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -823,6 +860,7 @@ export type MeetingRuntimeUpdateWithoutStagesInput = {
 }
 
 export type MeetingRuntimeUncheckedUpdateWithoutStagesInput = {
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   state?: Prisma.EnumRuntimeStateFieldUpdateOperationsInput | $Enums.RuntimeState
   generation?: Prisma.IntFieldUpdateOperationsInput | number
@@ -886,6 +924,7 @@ export type MeetingRuntimeCountOutputTypeCountStagesArgs<ExtArgs extends runtime
 
 
 export type MeetingRuntimeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  sessionId?: boolean
   meetingId?: boolean
   state?: boolean
   generation?: boolean
@@ -903,6 +942,7 @@ export type MeetingRuntimeSelect<ExtArgs extends runtime.Types.Extensions.Intern
 }, ExtArgs["result"]["meetingRuntime"]>
 
 export type MeetingRuntimeSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  sessionId?: boolean
   meetingId?: boolean
   state?: boolean
   generation?: boolean
@@ -916,6 +956,7 @@ export type MeetingRuntimeSelectCreateManyAndReturn<ExtArgs extends runtime.Type
 }, ExtArgs["result"]["meetingRuntime"]>
 
 export type MeetingRuntimeSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  sessionId?: boolean
   meetingId?: boolean
   state?: boolean
   generation?: boolean
@@ -929,6 +970,7 @@ export type MeetingRuntimeSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
 }, ExtArgs["result"]["meetingRuntime"]>
 
 export type MeetingRuntimeSelectScalar = {
+  sessionId?: boolean
   meetingId?: boolean
   state?: boolean
   generation?: boolean
@@ -940,7 +982,7 @@ export type MeetingRuntimeSelectScalar = {
   manifest?: boolean
 }
 
-export type MeetingRuntimeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"meetingId" | "state" | "generation" | "owner" | "leaseUntil" | "endedAt" | "deleteBy" | "revision" | "manifest", ExtArgs["result"]["meetingRuntime"]>
+export type MeetingRuntimeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"sessionId" | "meetingId" | "state" | "generation" | "owner" | "leaseUntil" | "endedAt" | "deleteBy" | "revision" | "manifest", ExtArgs["result"]["meetingRuntime"]>
 export type MeetingRuntimeInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
   segments?: boolean | Prisma.MeetingRuntime$segmentsArgs<ExtArgs>
@@ -964,6 +1006,7 @@ export type $MeetingRuntimePayload<ExtArgs extends runtime.Types.Extensions.Inte
     stages: Prisma.$MeetingStagePayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    sessionId: string | null
     meetingId: string
     state: $Enums.RuntimeState
     generation: number
@@ -1056,8 +1099,8 @@ export interface MeetingRuntimeDelegate<ExtArgs extends runtime.Types.Extensions
    * // Get first 10 MeetingRuntimes
    * const meetingRuntimes = await prisma.meetingRuntime.findMany({ take: 10 })
    * 
-   * // Only select the `meetingId`
-   * const meetingRuntimeWithMeetingIdOnly = await prisma.meetingRuntime.findMany({ select: { meetingId: true } })
+   * // Only select the `sessionId`
+   * const meetingRuntimeWithSessionIdOnly = await prisma.meetingRuntime.findMany({ select: { sessionId: true } })
    * 
    */
   findMany<T extends MeetingRuntimeFindManyArgs>(args?: Prisma.SelectSubset<T, MeetingRuntimeFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MeetingRuntimePayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -1101,9 +1144,9 @@ export interface MeetingRuntimeDelegate<ExtArgs extends runtime.Types.Extensions
    *   ]
    * })
    * 
-   * // Create many MeetingRuntimes and only return the `meetingId`
-   * const meetingRuntimeWithMeetingIdOnly = await prisma.meetingRuntime.createManyAndReturn({
-   *   select: { meetingId: true },
+   * // Create many MeetingRuntimes and only return the `sessionId`
+   * const meetingRuntimeWithSessionIdOnly = await prisma.meetingRuntime.createManyAndReturn({
+   *   select: { sessionId: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1192,9 +1235,9 @@ export interface MeetingRuntimeDelegate<ExtArgs extends runtime.Types.Extensions
    *   ]
    * })
    * 
-   * // Update zero or more MeetingRuntimes and only return the `meetingId`
-   * const meetingRuntimeWithMeetingIdOnly = await prisma.meetingRuntime.updateManyAndReturn({
-   *   select: { meetingId: true },
+   * // Update zero or more MeetingRuntimes and only return the `sessionId`
+   * const meetingRuntimeWithSessionIdOnly = await prisma.meetingRuntime.updateManyAndReturn({
+   *   select: { sessionId: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1400,6 +1443,7 @@ export interface Prisma__MeetingRuntimeClient<T, Null = never, ExtArgs extends r
  * Fields of the MeetingRuntime model
  */
 export interface MeetingRuntimeFieldRefs {
+  readonly sessionId: Prisma.FieldRef<"MeetingRuntime", 'String'>
   readonly meetingId: Prisma.FieldRef<"MeetingRuntime", 'String'>
   readonly state: Prisma.FieldRef<"MeetingRuntime", 'RuntimeState'>
   readonly generation: Prisma.FieldRef<"MeetingRuntime", 'Int'>

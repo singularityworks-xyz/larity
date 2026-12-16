@@ -1,29 +1,7 @@
 import { redisKeys } from "@larity/db/redis/keys";
 
-export const STT_FINAL_PATTERN = redisKeys.meetingSttFinal("*");
-export const STT_PARTIAL_PATTERN = redisKeys.meetingSttPartial("*");
-/**
- * Legacy pre-P1.1 final shape `meeting.stt.<sessionId>`. Kept subscribed so
- * a mixed-version deploy (old STT/realtime still publishing the legacy shape)
- * does not silently drop finals during a rolling upgrade.
- */
-export const STT_LEGACY_PATTERN = redisKeys.meetingSttLegacy("*");
-
 const STT_FINAL_PREFIX = redisKeys.meetingSttFinal("");
 const STT_PARTIAL_PREFIX = redisKeys.meetingSttPartial("");
-
-export function isLegacyFinalSttChannel(channel: string): boolean {
-  const parts = channel.split(".");
-  const legacySessionId = parts[2] ?? "";
-  return (
-    parts.length === 3 &&
-    parts[0] === "meeting" &&
-    parts[1] === "stt" &&
-    legacySessionId.length > 0 &&
-    legacySessionId !== "final" &&
-    legacySessionId !== "partial"
-  );
-}
 
 export function isFinalSttChannel(channel: string): boolean {
   if (
@@ -32,7 +10,7 @@ export function isFinalSttChannel(channel: string): boolean {
   ) {
     return true;
   }
-  return isLegacyFinalSttChannel(channel);
+  return false;
 }
 
 export function isPartialSttChannel(channel: string): boolean {
@@ -146,5 +124,3 @@ export function extractUserIdFromAlertChannel(
 
 export const ALERT_SHARED_PATTERN = "meeting.alert.*.shared";
 export const ALERT_PERSONAL_PATTERN = "meeting.alert.*.user.*";
-export const VAD_PATTERN = "realtime.vad.*";
-export const PARTICIPANT_ROLE_CHANGE_PATTERN = "meeting.role.*";

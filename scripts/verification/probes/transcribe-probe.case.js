@@ -21,7 +21,7 @@ const sentAudio = [];
 const storedTranscripts = [];
 const statuses = [];
 const summaryJobs = [];
-let failCleanup = false;
+let stages = [];
 let failRemoteAudio = false;
 const humanSaid = "The client requires approval before any delivery";
 const liveUtterance = {
@@ -35,6 +35,32 @@ const liveUtterance = {
 };
 mock.module(`${root}/packages/db/src/client.ts`, () => ({
   prisma: {
+    meetingRuntime: {
+      findFirstOrThrow: () => ({
+        revision: 1,
+        deleteBy: new Date(Date.now() + 3_600_000),
+        stages,
+        manifest: { version: 1, finalSamples: [1, 1] },
+        segments: [0, 1].map((channel) => ({
+          channel,
+          offsetSamples: 0n,
+          lengthSamples: 1,
+          objectKey: `org/m/1/${channel}/ch${channel}`,
+        })),
+      }),
+    },
+    meetingStage: {
+      update: ({ where, data }) =>
+        Object.assign(
+          stages.find((t) => t.stage === where.meetingId_revision_stage.stage),
+          data
+        ),
+      updateMany: ({ data }) => {
+        for (const t of stages) {
+          Object.assign(t, data);
+        }
+      },
+    },
     meeting: {
       findUnique: async () => ({
         startedAt: new Date(1_800_000_000_000),
@@ -58,9 +84,10 @@ mock.module(`${root}/packages/db/redis/index.ts`, () => ({
 mock.module(`${root}/packages/infra/s3/index.ts`, () => ({
   createS3Client: () => ({
     send: async ({ input }) => ({
+      ContentLength: 2,
       Body: {
         transformToByteArray: async () =>
-          new Uint8Array([input.Key.includes("ch1") ? 1 : 0]),
+          new Uint8Array([input.Key.includes("ch1") ? 1 : 0, 0]),
       },
     }),
     destroy() {
@@ -105,13 +132,6 @@ mock.module(`${worker}/runtime/job-status.ts`, () => ({
   },
 }));
 mock.module(`${root}/packages/jobs/src/index.ts`, () => ({
-  audioCleanupQueue: {
-    add: () => {
-      if (failCleanup) {
-        throw new Error("simulated cleanup enqueue failure");
-      }
-    },
-  },
   clientPersonaQueue: { add: () => Promise.resolve() },
   summaryQueue: {
     add: (...args) => {
@@ -134,65 +154,38 @@ const { TranscribeWorker } = await import(
 const run = () =>
   new TranscribeWorker().process({
     id: "transcribe-id",
-    data: { sessionId: "s", orgId: "org", meetingId: "m", s3Prefix: "org/s" },
+    data: { sessionId: "s", orgId: "org", meetingId: "m", s3Prefix: "org/m" },
   });
 beforeEach(() => {
   failRemoteAudio = false;
-  failCleanup = false;
+  stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"].map((stage) => ({
+    stage,
+    revision: 1,
+  }));
   sentAudio.splice(0);
   storedTranscripts.splice(0);
   statuses.splice(0);
   summaryJobs.splice(0);
 });
-test("client channel STT failure discards available live client transcript and completes", async () => {
+test("a failed remote channel blocks handoff and retries only that channel", async () => {
   failRemoteAudio = true;
-  const result = await run();
-  const persisted = storedTranscripts.at(-1);
-  console.log(
-    "actual channel failure",
-    JSON.stringify({
-      liveClientTranscriptAvailable: true,
-      result,
-      statuses,
-      summaryJobs: summaryJobs.length,
-      transcript: persisted.map(({ channel, text }) => ({ channel, text })),
-    })
-  );
-  expect(result.success).toBe(true);
-  check(
-    "channel",
-    persisted.map((u) => u.channel),
-    [0],
-    [0, 1]
-  );
-  expect(statuses).toEqual(["processing", "done"]);
-  console.log(
-    "expected recover channel-1 transcript or publish explicitly partial and retry channel 1"
-  );
-});
-test("optional cleanup failure reruns both STT channels and queues duplicate summaries", async () => {
+  await expect(run()).rejects.toThrow("simulated client channel STT outage");
+  expect(storedTranscripts).toHaveLength(0);
+  expect(summaryJobs).toHaveLength(0);
   failRemoteAudio = false;
-  failCleanup = true;
-  if (process.env.VERIFY_TARGET === "1") {
-    expect((await run()).success).toBe(true);
-  } else {
-    await expect(run()).rejects.toThrow("simulated cleanup enqueue failure");
-  }
-  failCleanup = false;
   await run();
-  console.log(
-    "actual retry after cleanup failure",
-    JSON.stringify({
-      sttCalls: sentAudio.length,
-      transcriptWrites: storedTranscripts.length,
-      statuses,
-      summaryJobAdds: summaryJobs,
-    })
-  );
+  expect(sentAudio).toEqual([0, 1, 1]);
+  const channels = storedTranscripts[0].map((u) => u.channel);
+  check("channel", channels, [0, 1], [0, 1]);
+  expect(summaryJobs).toHaveLength(1);
+});
+test("duplicate delivery skips completed transcription and summary", async () => {
+  await run();
+  await run();
   check(
     "retry",
     [sentAudio.length, storedTranscripts.length, summaryJobs.length],
-    [4, 2, 2],
+    [2, 1, 1],
     [2, 1, 1]
   );
 });

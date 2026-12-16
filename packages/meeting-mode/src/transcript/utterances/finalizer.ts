@@ -1,4 +1,4 @@
-import type { SttResult } from "../../../../stt/src/types";
+import type { SttResult } from "@larity/stt";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
 import { MERGE_GROUPING_MS, MERGE_PUBLISH_GAP_MS } from "../../env";

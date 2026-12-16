@@ -12,7 +12,13 @@ export interface Gap {
 const maxGaps = 8192;
 
 export class AudioTimeline {
-  private readonly next: [number, number] = [0, 0];
+  private readonly next: [number, number];
+  constructor(initial: readonly [number, number] = [0, 0]) {
+    this.next = [...initial];
+  }
+  get cursors(): readonly [number, number] {
+    return this.next;
+  }
   readonly gaps: Gap[] = [];
   finish(cursors: unknown) {
     if (!Array.isArray(cursors) || cursors.length !== 2) {

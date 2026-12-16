@@ -6,6 +6,8 @@ const meetingRecord = {
   id: "meeting-1",
   clientId: "client-1",
   status: "SCHEDULED",
+  runtime: null as { owner: string; sessionId: string; state: string } | null,
+  participants: [{ userId: "host-1" }],
   title: "Planning",
   agenda: "Milestones",
   client: {
@@ -57,15 +59,21 @@ const preloadContext = mock(() => {
   operations.push("context.preload");
   return Promise.resolve();
 });
-const scheduleCleanup = mock(() => {
-  operations.push("cleanup.schedule");
-  return Promise.resolve();
+const reserveMeeting = mock(() => {
+  operations.push("claim");
+  return Promise.resolve({ generation: 1 });
 });
-
+const requestDrain = mock(() => {
+  operations.push("drain");
+  return Promise.resolve(true);
+});
+mock.module("@larity/db/meeting-runtime", () => ({
+  reserveMeeting,
+  requestDrain,
+}));
 mock.module("@larity/db/client", () => ({ prisma }));
 mock.module("@larity/db/redis", () => ({ redis }));
 mock.module("./session-context", () => ({ preloadContext }));
-mock.module("./session-cleanup", () => ({ scheduleCleanup }));
 
 const { meetingSessionService } = await import("./meeting-session.service");
 
@@ -76,7 +84,7 @@ beforeEach(() => {
   prisma.meeting.findUnique.mockClear();
   prisma.meeting.update.mockClear();
   prisma.meetingParticipant.upsert.mockClear();
-  prisma.user.findUnique.mockClear();
+  prisma.user.findUnique.mockReset().mockResolvedValue({ orgId: "org-1" });
   redis.del.mockClear();
   redis.expire.mockClear();
   redis.get.mockClear();
@@ -86,13 +94,12 @@ beforeEach(() => {
   redis.sadd.mockClear();
   redis.set.mockClear();
   preloadContext.mockClear();
-  scheduleCleanup.mockClear();
 });
 
 afterAll(() => mock.restore());
 
 describe("meeting session side effects", () => {
-  test("creates Redis state before changing the meeting to live and releases its lock", async () => {
+  test("prepares private state before reserving the meeting and advertising the winner", async () => {
     const result = await meetingSessionService.start(
       { meetingId: "meeting-1" },
       "host-1"
@@ -112,23 +119,52 @@ describe("meeting session side effects", () => {
       status: "initializing",
       meetingId: "meeting-1",
     });
-    expect(prisma.meeting.update).toHaveBeenCalledWith({
-      where: { id: "meeting-1" },
-      data: {
-        status: "LIVE",
-        startedAt: expect.any(Date),
-      },
-    });
-    expect(operations.indexOf("redis.hset")).toBeLessThan(
-      operations.indexOf("meeting.update")
+    expect(reserveMeeting).toHaveBeenCalledWith(
+      { meetingId: "meeting-1", orgId: "org-1" },
+      "host-1",
+      result.sessionId
     );
-    expect(redis.del).toHaveBeenCalledWith(redisKeys.sessionLock("meeting-1"));
+    expect(
+      new URL(result.websocketUrl).searchParams.get("ticket")
+    ).toBeTruthy();
+    expect(operations.indexOf("redis.hset")).toBeLessThan(
+      operations.indexOf("claim")
+    );
+    expect(redis.sadd).toHaveBeenCalledWith(
+      redisKeys.activeSessions(),
+      result.sessionId
+    );
   });
 
-  test("marks a session ending before scheduling cleanup", async () => {
+  test("the reserving host can repair publication without a second reservation", async () => {
+    prisma.meeting.findUnique.mockResolvedValueOnce({
+      ...meetingRecord,
+      status: "LIVE",
+      runtime: { owner: "awaiting-host", sessionId: "reserved", state: "LIVE" },
+    });
+    redis.hgetall.mockResolvedValueOnce({
+      meetingId: "meeting-1",
+      userId: "host-1",
+      startedAt: "42",
+    });
+    const result = await meetingSessionService.start(
+      { meetingId: "meeting-1" },
+      "host-1"
+    );
+    expect(result.sessionId).toBe("reserved");
+    expect(result.createdAt).toBe(42);
+    expect(operations).not.toContain("claim");
+    expect(redis.sadd).toHaveBeenCalledWith(
+      redisKeys.activeSessions(),
+      "reserved"
+    );
+  });
+
+  test("requests durable drain without racing the owner to mark the meeting ended", async () => {
     redis.hgetall.mockResolvedValue({
       meetingId: "meeting-1",
       status: "active",
+      userId: "host-1",
     });
 
     const result = await meetingSessionService.end(
@@ -142,17 +178,24 @@ describe("meeting session side effects", () => {
       "status",
       "ending"
     );
-    expect(prisma.meeting.update).toHaveBeenCalledWith({
-      where: { id: "meeting-1" },
-      data: {
-        status: "ENDED",
-        endedAt: expect.any(Date),
-      },
+    expect(requestDrain).toHaveBeenCalledWith("meeting-1", "session-1");
+    expect(prisma.meeting.update).not.toHaveBeenCalled();
+    expect(operations[0]).toBe("drain");
+  });
+
+  test("a teammate cannot impersonate the assigned host", async () => {
+    await expect(
+      meetingSessionService.start({ meetingId: "meeting-1" }, "peer")
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    redis.hgetall.mockResolvedValue({
+      meetingId: "meeting-1",
+      userId: "host-1",
+      status: "active",
     });
-    expect(scheduleCleanup).toHaveBeenCalledWith("session-1", "meeting-1");
-    expect(operations.indexOf("meeting.update")).toBeLessThan(
-      operations.indexOf("cleanup.schedule")
-    );
+    await expect(
+      meetingSessionService.end({ sessionId: "s" }, "peer")
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(operations).toEqual([]);
   });
 
   test("rejects an ad-hoc meeting for a client in another organization", async () => {

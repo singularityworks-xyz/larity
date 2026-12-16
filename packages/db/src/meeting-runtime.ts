@@ -21,24 +21,49 @@ function owned(lease: Lease) {
 }
 
 // Called by the authenticated control service after checking the host's membership.
-export async function claimMeeting(
+export function reserveMeeting(
   scope: Scope,
-  owner: string
+  hostId: string,
+  sessionId: string
+) {
+  return acquire(scope, "awaiting-host", { hostId, sessionId });
+}
+export function claimMeeting(scope: Scope, owner: string) {
+  return acquire(scope, owner);
+}
+async function acquire(
+  scope: Scope,
+  owner: string,
+  reservation?: { hostId: string; sessionId: string }
 ): Promise<Lease | null> {
+  const sessionId = reservation?.sessionId;
   return await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`INSERT INTO meeting_runtimes ("meetingId")
-   SELECT m.id FROM meetings m JOIN clients c ON c.id=m."clientId"
+    await tx.$executeRaw`INSERT INTO meeting_runtimes ("meetingId","sessionId")
+   SELECT m.id,${sessionId ?? null} FROM meetings m JOIN clients c ON c.id=m."clientId"
    WHERE m.id=${scope.meetingId} AND c."orgId"=${scope.orgId} AND m.status='SCHEDULED'
    ON CONFLICT DO NOTHING`;
     const [row] = await tx.$queryRaw<{ generation: number }[]>`
    UPDATE meeting_runtimes r SET owner=${owner},generation=generation+1,
-    "leaseUntil"=clock_timestamp()+interval '15 seconds',
+    "leaseUntil"=clock_timestamp()+CASE WHEN ${sessionId !== undefined} THEN interval '0 seconds' ELSE interval '15 seconds' END,
     state=CASE WHEN state='CREATED' THEN 'LIVE' ELSE state END
-   WHERE ${scoped(scope)} AND (state='CREATED' OR
+   WHERE ${scoped(scope)} AND (${sessionId === undefined} OR (state='CREATED' AND "sessionId"=${sessionId ?? null})) AND (state='CREATED' OR
     (state IN ('LIVE','DRAINING') AND "leaseUntil"<=clock_timestamp()))
    RETURNING generation`;
     if (!row) {
       return null;
+    }
+    if (reservation) {
+      const { hostId: userId } = reservation;
+      await tx.meetingParticipant.upsert({
+        where: { meetingId_userId: { meetingId: scope.meetingId, userId } },
+        create: {
+          meetingId: scope.meetingId,
+          userId,
+          role: "HOST",
+          attendedAt: new Date(),
+        },
+        update: { role: "HOST", attendedAt: new Date() },
+      });
     }
     if (row.generation === 1) {
       await tx.meeting.update({
@@ -55,28 +80,44 @@ export async function claimMeeting(
   });
 }
 
-export async function renewMeeting(lease: Lease) {
-  return (
-    (await prisma.$executeRaw`UPDATE meeting_runtimes r
+export async function renewOwnership(lease: Lease) {
+  const [row] = await prisma.$queryRaw<
+    { state: "LIVE" | "DRAINING" }[]
+  >`UPDATE meeting_runtimes r
   SET "leaseUntil"=clock_timestamp()+interval '15 seconds'
-  WHERE ${owned(lease)} AND state IN ('LIVE','DRAINING')`) === 1
-  );
+  WHERE ${owned(lease)} AND state IN ('LIVE','DRAINING') RETURNING state`;
+  return row?.state;
+}
+
+export async function renewMeeting(lease: Lease) {
+  return Boolean(await renewOwnership(lease));
 }
 
 // The cleanup deadline must survive a crash between draining and sealing.
-export async function drainMeeting(lease: Lease) {
+export function drainMeeting(lease: Lease) {
+  return startDrain(lease.meetingId, owned(lease));
+}
+
+export function requestDrain(meetingId: string, sessionId: string) {
+  return startDrain(
+    meetingId,
+    Prisma.sql`r."meetingId"=${meetingId} AND r."sessionId"=${sessionId}`
+  );
+}
+
+async function startDrain(meetingId: string, predicate: Prisma.Sql) {
   return await prisma.$transaction(async (tx) => {
     const [row] = await tx.$queryRaw<{ revision: number; deleteBy: Date }[]>`
   UPDATE meeting_runtimes r SET state='DRAINING',
    "endedAt"=coalesce("endedAt",statement_timestamp()),
    "deleteBy"=coalesce("deleteBy",statement_timestamp()+interval '3 hours')
-  WHERE ${owned(lease)} AND state IN ('LIVE','DRAINING')
+  WHERE ${predicate} AND state IN ('LIVE','DRAINING')
   RETURNING revision,"deleteBy"`;
     if (!row) {
       return false;
     }
     const key = {
-      meetingId: lease.meetingId,
+      meetingId,
       revision: row.revision,
       stage: "CLEANUP",
     } as const;
@@ -182,7 +223,11 @@ export async function recordSegment(lease: Lease, segment: Segment) {
 
 export async function sealMeeting(
   lease: Lease,
-  manifest: { version: 1; finalSamples: [number, number] }
+  manifest: {
+    version: 1;
+    finalSamples: [number, number];
+    commitments?: unknown[];
+  }
 ) {
   if (
     manifest.version !== 1 ||
@@ -192,10 +237,12 @@ export async function sealMeeting(
     throw new Error("Invalid recording manifest");
   }
   return await prisma.$transaction(async (tx) => {
-    const [sealed] = await tx.$queryRaw<{ revision: number; endedAt: Date }[]>`
+    const [sealed] = await tx.$queryRaw<
+      { revision: number; endedAt: Date; expired: boolean }[]
+    >`
  UPDATE meeting_runtimes r SET state='SEALED',owner=NULL,"leaseUntil"=NULL,
  manifest=${JSON.stringify(manifest)}::jsonb WHERE ${owned(lease)} AND state='DRAINING'
- RETURNING revision,"endedAt"`;
+ RETURNING revision,"endedAt", "deleteBy"<=clock_timestamp()+interval '5 minutes' AS expired`;
     if (!sealed) {
       return false;
     }
@@ -211,6 +258,17 @@ export async function sealMeeting(
       where: { id: meetingId, status: "LIVE" },
       data: { status: "ENDED", endedAt },
     });
+    if (sealed.expired) {
+      await tx.meetingRuntime.update({
+        where: { meetingId },
+        data: { state: "PROCESSING" },
+      });
+      await tx.meetingRuntime.update({
+        where: { meetingId },
+        data: { state: "FAILED" },
+      });
+      return true;
+    }
     const stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] as const;
     for (const stage of stages) {
       await tx.meetingStage.create({

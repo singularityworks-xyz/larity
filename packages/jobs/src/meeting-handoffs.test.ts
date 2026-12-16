@@ -63,3 +63,18 @@ test("job retries use exponential backoff", () => {
     backoff: { type: "exponential", delay: 250 },
   });
 });
+
+test("retained failed summaries are retried rather than silently deduplicated", async () => {
+  const retry = mock(() => Promise.resolve());
+  const add = mock(() => Promise.resolve());
+  await enqueueTranscriptionSummary(
+    {
+      add,
+      getJob: () =>
+        Promise.resolve({ isFailed: () => Promise.resolve(true), retry }),
+    },
+    { sessionId: "s", meetingId: "m", orgId: "o" }
+  );
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(add).not.toHaveBeenCalled();
+});

@@ -100,6 +100,11 @@ export class CommitmentManager {
     return ledger.getAll();
   }
 
+  release(sessionId: string) {
+    this.ledgers.get(sessionId)?.closeInMemory();
+    this.ledgers.delete(sessionId);
+  }
+
   closeSession(sessionId: string): void {
     const ledger = this.ledgers.get(sessionId);
     if (!ledger) {

@@ -2629,6 +2629,7 @@ export type TranscriptUtteranceScalarFieldEnum = (typeof TranscriptUtteranceScal
 
 
 export const MeetingRuntimeScalarFieldEnum = {
+  sessionId: 'sessionId',
   meetingId: 'meetingId',
   state: 'state',
   generation: 'generation',
@@ -2682,6 +2683,7 @@ export type TurnEvidenceScalarFieldEnum = (typeof TurnEvidenceScalarFieldEnum)[k
 
 
 export const MeetingStageScalarFieldEnum = {
+  result: 'result',
   meetingId: 'meetingId',
   revision: 'revision',
   stage: 'stage',

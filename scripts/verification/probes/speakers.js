@@ -5,6 +5,10 @@ import { check } from "../check.js";
 const root = process.cwd();
 const dir = `${root}/packages/stt/src/deepgram/`;
 const published = [];
+const { subscribeLocalEvents } = await import("@larity/stt/local-events");
+subscribeLocalEvents((_channel, message) => {
+  published.push(JSON.parse(message));
+});
 const handlers = new Map();
 mock.module(`${dir}client.ts`, () => ({
   getDeepgramClient: () => ({

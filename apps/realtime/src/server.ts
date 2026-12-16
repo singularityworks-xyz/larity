@@ -1,5 +1,6 @@
 import { Elysia, t } from "elysia";
 import { addAdminRoutes } from "./admin/admin";
+import { admitHost, getRecording } from "./audio/registry";
 import { env } from "./env";
 import { createRealtimeLogger } from "./logger";
 import { validateSession } from "./sessions/validate-session";
@@ -14,8 +15,10 @@ const log = createRealtimeLogger("server");
 const WEBSOCKET_MAX_PAYLOAD_BYTES = 64 * 1024;
 const WEBSOCKET_IDLE_TIMEOUT_SECONDS = 600;
 
-// biome-ignore lint/suspicious/noExplicitAny: complex Elysia type
-export function startServer(): Promise<any> {
+export function startServer(
+  validate = validateSession,
+  hasOwner = (id: string) => Boolean(getRecording(id))
+): Promise<{ stop: () => void }> {
   return new Promise((resolve, reject) => {
     try {
       const app = new Elysia({
@@ -24,16 +27,15 @@ export function startServer(): Promise<any> {
           idleTimeout: WEBSOCKET_IDLE_TIMEOUT_SECONDS,
         },
       }).derive(async ({ query }) => {
-        const sessionId = query?.sessionId;
-        if (sessionId) {
-          const validation = await validateSession(
-            sessionId,
-            query.userId,
-            query.role
-          );
-          return { sessionValidation: validation };
-        }
-        return { sessionValidation: { isValid: false } };
+        const sessionValidation = query?.sessionId
+          ? await validate(
+              query.sessionId,
+              query.userId,
+              query.role,
+              query.ticket
+            )
+          : null;
+        return { sessionValidation };
       });
 
       // biome-ignore lint/suspicious/noExplicitAny: complex Elysia generic types
@@ -46,22 +48,32 @@ export function startServer(): Promise<any> {
           role: t.Union([t.Literal("host"), t.Literal("participant")], {
             error: "Role must be 'host' or 'participant'",
           }),
+          ticket: t.String(),
           name: t.Optional(t.String()),
         }),
 
-        beforeHandle({ sessionValidation, set }) {
-          if (!sessionValidation.isValid) {
+        async beforeHandle({ sessionValidation, query, set }) {
+          if (!sessionValidation) {
             set.status = 401;
             return "Invalid or expired session";
+          }
+          if (
+            query.role === "host"
+              ? !(await admitHost(query.sessionId, sessionValidation))
+              : !hasOwner(query.sessionId)
+          ) {
+            set.status = 503;
+            return "Meeting owner unavailable";
           }
         },
 
         open(socket) {
           const { sessionId, userId, role, name } = socket.data.query;
-          const orgId =
-            ("orgId" in socket.data.sessionValidation &&
-              socket.data.sessionValidation.orgId) ||
-            "default";
+          const orgId = socket.data.sessionValidation?.orgId;
+          if (!orgId) {
+            socket.close();
+            return;
+          }
           const now = Date.now();
 
           Object.assign(socket.data, {
@@ -107,8 +119,7 @@ export function startServer(): Promise<any> {
   });
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: complex Elysia type
-export function stopServer(app: any): void {
+export function stopServer(app: { stop: () => void }): void {
   app.stop();
   log.info("WebSocket server stopped");
 }

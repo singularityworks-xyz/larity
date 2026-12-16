@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { requestDrain, reserveMeeting } from "@larity/db/meeting-runtime";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { prisma } from "../../../lib/prisma";
@@ -12,7 +13,7 @@ import type {
   StartSessionInput,
   StartSessionResponse,
 } from "./meeting-session.validator";
-import { scheduleCleanup } from "./session-cleanup";
+
 import { SESSION_TTL } from "./session-constants";
 import { preloadContext } from "./session-context";
 import {
@@ -22,9 +23,6 @@ import {
 } from "./session-status.service";
 
 const REALTIME_WS_URL = process.env.REALTIME_WS_URL || "ws://localhost:3001";
-
-// Lock TTL in seconds (prevent race conditions)
-const LOCK_TTL = 30;
 
 interface SessionData {
   lastActivityAt: number;
@@ -37,17 +35,53 @@ interface SessionData {
   utteranceCount: number;
 }
 
+async function socketUrl(
+  sessionId: string,
+  userId: string,
+  role: "host" | "participant"
+) {
+  const ticket = randomUUID();
+  await redis.set(
+    redisKeys.socketTicket(ticket),
+    JSON.stringify({ sessionId, userId, role }),
+    "EX",
+    SESSION_TTL
+  );
+  const url = new URL(REALTIME_WS_URL);
+  url.search = new URLSearchParams({
+    sessionId,
+    userId,
+    role,
+    ticket,
+  }).toString();
+  return url.toString();
+}
+
+async function advertise(
+  meetingId: string,
+  sessionId: string,
+  userId: string,
+  now: number
+): Promise<StartSessionResponse> {
+  const websocketUrl = await socketUrl(sessionId, userId, "host");
+  await redis.set(
+    redisKeys.meetingToSession(meetingId),
+    sessionId,
+    "EX",
+    SESSION_TTL
+  );
+
+  await redis.sadd(redisKeys.activeSessions(), sessionId);
+  return {
+    sessionId,
+    meetingId,
+    status: "initializing",
+    websocketUrl,
+    createdAt: now,
+    allowNameCustomization: true,
+  };
+}
 export const meetingSessionService = {
-  /**
-   * Start a new meeting session
-   *
-   * Flow:
-   * 1. Validate meeting exists and is in correct state
-   * 2. Acquire lock to prevent duplicate sessions
-   * 3. Create session in Redis
-   * 4. Update meeting status to LIVE
-   * 5. Return session details with WebSocket URL
-   */
   async start(
     input: StartSessionInput,
     _userId: string
@@ -60,6 +94,8 @@ export const meetingSessionService = {
         id: true,
         clientId: true,
         status: true,
+        participants: { where: { role: "HOST" }, select: { userId: true } },
+        runtime: { select: { state: true, sessionId: true, owner: true } },
         title: true,
         agenda: true,
         client: {
@@ -81,6 +117,43 @@ export const meetingSessionService = {
       throw new MeetingSessionError("Meeting not found", "MEETING_NOT_FOUND");
     }
 
+    const user = await prisma.user.findUnique({
+      where: { id: _userId },
+      select: { orgId: true },
+    });
+    if (
+      !user?.orgId ||
+      user.orgId !== meeting.client?.orgId ||
+      (meeting.participants.length &&
+        !meeting.participants.some((p) => p.userId === _userId))
+    ) {
+      throw new MeetingSessionError(
+        "Only an eligible host can start this meeting",
+        "UNAUTHORIZED"
+      );
+    }
+
+    if (
+      meeting.status === "LIVE" &&
+      meeting.runtime?.state === "LIVE" &&
+      meeting.runtime.owner === "awaiting-host" &&
+      meeting.runtime.sessionId
+    ) {
+      const sessionId = meeting.runtime.sessionId;
+      const prior = await redis.hgetall(redisKeys.meetingSession(sessionId));
+      if (prior.userId !== _userId || prior.meetingId !== meetingId) {
+        throw new MeetingSessionError(
+          "Reservation belongs to another host",
+          "UNAUTHORIZED"
+        );
+      }
+      return await advertise(
+        meetingId,
+        sessionId,
+        _userId,
+        Number(prior.startedAt)
+      );
+    }
     if (meeting.status !== "SCHEDULED") {
       throw new MeetingSessionError(
         `Cannot start session: meeting is ${meeting.status}`,
@@ -88,110 +161,67 @@ export const meetingSessionService = {
       );
     }
 
-    const existingSessionId = await redis.get(
-      redisKeys.meetingToSession(meetingId)
-    );
-    if (existingSessionId) {
-      const existingSession = await redis.hgetall(
-        redisKeys.meetingSession(existingSessionId)
-      );
-      if (existingSession && existingSession.status !== "ending") {
-        throw new MeetingSessionError(
-          "Meeting already has an active session",
-          "SESSION_EXISTS"
-        );
-      }
-    }
+    const sessionId = randomUUID();
+    const now = Date.now();
 
-    const lockKey = redisKeys.sessionLock(meetingId);
-    const lockAcquired = await redis.set(lockKey, "1", "EX", LOCK_TTL, "NX");
-
-    if (!lockAcquired) {
+    if (!meeting.client) {
       throw new MeetingSessionError(
-        "Another session is being created for this meeting",
-        "LOCK_FAILED"
+        "Meeting has no linked client",
+        "SESSION_CORRUPTED"
       );
     }
 
     try {
-      const sessionId = randomUUID();
-      const now = Date.now();
-
-      if (!meeting.client) {
-        throw new MeetingSessionError(
-          "Meeting has no linked client",
-          "SESSION_CORRUPTED"
-        );
-      }
-
-      try {
-        await preloadContext({
-          sessionId,
-          meetingId,
-          clientId: meeting.clientId,
-          clientName: meeting.client.name,
-          orgId: meeting.client.orgId,
-          orgSettings: meeting.client.org?.settings,
-          agenda: meeting.agenda,
-        });
-      } catch (error) {
-        throw new MeetingSessionError(
-          error instanceof Error
-            ? error.message
-            : "Failed to preload session context",
-          "CONTEXT_PRELOAD_FAILED"
-        );
-      }
-
-      const sessionData: SessionData = {
+      await preloadContext({
         sessionId,
         meetingId,
-        userId: _userId,
-        status: "initializing",
-        startedAt: now,
-        lastActivityAt: now,
-        utteranceCount: 0,
-        metadata: metadata as Record<string, string> | undefined,
-      };
-
-      const sessionKey = redisKeys.meetingSession(sessionId);
-      await redis.hset(sessionKey, this.serializeSession(sessionData));
-      await redis.expire(sessionKey, SESSION_TTL);
-
-      await redis.sadd(redisKeys.activeSessions(), sessionId);
-
-      const configKey = redisKeys.sessionConfig(sessionId);
-      await redis.hset(configKey, "allowNameCustomization", "true");
-      await redis.expire(configKey, SESSION_TTL);
-
-      await redis.set(
-        redisKeys.meetingToSession(meetingId),
-        sessionId,
-        "EX",
-        SESSION_TTL
-      );
-
-      await prisma.meeting.update({
-        where: { id: meetingId },
-        data: {
-          status: "LIVE",
-          startedAt: new Date(now),
-        },
+        clientId: meeting.clientId,
+        clientName: meeting.client.name,
+        orgId: meeting.client.orgId,
+        orgSettings: meeting.client.org?.settings,
+        agenda: meeting.agenda,
       });
-
-      const websocketUrl = `${REALTIME_WS_URL}?sessionId=${sessionId}&userId=${_userId}&role=host`;
-
-      return {
-        sessionId,
-        meetingId,
-        status: "initializing",
-        websocketUrl,
-        createdAt: now,
-        allowNameCustomization: true,
-      };
-    } finally {
-      await redis.del(lockKey);
+    } catch (error) {
+      throw new MeetingSessionError(
+        error instanceof Error
+          ? error.message
+          : "Failed to preload session context",
+        "CONTEXT_PRELOAD_FAILED"
+      );
     }
+
+    const sessionData: SessionData = {
+      sessionId,
+      meetingId,
+      userId: _userId,
+      status: "initializing",
+      startedAt: now,
+      lastActivityAt: now,
+      utteranceCount: 0,
+      metadata: metadata as Record<string, string> | undefined,
+    };
+
+    const sessionKey = redisKeys.meetingSession(sessionId);
+    await redis.hset(sessionKey, this.serializeSession(sessionData));
+    await redis.expire(sessionKey, SESSION_TTL);
+
+    const configKey = redisKeys.sessionConfig(sessionId);
+    await redis.hset(configKey, "allowNameCustomization", "true");
+    await redis.expire(configKey, SESSION_TTL);
+
+    const started = await reserveMeeting(
+      { meetingId, orgId: meeting.client.orgId },
+      _userId,
+      sessionId
+    );
+    if (!started) {
+      throw new MeetingSessionError(
+        "Meeting already started",
+        "SESSION_EXISTS"
+      );
+    }
+
+    return await advertise(meetingId, sessionId, _userId, now);
   },
 
   async startAdhoc(
@@ -291,26 +321,19 @@ export const meetingSessionService = {
       );
     }
 
-    if (status === "ending") {
+    if (sessionData.userId !== _userId) {
       throw new MeetingSessionError(
-        "Session is already ending",
-        "SESSION_ENDING"
+        "Only the host can end the meeting",
+        "UNAUTHORIZED"
       );
     }
-
+    if (status === "ending") {
+      return { success: true, meetingId };
+    }
+    await requestDrain(meetingId, sessionId);
     await redis.hset(sessionKey, "status", "ending");
     await redis.hset(sessionKey, "endedAt", Date.now().toString());
     await redis.hset(sessionKey, "endReason", reason || "user_ended");
-
-    await prisma.meeting.update({
-      where: { id: meetingId },
-      data: {
-        status: "ENDED",
-        endedAt: new Date(),
-      },
-    });
-
-    await scheduleCleanup(sessionId, meetingId);
 
     return { success: true, meetingId };
   },
@@ -402,7 +425,7 @@ export const meetingSessionService = {
     const configData = await redis.hget(configKey, "allowNameCustomization");
     const allowNameCustomization = configData !== "false";
 
-    const websocketUrl = `${REALTIME_WS_URL}?sessionId=${sessionId}&userId=${userId}&role=${responseRole}`;
+    const websocketUrl = await socketUrl(sessionId, userId, responseRole);
 
     return {
       success: true,

@@ -35,14 +35,7 @@ function makeClient(listLens: number[]): VadRedisClient & {
       const len = listLens[execCount] ?? 99;
       execCount += 1;
       multi.listLen = len;
-      return Promise.resolve([
-        [null, 1],
-        [null, len],
-      ]);
-    },
-    publish: (channel: string) => {
-      commands.push(`publish:${channel}`);
-      return multi;
+      return Promise.resolve([[null, len]]);
     },
     rpush: (key: string) => {
       commands.push(`rpush:${key}`);
@@ -65,10 +58,7 @@ describe("publishVadSignal MULTI (P5.4)", () => {
     const client = makeClient([1]);
     await publishVadSignal(makeSignal(), client);
 
-    expect(client.commands).toEqual([
-      "publish:realtime.vad.s1",
-      "rpush:meeting.vad.s1",
-    ]);
+    expect(client.commands).toEqual(["rpush:meeting.vad.s1"]);
     expect(client.expires).toEqual(["meeting.vad.s1"]);
   });
 
@@ -76,10 +66,7 @@ describe("publishVadSignal MULTI (P5.4)", () => {
     const client = makeClient([5]);
     await publishVadSignal(makeSignal(), client);
 
-    expect(client.commands).toEqual([
-      "publish:realtime.vad.s1",
-      "rpush:meeting.vad.s1",
-    ]);
+    expect(client.commands).toEqual(["rpush:meeting.vad.s1"]);
     expect(client.expires).toEqual([]);
   });
 

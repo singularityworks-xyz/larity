@@ -1,116 +1,179 @@
+import { prisma } from "@larity/db/client";
+import type { Prisma } from "@larity/db/prisma";
+import { type Segment, validateRecording } from "@larity/infra/recording";
 import {
   createS3Client,
   GetObjectCommand,
   getS3Config,
   type S3Client,
 } from "@larity/infra/s3";
+import type { TranscribeJobData } from "@larity/jobs";
 import {
   type BatchTranscriptionResult,
   transcribeAudioBuffer,
 } from "@larity/stt";
-import type { createWorkerLogger } from "../../logger";
 
-type WorkerLogger = ReturnType<typeof createWorkerLogger>;
+const rate = 16_000;
+const maxBytes = rate * 2 * 300;
+type Utterance = BatchTranscriptionResult["utterances"][number];
 
-interface S3Error {
-  $metadata?: {
-    httpStatusCode?: number;
-  };
-  name: string;
-}
-
-async function downloadS3File(
+async function readChannel(
   s3: S3Client,
   bucket: string,
-  key: string
-): Promise<Buffer | null> {
-  try {
-    const response = await s3.send(
-      new GetObjectCommand({
-        Bucket: bucket,
-        Key: key,
-      })
-    );
-    if (!response.Body) {
-      return null;
+  segments: Segment[],
+  prefix: string,
+  cutoff: number
+) {
+  const utterances: Utterance[] = [];
+  let parts: Buffer[] = [];
+  let bytes = 0;
+  let start = 0;
+  let nextSpeaker = 0;
+  async function submit() {
+    if (!bytes) {
+      return;
     }
-    return Buffer.from(await response.Body.transformToByteArray());
-  } catch (error: unknown) {
-    const s3Err = error as S3Error;
-    if (s3Err.name === "NoSuchKey" || s3Err.$metadata?.httpStatusCode === 404) {
-      return null;
+    const audio = Buffer.concat(parts, bytes);
+    parts = [];
+    bytes = 0;
+    if (Date.now() >= cutoff) {
+      throw new Error("Recording retention elapsed");
     }
-    throw error;
+    const result = await transcribeAudioBuffer(audio);
+    const speakers = new Map<number, number>();
+    function identity(local: number) {
+      const existing = speakers.get(local);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const id = nextSpeaker++;
+      speakers.set(local, id);
+      return id;
+    }
+    for (const u of result.utterances) {
+      utterances.push({
+        ...u,
+        speaker: identity(u.speaker),
+        start: start + u.start,
+        end: start + u.end,
+        words: u.words?.map((w) => ({
+          ...w,
+          speaker: w.speaker === undefined ? undefined : identity(w.speaker),
+          start: start + w.start,
+          end: start + w.end,
+        })),
+      });
+    }
   }
+  for (const row of segments) {
+    if (!row.objectKey) {
+      await submit();
+      continue;
+    }
+    const size = row.lengthSamples * 2;
+    if (!row.objectKey.startsWith(prefix) || size > maxBytes) {
+      throw new Error("Invalid recording object");
+    }
+    if (bytes + size > maxBytes) {
+      await submit();
+    }
+    if (!bytes) {
+      start = Number(row.offsetSamples) / rate;
+    }
+    const remaining = cutoff - Date.now();
+    if (remaining <= 0) {
+      throw new Error("Recording retention elapsed");
+    }
+    const object = await s3.send(
+      new GetObjectCommand({ Bucket: bucket, Key: row.objectKey }),
+      { abortSignal: AbortSignal.timeout(Math.min(15_000, remaining)) }
+    );
+    if (!object.Body || object.ContentLength !== size) {
+      throw new Error("Incomplete recording object");
+    }
+    const part = Buffer.from(await object.Body.transformToByteArray());
+    if (part.length !== size) {
+      throw new Error("Truncated recording object");
+    }
+    parts.push(part);
+    bytes += size;
+  }
+  await submit();
+  return { utterances };
 }
 
-export async function fetchAndTranscribeAudio(
-  s3Prefix: string,
-  log: WorkerLogger
-): Promise<{
-  ch0Result: BatchTranscriptionResult | null;
-  ch1Result: BatchTranscriptionResult | null;
-}> {
-  const s3 = createS3Client();
+export async function fetchAndTranscribeAudio({
+  orgId,
+  meetingId,
+  sessionId,
+  s3Prefix,
+}: TranscribeJobData) {
+  const runtime = await prisma.meetingRuntime.findFirstOrThrow({
+    where: {
+      meetingId,
+      sessionId,
+      meeting: { client: { orgId } },
+      state: { in: ["SEALED", "PROCESSING", "READY", "PARTIAL", "FAILED"] },
+    },
+    include: { segments: true, stages: true },
+  });
+  if (s3Prefix !== `${orgId}/${meetingId}`) {
+    throw new Error("Invalid recording prefix");
+  }
+  const { revision } = runtime;
+  const tasks = runtime.stages.filter(
+    (t) =>
+      t.revision === revision &&
+      (t.stage === "TRANSCRIBE_MIC" || t.stage === "TRANSCRIBE_SYSTEM")
+  );
+  if (tasks.length !== 2) {
+    throw new Error("Missing channel stages");
+  }
+  if (tasks.every((t) => t.finishedAt)) {
+    return null;
+  }
+  if (!runtime.deleteBy || runtime.deleteBy.getTime() <= Date.now() + 300_000) {
+    throw new Error("Recording retention elapsed");
+  }
+  const cutoff = runtime.deleteBy.getTime() - 300_000;
+  const { channels } = validateRecording(
+    runtime.manifest,
+    runtime.segments,
+    "stereo"
+  );
+  const client = createS3Client();
+  const { bucket } = getS3Config();
+  async function channel(id: 0 | 1) {
+    const stage = id === 0 ? "TRANSCRIBE_MIC" : "TRANSCRIBE_SYSTEM";
+    const saved = tasks.find((t) => t.stage === stage)?.result;
+    if (saved) {
+      return saved as unknown as BatchTranscriptionResult;
+    }
+    const result = await readChannel(
+      client,
+      bucket,
+      channels[id],
+      `${s3Prefix}/`,
+      cutoff
+    );
+    await prisma.meetingStage.update({
+      where: { meetingId_revision_stage: { meetingId, revision, stage } },
+      data: {
+        result: JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue,
+      },
+    });
+    return result;
+  }
   try {
-    const s3Config = getS3Config();
-
-    log.info({ s3Prefix }, "Fetching audio channels from S3");
-    const ch0Buffer = await downloadS3File(
-      s3,
-      s3Config.bucket,
-      `${s3Prefix}/ch0.pcm16`
-    );
-    const ch1Buffer = await downloadS3File(
-      s3,
-      s3Config.bucket,
-      `${s3Prefix}/ch1.pcm16`
-    );
-
-    if (!(ch0Buffer || ch1Buffer)) {
-      throw new Error(
-        `No audio files found in S3 bucket for prefix: ${s3Prefix}`
-      );
+    const [a, b] = await Promise.allSettled([channel(0), channel(1)]);
+    if (a.status === "rejected") {
+      throw a.reason;
     }
-
-    const batchPromises: Promise<BatchTranscriptionResult | null>[] = [];
-
-    if (ch0Buffer) {
-      log.info("Submitting ch0 (mic) to Deepgram batch STT");
-      batchPromises.push(
-        transcribeAudioBuffer(ch0Buffer).catch((err) => {
-          log.error({ err }, "ch0 (mic) batch STT failed");
-          return null;
-        })
-      );
-    } else {
-      log.warn("ch0 (mic) audio is missing, skipping");
-      batchPromises.push(Promise.resolve(null));
+    if (b.status === "rejected") {
+      throw b.reason;
     }
-
-    if (ch1Buffer) {
-      log.info("Submitting ch1 (system) to Deepgram batch STT");
-      batchPromises.push(
-        transcribeAudioBuffer(ch1Buffer).catch((err) => {
-          log.error({ err }, "ch1 (system) batch STT failed");
-          return null;
-        })
-      );
-    } else {
-      log.warn("ch1 (system) audio is missing, skipping");
-      batchPromises.push(Promise.resolve(null));
-    }
-
-    const [ch0Result, ch1Result] = await Promise.all(batchPromises);
-
-    if (!(ch0Result || ch1Result)) {
-      throw new Error(
-        "Both batch transcription jobs failed or returned empty results"
-      );
-    }
-
-    return { ch0Result: ch0Result ?? null, ch1Result: ch1Result ?? null };
+    return { ch0Result: a.value, ch1Result: b.value, revision };
   } finally {
-    s3.destroy();
+    client.destroy();
   }
 }

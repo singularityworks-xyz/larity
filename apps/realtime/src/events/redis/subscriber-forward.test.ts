@@ -65,18 +65,6 @@ describe("verbatim Redis forwarding (P5.1)", () => {
     expect(socket.sent).toEqual([message]);
   });
 
-  test("legacy STT shape still gets its type injected", () => {
-    const socket = connectUser();
-    const handled = handleSttChannel(
-      "meeting.stt.s1",
-      JSON.stringify({ transcript: "hi" })
-    );
-    expect(handled).toBe(true);
-    expect(socket.sent).toEqual([
-      JSON.stringify({ transcript: "hi", type: "stt_final" }),
-    ]);
-  });
-
   test("processed events forward verbatim", () => {
     const socket = connectUser();
     const message = JSON.stringify({

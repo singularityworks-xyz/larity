@@ -1,6 +1,6 @@
 import { sessionManager } from "@larity/stt";
 import { recordHistogram } from "@larity/stt/metrics";
-import { getStreamer } from "../audio/registry";
+import { getRecording, lost } from "../audio/registry";
 import {
   publishParticipantRoleChange,
   publishVadSignal,
@@ -47,10 +47,34 @@ function handleVadMessage(
   });
 }
 
+function finishAudio(
+  sessionId: string,
+  nextSequence: unknown,
+  complete: unknown
+) {
+  const item = getRecording(sessionId);
+  if (!item) {
+    return;
+  }
+  try {
+    if (complete === false) {
+      item.recording.flush().catch((err) => lost(sessionId, item, err));
+      return;
+    }
+    if (!item.timeline.finish(nextSequence)) {
+      throw new Error("Invalid recording tail");
+    }
+    item.recording.finish(item.timeline.cursors);
+  } catch (error) {
+    lost(sessionId, item, error);
+  }
+}
+
 function handleParsedVadPayload(
   payload: {
     type: string;
     nextSequence?: unknown;
+    complete?: boolean;
     clientSendTs?: number;
     ts?: number;
     clientTs?: number;
@@ -60,10 +84,8 @@ function handleParsedVadPayload(
   ts: number,
   role?: "host" | "participant"
 ): void {
-  if (payload.type === "audio_end") {
-    if (role === "host") {
-      getStreamer(sessionId)?.timeline.finish(payload.nextSequence);
-    }
+  if (payload.type === "audio_end" && role === "host") {
+    finishAudio(sessionId, payload.nextSequence, payload.complete);
     return;
   }
   if (payload.type === "audio_stream_start") {
@@ -97,7 +119,7 @@ function handleParsedVadPayload(
     return;
   }
 
-  if (payload.type === "participant_role_change") {
+  if (payload.type === "participant_role_change" && role === "host") {
     const { speakerId, role: newRole } = payload as unknown as {
       speakerId: string;
       role: "TEAM" | "EXTERNAL";
@@ -134,7 +156,8 @@ function handleParsedVadPayload(
 function handleBinaryFrame(
   message: Buffer | Uint8Array,
   sessionId: string,
-  ts: number
+  ts: number,
+  sequence: number
 ): void {
   updateLastFrameTs(sessionId, ts);
   // P4.10: zero-copy view — `Buffer.from(u8)` copies, while
@@ -148,28 +171,11 @@ function handleBinaryFrame(
       );
   const recvTs = ts;
   try {
-    sessionManager.sendAudio(sessionId, frame);
+    sessionManager.sendAudio(sessionId, frame, sequence);
   } catch (err) {
     log.error({ err, sessionId }, "Failed to relay frame to Deepgram");
   }
   recordHistogram("ingest.frame_recv_to_deepgram_send_ms", Date.now() - recvTs);
-
-  // Fire-and-forget S3 audio persistence — errors never block live processing
-  const streamer = getStreamer(sessionId);
-  if (streamer && !streamer.done) {
-    try {
-      if (frame.length > 0) {
-        const tag = frame[0] ?? 0;
-        const pcm = frame.subarray(1);
-        streamer.writeDemux(tag, pcm);
-      }
-    } catch (error) {
-      log.error(
-        { err: error, sessionId },
-        "Failed to write frame to audio persistence — continuing without"
-      );
-    }
-  }
 }
 
 export function onMessage(
@@ -215,9 +221,7 @@ export function onMessage(
     handleSequencedAudio(ws, message, ts);
     return;
   }
-  if (message[0] === 0 || message[0] === 1) {
-    handleBinaryFrame(message, sessionId, ts);
-  }
+  ws.close(1003, "Sequenced audio required");
 }
 
 function handleSequencedAudio(
@@ -226,9 +230,9 @@ function handleSequencedAudio(
   ts: number
 ) {
   const { sessionId } = ws.data;
-  const recorder = getStreamer(sessionId);
-  if (!recorder || recorder.done) {
-    ws.close();
+  const recorder = getRecording(sessionId);
+  if (!recorder) {
+    ws.close(1013, "Recording unavailable");
     return;
   }
   const packet = recorder.timeline.accept(bytes);
@@ -237,11 +241,15 @@ function handleSequencedAudio(
     return;
   }
   if (packet.kind === "audio") {
+    try {
+      recorder.recording.append(packet.channel, packet.sequence, packet.pcm);
+    } catch (err) {
+      lost(sessionId, recorder, err);
+      return;
+    }
     const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
     tagged[0] = packet.channel;
     tagged.set(packet.pcm, 1);
-    handleBinaryFrame(tagged, sessionId, ts);
+    handleBinaryFrame(tagged, sessionId, ts, packet.sequence);
   }
-  // A stream write does not prove durability. Only the segment writer
-  // may advance the desktop's replay cursor after committing storage.
 }

@@ -1,4 +1,5 @@
 export const redisKeys = {
+  socketTicket: (ticket: string) => `meeting:ticket:${ticket}`,
   stt: (sessionId: string) => `realtime:stt:${sessionId}`,
   intent: (sessionId: string) => `realtime:intent:${sessionId}`,
   meetingBuffer: (meetingId: string) => `buffers:meeting:${meetingId}`,
