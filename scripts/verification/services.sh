@@ -11,10 +11,24 @@ curl --retry 20 --retry-connrefused --retry-delay 1 -fsS "http://$storage/health
 bun scripts/verification/services.js "$database" "$queue" "$storage"
 export DATABASE_URL="postgresql://postgres:fixture@$database/postgres"
 (cd packages/db && bun run deploy)
-bun scripts/verification/domain.js
-bun scripts/verification/recording.js "$storage"
 export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
+if [[ ${1:-} == capacity ]]; then
+  export MAX_CONNECTIONS="${MEETINGS:-100}" LOG_LEVEL=error REALTIME_PORT=0
+  export SECONDS_TO_RUN="${SECONDS_TO_RUN:-32}"
+  [[ $MAX_CONNECTIONS =~ ^[1-9][0-9]{0,2}$ && $SECONDS_TO_RUN =~ ^[1-9][0-9]{0,4}$ ]]
+  # The default Compose fixtures share the Docker storage filesystem.
+  free_kib=$("${stack[@]}" exec -T database df -Pk / | awk 'NR==2 { print $4 }')
+  required_kib=$((MAX_CONNECTIONS * SECONDS_TO_RUN * 96 + 1048576))
+  if (( free_kib < required_kib )); then
+    echo "Insufficient Docker storage for this recording exercise ($required_kib KiB required, $free_kib available)" >&2
+    exit 1
+  fi
+  bun scripts/verification/capacity.js
+  exit 0
+fi
+bun scripts/verification/domain.js
+bun scripts/verification/recording.js "$storage"
 bun scripts/verification/runtime.js
 bun scripts/verification/memory.js
 

@@ -1,0 +1,392 @@
+import assert from "node:assert/strict";
+import { encodeAudio } from "@larity/contracts/audio";
+import { prisma } from "@larity/db";
+import { reserveMeeting } from "@larity/db/meeting-runtime";
+import { redis, redisKeys } from "@larity/db/redis";
+import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
+import { sessionManager } from "@larity/stt";
+import { subscribeLocalEvents } from "@larity/stt/local-events";
+import { sleep } from "bun";
+import { closeRecording } from "../../apps/realtime/src/audio/registry";
+import {
+  startSubscriber,
+  subscribeSession,
+} from "../../apps/realtime/src/events/redis/subscriber";
+import { startServer } from "../../apps/realtime/src/server";
+
+const meetings = Number(process.env.MAX_CONNECTIONS);
+const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
+assert(Number.isInteger(meetings) && meetings >= 1 && meetings <= 100);
+assert(Number.isInteger(seconds) && seconds >= 5 && seconds <= 14_400);
+for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
+  assert.equal(new URL(process.env[key]).hostname, "127.0.0.1");
+}
+assert.equal(new URL(process.env.DATABASE_URL).password, "fixture");
+assert.equal(process.env.REALTIME_PORT, "0");
+const frames = Math.floor((seconds * 1000) / 32);
+const people = 15;
+const rooms = new Map();
+const peers = [];
+let failures = 0;
+let deliveries = 0;
+let peakRss = 0;
+let maxLag = 0;
+const latencies = new Uint32Array(10_002);
+const org = await prisma.org.create({
+  data: { name: "capacity", slug: crypto.randomUUID() },
+});
+const client = await prisma.client.create({
+  data: { name: "capacity", orgId: org.id, slug: "capacity" },
+});
+async function reserve() {
+  const id = crypto.randomUUID();
+  const users = Array.from({ length: people }, () => crypto.randomUUID());
+  await prisma.user.createMany({
+    data: users.map((user) => ({
+      id: user,
+      name: "fixture",
+      email: `${user}@example.invalid`,
+      orgId: org.id,
+    })),
+  });
+  const meeting = await prisma.meeting.create({
+    data: {
+      title: "capacity",
+      clientId: client.id,
+      participants: { create: users.slice(1).map((userId) => ({ userId })) },
+    },
+  });
+  assert(
+    await reserveMeeting({ meetingId: meeting.id, orgId: org.id }, users[0], id)
+  );
+  const room = {
+    id,
+    ordinal: rooms.size,
+    meetingId: meeting.id,
+    shared: new Array(people).fill(0),
+    users,
+    sockets: [],
+    acks: [0, 0],
+    speech: [0, 0],
+    vad: new Map(),
+    sent: 0,
+    received: 0,
+  };
+  rooms.set(id, room);
+  return room;
+}
+
+sessionManager.connectSession = () => true;
+sessionManager.sendAudio = (id, bytes, seq) => {
+  const room = rooms.get(id);
+  const channel = bytes[0];
+  if (
+    bytes.length !== 1025 ||
+    room.speech[channel] !== seq ||
+    bytes.readUInt32LE(1) !== seq ||
+    bytes[5] !== room.ordinal ||
+    bytes[6] !== channel
+  ) {
+    failures++;
+  }
+  room.speech[channel]++;
+};
+subscribeLocalEvents((channel, message) => {
+  if (!channel.startsWith("realtime.vad.")) {
+    return;
+  }
+  const { sessionId, userId } = JSON.parse(message);
+  const room = rooms.get(sessionId);
+  room.vad.set(userId, (room.vad.get(userId) ?? 0) + 1);
+});
+await startSubscriber();
+const server = await startServer();
+async function grant(room, index) {
+  const userId = room.users[index];
+  const role = index === 0 ? "host" : "participant";
+  const ticket = crypto.randomUUID();
+  await redis.set(
+    redisKeys.socketTicket(ticket),
+    JSON.stringify({ sessionId: room.id, userId, role }),
+    "EX",
+    seconds + 300
+  );
+  const query = new URLSearchParams({
+    sessionId: room.id,
+    userId,
+    role,
+    ticket,
+  });
+  return `127.0.0.1:${server.server.port}/?${query}`;
+}
+async function connect(room, index, url) {
+  const userId = room.users[index];
+  const ws = new WebSocket(`ws://${url ?? (await grant(room, index))}`);
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error("upgrade timeout")),
+      10_000
+    );
+    ws.onopen = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    ws.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("upgrade rejected"));
+    };
+  });
+  ws.onclose = () => {
+    failures++;
+  };
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.type === "audio_recorded") {
+      if (index !== 0 || data.nextSequence <= room.acks[data.channel]) {
+        failures++;
+      }
+      room.acks[data.channel] = data.nextSequence;
+    }
+    if (
+      data.type === "shared" &&
+      (data.id !== room.id || data.serial !== room.shared[index]++)
+    ) {
+      failures++;
+    }
+    if (data.type === "probe") {
+      if (
+        data.userId !== userId ||
+        data.id !== room.id ||
+        data.serial !== room.received++
+      ) {
+        failures++;
+      }
+      latencies[Math.min(10_001, Math.ceil(performance.now() - data.at))]++;
+      deliveries++;
+    }
+  };
+  room.sockets[index] = ws;
+  peers.push(ws);
+}
+async function waitFor(done) {
+  const deadline = performance.now() + 3000;
+  while (!done()) {
+    assert(
+      performance.now() < deadline,
+      "delivery or durability deadline exceeded"
+    );
+    await sleep(25);
+  }
+}
+function percentile(fraction) {
+  let total = 0;
+  for (const [ms, count] of latencies.entries()) {
+    total += count;
+    if (total >= deliveries * fraction) {
+      return ms;
+    }
+  }
+  throw new Error("missing deliveries");
+}
+
+async function run() {
+  const active = [];
+  for (let i = 0; i < meetings; i++) {
+    const room = await reserve();
+    await connect(room, 0);
+    await Promise.all(room.users.slice(1).map((_, j) => connect(room, j + 1)));
+    await subscribeSession(room.id);
+    active.push(room);
+  }
+  const overflow = await reserve();
+  overflow.url = await grant(overflow, 0);
+  const denied = await fetch(`http://${overflow.url}`, {
+    headers: {
+      Connection: "Upgrade",
+      Upgrade: "websocket",
+      "Sec-WebSocket-Version": "13",
+      "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    },
+  });
+  assert.equal(denied.status, 503);
+  assert.equal(await denied.text(), "Meeting owner unavailable");
+  assert.equal(peers.length, meetings * people);
+  const { rounds, elapsed } = await stream(active);
+  await verify(active, overflow, rounds, elapsed);
+}
+async function notify(room, round) {
+  const send = [
+    redis.publish(
+      redisKeys.meetingAlertShared(room.id),
+      JSON.stringify({ type: "shared", serial: round, id: room.id })
+    ),
+  ];
+  for (let i = 0; i < (round === 0 ? people : 1); i++) {
+    const userId = room.users[room.sent % people];
+    send.push(
+      redis.publish(
+        redisKeys.meetingAlertPersonal(room.id, userId),
+        JSON.stringify({
+          type: "probe",
+          id: room.id,
+          userId,
+          serial: room.sent++,
+          at: performance.now(),
+        })
+      )
+    );
+  }
+  await Promise.all(send);
+}
+async function stream(active) {
+  const start = performance.now();
+  let rounds = 0;
+  const pcm = Buffer.alloc(1024, 7);
+  for (let seq = 0; seq < frames; seq++) {
+    const target = start + seq * 32;
+    if (target > performance.now()) {
+      await sleep(target - performance.now());
+    }
+    maxLag = Math.max(maxLag, performance.now() - target);
+    pcm.writeUInt32LE(seq);
+    for (const room of active) {
+      pcm[4] = room.ordinal;
+      const ws = room.sockets[0];
+      assert(ws.bufferedAmount < 256 * 1024);
+      assert(2 * (seq + 1) - room.acks[0] - room.acks[1] <= 1876);
+      for (const c of [0, 1]) {
+        pcm[5] = c;
+        ws.send(encodeAudio(c, seq, Date.now(), pcm));
+      }
+    }
+    if (seq % 64 === 0) {
+      peakRss = Math.max(peakRss, process.memoryUsage.rss());
+      const event = JSON.stringify({
+        type: rounds % 2 ? "vad_silence" : "vad_speaking",
+        ts: Date.now(),
+      });
+      for (const peer of peers) {
+        peer.send(event);
+      }
+      await Promise.all(active.map((room) => notify(room, rounds)));
+      rounds++;
+    }
+    assert.equal(failures, 0);
+  }
+  return { elapsed: performance.now() - start, rounds };
+}
+async function readBack(active) {
+  const store = createS3Client();
+  try {
+    for (const room of [active[0], active.at(-1)]) {
+      for (const channel of [0, 1]) {
+        const row = await prisma.recordingSegment.findFirstOrThrow({
+          where: { meetingId: room.meetingId, channel },
+          orderBy: { offsetSamples: "desc" },
+        });
+        const result = await store.send(
+          new GetObjectCommand({ Bucket: "verification", Key: row.objectKey })
+        );
+        const bytes = Buffer.from(await result.Body.transformToByteArray());
+        assert.equal(bytes.length, row.lengthSamples * 2);
+        assert.equal(bytes.readUInt32LE(bytes.length - 1024), frames - 1);
+        assert.equal(bytes.at(-1020), room.ordinal);
+        assert.equal(bytes.at(-1019), channel);
+      }
+    }
+  } finally {
+    store.destroy();
+  }
+}
+async function verify(active, overflow, rounds, elapsed) {
+  for (const room of active) {
+    room.sockets[0].send(
+      JSON.stringify({
+        type: "audio_end",
+        nextSequence: [frames, frames],
+        complete: true,
+      })
+    );
+  }
+  const ending = performance.now();
+  await waitFor(() =>
+    active.every(
+      (room) =>
+        room.acks.every((n) => n === frames) &&
+        room.sent === room.received &&
+        room.shared.every((n) => n === rounds)
+    )
+  );
+  const drainMs = Math.ceil(performance.now() - ending);
+  assert(drainMs <= 3000);
+  assert.equal(deliveries, (rounds + people - 1) * meetings);
+  for (const room of active) {
+    assert.deepEqual(room.speech, [frames, frames]);
+    for (const user of room.users) {
+      assert.equal(room.vad.get(user), rounds);
+    }
+  }
+  assert.equal(failures, 0);
+  assert(peers.every((ws) => ws.readyState === WebSocket.OPEN));
+  for (const peer of peers) {
+    peer.onclose = null;
+  }
+  await Promise.all(active.map((room) => closeRecording(room.id)));
+  await readBack(active);
+  const sealed = await prisma.meetingRuntime.findMany({
+    where: {
+      sessionId: { in: active.map((room) => room.id) },
+      state: "SEALED",
+    },
+    select: { manifest: true },
+  });
+  assert.equal(sealed.length, meetings);
+  for (const row of sealed) {
+    assert.deepEqual(row.manifest.finalSamples, [frames * 512, frames * 512]);
+  }
+  assert.equal(
+    await prisma.recordingSegment.count({
+      where: { gapReason: { not: null } },
+    }),
+    0
+  );
+  await connect(overflow, 0, overflow.url);
+  await closeRecording(overflow.id);
+  assert.equal(failures, 0);
+  assert(
+    maxLag < 1500 && percentile(0.95) <= 800,
+    "transport exceeded local fixture budgets"
+  );
+  assert(elapsed >= seconds * 1000 - 100 && elapsed < seconds * 1050);
+  console.log(
+    JSON.stringify({
+      profile: "loopback-stub-speech",
+      meetings,
+      sockets: meetings * people,
+      seconds,
+      elapsedMs: Math.round(elapsed),
+      audioFrames: frames * 2 * meetings,
+      vad: rounds * meetings * people,
+      sharedDeliveries: rounds * meetings * people,
+      drainMs,
+      deliveries,
+      failures,
+      redisToSocketP50Ms: percentile(0.5),
+      redisToSocketP95Ms: percentile(0.95),
+      maxLagMs: Math.ceil(maxLag),
+      peakRss,
+      overloadRecovered: true,
+    })
+  );
+}
+try {
+  await run();
+} finally {
+  for (const ws of peers) {
+    ws.close();
+  }
+  server.stop();
+  await prisma.$disconnect();
+  redis.disconnect();
+}
+process.exit(0);
