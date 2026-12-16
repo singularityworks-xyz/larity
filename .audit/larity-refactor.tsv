@@ -1,0 +1,2 @@
+timestamp	phase	decision	why	evidence	result
+2026-12-16T05:24:31Z	verification	Separate main and Clef baselines	Adapter only present on PR 85	f8d9ea6 and f995210	15 main probes reproduce known failures

@@ -311,7 +311,7 @@ In the **Domains** tab, add:
 ## Step 5.4 — Isolated Deployments + Auto Deploy
 
 - **Advanced → Isolated Deployments:** ON — Dokploy creates a dedicated network for this project automatically (services reach each other by service name).
-- **General → Auto Deploy:** ON — a `git push` to `main` re-deploys.
+- **General → Auto Deploy** must be OFF. Check that no repository webhook deploys on push.
 
 ## Step 5.5 — First Deploy
 
@@ -487,15 +487,10 @@ sudo systemctl restart docker
 
 ## Deploying a new version
 
-The pipeline is fully automatic for backend changes:
-
-1. **Push to `main`** → `images.yml` runs on GitHub Actions:
-   - builds `control` / `realtime` / `workers` images (amd64 + arm64) → GHCR
-   - merges into multi-arch `:latest` + `:{sha7}` tags
-   - **Trivy-scans** each image (fails on high/critical CVEs)
-   - **smoke-tests** each image (boots against ephemeral postgres+redis, checks `/health`)
-   - calls **Dokploy's API** → deploys the compose project (`compose.deploy`), pulling the new `:latest`
-2. `control` boots, runs `prisma migrate deploy`, then serves.
+1. Push backend changes to `main`. The Images workflow builds commit-tagged multi-architecture images for control, realtime and workers. It scans them and runs smoke tests. A push leaves production tags unchanged.
+2. For an approved release, verify that main points at the intended commit and check the three service tag overrides in Dokploy. Use GitHub Actions → Images → Run workflow. Select `main` and enable **Promote tested images and deploy to Dokploy**.
+3. Wait for the new build, scan and smoke checks. The promotion job updates each `latest` tag and invokes Dokploy. Confirm the three running revisions match. If interrupted during promotion, pin all three tags to the previous release before redeploying.
+4. Control applies pending migrations on startup. Verify health and the deployed schema before admitting meetings.
 
 **Rollback to a known-good image** (if a deploy misbehaves):
 1. Find the last-good commit SHA (e.g. `abc1234`)
@@ -507,11 +502,11 @@ The pipeline is fully automatic for backend changes:
    ```
 3. Click **Deploy**. The compose file uses `${CONTROL_TAG:-latest}` etc., so the pinned SHA image is pulled instead of `latest`.
 
-> The `deploy-dokploy` job requires the GitHub secrets `DOKPLOY_API_KEY` (Dokploy profile → API/CLI) and `DOKPLOY_COMPOSE_ID` (the compose's `composeId`). If unset, the job warns and skips.
+> The `deploy-dokploy` job requires the GitHub secrets `DOKPLOY_API_KEY` (Dokploy profile → API/CLI) and `DOKPLOY_COMPOSE_ID` (the compose's `composeId`). If unset, promotion fails before updating tags.
 
 ## Running a new database migration
 
-Migrations apply **automatically** when `control` restarts (entrypoint runs `prisma migrate deploy`). Just push a migration to `main` and the auto-deploy runs it.
+Migrations apply **automatically** when `control` restarts (entrypoint runs `prisma migrate deploy`). After merging, explicitly promote the release as described above. Review schema compatibility before rolling back images.
 
 ## Restarting a single service
 

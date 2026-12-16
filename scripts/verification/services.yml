@@ -1,0 +1,26 @@
+services:
+  database:
+    image: pgvector/pgvector:pg16
+    ports: ["127.0.0.1::5432"]
+    environment:
+      POSTGRES_PASSWORD: fixture
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+  queue:
+    image: redis:7-alpine
+    ports: ["127.0.0.1::6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+  storage:
+    image: rustfs/rustfs:latest
+    ports: ["127.0.0.1::9000"]
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ACCESS_KEY: fixture-access
+      RUSTFS_SECRET_KEY: fixture-secret
+      RUSTFS_ROOT_USER: fixture-access
+      RUSTFS_ROOT_PASSWORD: fixture-secret
