@@ -37,22 +37,44 @@ const db = [];
 const status = [];
 const objectReads = [];
 const emptyTable = {
+  count: async () => 0,
   deleteMany: () => Promise.resolve(),
   findMany: async () => [],
 };
+const checkpoint = { result: null, finishedAt: null };
+const stageStore = {
+  findUnique: () => ({ ...checkpoint }),
+  create: async () => ({}),
+  updateMany: ({ where, data }) => {
+    if (where.stage === "SUMMARY") {
+      Object.assign(checkpoint, data);
+    }
+    return { count: 1 };
+  },
+  update: ({ where, data }) => {
+    if (where?.meetingId_revision_stage?.stage === "SUMMARY") {
+      Object.assign(checkpoint, data);
+    }
+    return true;
+  },
+};
 const fakeDb = {
   meetingRuntime: {
+    updateMany: async () => ({ count: 1 }),
+    update: async () => ({}),
     findFirstOrThrow: () => ({
       meetingId: "m",
       revision: 1,
       manifest: { commitments },
     }),
   },
-  meetingStage: { update: () => true },
+  meetingStage: stageStore,
   decision: emptyTable,
   task: emptyTable,
   openQuestion: emptyTable,
   importantPoint: {
+    findMany: async () => db,
+    count: async () => db.length,
     deleteMany: () => {
       db.splice(0);
     },
@@ -77,7 +99,9 @@ const fakeDb = {
   },
   transcriptUtterance: emptyTable,
   meeting: {
+    updateMany: async () => ({ count: 1 }),
     findUnique: async () => ({
+      runtime: { revision: 1 },
       clientId: "c",
       client: { name: "Client" },
       participants: [],

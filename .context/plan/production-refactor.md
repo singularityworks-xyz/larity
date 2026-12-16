@@ -69,3 +69,9 @@ Streaming and batch use multilingual recognition. Speaker changes split a provid
 Default to compact evidence-backed decisions with extraction in parallel. The comparison path remains available for offline fixtures until retirement. Identity-dependent alerts need known speakers. The runtime refuses to widen a missing personal recipient to the whole meeting. Keep blocking policies even when they exceed the optional evidence limit. Slow embeddings can degrade retrieval and leave commitments with text only. Validate the 150 ms retrieval wait, queue size of 16 and three-second drain against held-out trials and load.
 
 Each owner reports cumulative inference spend atomically to Redis. A later write or close repairs missed updates while the owner is alive. Usage can be incomplete if the owner dies while Redis is unavailable. Keep billing reconciliation separate from runtime spend gates. Roll back with the previous paired build on an idle environment. Do not promote until the accuracy, delivery and cost gates pass.
+
+## Organizational memory
+
+Apply the additive commitment status migration before deploying control or workers. The initial summary stores revision drafts and fills empty record categories. Manual regeneration creates a new summary revision and preserves authoritative records. A generated summary is replaced only if the old one still matches the previous draft. Search indexing completes in a separate database stage within the same job. An indexing retry reuses the draft. Provider calls that fail before the draft commits can run again.
+
+A silent transcript finishes as partial. The outbox retains unfinished summary work independently of the audio deadline. Briefs cache shared prose against a fingerprint and project task ownership per authorized participant. A changed fingerprint invalidates the prose. Roll back on an idle stack with no pending jobs and retain the additive column and draft records.

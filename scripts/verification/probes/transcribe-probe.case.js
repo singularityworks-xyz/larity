@@ -51,7 +51,11 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
         },
       ],
     },
+    $transaction(callback) {
+      return callback(this);
+    },
     meetingRuntime: {
+      update: async () => ({}),
       findFirstOrThrow: () => ({
         revision: 1,
         deleteBy: new Date(Date.now() + 3_600_000),
@@ -66,6 +70,7 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
       }),
     },
     meetingStage: {
+      upsert: async () => ({}),
       update: ({ where, data }) =>
         Object.assign(
           stages.find((t) => t.stage === where.meetingId_revision_stage.stage),

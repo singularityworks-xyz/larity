@@ -1,82 +1,90 @@
 import { prisma } from "@larity/db/client";
-import type { createWorkerLogger } from "../../logger";
 import { generateEmbedding } from "./embeddings";
 
 interface TranscriptUtterance {
   channel: number;
-  duration: number; // in seconds
+  duration: number;
   speaker: string;
   text: string;
-  timestamp: number; // in seconds
+  timestamp: number;
 }
 
-const WORD_SPLIT_REGEX = /\s+/;
-const MIN_UTTERANCE_WORDS = 4;
-const UTTERANCE_EMBED_BATCH = 20;
+const words = /\s+/;
+const batchSize = 12;
+
+export function embeddingCache() {
+  const pending = new Map<string, Promise<number[]>>();
+  return (text: string) => {
+    const hit = pending.get(text);
+    if (hit) {
+      return hit;
+    }
+    const request = generateEmbedding(text);
+    pending.set(text, request);
+    return request;
+  };
+}
+
+export async function mapBatches<T, U>(
+  items: T[],
+  transform: (item: T) => Promise<U>
+) {
+  const result: U[] = [];
+  for (let start = 0; start < items.length; start += batchSize) {
+    result.push(
+      ...(await Promise.all(
+        items.slice(start, start + batchSize).map(transform)
+      ))
+    );
+  }
+  return result;
+}
 
 export async function persistUtterances(
-  log: ReturnType<typeof createWorkerLogger>,
   clientId: string,
   meetingId: string,
-  utterances: TranscriptUtterance[]
-): Promise<void> {
-  await prisma.transcriptUtterance.deleteMany({ where: { meetingId } });
-
+  revision: number,
+  utterances: TranscriptUtterance[],
+  embed: ReturnType<typeof embeddingCache>
+) {
   const eligible = utterances.filter(
-    (u) => u.text.trim().split(WORD_SPLIT_REGEX).length >= MIN_UTTERANCE_WORDS
+    (u) => u.text.trim().split(words).length >= 4
   );
-
-  if (eligible.length === 0) {
-    log.info({ meetingId }, "No eligible utterances for embedding");
-    return;
-  }
-
-  log.info(
-    {
-      meetingId,
-      totalUtterances: utterances.length,
-      eligible: eligible.length,
-    },
-    "Embedding utterances for assistant compatibility"
-  );
-
-  const rows = await Promise.all(
-    eligible.map((u) =>
-      prisma.transcriptUtterance.create({
-        data: {
-          meetingId,
-          clientId,
-          speaker: u.speaker,
-          text: u.text,
-          timestamp: u.timestamp,
-          duration: u.duration,
-          channel: u.channel,
+  const rows = await mapBatches(eligible, async (u) => ({
+    ...u,
+    embedding: await embed(u.text),
+  }));
+  // Resolve all provider work before replacing the previous search index.
+  await prisma.$transaction(
+    async (tx) => {
+      const key = { meetingId, revision, stage: "INDEX" as const };
+      const claimed = await tx.meetingStage.updateMany({
+        where: { ...key, finishedAt: null },
+        data: { finishedAt: new Date() },
+      });
+      if (!claimed.count) {
+        return;
+      }
+      await tx.transcriptUtterance.deleteMany({ where: { meetingId } });
+      for (let i = 0; i < rows.length; i += 100) {
+        const payload = JSON.stringify(rows.slice(i, i + 100));
+        await tx.$executeRaw`INSERT INTO transcript_utterances
+     (id,"meetingId","clientId",speaker,text,"timestamp",duration,channel,embedding)
+     SELECT gen_random_uuid()::text,${meetingId},${clientId},x.speaker,x.text,x."timestamp",x.duration,x.channel,x.embedding::text::vector
+     FROM jsonb_to_recordset(${payload}::jsonb)
+       AS x(speaker text,text text,"timestamp" double precision,duration double precision,channel int,embedding jsonb)`;
+      }
+      await tx.meetingRuntime.updateMany({
+        where: { meetingId, revision, state: "PROCESSING" },
+        data: { state: "READY" },
+      });
+      await tx.meetingStage.update({
+        where: {
+          meetingId_revision_stage: { meetingId, revision, stage: "SUMMARY" },
         },
-      })
-    )
-  );
-
-  for (let i = 0; i < rows.length; i += UTTERANCE_EMBED_BATCH) {
-    const batch = rows.slice(i, i + UTTERANCE_EMBED_BATCH);
-    await Promise.all(
-      batch.map(async (row) => {
-        const embedding = await generateEmbedding(row.text);
-        const vectorStr = `[${embedding.join(",")}]`;
-        await prisma.$executeRawUnsafe(
-          "UPDATE transcript_utterances SET embedding = $1::vector WHERE id = $2",
-          vectorStr,
-          row.id
-        );
-      })
-    );
-    log.info(
-      { meetingId, batchIndex: i / UTTERANCE_EMBED_BATCH },
-      "Utterance embedding batch complete"
-    );
-  }
-
-  log.info(
-    { meetingId, embeddedCount: rows.length },
-    "Utterance embedding complete"
+        data: { finishedAt: new Date() },
+      });
+    },
+    { timeout: 30_000 }
   );
 }

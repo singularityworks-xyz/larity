@@ -1,5 +1,9 @@
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import {
+  enqueueTranscriptionSummary,
+  summaryJobId,
+} from "@larity/jobs/meeting-handoffs";
 import { applyPagination } from "../../lib/pagination";
 import { prisma } from "../../lib/prisma";
 import type {
@@ -409,14 +413,26 @@ export const MeetingService = {
     };
   },
 
-  async reprocessMeeting(meetingId: string) {
+  async reprocessMeeting(meetingId: string, userId: string) {
+    const actor = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { orgId: true },
+    });
+    if (!actor?.orgId) {
+      throw new ForbiddenError("Meeting access denied");
+    }
     const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+      where: {
+        id: meetingId,
+        client: { orgId: actor.orgId },
+        participants: { some: { userId } },
+      },
       include: {
         client: {
           select: { orgId: true },
         },
         transcript: true,
+        runtime: true,
       },
     });
 
@@ -424,28 +440,8 @@ export const MeetingService = {
       throw new Error("Meeting not found");
     }
 
-    let sessionId = await redis.get(redisKeys.meetingToSession(meetingId));
-
+    const sessionId = meeting.runtime?.sessionId;
     const hasTranscript = hasValidTranscript(meeting.transcript);
-
-    if (!sessionId && meeting.transcript) {
-      try {
-        const utterances = JSON.parse(meeting.transcript.content);
-        if (
-          Array.isArray(utterances) &&
-          utterances.length > 0 &&
-          utterances[0]?.id
-        ) {
-          const parts = utterances[0].id.split(":");
-          if (parts.length > 0) {
-            sessionId = parts[0];
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
     if (!sessionId) {
       if (!hasTranscript) {
         throw new Error(
@@ -462,17 +458,29 @@ export const MeetingService = {
       await redis.set(statusKey, "queued", "EX", 24 * 60 * 60);
 
       const { summaryQueue } = await import("@larity/jobs");
-      const job = await summaryQueue.add("meeting.summary", {
-        meetingId,
-        sessionId,
-        orgId,
+      const revision = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM meeting_runtimes WHERE "meetingId"=${meetingId} FOR UPDATE`;
+        const latest = await tx.meetingStage.findFirstOrThrow({
+          where: { meetingId, stage: "SUMMARY" },
+          orderBy: { revision: "desc" },
+        });
+        if (!latest.finishedAt) {
+          return latest.revision;
+        }
+        const next = latest.revision + 1;
+        await tx.meetingStage.create({
+          data: {
+            meetingId,
+            stage: "SUMMARY",
+            revision: next,
+            dispatch: { create: {} },
+          },
+        });
+        return next;
       });
-
-      return {
-        success: true,
-        jobId: job.id,
-        sessionId,
-      };
+      const data = { meetingId, sessionId, orgId, revision };
+      await enqueueTranscriptionSummary(summaryQueue, data);
+      return { success: true, jobId: summaryJobId(data), sessionId };
     }
     const transcribeStatusKey = redisKeys.meetingJobStatus(
       sessionId,
@@ -487,7 +495,7 @@ export const MeetingService = {
       meetingId,
       sessionId,
       orgId,
-      s3Prefix: `${orgId}/${sessionId}`,
+      s3Prefix: `${orgId}/${meetingId}`,
     });
 
     return {

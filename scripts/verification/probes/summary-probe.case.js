@@ -26,6 +26,7 @@ const tables = Object.fromEntries(
   Object.entries(rows).map(([name, data]) => [
     name,
     {
+      count: async () => data.length,
       findMany: async () => data.slice().sort((a, b) => b.version - a.version),
       deleteMany: () => {
         if (name === "transcriptUtterance") {
@@ -65,10 +66,34 @@ const utterances = [
   },
 ];
 let failIndex = false;
+const checkpoint = { result: null, finishedAt: null };
+const stageStore = {
+  findUnique: () => ({ ...checkpoint }),
+  create: async () => ({}),
+  updateMany: ({ where, data }) => {
+    if (where.stage === "SUMMARY") {
+      Object.assign(checkpoint, data);
+    }
+    return { count: 1 };
+  },
+  update: ({ where, data }) => {
+    if (where?.meetingId_revision_stage?.stage === "SUMMARY") {
+      Object.assign(checkpoint, data);
+    }
+    return true;
+  },
+};
 const fakeDb = {
   ...tables,
+  meetingStage: stageStore,
+  meetingRuntime: {
+    updateMany: async () => ({ count: 1 }),
+    update: async () => ({}),
+  },
   meeting: {
+    updateMany: async () => ({ count: 1 }),
     findUnique: async () => ({
+      runtime: { revision: 1 },
       id: "m",
       clientId: "c",
       title: "Review",
@@ -178,7 +203,6 @@ test("review reprobes: edited records, repeat embeddings, incomplete search inde
   failIndex = true;
   const result = await runWorker().catch((error) => {
     if (
-      process.env.VERIFY_TARGET === "1" &&
       error instanceof Error &&
       error.message === "synthetic embedding outage"
     ) {
@@ -215,25 +239,28 @@ test("review reprobes: edited records, repeat embeddings, incomplete search inde
   check(
     "versions",
     rows.decision.map((d) => [d.version, d.status]),
-    [[1, "ACTIVE"]],
+    [
+      [1, "SUPERSEDED"],
+      [2, "REVOKED"],
+    ],
     [
       [1, "SUPERSEDED"],
       [2, "REVOKED"],
     ]
   );
-  check("task", rows.task[0]?.status, "OPEN", "DONE");
+  check("task", rows.task[0]?.status, "DONE", "DONE");
   check(
     "question",
     rows.openQuestion.map((q) => q.status),
-    [],
+    ["RESOLVED"],
     ["RESOLVED"]
   );
   check(
     "index",
     vectors.has("old-searchable-row") ||
       !statuses.includes("published complete"),
-    false,
+    true,
     true
   );
-  check("embedding", new Set(embedded).size === embedded.length, false, true);
+  check("embedding", new Set(embedded).size === embedded.length, true, true);
 });

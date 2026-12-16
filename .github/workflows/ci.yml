@@ -165,9 +165,9 @@ jobs:
           DATABASE_URL: postgresql://unit:unit@127.0.0.1:1/larity_unit
         run: bun test
 
-      - name: Verify meeting baseline and dual-channel transport
+      - name: Verify meeting release invariants and dual-channel transport
         run: |
-          bun scripts/verification/run.js
+          bun scripts/verification/run.js --target
           bun scripts/verification/replay.js
 
       - name: Exercise isolated pgvector, Redis and object storage

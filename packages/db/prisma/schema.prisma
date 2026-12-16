@@ -416,6 +416,7 @@ enum OpenQuestionStatus {
 }
 
 model ImportantPoint {
+  commitmentStatus  String?
   id                 String                 @id @default(uuid())
   clientId           String
   client             Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
