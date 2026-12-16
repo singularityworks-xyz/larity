@@ -1,4 +1,3 @@
-import { ACOUSTIC_BLEED_TIMEOUT_MS } from "../env";
 import type { Utterance } from "../transcript/utterances/types";
 import { normalizeForComparison } from "./text-utils";
 
@@ -35,22 +34,10 @@ const ACKNOWLEDGEMENT_PHRASES = new Set([
 export interface PreFilterDecision {
   dropped: boolean;
   reason?: "too_short" | "acknowledgement" | "near_duplicate";
-  retractUtteranceId?: string;
-}
-
-interface RecentUtteranceEntry {
-  isCurrentUser: boolean;
-  normalizedText: string;
-  timestamp: number;
-  utteranceId: string;
-}
-
-interface SessionPreFilterState {
-  recent: RecentUtteranceEntry[];
 }
 
 export class PreFilter {
-  private readonly sessions = new Map<string, SessionPreFilterState>();
+  private readonly sessions = new Map<string, string[]>();
 
   evaluate(utterance: Utterance): PreFilterDecision {
     const normalized = normalizeEvidence(utterance.text);
@@ -58,57 +45,24 @@ export class PreFilter {
       return { dropped: true, reason: "too_short" };
     }
 
-    if (this.isAcknowledgement(normalized)) {
+    if (ACKNOWLEDGEMENT_PHRASES.has(normalized)) {
       return { dropped: true, reason: "acknowledgement" };
     }
 
-    const state = this.getSessionState(utterance.sessionId);
-    const duplicate = this.findDuplicate(state.recent, normalized);
-
-    if (duplicate) {
-      const timeDiff = Math.abs(utterance.timestamp - duplicate.timestamp);
-      const isBleed =
-        timeDiff <= ACOUSTIC_BLEED_TIMEOUT_MS &&
-        utterance.speaker.isCurrentUser !== duplicate.isCurrentUser;
-
-      if (isBleed) {
-        if (duplicate.isCurrentUser && !utterance.speaker.isCurrentUser) {
-          const idx = state.recent.indexOf(duplicate);
-          if (idx !== -1) {
-            state.recent[idx] = {
-              normalizedText: normalized,
-              isCurrentUser: false,
-              utteranceId: utterance.utteranceId,
-              timestamp: utterance.timestamp,
-            };
-          }
-          return {
-            dropped: false,
-            retractUtteranceId: duplicate.utteranceId,
-          };
-        }
-        if (!duplicate.isCurrentUser && utterance.speaker.isCurrentUser) {
-          return {
-            dropped: true,
-            reason: "near_duplicate",
-            retractUtteranceId: utterance.utteranceId,
-          };
-        }
-      }
-
+    const recent = this.sessions.get(utterance.sessionId) ?? [];
+    const key = JSON.stringify([
+      utterance.channel,
+      utterance.speaker.speakerId,
+      normalized,
+    ]);
+    if (recent.includes(key)) {
       return { dropped: true, reason: "near_duplicate" };
     }
-
-    state.recent.push({
-      normalizedText: normalized,
-      isCurrentUser: utterance.speaker.isCurrentUser,
-      utteranceId: utterance.utteranceId,
-      timestamp: utterance.timestamp,
-    });
-    if (state.recent.length > RECENT_WINDOW_SIZE) {
-      state.recent.shift();
+    recent.push(key);
+    if (recent.length > RECENT_WINDOW_SIZE) {
+      recent.shift();
     }
-
+    this.sessions.set(utterance.sessionId, recent);
     return { dropped: false };
   }
 
@@ -118,40 +72,5 @@ export class PreFilter {
 
   closeAll(): void {
     this.sessions.clear();
-  }
-
-  private getSessionState(sessionId: string): SessionPreFilterState {
-    let state = this.sessions.get(sessionId);
-    if (!state) {
-      state = { recent: [] };
-      this.sessions.set(sessionId, state);
-    }
-
-    return state;
-  }
-
-  private isAcknowledgement(normalizedUtterance: string): boolean {
-    if (!normalizedUtterance) {
-      return false;
-    }
-
-    if (ACKNOWLEDGEMENT_PHRASES.has(normalizedUtterance)) {
-      return true;
-    }
-
-    return false;
-  }
-
-  private findDuplicate(
-    recent: RecentUtteranceEntry[],
-    normalizedUtterance: string
-  ): RecentUtteranceEntry | undefined {
-    for (let i = recent.length - 1; i >= 0; i -= 1) {
-      const entry = recent[i];
-      if (entry && entry.normalizedText === normalizedUtterance) {
-        return entry;
-      }
-    }
-    return;
   }
 }

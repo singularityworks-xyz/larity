@@ -190,7 +190,9 @@ async function handleSessionEnd(message: string): Promise<void> {
       return;
     }
 
-    await finalizerRef.closeSession(event.sessionId);
+    const [transcript] = await Promise.allSettled([
+      finalizerRef.closeSession(event.sessionId),
+    ]);
 
     if (speakerManagerRef) {
       try {
@@ -229,6 +231,9 @@ async function handleSessionEnd(message: string): Promise<void> {
       ].filter(Boolean) as Promise<void>[]
     );
 
+    if (transcript.status === "rejected") {
+      throw transcript.reason;
+    }
     for (const result of closeResults) {
       if (result.status === "rejected") {
         log.error(
@@ -239,6 +244,7 @@ async function handleSessionEnd(message: string): Promise<void> {
     }
   } catch (error) {
     log.error({ err: error }, "Error handling session end");
+    throw error;
   }
 }
 

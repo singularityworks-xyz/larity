@@ -1,6 +1,6 @@
 export const DEFAULT_DG_CONFIG = {
   model: "nova-3",
-  language: "en",
+  language: "multi",
   punctuate: "true",
   interim_results: "true",
   smart_format: "true",
@@ -16,6 +16,7 @@ export const DEFAULT_DG_CONFIG = {
 export interface DeepgramWord {
   confidence: number;
   end: number;
+  punctuated_word?: string;
   speaker?: number;
   start: number;
   word: string;

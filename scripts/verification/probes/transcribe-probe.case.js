@@ -35,6 +35,22 @@ const liveUtterance = {
 };
 mock.module(`${root}/packages/db/src/client.ts`, () => ({
   prisma: {
+    canonicalTurn: {
+      findMany: async () => [
+        {
+          ...liveUtterance,
+          turnId: liveUtterance.id,
+          revision: 1,
+          offsetSamples: 0n,
+          lengthSamples: 32_000,
+          speaker: {
+            speechTimestamp: liveUtterance.timestamp,
+            name: "Client",
+            type: "EXTERNAL",
+          },
+        },
+      ],
+    },
     meetingRuntime: {
       findFirstOrThrow: () => ({
         revision: 1,
@@ -77,7 +93,6 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
 }));
 mock.module(`${root}/packages/db/redis/index.ts`, () => ({
   getRedisClient: () => ({
-    lrange: async () => [JSON.stringify(liveUtterance)],
     get: async () => null,
   }),
 }));

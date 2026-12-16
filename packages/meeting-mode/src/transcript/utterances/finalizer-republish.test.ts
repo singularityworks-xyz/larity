@@ -98,3 +98,101 @@ describe("UtteranceFinalizer retroactive republish (P2.4)", () => {
     ]);
   });
 });
+
+test("speaker corrections preserve both merged fragments and survive a Redis outage", async () => {
+  const writes: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    {
+      hset: async () => 0,
+      publish: () => Promise.reject(new Error("redis offline")),
+    },
+    {
+      dependencies: finalizerDependencies,
+      generation: () => 7,
+      persist: (turn) => {
+        writes.push(
+          [turn.utteranceId, turn.revision, turn.text, turn.speaker.name].join(
+            "|"
+          )
+        );
+        return Promise.resolve();
+      },
+    }
+  );
+  await finalizer.process(makeFinal(5, "first"));
+  await finalizer.process(makeFinal(5, "second"));
+  await finalizer.process(makeFinal(6, "next"));
+  await finalizer.processRetroactiveIdentification("test-session", 5, {
+    confidence: 1,
+    diarizationIndices: [5],
+    isCurrentUser: false,
+    name: "Ada",
+    speakerId: "spk_5",
+    type: "TEAM",
+    userId: "ada",
+  });
+  expect(writes).toEqual([
+    "test-session:7:0|1|First. Second.|Speaker 6",
+    "test-session:7:0|2|First. Second.|Ada",
+  ]);
+  await finalizer.closeSession("test-session");
+});
+
+test("optional enrichment has a hard backlog cap and cannot hold close", async () => {
+  let calls = 0;
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: {
+          embed: () => {
+            calls++;
+            return Promise.withResolvers<number[]>().promise;
+          },
+        },
+      },
+    }
+  );
+  for (let i = 0; i < 40; i++) {
+    await finalizer.process(makeFinal(i, "same"));
+  }
+  await finalizer.closeSession("test-session");
+  expect(calls).toBe(32);
+}, 1000);
+
+test("system speech arriving after mic echo corrects one canonical turn", async () => {
+  const writes: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      dependencies: finalizerDependencies,
+      persist: (t) => {
+        writes.push([t.utteranceId, t.channel, t.revision].join("|"));
+        return Promise.resolve();
+      },
+    }
+  );
+  await finalizer.process({ ...makeFinal(0, "same"), channel: 0 });
+  await finalizer.process({ ...makeFinal(1, "other"), start: 2 });
+  await finalizer.process(makeFinal(2, "same"));
+  await finalizer.closeSession("test-session");
+  expect(writes).toEqual([
+    "test-session:0|0|1",
+    "test-session:0|1|2",
+    "test-session:1|1|1",
+  ]);
+});
+test("failed canonical writes fail session close", async () => {
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      dependencies: finalizerDependencies,
+      persist: () => Promise.reject(new Error("write failed")),
+    }
+  );
+  await finalizer.process(makeFinal(5, "first"));
+  await expect(finalizer.closeSession("test-session")).rejects.toThrow(
+    "write failed"
+  );
+});

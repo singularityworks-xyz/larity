@@ -41,6 +41,9 @@ export class UtteranceMerger {
   }
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
+    if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
+      return false;
+    }
     if (prev.speaker.speakerId !== next.speaker.speakerId) {
       // Fallback: if speakerId differs because speaker identification
       // resolved between utterances (e.g. "spk_1" → "user123"), check
@@ -77,12 +80,13 @@ export class UtteranceMerger {
           totalWords
         : (prev.confidenceScore + next.confidenceScore) / 2;
 
-    const gap =
-      (next.timestamp - (prev.timestamp + prev.duration * 1000)) / 1000;
-
-    const combinedDuration = prev.duration + Math.max(0, gap) + next.duration;
+    const combinedDuration = Math.max(
+      prev.duration,
+      next.startOffset - prev.startOffset + next.duration
+    );
 
     return {
+      channel: prev.channel,
       utteranceId: prev.utteranceId,
       sessionId: prev.sessionId,
       speaker: prev.speaker,
@@ -90,7 +94,7 @@ export class UtteranceMerger {
       timestamp: prev.timestamp,
       confidenceScore: Math.round(weightedConfidence * 100) / 100,
       startOffset: prev.startOffset,
-      duration: Math.round(combinedDuration * 100) / 100,
+      duration: combinedDuration,
       wordCount: totalWords,
       mergedCount: prev.mergedCount + next.mergedCount,
       topicId: prev.topicId,

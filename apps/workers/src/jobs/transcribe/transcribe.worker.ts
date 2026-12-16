@@ -38,32 +38,45 @@ interface NormalizedUtterance {
 
 const WHITESPACE_REGEX = /\s+/;
 
+const wordBoundary = /\s+/;
 const MAX_TIME_WINDOW_NANOS = 1_000_000_000_000;
 
-async function fetchRedisState(
+async function fetchTranscriptState(
   redis: Redis,
+  meetingId: string,
   sessionId: string,
   log: WorkerLogger
 ): Promise<{
   liveUtterances: Utterance[];
   sessionState: SessionSpeakerStatePayload;
 }> {
-  log.info({ sessionId }, "Fetching live transcript from Redis");
-  const liveUtterancesJson = await redis.lrange(
-    `meeting.utterance.${sessionId}`,
-    0,
-    -1
-  );
-
-  const liveUtterances = liveUtterancesJson
-    .map((json: string) => {
-      try {
-        return JSON.parse(json) as Utterance;
-      } catch {
-        return null;
-      }
+  const turns = await prisma.canonicalTurn.findMany({
+    where: { meetingId, runtime: { sessionId } },
+    orderBy: [{ turnId: "asc" }, { revision: "desc" }],
+    distinct: ["turnId"],
+  });
+  const liveUtterances = turns
+    .map((turn): Utterance => {
+      const { speechTimestamp, ...speaker } =
+        turn.speaker as unknown as Utterance["speaker"] & {
+          speechTimestamp: number;
+        };
+      return {
+        utteranceId: turn.turnId,
+        revision: turn.revision,
+        sessionId,
+        channel: turn.channel,
+        startOffset: Number(turn.offsetSamples) / 16_000,
+        duration: turn.lengthSamples / 16_000,
+        text: turn.text,
+        timestamp: speechTimestamp,
+        speaker,
+        wordCount: turn.text.split(wordBoundary).length,
+        mergedCount: 1,
+        confidenceScore: 0,
+      };
     })
-    .filter((u: Utterance | null): u is Utterance => u !== null);
+    .sort((a, b) => a.startOffset - b.startOffset);
 
   const stateKey = redisKeys.meetingSessionState(sessionId);
   const sessionStateJson = await redis.get(stateKey);
@@ -154,8 +167,9 @@ export class TranscribeWorker extends BaseWorker<
       }
       const { ch0Result, ch1Result, revision } = result;
 
-      const { liveUtterances, sessionState } = await fetchRedisState(
+      const { liveUtterances, sessionState } = await fetchTranscriptState(
         redis,
+        meetingId,
         sessionId,
         this.log
       );

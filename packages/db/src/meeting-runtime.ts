@@ -283,3 +283,51 @@ export async function sealMeeting(
     return true;
   });
 }
+
+interface TranscriptRevision {
+  channel: number;
+  lengthSamples: number;
+  offsetSamples: number;
+  revision: number;
+  sessionId: string;
+  speaker: Prisma.InputJsonObject;
+  text: string;
+  turnId: string;
+}
+
+// Serialize with takeover and seal. A retried revision must match every field.
+export function recordTurn(lease: Lease, turn: TranscriptRevision) {
+  const { sessionId, ...values } = turn;
+  const data = {
+    ...values,
+    meetingId: lease.meetingId,
+    offsetSamples: BigInt(values.offsetSamples),
+  };
+  return prisma.$transaction(async (tx) => {
+    const locked =
+      await tx.$queryRaw`SELECT 1 FROM meeting_runtimes r WHERE ${owned(lease)}
+ AND "sessionId"=${sessionId} AND state IN ('LIVE','DRAINING') FOR UPDATE`;
+    if (!(Array.isArray(locked) && locked.length)) {
+      throw new Error("Transcript lease lost");
+    }
+    const key = { meetingId: data.meetingId, turnId: data.turnId };
+    const latest = await tx.canonicalTurn.findFirst({
+      where: key,
+      orderBy: { revision: "desc" },
+      select: { revision: true },
+    });
+    if ((latest?.revision ?? 0) >= values.revision) {
+      const existing = await tx.canonicalTurn.count({
+        where: { ...data, speaker: { equals: data.speaker } },
+      });
+      if (!existing) {
+        throw new Error("Conflicting transcript revision");
+      }
+      return;
+    }
+    if (values.revision !== (latest?.revision ?? 0) + 1) {
+      throw new Error("Transcript revision gap");
+    }
+    await tx.canonicalTurn.create({ data });
+  });
+}

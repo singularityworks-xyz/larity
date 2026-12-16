@@ -28,7 +28,6 @@ const statuses = [],
   saved = [],
   calls = [];
 const redis = {
-  lrange: async () => [JSON.stringify(live)],
   get: async () => null,
   set: async (_k, v) => statuses.push(v),
 };
@@ -39,6 +38,19 @@ const stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"].map((stage) => ({
 }));
 mockPackage("@larity/db/client", {
   prisma: {
+    canonicalTurn: {
+      findMany: async () => [
+        {
+          ...live,
+          turnId: live.utteranceId,
+          channel: 1,
+          revision: 1,
+          offsetSamples: 0n,
+          lengthSamples: 16_000,
+          speaker: { ...live.speaker, speechTimestamp: live.timestamp },
+        },
+      ],
+    },
     meetingRuntime: {
       findFirstOrThrow: () => ({
         revision: 1,

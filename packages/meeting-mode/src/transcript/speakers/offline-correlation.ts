@@ -1,4 +1,5 @@
 import { createMeetingModeLogger } from "../../logger";
+import { isEcho } from "../echo";
 import type { Utterance } from "../utterances/types";
 import type {
   SessionSpeakerStatePayload,
@@ -8,7 +9,7 @@ import type {
 
 const log = createMeetingModeLogger("offline-correlation");
 
-const NON_WORD_REGEX = /[^\w\s]/g;
+const NON_WORD_REGEX = /[^\p{L}\p{M}\p{N}\s]/gu;
 const WHITESPACE_SPLIT_REGEX = /\s+/;
 const DIGIT_REGEX = /\d+/;
 
@@ -18,10 +19,6 @@ const TIMESTAMP_MS_THRESHOLD = 1_000_000_000_000;
 const MAX_UNCLOSED_VAD_INTERVAL_MS = 10_000;
 
 const MIN_VAD_INTERVAL_DURATION_MS = 1000;
-
-const ECHO_OVERLAP_GRACE_SEC = 1.0;
-
-const ECHO_SIMILARITY_THRESHOLD = 0.4;
 
 export interface VadInterval {
   endTs: number;
@@ -138,6 +135,7 @@ export function calculateTextMetrics(
 ): { jaccard: number; containment: number } {
   const tokenize = (s: string): string[] =>
     s
+      .normalize("NFC")
       .toLowerCase()
       .replace(NON_WORD_REGEX, "")
       .trim()
@@ -285,11 +283,14 @@ function textualFallback(
   connectionStartTimeSec: number
 ): Utterance | null {
   const candidates = liveUtterances.filter((lu) => {
+    if (lu.channel !== undefined && lu.channel !== segment.channel) {
+      return false;
+    }
     const luTimeSec =
       lu.timestamp > TIMESTAMP_MS_THRESHOLD
         ? lu.timestamp / 1000
         : lu.timestamp;
-    const luRelativeSec = luTimeSec - connectionStartTimeSec;
+    const luRelativeSec = lu.startOffset ?? luTimeSec - connectionStartTimeSec;
     return (
       Math.abs(segment.timestamp - luRelativeSec) <=
       RECONCILIATION_WINDOW_SECONDS
@@ -345,11 +346,15 @@ function checkVadCorrelation(
     let isAmbiguous = false;
 
     const matchedLiveUtt = liveUtterances.find((lu) => {
+      if (lu.channel !== undefined && lu.channel !== segment.channel) {
+        return false;
+      }
       const luTimeSec =
         lu.timestamp > TIMESTAMP_MS_THRESHOLD
           ? lu.timestamp / 1000
           : lu.timestamp;
-      const luRelativeSec = luTimeSec - connectionStartTimeSec;
+      const luRelativeSec =
+        lu.startOffset ?? luTimeSec - connectionStartTimeSec;
       return (
         Math.abs(segment.timestamp - luRelativeSec) <=
         RECONCILIATION_WINDOW_SECONDS
@@ -501,55 +506,14 @@ export function processOfflineCorrelation(options: {
   }
   const effectiveHostName = hostMembers[0]?.name ?? hostName;
 
-  // Acoustic-echo suppression pass.
-  //
-  // When the host uses speakers instead of headphones, the remote client's
-  // voice leaks back into the microphone. Deepgram then transcribes the same
-  // speech on both channel 0 (mic) and channel 1 (system), producing duplicate
-  // lines in the transcript. We discard the channel-0 copy when it satisfies
-  // both conditions:
-  //
-  //   1. Temporal overlap: the mic segment's audio window (with a small grace
-  //      extension for channel-boundary jitter) overlaps the system segment's
-  //      audio window. Proximity alone is NOT sufficient — only actual overlap
-  //      triggers the similarity test. This prevents suppression of genuine
-  //      host speech that merely follows or precedes the client on the same
-  //      topic.
-  //
-  //   2. Text similarity ≥ ECHO_SIMILARITY_THRESHOLD: the two transcriptions
-  //      are similar enough to be the same utterance. A Jaccard bigram score
-  //      of 0.4 tolerates minor STT variance between channels.
   const nonEchoSegments = batchSegments.filter((seg0) => {
     if (seg0.channel !== 0) {
       return true;
     }
 
-    // Extend the mic segment's window by ECHO_OVERLAP_GRACE_SEC on each side
-    // to absorb minor timing discrepancies between the two Deepgram channels.
-    const micExtStart = seg0.timestamp - ECHO_OVERLAP_GRACE_SEC;
-    const micExtEnd = seg0.timestamp + seg0.duration + ECHO_OVERLAP_GRACE_SEC;
-
-    const isEcho = batchSegments.some((seg1) => {
-      if (seg1.channel !== 1) {
-        return false;
-      }
-
-      const hasOverlap =
-        micExtStart < seg1.timestamp + seg1.duration &&
-        seg1.timestamp < micExtEnd;
-
-      if (!hasOverlap) {
-        return false;
-      }
-
-      const metrics = calculateTextMetrics(seg0.text, seg1.text);
-      return (
-        metrics.jaccard >= ECHO_SIMILARITY_THRESHOLD ||
-        metrics.containment >= 0.85
-      );
-    });
-
-    if (isEcho) {
+    if (
+      batchSegments.some((other) => other.channel === 1 && isEcho(seg0, other))
+    ) {
       log.info(
         { id: seg0.id, text: seg0.text, timestamp: seg0.timestamp },
         "Discarding client-to-mic echo segment in offline correlation"

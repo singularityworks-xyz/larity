@@ -104,7 +104,6 @@ export class MeetingPipelineEngine {
     PipelineEngineDependencies["getKnownClientMembers"]
   >;
   private readonly onSpeakerIdentityGuessed?: PipelineEngineDependencies["onSpeakerIdentityGuessed"];
-  private readonly onUtteranceRetracted?: PipelineEngineDependencies["onUtteranceRetracted"];
   private readonly speculativeProcessor: SpeculativeProcessor;
   private readonly predictivePreloader: PredictivePreloader;
   private readonly onPipelineSessionClosed?: (sessionId: string) => void;
@@ -141,7 +140,6 @@ export class MeetingPipelineEngine {
     this.getAgendaItems = deps.getAgendaItems ?? (() => []);
     this.getKnownClientMembers = deps.getKnownClientMembers ?? (async () => []);
     this.onSpeakerIdentityGuessed = deps.onSpeakerIdentityGuessed;
-    this.onUtteranceRetracted = deps.onUtteranceRetracted;
     this.speculativeProcessor =
       deps.speculativeProcessor ??
       new SpeculativeProcessor({
@@ -224,13 +222,6 @@ export class MeetingPipelineEngine {
     const decision = this.preFilter.evaluate(utterance);
     const preFilterMs = PERF.now() - preFilterStart;
 
-    if (decision.retractUtteranceId && this.onUtteranceRetracted) {
-      this.onUtteranceRetracted(
-        utterance.sessionId,
-        decision.retractUtteranceId
-      );
-    }
-
     return {
       ...decision,
       preFilterMs,
@@ -261,7 +252,6 @@ export class MeetingPipelineEngine {
       return {
         dropped: true,
         dropReason: preFilterResult.reason,
-        retractUtteranceId: preFilterResult.retractUtteranceId,
         runTier4: false,
         tier4Outcome: { invoked: false },
         speakerPriority,
@@ -452,7 +442,6 @@ export class MeetingPipelineEngine {
 
     return {
       dropped: false,
-      retractUtteranceId: preFilterResult.retractUtteranceId,
       tier1,
       tier2: tier2.classification,
       tier2StopDeepReasoning: tier2.shouldStopForDeepReasoning,
@@ -503,7 +492,6 @@ export class MeetingPipelineEngine {
       mode: "live",
       dropped: signal.aborted || preFilter.dropped,
       dropReason: signal.aborted ? "session_closed" : preFilter.reason,
-      retractUtteranceId: preFilter.retractUtteranceId,
       runTier4: false,
       tier4Outcome: { invoked: false },
       latencies: {
@@ -654,7 +642,6 @@ export class MeetingPipelineEngine {
       return {
         mode: "live",
         dropped: false,
-        retractUtteranceId: preFilter.retractUtteranceId,
         runTier4: runAnalysis,
         sessionCost,
         tier1,

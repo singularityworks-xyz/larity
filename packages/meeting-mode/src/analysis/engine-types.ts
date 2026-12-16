@@ -114,7 +114,6 @@ export interface PipelineEngineDependencies {
     index: string,
     memberId: string
   ) => void;
-  onUtteranceRetracted?: (sessionId: string, utteranceId: string) => void;
   predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;
   speakerStateTracker?: SpeakerStateTracker;
@@ -147,7 +146,6 @@ export interface PipelineEvaluationResult {
     pipelineBudgetMs: number;
   };
   mode?: "live" | "legacy";
-  retractUtteranceId?: string;
   runTier4: boolean;
   sessionCost?: number;
   speakerPriority?: "high" | "standard" | "low";

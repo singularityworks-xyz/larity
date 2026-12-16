@@ -29,6 +29,14 @@ export class RingBuffer {
   }
 
   push(utterance: Utterance): void {
+    const last = (this.head + this.config.maxSize - 1) % this.config.maxSize;
+    if (
+      this.count &&
+      this.buffer[last]?.utteranceId === utterance.utteranceId
+    ) {
+      this.buffer[last] = utterance;
+      return;
+    }
     this.buffer[this.head] = utterance;
 
     this.head = (this.head + 1) % this.config.maxSize;

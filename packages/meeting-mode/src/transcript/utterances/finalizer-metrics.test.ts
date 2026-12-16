@@ -67,6 +67,7 @@ describe("UtteranceFinalizer publish-path metrics", () => {
     );
 
     expect(published.length).toBe(1);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(topicDeltas).toEqual([
       {
         type: "utterance_topic",

@@ -5,6 +5,7 @@ import {
   drainMeeting,
   recordingCheckpoint,
   recordSegment,
+  recordTurn,
   renewMeeting,
   sealMeeting,
 } from "@larity/db/meeting-runtime";
@@ -34,6 +35,34 @@ try {
   const [first] = winners;
   strictEqual(first.generation, 1);
   strictEqual(await renewMeeting(first), true);
+  const sessionId = crypto.randomUUID();
+  await prisma.meetingRuntime.update({ where, data: { sessionId } });
+  const turn = {
+    sessionId,
+    turnId: "t",
+    revision: 1,
+    channel: 1,
+    offsetSamples: 0,
+    lengthSamples: 512,
+    text: "कल तक",
+    speaker: { kind: "unknown" },
+  };
+  await Promise.all([recordTurn(first, turn), recordTurn(first, turn)]);
+  await rejects(
+    recordTurn(first, { ...turn, text: "conflict" }),
+    /Conflicting/
+  );
+  await rejects(recordTurn(first, { ...turn, revision: 3 }), /revision gap/);
+  await rejects(
+    recordTurn(first, { ...turn, sessionId: "wrong" }),
+    /lease lost/
+  );
+  await recordTurn(first, {
+    ...turn,
+    revision: 2,
+    speaker: { kind: "team", userId: "u" },
+  });
+  strictEqual(await prisma.canonicalTurn.count({ where }), 2);
   strictEqual(await drainMeeting({ ...first, orgId: "other" }), false);
   const manifest = { version: 1, finalSamples: [1024, 0] };
   strictEqual(await sealMeeting(first, manifest), false);
@@ -47,6 +76,7 @@ try {
   strictEqual(await renewMeeting(first), false);
   const second = await claimMeeting(scope, "replacement");
   strictEqual(second.generation, 2);
+  await rejects(recordTurn(first, { ...turn, revision: 3 }), /lease lost/);
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);
   const { endedAt, deleteBy } = await runtime();

@@ -73,6 +73,14 @@ export function lost(id: string, item: Active, error: unknown) {
   }
 }
 
+export function transcriptLease(id: string) {
+  const item = active.get(id);
+  if (!item || performance.now() >= item.deadline) {
+    throw new Error("No active transcript owner");
+  }
+  return item.lease;
+}
+
 export function getRecording(id: string) {
   const item = active.get(id);
   if (!item || item.closing || performance.now() >= item.deadline) {
