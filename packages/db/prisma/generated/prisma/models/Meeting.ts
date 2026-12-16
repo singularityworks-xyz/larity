@@ -252,6 +252,7 @@ export type MeetingWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"Meeting"> | Date | string
   client?: Prisma.XOR<Prisma.ClientScalarRelationFilter, Prisma.ClientWhereInput>
   participants?: Prisma.MeetingParticipantListRelationFilter
+  runtime?: Prisma.XOR<Prisma.MeetingRuntimeNullableScalarRelationFilter, Prisma.MeetingRuntimeWhereInput> | null
   transcript?: Prisma.XOR<Prisma.TranscriptNullableScalarRelationFilter, Prisma.TranscriptWhereInput> | null
   decisions?: Prisma.DecisionListRelationFilter
   tasks?: Prisma.TaskListRelationFilter
@@ -278,6 +279,7 @@ export type MeetingOrderByWithRelationInput = {
   updatedAt?: Prisma.SortOrder
   client?: Prisma.ClientOrderByWithRelationInput
   participants?: Prisma.MeetingParticipantOrderByRelationAggregateInput
+  runtime?: Prisma.MeetingRuntimeOrderByWithRelationInput
   transcript?: Prisma.TranscriptOrderByWithRelationInput
   decisions?: Prisma.DecisionOrderByRelationAggregateInput
   tasks?: Prisma.TaskOrderByRelationAggregateInput
@@ -307,6 +309,7 @@ export type MeetingWhereUniqueInput = Prisma.AtLeast<{
   updatedAt?: Prisma.DateTimeFilter<"Meeting"> | Date | string
   client?: Prisma.XOR<Prisma.ClientScalarRelationFilter, Prisma.ClientWhereInput>
   participants?: Prisma.MeetingParticipantListRelationFilter
+  runtime?: Prisma.XOR<Prisma.MeetingRuntimeNullableScalarRelationFilter, Prisma.MeetingRuntimeWhereInput> | null
   transcript?: Prisma.XOR<Prisma.TranscriptNullableScalarRelationFilter, Prisma.TranscriptWhereInput> | null
   decisions?: Prisma.DecisionListRelationFilter
   tasks?: Prisma.TaskListRelationFilter
@@ -374,6 +377,7 @@ export type MeetingCreateInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -399,6 +403,7 @@ export type MeetingUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -424,6 +429,7 @@ export type MeetingUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -449,6 +455,7 @@ export type MeetingUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
@@ -730,6 +737,20 @@ export type MeetingUpdateOneRequiredWithoutUtterancesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.MeetingUpdateToOneWithWhereWithoutUtterancesInput, Prisma.MeetingUpdateWithoutUtterancesInput>, Prisma.MeetingUncheckedUpdateWithoutUtterancesInput>
 }
 
+export type MeetingCreateNestedOneWithoutRuntimeInput = {
+  create?: Prisma.XOR<Prisma.MeetingCreateWithoutRuntimeInput, Prisma.MeetingUncheckedCreateWithoutRuntimeInput>
+  connectOrCreate?: Prisma.MeetingCreateOrConnectWithoutRuntimeInput
+  connect?: Prisma.MeetingWhereUniqueInput
+}
+
+export type MeetingUpdateOneRequiredWithoutRuntimeNestedInput = {
+  create?: Prisma.XOR<Prisma.MeetingCreateWithoutRuntimeInput, Prisma.MeetingUncheckedCreateWithoutRuntimeInput>
+  connectOrCreate?: Prisma.MeetingCreateOrConnectWithoutRuntimeInput
+  upsert?: Prisma.MeetingUpsertWithoutRuntimeInput
+  connect?: Prisma.MeetingWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.MeetingUpdateToOneWithWhereWithoutRuntimeInput, Prisma.MeetingUpdateWithoutRuntimeInput>, Prisma.MeetingUncheckedUpdateWithoutRuntimeInput>
+}
+
 export type MeetingCreateWithoutClientInput = {
   id?: string
   title: string
@@ -746,6 +767,7 @@ export type MeetingCreateWithoutClientInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -770,6 +792,7 @@ export type MeetingUncheckedCreateWithoutClientInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -841,6 +864,7 @@ export type MeetingCreateWithoutParticipantsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -865,6 +889,7 @@ export type MeetingUncheckedCreateWithoutParticipantsInput = {
   speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -905,6 +930,7 @@ export type MeetingUpdateWithoutParticipantsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -929,6 +955,7 @@ export type MeetingUncheckedUpdateWithoutParticipantsInput = {
   speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
@@ -954,6 +981,7 @@ export type MeetingCreateWithoutTranscriptInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutMeetingInput
@@ -978,6 +1006,7 @@ export type MeetingUncheckedCreateWithoutTranscriptInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutMeetingInput
@@ -1018,6 +1047,7 @@ export type MeetingUpdateWithoutTranscriptInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUpdateManyWithoutMeetingNestedInput
@@ -1042,6 +1072,7 @@ export type MeetingUncheckedUpdateWithoutTranscriptInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1066,6 +1097,7 @@ export type MeetingCreateWithoutDecisionsInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutMeetingInput
@@ -1090,6 +1122,7 @@ export type MeetingUncheckedCreateWithoutDecisionsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutMeetingInput
@@ -1130,6 +1163,7 @@ export type MeetingUpdateWithoutDecisionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUpdateManyWithoutMeetingNestedInput
@@ -1154,6 +1188,7 @@ export type MeetingUncheckedUpdateWithoutDecisionsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1178,6 +1213,7 @@ export type MeetingCreateWithoutTasksInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutMeetingInput
@@ -1202,6 +1238,7 @@ export type MeetingUncheckedCreateWithoutTasksInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   openQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutMeetingInput
@@ -1242,6 +1279,7 @@ export type MeetingUpdateWithoutTasksInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUpdateManyWithoutMeetingNestedInput
@@ -1266,6 +1304,7 @@ export type MeetingUncheckedUpdateWithoutTasksInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1290,6 +1329,7 @@ export type MeetingCreateWithoutOpenQuestionsInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -1314,6 +1354,7 @@ export type MeetingUncheckedCreateWithoutOpenQuestionsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -1354,6 +1395,7 @@ export type MeetingUpdateWithoutOpenQuestionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -1378,6 +1420,7 @@ export type MeetingUncheckedUpdateWithoutOpenQuestionsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1402,6 +1445,7 @@ export type MeetingCreateWithoutImportantPointsInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -1426,6 +1470,7 @@ export type MeetingUncheckedCreateWithoutImportantPointsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -1466,6 +1511,7 @@ export type MeetingUpdateWithoutImportantPointsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -1490,6 +1536,7 @@ export type MeetingUncheckedUpdateWithoutImportantPointsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1514,6 +1561,7 @@ export type MeetingCreateWithoutUtterancesInput = {
   updatedAt?: Date | string
   client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
   participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
@@ -1538,6 +1586,7 @@ export type MeetingUncheckedCreateWithoutUtterancesInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  runtime?: Prisma.MeetingRuntimeUncheckedCreateNestedOneWithoutMeetingInput
   transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
@@ -1578,6 +1627,7 @@ export type MeetingUpdateWithoutUtterancesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -1602,11 +1652,128 @@ export type MeetingUncheckedUpdateWithoutUtterancesInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
   openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutMeetingNestedInput
   importantPoints?: Prisma.ImportantPointUncheckedUpdateManyWithoutMeetingNestedInput
+}
+
+export type MeetingCreateWithoutRuntimeInput = {
+  id?: string
+  title: string
+  description?: string | null
+  agenda?: string | null
+  status?: $Enums.MeetingStatus
+  scheduledAt?: Date | string | null
+  startedAt?: Date | string | null
+  endedAt?: Date | string | null
+  calendarEventId?: string | null
+  preMeetingBrief?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  summary?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  client: Prisma.ClientCreateNestedOneWithoutMeetingsInput
+  participants?: Prisma.MeetingParticipantCreateNestedManyWithoutMeetingInput
+  transcript?: Prisma.TranscriptCreateNestedOneWithoutMeetingInput
+  decisions?: Prisma.DecisionCreateNestedManyWithoutMeetingInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutMeetingInput
+  openQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutMeetingInput
+  importantPoints?: Prisma.ImportantPointCreateNestedManyWithoutMeetingInput
+  utterances?: Prisma.TranscriptUtteranceCreateNestedManyWithoutMeetingInput
+}
+
+export type MeetingUncheckedCreateWithoutRuntimeInput = {
+  id?: string
+  clientId: string
+  title: string
+  description?: string | null
+  agenda?: string | null
+  status?: $Enums.MeetingStatus
+  scheduledAt?: Date | string | null
+  startedAt?: Date | string | null
+  endedAt?: Date | string | null
+  calendarEventId?: string | null
+  preMeetingBrief?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  summary?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  participants?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutMeetingInput
+  transcript?: Prisma.TranscriptUncheckedCreateNestedOneWithoutMeetingInput
+  decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutMeetingInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutMeetingInput
+  openQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutMeetingInput
+  importantPoints?: Prisma.ImportantPointUncheckedCreateNestedManyWithoutMeetingInput
+  utterances?: Prisma.TranscriptUtteranceUncheckedCreateNestedManyWithoutMeetingInput
+}
+
+export type MeetingCreateOrConnectWithoutRuntimeInput = {
+  where: Prisma.MeetingWhereUniqueInput
+  create: Prisma.XOR<Prisma.MeetingCreateWithoutRuntimeInput, Prisma.MeetingUncheckedCreateWithoutRuntimeInput>
+}
+
+export type MeetingUpsertWithoutRuntimeInput = {
+  update: Prisma.XOR<Prisma.MeetingUpdateWithoutRuntimeInput, Prisma.MeetingUncheckedUpdateWithoutRuntimeInput>
+  create: Prisma.XOR<Prisma.MeetingCreateWithoutRuntimeInput, Prisma.MeetingUncheckedCreateWithoutRuntimeInput>
+  where?: Prisma.MeetingWhereInput
+}
+
+export type MeetingUpdateToOneWithWhereWithoutRuntimeInput = {
+  where?: Prisma.MeetingWhereInput
+  data: Prisma.XOR<Prisma.MeetingUpdateWithoutRuntimeInput, Prisma.MeetingUncheckedUpdateWithoutRuntimeInput>
+}
+
+export type MeetingUpdateWithoutRuntimeInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agenda?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumMeetingStatusFieldUpdateOperationsInput | $Enums.MeetingStatus
+  scheduledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  calendarEventId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  preMeetingBrief?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  summary?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  client?: Prisma.ClientUpdateOneRequiredWithoutMeetingsNestedInput
+  participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
+  decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
+  openQuestions?: Prisma.OpenQuestionUpdateManyWithoutMeetingNestedInput
+  importantPoints?: Prisma.ImportantPointUpdateManyWithoutMeetingNestedInput
+  utterances?: Prisma.TranscriptUtteranceUpdateManyWithoutMeetingNestedInput
+}
+
+export type MeetingUncheckedUpdateWithoutRuntimeInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  clientId?: Prisma.StringFieldUpdateOperationsInput | string
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  agenda?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumMeetingStatusFieldUpdateOperationsInput | $Enums.MeetingStatus
+  scheduledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  calendarEventId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  preMeetingBrief?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  summary?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  speakerMappings?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
+  decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
+  openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutMeetingNestedInput
+  importantPoints?: Prisma.ImportantPointUncheckedUpdateManyWithoutMeetingNestedInput
+  utterances?: Prisma.TranscriptUtteranceUncheckedUpdateManyWithoutMeetingNestedInput
 }
 
 export type MeetingCreateManyClientInput = {
@@ -1642,6 +1809,7 @@ export type MeetingUpdateWithoutClientInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutMeetingNestedInput
@@ -1666,6 +1834,7 @@ export type MeetingUncheckedUpdateWithoutClientInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   participants?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutMeetingNestedInput
+  runtime?: Prisma.MeetingRuntimeUncheckedUpdateOneWithoutMeetingNestedInput
   transcript?: Prisma.TranscriptUncheckedUpdateOneWithoutMeetingNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutMeetingNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutMeetingNestedInput
@@ -1785,6 +1954,7 @@ export type MeetingSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   updatedAt?: boolean
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
   participants?: boolean | Prisma.Meeting$participantsArgs<ExtArgs>
+  runtime?: boolean | Prisma.Meeting$runtimeArgs<ExtArgs>
   transcript?: boolean | Prisma.Meeting$transcriptArgs<ExtArgs>
   decisions?: boolean | Prisma.Meeting$decisionsArgs<ExtArgs>
   tasks?: boolean | Prisma.Meeting$tasksArgs<ExtArgs>
@@ -1854,6 +2024,7 @@ export type MeetingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
 export type MeetingInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
   participants?: boolean | Prisma.Meeting$participantsArgs<ExtArgs>
+  runtime?: boolean | Prisma.Meeting$runtimeArgs<ExtArgs>
   transcript?: boolean | Prisma.Meeting$transcriptArgs<ExtArgs>
   decisions?: boolean | Prisma.Meeting$decisionsArgs<ExtArgs>
   tasks?: boolean | Prisma.Meeting$tasksArgs<ExtArgs>
@@ -1874,6 +2045,7 @@ export type $MeetingPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
   objects: {
     client: Prisma.$ClientPayload<ExtArgs>
     participants: Prisma.$MeetingParticipantPayload<ExtArgs>[]
+    runtime: Prisma.$MeetingRuntimePayload<ExtArgs> | null
     transcript: Prisma.$TranscriptPayload<ExtArgs> | null
     decisions: Prisma.$DecisionPayload<ExtArgs>[]
     tasks: Prisma.$TaskPayload<ExtArgs>[]
@@ -2293,6 +2465,7 @@ export interface Prisma__MeetingClient<T, Null = never, ExtArgs extends runtime.
   readonly [Symbol.toStringTag]: "PrismaPromise"
   client<T extends Prisma.ClientDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ClientDefaultArgs<ExtArgs>>): Prisma.Prisma__ClientClient<runtime.Types.Result.GetResult<Prisma.$ClientPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   participants<T extends Prisma.Meeting$participantsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Meeting$participantsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MeetingParticipantPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  runtime<T extends Prisma.Meeting$runtimeArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Meeting$runtimeArgs<ExtArgs>>): Prisma.Prisma__MeetingRuntimeClient<runtime.Types.Result.GetResult<Prisma.$MeetingRuntimePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   transcript<T extends Prisma.Meeting$transcriptArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Meeting$transcriptArgs<ExtArgs>>): Prisma.Prisma__TranscriptClient<runtime.Types.Result.GetResult<Prisma.$TranscriptPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   decisions<T extends Prisma.Meeting$decisionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Meeting$decisionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DecisionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   tasks<T extends Prisma.Meeting$tasksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Meeting$tasksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TaskPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -2765,6 +2938,25 @@ export type Meeting$participantsArgs<ExtArgs extends runtime.Types.Extensions.In
   take?: number
   skip?: number
   distinct?: Prisma.MeetingParticipantScalarFieldEnum | Prisma.MeetingParticipantScalarFieldEnum[]
+}
+
+/**
+ * Meeting.runtime
+ */
+export type Meeting$runtimeArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the MeetingRuntime
+   */
+  select?: Prisma.MeetingRuntimeSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the MeetingRuntime
+   */
+  omit?: Prisma.MeetingRuntimeOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.MeetingRuntimeInclude<ExtArgs> | null
+  where?: Prisma.MeetingRuntimeWhereInput
 }
 
 /**

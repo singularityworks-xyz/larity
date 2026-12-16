@@ -22,3 +22,11 @@ Use the verify skill in this repository. The reference main revision is f8d9ea6.
 The 15 synthetic examples in scripts/verification/fixtures.json are scoring controls. Rows contain language, expected category, context and current speech. Use the zero-based row index as the trace ID. Supply speechEndMs and each alert's renderedMs from the same clock, plus category, recipient and all provider charges in USD including retries. Missing renders count against recall. Duplicate renders count against precision.
 
 Before release, collect independently labeled held-out conversations by client. Require 100 positive opportunities per category and language and 30 negative hours per language. Certify English, Hindi and Hinglish separately at 95% precision, 90% timely recall, fewer than one false alert per hour and zero wrong recipients. Measure speech end to intended render at p50 ≤800 ms and p95 ≤1500 ms. Cap live admission at the last verified cohort of 5, 10, 25, 50 or 100. Native capture, real spend, provider latency and full-system capacity are unverified.
+
+## Runtime ownership and recovery
+
+The database owns each runtime and its generation. Control authenticates the caller and checks host membership before requesting a claim. A scheduled meeting can start once. A replacement may take over a live or draining meeting only after its 15-second lease expires. Renew every five seconds and stop accepting work before expiry if renewal fails. Read the checkpoint on every takeover. Resume each channel at its next durable sample, preserving the previous owner's object references.
+
+Record immutable segments or explicit gaps in order. A drain records the end time and schedules cleanup five minutes before the three-hour deadline. Sealing checks both channel lengths and commits their processing jobs in the same transaction. A failed seal retains the cleanup job. Parent deletion waits for the purge to finish. The dispatcher must load organization identity from the meeting's client and use the meeting, revision and stage as its idempotency key.
+
+This schema is additive. Existing routes keep their current behavior until the live runtime cutover. Roll back the application by leaving the new tables in place. Do not enable admission to the new runtime until its outbox consumer, recovery loop and deletion monitor are live.

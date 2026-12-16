@@ -136,3 +136,33 @@ export type Reminder = Prisma.ReminderModel
  * 
  */
 export type TranscriptUtterance = Prisma.TranscriptUtteranceModel
+/**
+ * Model MeetingRuntime
+ * 
+ */
+export type MeetingRuntime = Prisma.MeetingRuntimeModel
+/**
+ * Model RecordingSegment
+ * 
+ */
+export type RecordingSegment = Prisma.RecordingSegmentModel
+/**
+ * Model CanonicalTurn
+ * 
+ */
+export type CanonicalTurn = Prisma.CanonicalTurnModel
+/**
+ * Model TurnEvidence
+ * 
+ */
+export type TurnEvidence = Prisma.TurnEvidenceModel
+/**
+ * Model MeetingStage
+ * 
+ */
+export type MeetingStage = Prisma.MeetingStageModel
+/**
+ * Model MeetingOutbox
+ * 
+ */
+export type MeetingOutbox = Prisma.MeetingOutboxModel

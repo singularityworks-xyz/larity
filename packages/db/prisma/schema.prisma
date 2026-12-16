@@ -234,6 +234,7 @@ model Meeting {
   updatedAt     DateTime      @updatedAt
 
   participants    MeetingParticipant[]
+  runtime         MeetingRuntime?
   transcript      Transcript?
   decisions       Decision[]
   tasks           Task[]
@@ -592,4 +593,114 @@ model TranscriptUtterance {
   @@index([clientId])
   @@index([speaker])
   @@map("transcript_utterances")
+}
+
+enum RuntimeState {
+  CREATED
+  LIVE
+  DRAINING
+  SEALED
+  PROCESSING
+  READY
+  PARTIAL
+  FAILED
+}
+
+model MeetingRuntime {
+  meetingId    String       @id
+  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  state        RuntimeState @default(CREATED)
+  generation   Int          @default(0)
+  owner        String?
+  leaseUntil   DateTime?    @db.Timestamptz(3)
+  endedAt      DateTime?    @db.Timestamptz(3)
+  deleteBy     DateTime?    @db.Timestamptz(3)
+  revision     Int          @default(1)
+  manifest     Json?
+  segments     RecordingSegment[]
+  turns        CanonicalTurn[]
+  stages       MeetingStage[]
+
+  @@index([state, leaseUntil])
+  @@index([deleteBy])
+  @@map("meeting_runtimes")
+}
+
+model RecordingSegment {
+  meetingId     String
+  runtime       MeetingRuntime @relation(fields: [meetingId], references: [meetingId], onDelete: Cascade)
+  generation    Int
+  channel       Int
+  offsetSamples BigInt
+  lengthSamples Int
+  objectKey     String?        @unique
+  gapReason     String?
+
+  @@id([meetingId, channel, offsetSamples])
+  @@map("recording_segments")
+}
+
+model CanonicalTurn {
+  meetingId     String
+  runtime       MeetingRuntime @relation(fields: [meetingId], references: [meetingId], onDelete: Cascade)
+  turnId        String
+  revision      Int
+  channel       Int
+  offsetSamples BigInt
+  lengthSamples Int
+  speaker       Json
+  text          String
+  evidence      TurnEvidence[]
+
+  @@id([meetingId, turnId, revision])
+  @@index([meetingId, offsetSamples])
+  @@map("canonical_turns")
+}
+
+model TurnEvidence {
+  meetingId    String
+  turnId       String
+  turnRevision Int
+  turn         CanonicalTurn @relation(fields: [meetingId, turnId, turnRevision], references: [meetingId, turnId, revision], onDelete: Cascade)
+  factId       String
+  factVersion  Int
+
+  @@id([meetingId, factId, factVersion, turnId, turnRevision])
+  @@index([meetingId, turnId, turnRevision])
+  @@map("turn_evidence")
+}
+
+enum ProcessingStage {
+  TRANSCRIBE_MIC
+  TRANSCRIBE_SYSTEM
+  RECONCILE
+  SUMMARY
+  INDEX
+  CLEANUP
+}
+
+model MeetingStage {
+  meetingId  String
+  runtime    MeetingRuntime @relation(fields: [meetingId], references: [meetingId], onDelete: Cascade)
+  revision   Int
+  stage      ProcessingStage
+  attempts   Int            @default(0)
+  finishedAt DateTime?      @db.Timestamptz(3)
+  dispatch   MeetingOutbox?
+
+  @@id([meetingId, revision, stage])
+  @@map("meeting_stages")
+}
+
+model MeetingOutbox {
+  meetingId   String
+  revision    Int
+  stage       ProcessingStage
+  task        MeetingStage @relation(fields: [meetingId, revision, stage], references: [meetingId, revision, stage], onDelete: Cascade)
+  availableAt DateTime     @default(now()) @db.Timestamptz(3)
+  sentAt      DateTime?    @db.Timestamptz(3)
+
+  @@id([meetingId, revision, stage])
+  @@index([sentAt, availableAt])
+  @@map("meeting_outbox")
 }

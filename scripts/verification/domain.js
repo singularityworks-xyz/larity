@@ -1,0 +1,144 @@
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
+import { prisma } from "@larity/db";
+import {
+  claimMeeting,
+  drainMeeting,
+  recordingCheckpoint,
+  recordSegment,
+  renewMeeting,
+  sealMeeting,
+} from "@larity/db/meeting-runtime";
+
+const url = new URL(process.env.DATABASE_URL);
+strictEqual(url.hostname, "127.0.0.1");
+strictEqual(url.password, "fixture");
+const org = await prisma.org.create({
+  data: { name: "Fixture", slug: crypto.randomUUID() },
+});
+try {
+  const client = await prisma.client.create({
+    data: { slug: "fixture", name: "Client", orgId: org.id },
+  });
+  const meeting = await prisma.meeting.create({
+    data: { title: "Fixture", clientId: client.id },
+  });
+  const scope = { meetingId: meeting.id, orgId: org.id };
+  const where = { meetingId: meeting.id };
+  const runtime = () => prisma.meetingRuntime.findUniqueOrThrow({ where });
+  strictEqual(await claimMeeting({ ...scope, orgId: "other" }, "wrong"), null);
+  const leases = await Promise.all(
+    Array.from({ length: 12 }, (_, i) => claimMeeting(scope, `node-${i}`))
+  );
+  const winners = leases.filter(Boolean);
+  strictEqual(winners.length, 1);
+  const [first] = winners;
+  strictEqual(first.generation, 1);
+  strictEqual(await renewMeeting(first), true);
+  strictEqual(await drainMeeting({ ...first, orgId: "other" }), false);
+  const manifest = { version: 1, finalSamples: [1024, 0] };
+  strictEqual(await sealMeeting(first, manifest), false);
+  await rejects(
+    prisma.meetingRuntime.update({ where, data: { state: "READY" } })
+  );
+  await prisma.meetingRuntime.update({
+    where,
+    data: { leaseUntil: new Date(0) },
+  });
+  strictEqual(await renewMeeting(first), false);
+  const second = await claimMeeting(scope, "replacement");
+  strictEqual(second.generation, 2);
+  strictEqual(await drainMeeting(first), false);
+  strictEqual(await drainMeeting(second), true);
+  const { endedAt, deleteBy } = await runtime();
+  strictEqual(deleteBy.getTime() - endedAt.getTime(), 10_800_000);
+  strictEqual(await drainMeeting(second), true);
+  deepStrictEqual((await runtime()).endedAt, endedAt);
+  strictEqual(await sealMeeting(first, manifest), false);
+  const audio = {
+    kind: "audio",
+    objectKey: `${org.id}/${meeting.id}/2/0/0`,
+    channel: 0,
+    offsetSamples: 0n,
+    lengthSamples: 512,
+  };
+  strictEqual(await recordSegment(second, audio), true);
+  strictEqual(await recordSegment(second, audio), true);
+  const gap = {
+    kind: "gap",
+    reason: "disconnected",
+    channel: 0,
+    offsetSamples: 512n,
+    lengthSamples: 512,
+  };
+  strictEqual(await recordSegment(first, gap), false);
+  await rejects(
+    recordSegment(second, { ...gap, offsetSamples: 511n }),
+    /overlapping/
+  );
+  await rejects(sealMeeting(second, manifest), /Manifest/);
+  strictEqual((await runtime()).state, "DRAINING");
+  const pending = await prisma.meetingOutbox.findMany({ where });
+  strictEqual(pending.length, 1);
+  strictEqual(pending[0].stage, "CLEANUP");
+  strictEqual(deleteBy.getTime() - pending[0].availableAt.getTime(), 300_000);
+  await prisma.meetingRuntime.update({
+    where,
+    data: { leaseUntil: new Date(0) },
+  });
+  const third = await claimMeeting(scope, "recovered");
+  strictEqual(await recordingCheckpoint(second), null);
+  deepStrictEqual(await recordingCheckpoint(third), {
+    state: "DRAINING",
+    mic: 512n,
+    system: 0n,
+  });
+  strictEqual(await recordSegment(third, gap), true);
+  const results = await Promise.all([
+    sealMeeting(third, manifest),
+    sealMeeting(third, manifest),
+  ]);
+  strictEqual(results.filter(Boolean).length, 1);
+  strictEqual((await runtime()).state, "SEALED");
+  strictEqual(await claimMeeting(scope, "third"), null);
+  deepStrictEqual(
+    (await prisma.meetingOutbox.findMany({ where }))
+      .map((row) => row.stage)
+      .sort(),
+    ["CLEANUP", "TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"]
+  );
+  await rejects(
+    prisma.meeting.delete({ where: { id: meeting.id } }),
+    /cleanup is still pending/
+  );
+  strictEqual(await prisma.meetingStage.count({ where }), 3);
+  strictEqual(await renewMeeting(second), false);
+  for (const state of [
+    "PROCESSING",
+    "PARTIAL",
+    "PROCESSING",
+    "FAILED",
+    "PROCESSING",
+    "READY",
+  ]) {
+    const row = await prisma.meetingRuntime.update({ where, data: { state } });
+    strictEqual(row.state, state);
+  }
+  await rejects(
+    prisma.meetingRuntime.update({ where, data: { state: "PROCESSING" } })
+  );
+  ok(
+    (await prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } }))
+      .endedAt
+  );
+  await prisma.meetingStage.updateMany({
+    where: { ...where, stage: "CLEANUP" },
+    data: { finishedAt: new Date() },
+  });
+  await prisma.meeting.delete({ where: { id: meeting.id } });
+  console.log(
+    "Verified 12 competing claims, tenant fencing, failover, close, outbox and processing transitions"
+  );
+} finally {
+  // The disposable stack is removed on exit, including after a failed check.
+  await prisma.$disconnect();
+}
