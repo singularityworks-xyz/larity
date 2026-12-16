@@ -5,11 +5,6 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-export const ACOUSTIC_BLEED_TIMEOUT_MS = parsePositiveInt(
-  process.env.ACOUSTIC_BLEED_TIMEOUT_MS,
-  5000
-);
-
 export const MERGE_GROUPING_MS = parsePositiveInt(
   process.env.MERGE_GROUPING_MS ?? process.env.MERGE_GAP_MS,
   5000

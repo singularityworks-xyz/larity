@@ -10,8 +10,8 @@ import {
   type TopicManagerOptions,
   type TopicPublisher,
 } from "../../topic/manager";
+import { isEcho } from "../echo";
 import type { SpeakerIdentifier } from "../speakers/identifier";
-import { calculateTextSimilarity } from "../speakers/offline-correlation";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
 import { createUnidentifiedSpeaker, type Utterance } from "./types";
@@ -21,17 +21,6 @@ const log = createMeetingModeLogger("utterance-finalizer");
 const PERF = {
   now: () => performance.now(),
 };
-
-/**
- * Maximum age difference (ms) between an incoming mic-channel utterance and a
- * recently published system-channel utterance for the two to be considered
- * potential acoustic-echo candidates. The window is wider here than in offline
- * processing because live utterances carry additional pipeline latency on top
- * of the acoustic delay (STT streaming, merger flush, publish round-trip).
- */
-const LIVE_ECHO_TIME_WINDOW_MS = 4000;
-
-const LIVE_ECHO_SIMILARITY_THRESHOLD = 0.4;
 
 export interface UtterancePublisher extends TopicPublisher {
   hset(key: string, field: string, value: string): Promise<number>;
@@ -50,7 +39,7 @@ export type RetroactiveUpdateHandler = (
 ) => Promise<void>;
 
 export interface UtterancePublishOptions {
-  republish?: "reidentified" | "role_change";
+  republish?: "reidentified" | "role_change" | "echo";
 }
 
 export type UtterancePublishedHandler = (
@@ -61,6 +50,10 @@ export type UtterancePublishedHandler = (
 export class UtteranceFinalizer {
   private readonly mergerGroupingMs: number;
   private readonly mergerPublishGapMs: number;
+  private readonly enrichment = new Map<
+    string,
+    { tail: Promise<void>; pending: number }
+  >();
   private readonly mergers = new Map<string, UtteranceMerger>();
   private readonly sequences = new Map<string, number>();
   private readonly publisher: UtterancePublisher;
@@ -80,12 +73,9 @@ export class UtteranceFinalizer {
     Set<Promise<unknown>>
   >();
 
-  /**
-   * Per-session FIFO around `processFinal` (same pattern as the pipeline
-   * engine's `evaluationChains`). `processFinal` awaits the embedding +
-   * topic assignment, so without serialization two rapid finals can
-   * interleave at the await and hit `merger.push` / publish out of order.
-   */
+  private readonly persist?: (turn: Utterance) => Promise<void>;
+  private readonly generation?: (sessionId: string) => number;
+  private readonly writeFailures = new Map<string, Error>();
   private readonly processChains = new Map<string, Promise<unknown>>();
 
   private readonly publishTrack = new Map<
@@ -96,6 +86,8 @@ export class UtteranceFinalizer {
   constructor(
     publisher: UtterancePublisher,
     options: {
+      persist?: (turn: Utterance) => Promise<void>;
+      generation?: (sessionId: string) => number;
       topicManager?: TopicManagerOptions;
       mergerGroupingMs?: number;
       mergerPublishGapMs?: number;
@@ -107,6 +99,8 @@ export class UtteranceFinalizer {
     } = {}
   ) {
     this.publisher = publisher;
+    this.persist = options.persist;
+    this.generation = options.generation;
     const legacyBoth = options.mergerGapMs;
     this.mergerGroupingMs =
       options.mergerGroupingMs ?? legacyBoth ?? MERGE_GROUPING_MS;
@@ -133,115 +127,83 @@ export class UtteranceFinalizer {
     this.publishedHandlers.push(handler);
   }
 
-  async processRetroactiveIdentification(
+  processRetroactiveIdentification(
     sessionId: string,
     diarizationIndex: number,
     newSpeaker: Utterance["speaker"]
-  ): Promise<void> {
-    const ringBuffer = this.ringBuffers.get(sessionId);
-    if (!ringBuffer) {
-      return;
-    }
-
-    const utterances = ringBuffer.getBySpeakerId(`spk_${diarizationIndex}`);
-
-    for (const utterance of utterances) {
-      const oldType = utterance.speaker.type;
-      if (
-        utterance.speaker.type === newSpeaker.type &&
-        utterance.speaker.userId === newSpeaker.userId
-      ) {
-        continue;
-      }
-
-      utterance.speaker = newSpeaker;
-
-      await this.publishUtterance(utterance, { republish: "reidentified" });
-
-      for (const handler of this.retroactiveHandlers) {
-        await handler(utterance, oldType);
-      }
-
-      log.info(
-        {
-          sessionId,
-          utteranceId: utterance.utteranceId,
-          diarizationIndex,
-          newType: newSpeaker.type,
-          oldType,
-        },
-        "Retroactive speaker identification applied"
-      );
-    }
+  ) {
+    return this.correctSpeaker(
+      sessionId,
+      `spk_${diarizationIndex}`,
+      newSpeaker,
+      "reidentified"
+    );
   }
 
-  async processRetroactiveRoleChange(
+  processRetroactiveRoleChange(
     sessionId: string,
     speakerId: string,
     newSpeaker: Utterance["speaker"]
-  ): Promise<void> {
-    const ringBuffer = this.ringBuffers.get(sessionId);
-    if (!ringBuffer) {
-      return;
-    }
+  ) {
+    return this.correctSpeaker(sessionId, speakerId, newSpeaker, "role_change");
+  }
 
-    const utterances = ringBuffer.getBySpeakerId(speakerId);
-
-    for (const utterance of utterances) {
-      const oldType = utterance.speaker.type;
-      if (
-        utterance.speaker.type === newSpeaker.type &&
-        utterance.speaker.userId === newSpeaker.userId
-      ) {
-        continue;
+  private correctSpeaker(
+    sessionId: string,
+    speakerId: string,
+    speaker: Utterance["speaker"],
+    republish: NonNullable<UtterancePublishOptions["republish"]>
+  ) {
+    return this.enqueue(sessionId, async () => {
+      for (const turn of this.ringBuffers
+        .get(sessionId)
+        ?.getBySpeakerId(speakerId) ?? []) {
+        const old = turn.speaker;
+        if (
+          old.type === speaker.type &&
+          old.userId === speaker.userId &&
+          old.name === speaker.name &&
+          old.speakerId === speaker.speakerId &&
+          old.confidence > 0 === speaker.confidence > 0
+        ) {
+          continue;
+        }
+        turn.speaker = { ...speaker };
+        if (this.mergers.get(sessionId)?.peekPending() === turn) {
+          continue;
+        }
+        await this.publishUtterance(turn, { republish });
+        for (const handler of this.retroactiveHandlers) {
+          await handler(turn, old.type);
+        }
       }
+    });
+  }
 
-      utterance.speaker = { ...newSpeaker };
-
-      await this.publishUtterance(utterance, { republish: "role_change" });
-
-      for (const handler of this.retroactiveHandlers) {
-        await handler(utterance, oldType);
-      }
-
-      log.info(
-        {
-          sessionId,
-          utteranceId: utterance.utteranceId,
-          speakerId,
-          newType: newSpeaker.type,
-          oldType,
-        },
-        "Retroactive manual role change applied"
+  async process(result: SttResult) {
+    if (result.isFinal) {
+      await this.enqueue(result.sessionId, () =>
+        this.processFinal(result.sessionId, result)
       );
     }
   }
 
-  async process(result: SttResult): Promise<void> {
-    const { sessionId, isFinal } = result;
-
-    if (!isFinal) {
-      return;
-    }
-
+  private enqueue(sessionId: string, work: () => Promise<void>) {
     const previous = this.processChains.get(sessionId) ?? Promise.resolve();
-    const next = previous.then(() => this.processFinal(sessionId, result));
-    const recovered = next.catch((error: unknown) => {
-      log.error(
-        { err: error, sessionId },
-        "Queued finalize failed — chain continues"
-      );
-    });
-    this.processChains.set(sessionId, recovered);
-    await recovered;
+    const next = previous.then(work);
+    this.processChains.set(
+      sessionId,
+      next.catch((err: unknown) =>
+        log.error({ err, sessionId }, "Transcript operation failed")
+      )
+    );
+    return next;
   }
 
   private async processFinal(
     sessionId: string,
     result: SttResult
   ): Promise<void> {
-    this.clearMergerFlushTimer(sessionId);
-
     const finalized = {
       text: result.transcript,
       confidence: result.confidence,
@@ -265,53 +227,41 @@ export class UtteranceFinalizer {
       result.speechTimestamp
     );
 
-    if (speaker.isHost && result.diarizationIndex >= 1000) {
-      log.info(
-        {
-          sessionId,
-          diarizationIndex: result.diarizationIndex,
-          speakerId: speaker.speakerId,
-          userId: speaker.userId,
-        },
-        "Discarding dual-channel host-echo utterance from sys channel"
-      );
-      return;
-    }
-
-    if (result.diarizationIndex < 1000) {
-      const ringBuffer = this.ringBuffers.get(sessionId);
-      if (ringBuffer) {
-        const recent = ringBuffer.getRecent(10);
-        const isEcho = recent.some((u) => {
-          const isSystem = u.speaker.diarizationIndices.some(
-            (idx) => idx >= 1000
-          );
-          if (!isSystem) {
-            return false;
-          }
-          const timeDiff = Math.abs(result.speechTimestamp - u.timestamp);
-          if (timeDiff > LIVE_ECHO_TIME_WINDOW_MS) {
-            return false;
-          }
-          const sim = calculateTextSimilarity(normalizedText, u.text);
-          return sim >= LIVE_ECHO_SIMILARITY_THRESHOLD;
-        });
-
-        if (isEcho) {
-          log.info(
+    const echo = this.ringBuffers
+      .get(sessionId)
+      ?.getRecent(10)
+      .findLast(
+        (other) =>
+          other.channel !== result.channel &&
+          isEcho(
             {
-              sessionId,
-              diarizationIndex: result.diarizationIndex,
               text: normalizedText,
+              timestamp: result.start,
+              duration: result.duration,
             },
-            "Discarding client-to-mic echo utterance"
-          );
-          return;
+            { ...other, timestamp: other.startOffset }
+          )
+      );
+    if (echo) {
+      if (result.channel === 1) {
+        Object.assign(echo, {
+          channel: 1,
+          speaker,
+          timestamp: result.speechTimestamp,
+          startOffset: result.start,
+          duration: result.duration,
+          confidenceScore: result.confidence,
+        });
+        if (this.mergers.get(sessionId)?.peekPending() === echo) {
+          this.scheduleMergerGapFlush(sessionId);
+        } else {
+          await this.publishUtterance(echo, { republish: "echo" });
         }
       }
+      return;
     }
-
     const utterance: Utterance = {
+      channel: result.channel,
       utteranceId: this.generateUtteranceId(sessionId),
       sessionId,
       speaker,
@@ -323,25 +273,6 @@ export class UtteranceFinalizer {
       wordCount,
       mergedCount: 1,
     };
-
-    const _embedWallStart = PERF.now();
-    const embedOutcome = this.embedder.embed(utterance.text);
-    embedOutcome.then(
-      () =>
-        recordHistogram(
-          "finalizer.embed_wait_ms",
-          PERF.now() - _embedWallStart
-        ),
-      () =>
-        recordHistogram("finalizer.embed_wait_ms", PERF.now() - _embedWallStart)
-    );
-    utterance.embeddingPromise = embedOutcome.catch((error): undefined => {
-      log.warn(
-        { err: error, utteranceId: utterance.utteranceId },
-        "Failed to generate embedding for utterance"
-      );
-      return;
-    });
 
     this.publishTrack.set(utterance.utteranceId, {
       finalizeStartPerf: finalizeStart,
@@ -375,15 +306,71 @@ export class UtteranceFinalizer {
       ringBuffer = new RingBuffer({ maxSize: 100, maxAgeMs: 120_000 });
       this.ringBuffers.set(sessionId, ringBuffer);
     }
-    ringBuffer.push(utterance);
+    ringBuffer.push(pendingAfterPush ?? utterance);
 
-    const topicId = await this.topicManager.assignTopic(utterance);
-    utterance.topicId = topicId;
-    utterance.embeddingPromise = undefined;
+    this.enqueueTopic(utterance, mergedAway);
+  }
 
-    if (!mergedAway) {
-      await this.publishTopicDelta(sessionId, utterance.utteranceId, topicId);
+  private enqueueTopic(utterance: Utterance, mergedAway: boolean) {
+    const { sessionId } = utterance;
+    const queue = this.enrichment.get(sessionId) ?? {
+      tail: Promise.resolve(),
+      pending: 0,
+    };
+    if (queue.pending >= 32) {
+      log.warn({ sessionId }, "Skipping topic enrichment while backlog drains");
+      return;
     }
+    const _embedWallStart = PERF.now();
+    const embedOutcome = this.embedder.embed(utterance.text);
+    embedOutcome.then(
+      () =>
+        recordHistogram(
+          "finalizer.embed_wait_ms",
+          PERF.now() - _embedWallStart
+        ),
+      () =>
+        recordHistogram("finalizer.embed_wait_ms", PERF.now() - _embedWallStart)
+    );
+    utterance.embeddingPromise = embedOutcome.catch((error): undefined => {
+      log.warn(
+        { err: error, utteranceId: utterance.utteranceId },
+        "Failed to generate embedding for utterance"
+      );
+      return;
+    });
+
+    queue.pending++;
+    queue.tail = queue.tail
+      .then(async () => {
+        await utterance.embeddingPromise;
+        if (this.enrichment.get(sessionId) !== queue) {
+          return;
+        }
+        const topicId = await this.topicManager.assignTopic(utterance);
+        if (this.enrichment.get(sessionId) !== queue) {
+          return;
+        }
+        utterance.topicId = topicId;
+        if (!mergedAway) {
+          await this.publishTopicDelta(
+            sessionId,
+            utterance.utteranceId,
+            topicId
+          );
+        }
+      })
+      .catch((error: unknown) =>
+        log.warn({ err: error, sessionId }, "Topic enrichment failed")
+      )
+      .finally(() => {
+        utterance.embeddingPromise = undefined;
+        queue.pending--;
+        if (!queue.pending && this.enrichment.get(sessionId) === queue) {
+          this.enrichment.delete(sessionId);
+        }
+      });
+    this.enrichment.set(sessionId, queue);
   }
 
   getRingBuffer(sessionId: string): RingBuffer | undefined {
@@ -492,12 +479,15 @@ export class UtteranceFinalizer {
       await inflight;
     }
     this.processChains.delete(sessionId);
+    this.clearMergerFlushTimer(sessionId);
 
     const merger = this.mergers.get(sessionId);
     if (merger) {
       const pending = merger.flush();
       if (pending) {
-        await this.publishUtterance(pending);
+        await this.publishUtterance(pending).catch((err: unknown) =>
+          log.error({ err, sessionId }, "Final transcript write failed")
+        );
       }
     }
 
@@ -512,7 +502,14 @@ export class UtteranceFinalizer {
       }
     }
 
+    this.enrichment.delete(sessionId);
     await this.topicManager.closeSession(sessionId);
+    this.speakerIdentifiers.delete(sessionId);
+    const failure = this.writeFailures.get(sessionId);
+    this.writeFailures.delete(sessionId);
+    if (failure) {
+      throw failure;
+    }
   }
 
   async closeAll(): Promise<void> {
@@ -564,9 +561,12 @@ export class UtteranceFinalizer {
 
     const handle = setTimeout(() => {
       this.mergerFlushTimers.delete(sessionId);
-      this.flushMergerPendingAfterGap(sessionId).catch((error) => {
+      const flush = this.enqueue(sessionId, () =>
+        this.flushMergerPendingAfterGap(sessionId)
+      ).catch((error) => {
         log.error({ err: error, sessionId }, "Merger gap flush failed");
       });
+      this.trackPublishedHandler(sessionId, flush);
     }, delayMs);
 
     this.mergerFlushTimers.set(sessionId, handle);
@@ -587,7 +587,10 @@ export class UtteranceFinalizer {
   private generateUtteranceId(sessionId: string): string {
     const sequence = this.sequences.get(sessionId) || 0;
     this.sequences.set(sessionId, sequence + 1);
-    return `${sessionId}:${sequence}`;
+    const generation = this.generation?.(sessionId);
+    return generation === undefined
+      ? `${sessionId}:${sequence}`
+      : `${sessionId}:${generation}:${sequence}`;
   }
 
   private resolveSpeaker(
@@ -652,8 +655,21 @@ export class UtteranceFinalizer {
     utterance: Utterance,
     options?: UtterancePublishOptions
   ): Promise<void> {
+    utterance.revision = (utterance.revision ?? 0) + 1;
+    const snapshot = { ...utterance };
+    if (this.persist) {
+      try {
+        await this.persist(snapshot);
+      } catch (error) {
+        this.writeFailures.set(
+          utterance.sessionId,
+          error instanceof Error ? error : new Error(String(error))
+        );
+        throw error;
+      }
+    }
     const channel = utteranceChannel(utterance.sessionId);
-    const message = JSON.stringify(utterance, (key, value) =>
+    const message = JSON.stringify(snapshot, (key, value) =>
       key === "embeddingPromise" ? undefined : value
     );
 
@@ -672,27 +688,26 @@ export class UtteranceFinalizer {
       }
     }
 
+    for (const handler of this.publishedHandlers) {
+      const inflight = Promise.resolve(handler(snapshot, options)).catch(
+        (error) => {
+          log.error(
+            { err: error, utteranceId: utterance.utteranceId },
+            "Utterance published handler failed"
+          );
+        }
+      );
+      this.trackPublishedHandler(utterance.sessionId, inflight);
+    }
+
     try {
       await this.publisher.publish(channel, message);
-
-      for (const handler of this.publishedHandlers) {
-        const inflight = Promise.resolve(handler(utterance, options)).catch(
-          (error) => {
-            log.error(
-              { err: error, utteranceId: utterance.utteranceId },
-              "Utterance published handler failed"
-            );
-          }
-        );
-        this.trackPublishedHandler(utterance.sessionId, inflight);
-      }
 
       log.info(
         {
           sessionId: utterance.sessionId,
           utteranceId: utterance.utteranceId,
           topicId: utterance.topicId,
-          textPrefix: utterance.text.slice(0, 50),
         },
         "Published utterance"
       );
@@ -706,7 +721,7 @@ export class UtteranceFinalizer {
 }
 
 const REPEATED_PUNCTUATION = /([.!?]){2,}/g;
-const ENDS_WITH_PUNCTUATION = /[.!?]$/;
+const ENDS_WITH_PUNCTUATION = /[.!?।]$/u;
 const WHITESPACE = /\s+/;
 
 function normalizePunctuation(text: string): string {

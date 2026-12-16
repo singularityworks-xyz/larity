@@ -63,6 +63,6 @@ await connection.close();
 check(
   "speakers",
   published.map((r) => r.diarizationIndex),
-  [1000],
+  [1000, 1001],
   [1000, 1001]
 );

@@ -14,6 +14,10 @@ export class TranscriptAccumulator {
   private end = 0;
   private diarizationIndex = -1;
 
+  changesSpeaker(index: number) {
+    return this.count > 0 && this.diarizationIndex !== index;
+  }
+
   append(segment: Segment): string {
     this.text = this.text ? `${this.text} ${segment.text}` : segment.text;
     this.confidence += segment.confidence;
@@ -35,22 +39,6 @@ export class TranscriptAccumulator {
     return this.text && !text.startsWith(this.text)
       ? `${this.text} ${text}`
       : text;
-  }
-
-  finish(final: Segment): Segment {
-    const segment =
-      this.count > 0
-        ? {
-            text: `${this.text} ${final.text}`,
-            confidence: (this.confidence + final.confidence) / (this.count + 1),
-            start: this.start,
-            duration:
-              Math.max(this.end, final.start + final.duration) - this.start,
-            diarizationIndex: this.diarizationIndex,
-          }
-        : final;
-    this.reset();
-    return segment;
   }
 
   flush(): Segment | null {

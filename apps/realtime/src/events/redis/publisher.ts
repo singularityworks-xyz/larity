@@ -69,14 +69,7 @@ export async function publishSessionStart(
 }
 
 export async function publishSessionEnd(event: SessionEndEvent): Promise<void> {
-  try {
-    await publishLocalEvent(SESSION_END, JSON.stringify(event));
-  } catch (error) {
-    log.error(
-      { err: error, sessionId: event.sessionId },
-      "Failed to publish session end"
-    );
-  }
+  await publishLocalEvent(SESSION_END, JSON.stringify(event));
 }
 
 export async function publishParticipantJoin(

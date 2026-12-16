@@ -15,6 +15,8 @@ import {
   shouldSendKeepAlive,
   streamingOptions,
 } from "./connect-policy";
+import { SampleClock } from "./sample-clock";
+import { speakerTurns } from "./speaker-turns";
 import { TranscriptAccumulator } from "./transcript-accumulator";
 
 interface LiveConnection {
@@ -102,7 +104,8 @@ export class DeepgramConnection {
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private readonly baseDelay = 100;
 
-  private readonly pendingFrames: Buffer[] = [];
+  private samples = new SampleClock();
+  private readonly pendingFrames: { pcm: Buffer; sequence?: number }[] = [];
   private static readonly MAX_PENDING_FRAMES = 64;
 
   /**
@@ -224,6 +227,7 @@ export class DeepgramConnection {
       }
       this.hasOpened = true;
       this.genAnchorMs = 0;
+      this.samples = new SampleClock();
       this.flushPendingFrames();
     });
 
@@ -305,12 +309,12 @@ export class DeepgramConnection {
    *
    * Each live connection is mono (see dual-channel session on the server).
    */
-  sendAudio(buffer: Buffer): void {
+  sendAudio(buffer: Buffer, sequence?: number): void {
     if (this.isClosed) {
       return;
     }
 
-    this.enqueueFrame(buffer);
+    this.enqueueFrame(buffer, sequence);
 
     if (!(this.isConnected || this.isConnecting)) {
       log.info(`Lazy connecting for ${this.sessionId} (first audio received)`);
@@ -320,18 +324,18 @@ export class DeepgramConnection {
     this.flushPendingFrames();
   }
 
-  private enqueueFrame(buffer: Buffer): void {
+  private enqueueFrame(buffer: Buffer, sequence?: number): void {
     if (this.genFirstEnqueueMs === 0) {
       this.genFirstEnqueueMs = Date.now();
     }
     if (this.pendingFrames.length >= DeepgramConnection.MAX_PENDING_FRAMES) {
       const dropped = this.pendingFrames.shift();
-      const droppedBytes = dropped?.length ?? 0;
+      const droppedBytes = dropped?.pcm.length ?? 0;
       this.droppedBytesCurrentGen += droppedBytes;
       this.droppedBytesTotal += droppedBytes;
       incrementCounter("ingest.frames_dropped_connecting_total");
     }
-    this.pendingFrames.push(buffer);
+    this.pendingFrames.push({ pcm: buffer, sequence });
   }
 
   private snapshotGenerationAnchor(): void {
@@ -419,7 +423,8 @@ export class DeepgramConnection {
       }
       try {
         this.snapshotGenerationAnchor();
-        socket.sendMedia(DeepgramConnection.toByteView(frame));
+        socket.sendMedia(DeepgramConnection.toByteView(frame.pcm));
+        this.samples.sentFrame(frame.sequence, frame.pcm.length / 2);
         this.lastAudioSendMs = Date.now();
       } catch (error) {
         // Keep the frame queued so a transient send failure loses no audio;
@@ -461,24 +466,11 @@ export class DeepgramConnection {
       return;
     }
 
-    if (is_final && !result.speech_final) {
-      const combinedText = this.transcript.append({
-        text: transcript,
-        confidence: alternative.confidence || 0,
-        diarizationIndex: this.computeDiarizationIndex(alternative),
-        start,
-        duration,
-      });
-      log.debug(
-        `Accumulated final segment: "${transcript}" (total: "${combinedText}")`
-      );
-      return;
-    }
-
     if (!is_final) {
       const partialText = this.transcript.partialText(transcript);
       const diarizationIndex = this.computeDiarizationIndex(alternative);
-      const anchorBaseMs = this.anchorBaseMs();
+      const range = this.samples.range(start, duration);
+      const anchorBaseMs = this.captureAnchor();
 
       const sttResult: SttResult = {
         sessionId: this.sessionId,
@@ -487,17 +479,16 @@ export class DeepgramConnection {
         confidence: Math.round((alternative.confidence || 0) * 100) / 100,
         diarizationIndex,
         channel: this.logicalChannel,
-        start,
-        duration,
+        ...range,
         ts: Date.now(),
-        speechTimestamp: anchorBaseMs + start * 1000,
+        speechTimestamp: anchorBaseMs + range.start * 1000,
         type: "stt_partial",
       };
       const diarizeSummary = log.isLevelEnabled("debug")
         ? summarizeDiarizedSpeakers(alternative.words)
         : "";
       log.debug(
-        `"${partialText}" | session=${this.sessionId} ` +
+        `Partial speech | session=${this.sessionId} ` +
           `capture_ch=${this.logicalChannel} ` +
           `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
           `speech_final=false partial conf=${(alternative.confidence || 0).toFixed(2)}`
@@ -506,44 +497,26 @@ export class DeepgramConnection {
       return;
     }
 
-    const {
-      text: finalTranscript,
-      confidence: finalConfidence,
-      start: finalStart,
-      duration: finalDuration,
-      diarizationIndex,
-    } = this.transcript.finish({
-      text: transcript,
-      confidence: alternative.confidence || 0,
-      start,
-      duration,
-      diarizationIndex: this.computeDiarizationIndex(alternative),
-    });
-
-    const anchorBaseMs = this.anchorBaseMs();
-
-    const sttResult: SttResult = {
-      sessionId: this.sessionId,
-      isFinal: true,
-      transcript: finalTranscript,
-      confidence: Math.round(finalConfidence * 100) / 100,
-      diarizationIndex,
-      channel: this.logicalChannel,
-      start: finalStart,
-      duration: finalDuration,
-      ts: Date.now(),
-      speechTimestamp: anchorBaseMs + finalStart * 1000,
-      type: "stt_final",
-    };
-    const diarizeSummary = summarizeDiarizedSpeakers(alternative.words);
-    log.info(
-      `"${finalTranscript}" | session=${this.sessionId} ` +
-        `capture_ch=${this.logicalChannel} ` +
-        `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
-        `speech_final=true final conf=${finalConfidence.toFixed(2)}`
-    );
-    this.recordAudioEndToFinal(anchorBaseMs, finalStart, finalDuration);
-    await this.publishTranscript(sttResult);
+    const turns = speakerTurns(alternative, start, duration);
+    const deliveries: Promise<void>[] = [];
+    for (const [i, turn] of turns.entries()) {
+      const diarizationIndex =
+        turn.speaker < 0
+          ? this.logicalChannel * 1000 + 999
+          : this.logicalChannel * 1000 + turn.speaker;
+      if (this.transcript.changesSpeaker(diarizationIndex)) {
+        deliveries.push(this.flushAccumulatedFinal());
+      }
+      this.transcript.append({
+        ...turn,
+        diarizationIndex,
+        confidence: alternative.confidence || 0,
+      });
+      if (result.speech_final || i < turns.length - 1) {
+        deliveries.push(this.flushAccumulatedFinal());
+      }
+    }
+    await Promise.all(deliveries);
   }
 
   private async publishTranscript(result: SttResult): Promise<void> {
@@ -580,7 +553,8 @@ export class DeepgramConnection {
       duration: flushDuration,
     } = segment;
 
-    const anchorBaseMs = this.anchorBaseMs();
+    const range = this.samples.range(start, flushDuration);
+    const anchorBaseMs = this.captureAnchor();
 
     const sttResult: SttResult = {
       sessionId: this.sessionId,
@@ -589,20 +563,26 @@ export class DeepgramConnection {
       confidence: Math.round(confidence * 100) / 100,
       diarizationIndex,
       channel: this.logicalChannel,
-      start,
-      duration: flushDuration,
+      ...range,
       ts: Date.now(),
-      speechTimestamp: anchorBaseMs + start * 1000,
+      speechTimestamp: anchorBaseMs + range.start * 1000,
       type: "stt_final",
     };
 
     log.info(
-      `Utterance flush: "${text}" | session=${this.sessionId} ` +
+      `Utterance flush | session=${this.sessionId} ` +
         `capture_ch=${this.logicalChannel} ` +
         `dg_speaker=${diarizationIndex}`
     );
-    this.recordAudioEndToFinal(anchorBaseMs, start, flushDuration);
+    this.recordAudioEndToFinal(anchorBaseMs, range.start, range.duration);
     await this.publishTranscript(sttResult);
+  }
+
+  private captureAnchor() {
+    if (this.samples.sequenced && this.streamStartServerTs > 0) {
+      return this.streamStartServerTs;
+    }
+    return this.anchorBaseMs() - this.samples.seconds(0) * 1000;
   }
 
   private anchorBaseMs(): number {
@@ -639,7 +619,7 @@ export class DeepgramConnection {
    */
   private computeDiarizationIndex(alternative: TranscriptAlternative): number {
     const raw = alternative.words?.[0]?.speaker ?? -1;
-    return raw >= 0 ? raw + this.logicalChannel * 1000 : raw;
+    return this.logicalChannel * 1000 + (raw >= 0 ? raw : 999);
   }
 
   private async reconnect(): Promise<void> {

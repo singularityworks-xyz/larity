@@ -6,7 +6,7 @@ export const WS_AUDIO_TAG_SYS = 1;
 export interface DualChannelSession {
   close: () => Promise<void>;
   preconnect: () => void;
-  sendAudio: (audioBuffer: Buffer) => void;
+  sendAudio: (audioBuffer: Buffer, sequence?: number) => void;
   setAudioStreamStart: (serverAudioStartTs: number) => void;
 }
 
@@ -22,7 +22,7 @@ export function createDualChannelSession(
       sys.preconnect();
     },
 
-    sendAudio(audioBuffer: Buffer): void {
+    sendAudio(audioBuffer: Buffer, sequence?: number): void {
       if (audioBuffer.length < 2) {
         return;
       }
@@ -30,9 +30,9 @@ export function createDualChannelSession(
       const pcm = audioBuffer.subarray(1);
 
       if (tag === WS_AUDIO_TAG_MIC) {
-        mic.sendAudio(pcm);
+        mic.sendAudio(pcm, sequence);
       } else if (tag === WS_AUDIO_TAG_SYS) {
-        sys.sendAudio(pcm);
+        sys.sendAudio(pcm, sequence);
       }
     },
 

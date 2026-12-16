@@ -63,7 +63,7 @@ function recorder(embed, gap) {
     duration: 1.8,
   });
   await finalizer.closeSession("sequential");
-  check("negation", lines, [positive], [positive, negative]);
+  check("negation", lines, [positive, negative], [positive, negative]);
   console.log(
     "sequential turns with 600ms silence and opposing meanings:",
     lines
@@ -77,7 +77,7 @@ function recorder(embed, gap) {
   await finalizer.process(row("echo", 1000, positive, t));
   await finalizer.process(row("echo", 0, negative, t + 225));
   await bunSleep(550);
-  check("pending", lines, [], [positive, negative]);
+  check("pending", lines, [positive, negative], [positive, negative]);
   console.log(
     "lexical overlap:",
     calculateTextSimilarity(positive, negative),
@@ -108,7 +108,7 @@ function recorder(embed, gap) {
     "published:",
     [...lines]
   );
-  check("blocked", lines, [inputs[0]], inputs);
+  check("blocked", lines, inputs, inputs);
   gate.resolve();
   await Promise.all(work);
   await finalizer.closeSession("queue");

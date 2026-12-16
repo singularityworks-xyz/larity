@@ -57,3 +57,9 @@ Run scripts/verification/services.sh to test the real local WebSocket with the p
 
 
 Commitments are copied from the live ledger into the sealed PostgreSQL manifest. The summary worker reads this durable copy after audio deletion. A delayed owner that recovers past the processing cutoff records a failed runtime without submitting unusable transcription jobs. Each batch checks the cutoff before requesting more audio. Cleanup always takes precedence at the deadline.
+
+## Transcript engine
+
+The owner writes each merged turn to PostgreSQL before notifying the pipeline and desktop. Turn IDs include the ownership generation. Corrections append revisions to the same ID. The worker reads the most recent revision per turn for speaker reconciliation and uses batch speech for final text. Redis still caches VAD state. Deploy the paired worker and realtime builds together on an idle stack. Roll back both together before starting more meetings.
+
+Streaming and batch use multilingual recognition. Speaker changes split a provider final at word boundaries. Map provider offsets to recorded samples on every socket, including gaps. Echo removal requires overlapping speech on opposite channels with matching words. Topic work may be skipped when the queue is full or a meeting closes. Measure the added database write on the render path under load. Run labeled multilingual and physical capture trials before approving release.

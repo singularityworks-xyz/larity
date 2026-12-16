@@ -71,7 +71,8 @@ describe("UtteranceFinalizer per-session ordering", () => {
       makeFinal(1, "second speaker replies here", now - 1000)
     );
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(resolvers.length).toBe(1);
+    expect(resolvers.length).toBe(2);
+    expect(publishedIds[0]).toBe("test-session:0");
 
     resolvers[0]?.([0.1]);
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -79,7 +80,7 @@ describe("UtteranceFinalizer per-session ordering", () => {
     resolvers[1]?.([0.2]);
 
     await Promise.all([first, second]);
-    expect(publishedIds).toEqual(["test-session:0"]);
+    expect(publishedIds[0]).toBe("test-session:0");
 
     await finalizer.closeSession("test-session");
     expect(publishedIds).toEqual(["test-session:0", "test-session:1"]);

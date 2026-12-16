@@ -7,7 +7,7 @@ const log = createSttLogger("session-manager");
 interface SessionConnection {
   close(): void | Promise<void>;
   preconnect?(): void;
-  sendAudio(audioBuffer: Buffer): void;
+  sendAudio(audioBuffer: Buffer, sequence?: number): void;
   setAudioStreamStart(serverAudioStartTs: number): void;
 }
 
@@ -90,7 +90,7 @@ export class SessionManager {
       if (sequence < next[channel]) {
         return;
       }
-      connection.sendAudio(audioBuffer);
+      connection.sendAudio(audioBuffer, sequence);
       next[channel] = sequence + 1;
       this.relayed.set(sessionId, next);
       return;
