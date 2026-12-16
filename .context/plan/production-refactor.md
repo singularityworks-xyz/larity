@@ -124,4 +124,17 @@ The realtime service always uses the live analyzer. Legacy comparison code remai
 
 ### Outstanding release evidence
 
-No production traffic is certified by these changes. The signed trial archives, approved cost and duration limits, real cohort results, blinded language scores, physical device checks, signed desktop builds, regional failover and wall-clock soak must come from the deployment environment. Keep capacity at zero until that evidence exists.
+No production traffic is certified by these changes. The signed trial archives, approved cost and duration limits, real cohort results, blinded language scores, physical device checks, signed desktop builds, regional failover and full-system soak must come from the deployment environment. Keep capacity at zero until that evidence exists.
+
+### Running the recording soak on compressed storage
+
+The default free-space check assumes uncompressed PCM. For a local Docker filesystem with transparent compression, first run a three-minute calibration with the same 100 meetings and inspect physical disk usage during the run. Check that the projected growth over four hours leaves more than 16 GiB free with ample room for metadata and other activity. Only then use the monitored fixture mode on an isolated stack.
+
+```sh
+SECONDS_TO_RUN=180 bash scripts/verification/services.sh capacity
+COMPRESSED_FIXTURE=1 SECONDS_TO_RUN=14400 bash scripts/verification/services.sh capacity
+```
+
+This option relies on filesystem compression of repetitive synthetic bytes. The recorder still sends and commits every PCM frame. Never use the measured compression ratio for real audio storage planning. The guard checks Docker free space every 15 seconds and aborts on a failed probe or insufficient space. Five-minute progress records show wall time, frame and delivery counts, scheduler delay and memory. Require a successful exit with a final result covering 90 million audio frames and 92,160,000,000 logical audio bytes. Keep the output free of tickets and recordings. The fixture stack is disposable.
+
+On 2026-12-16 the local transport and recording drill completed 14,400 seconds on Linux with Bun 1.3.14 and transparent Btrfs compression. All 47 five-minute checkpoints reported zero failures. The final record in .audit/capacity-loopback.jsonl covers all 100 sealed meetings and both channels. SQL segment lengths accounted for 92,160,000,000 logical PCM bytes. The drill read the last object from each channel of the first and last meetings. It did not read back every object. Docker removed the fixture stack after completion. Live model and regional performance remain unverified.

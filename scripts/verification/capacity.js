@@ -270,6 +270,18 @@ async function stream(active) {
         ws.send(encodeAudio(c, seq, Date.now(), pcm));
       }
     }
+    if (seq > 0 && seq % 9375 === 0) {
+      console.error(
+        JSON.stringify({
+          elapsedSeconds: Math.round((performance.now() - start) / 1000),
+          audioFrames: seq * meetings * 2,
+          deliveries,
+          failures,
+          maxLagMs: Math.ceil(maxLag),
+          rss: process.memoryUsage.rss(),
+        })
+      );
+    }
     if (seq % 64 === 0) {
       peakRss = Math.max(peakRss, process.memoryUsage.rss());
       const event = JSON.stringify({
@@ -283,6 +295,10 @@ async function stream(active) {
       rounds++;
     }
     assert.equal(failures, 0);
+  }
+  // Include the final 32 ms frame in the wall-clock window.
+  while (performance.now() - start < seconds * 1000) {
+    await sleep(Math.ceil(seconds * 1000 - (performance.now() - start)));
   }
   return { elapsed: performance.now() - start, rounds };
 }
@@ -352,6 +368,13 @@ async function verify(active, rounds, elapsed) {
     select: { manifest: true },
   });
   assert.equal(sealed.length, meetings);
+  const persisted = await prisma.recordingSegment.aggregate({
+    where: { objectKey: { not: null } },
+    _count: true,
+    _sum: { lengthSamples: true },
+  });
+  assert.equal(persisted._sum.lengthSamples, frames * meetings * 2 * 512);
+
   for (const row of sealed) {
     assert.deepEqual(row.manifest.finalSamples, [frames * 512, frames * 512]);
   }
@@ -367,7 +390,7 @@ async function verify(active, rounds, elapsed) {
     maxLag < 1500 && percentile(0.95) <= 800,
     "transport exceeded local fixture budgets"
   );
-  assert(elapsed >= seconds * 1000 - 100 && elapsed < seconds * 1050);
+  assert(elapsed >= seconds * 1000 && elapsed < seconds * 1050);
   console.log(
     JSON.stringify({
       profile: "loopback-stub-speech",
@@ -376,6 +399,8 @@ async function verify(active, rounds, elapsed) {
       seconds,
       elapsedMs: Math.round(elapsed),
       audioFrames: frames * 2 * meetings,
+      segments: persisted._count,
+      logicalPcmBytes: persisted._sum.lengthSamples * 2,
       vad: rounds * meetings * people,
       sharedDeliveries: rounds * meetings * people,
       drainMs,
