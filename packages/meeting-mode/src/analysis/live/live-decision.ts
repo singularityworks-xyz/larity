@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   EMBER_ENABLED,
   EMBER_MODEL,
+  EMBER_REASONING_EFFORT,
   GEMINI_API_KEY,
   GEMINI_TIER4_MODEL,
   GEMINI_TIER4_TIMEOUT_MS,
@@ -281,7 +282,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
               { role: "system", content: emberInstructions },
               { role: "user", content: prompt },
             ],
-            reasoning_effort: "minimal",
+            reasoning_effort: EMBER_REASONING_EFFORT,
             max_completion_tokens: 512,
             response_format: {
               type: "json_schema",

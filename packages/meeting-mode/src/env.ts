@@ -37,6 +37,7 @@ export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 export const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 export const EMBER_MODEL = "muse-ember-1.1";
+export const EMBER_REASONING_EFFORT = "minimal";
 export const EMBER_ENABLED = process.env.LIVE_AI_PROVIDER === "meta";
 export const META_API_KEY = process.env.META_API_KEY || "";
 export const META_BASE_URL = "https://api.meta.ai/v1";

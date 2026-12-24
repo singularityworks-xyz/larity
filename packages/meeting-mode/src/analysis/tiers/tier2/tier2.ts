@@ -4,6 +4,7 @@ import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/ch
 import type { ReasoningEffort } from "openai/resources/shared";
 import {
   EMBER_ENABLED,
+  EMBER_REASONING_EFFORT,
   GENERALCOMPUTE_API_KEY,
   GENERALCOMPUTE_BASE_URL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
@@ -39,6 +40,9 @@ export interface Tier2InvokeResult {
 type Tier2ChatRequest = ChatCompletionCreateParamsNonStreaming;
 
 function reasoningEffort(): ReasoningEffort {
+  if (EMBER_ENABLED) {
+    return EMBER_REASONING_EFFORT;
+  }
   const raw = TIER2_REASONING_EFFORT;
   if (
     raw === "none" ||
