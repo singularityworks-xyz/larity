@@ -457,12 +457,11 @@ export class DeepgramConnection {
     const { is_final, channel, start, duration } = result;
     const alternative = channel?.alternatives?.[0];
 
-    if (!alternative) {
-      return;
-    }
-
-    const transcript = alternative.transcript?.trim() || "";
-    if (!transcript) {
+    const transcript = alternative?.transcript?.trim();
+    if (!(alternative && transcript)) {
+      if (is_final && result.speech_final) {
+        await this.flushAccumulatedFinal();
+      }
       return;
     }
 

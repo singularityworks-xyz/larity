@@ -90,3 +90,40 @@ describe("UtteranceFinalizer per-session ordering", () => {
     ).toBe(2);
   });
 });
+
+test("prefetches once and uses only the exact finalized text", async () => {
+  const texts: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: () => Promise.resolve(0), publish: () => Promise.resolve(1) },
+    {
+      prefetchEmbedding: true,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: {
+          embed(text: string) {
+            texts.push(text);
+            return Promise.resolve([1]);
+          },
+        },
+      },
+    }
+  );
+  const final = makeFinal(0, "We will deliver on Friday.", Date.now());
+  const partial = { ...final, isFinal: false, type: "stt_partial" as const };
+  await finalizer.process(partial);
+  await finalizer.process(partial);
+  expect(texts).toEqual([final.transcript]);
+  await finalizer.process(final);
+  expect(texts).toHaveLength(1);
+  await finalizer.process(partial);
+  await finalizer.process({
+    ...final,
+    transcript: "We will not deliver on Friday.",
+  });
+  expect(texts).toEqual([
+    final.transcript,
+    final.transcript,
+    "We will not deliver on Friday.",
+  ]);
+  await finalizer.closeSession(final.sessionId);
+});

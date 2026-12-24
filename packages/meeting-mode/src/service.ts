@@ -16,11 +16,7 @@ import { CommitmentManager } from "./commitment/manager";
 import { ConstraintManager } from "./constraint/manager";
 import type { PreloadedContextPayload } from "./constraint/types";
 import { CostManager, hasPricingForModel } from "./cost/manager";
-import {
-  GEMINI_TIER4_MODEL,
-  GENERALCOMPUTE_TIER2_MODEL,
-  validateEnv,
-} from "./env";
+import { LIVE_CLASSIFIER_MODEL, LIVE_DECISION_MODEL, validateEnv } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
 import { rootLogger } from "./logger";
 import { SpeakerManager } from "./transcript/speakers/manager";
@@ -29,7 +25,7 @@ import { UtteranceFinalizer } from "./transcript/utterances/finalizer";
 const METRICS_DUMP_INTERVAL_MS = 30_000;
 
 function assertModelPricing(): void {
-  const models = [GENERALCOMPUTE_TIER2_MODEL, GEMINI_TIER4_MODEL];
+  const models = [LIVE_CLASSIFIER_MODEL, LIVE_DECISION_MODEL];
   for (const model of models) {
     if (!hasPricingForModel(model)) {
       throw new Error(

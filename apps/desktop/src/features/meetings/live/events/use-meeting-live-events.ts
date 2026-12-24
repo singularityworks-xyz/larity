@@ -24,12 +24,12 @@ import type {
 } from "../types";
 import { subscribeToMeetingEvents } from "./meeting-event-subscriptions";
 
-interface SystemEvent {
+export interface SystemEvent {
   code: string;
   eventId: string;
   message: string;
   severity: "info" | "warning" | "error";
-  source: "deepgram" | "generalcompute" | "gemini";
+  source: "deepgram" | "generalcompute" | "gemini" | "meta";
   timestamp: number;
 }
 

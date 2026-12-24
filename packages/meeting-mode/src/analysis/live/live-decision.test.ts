@@ -204,3 +204,55 @@ test("two unknown voices do not prove a client backtracked", () => {
     })
   ).toBeNull();
 });
+
+describe("Ember live evidence", () => {
+  const evaluate = async (
+    evidenceId: string,
+    alertType = "self_contradiction"
+  ) => {
+    const ctx = context();
+    let request = "";
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      invoke: (prompt) => {
+        request = prompt;
+        return Promise.resolve({
+          text: JSON.stringify({
+            alertType,
+            severity: "high",
+            confidence: 0.96,
+            evidenceId,
+          }),
+          promptTokens: 100,
+          completionTokens: 30,
+        });
+      },
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    return { request: JSON.parse(request), result };
+  };
+  test("keeps the current statement separate from historical risks and restores the prior speaker", async () => {
+    const { request, result } = await evaluate("1");
+    expect(request.CURRENT.text).toBe("We cannot deliver until June");
+    expect(request.history.map((row: { text: string }) => row.text)).toEqual([
+      "We promise delivery in May",
+    ]);
+    expect(result.response?.surfaceReason).toContain("delivery in May");
+    expect(result.response?.targetUserId).toBe("ada");
+    expect(result.promptTokens).toBe(100);
+  });
+  test("rejects current, noncanonical and unknown references for contradictions", async () => {
+    for (const id of ["0", "01", "1e0", "20", "-1", "utterance:s:0"]) {
+      expect((await evaluate(id)).result.response).toBeNull();
+    }
+  });
+  test("a prior utterance cannot authorize a policy warning", async () => {
+    expect(
+      (await evaluate("1", "policy_violation")).result.response
+    ).toBeNull();
+  });
+});

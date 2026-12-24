@@ -104,6 +104,26 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
 
   afterEach(() => unsubscribe());
 
+  test("empty endpoint delivers previously finalized speech exactly once", async () => {
+    const conn = new DeepgramConnection("test-session", 0);
+    const pending = conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    await pending;
+    socket.emit("message", { ...finalResult(0), speech_final: false });
+    const endpoint = {
+      ...finalResult(2),
+      channel: { alternatives: [{ transcript: "" }] },
+    };
+    socket.emit("message", endpoint);
+    socket.emit("message", endpoint);
+    await tick(10);
+    expect(published.map((item) => item.result.transcript)).toEqual([
+      "hello world today",
+    ]);
+  });
+
   test("first generation uses the client stream anchor plus dropped audio", async () => {
     const conn = new DeepgramConnection("test-session", 0);
     conn.setAudioStreamStart(1_000_000);
