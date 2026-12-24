@@ -54,6 +54,7 @@ export type UtterancePublishedHandler = (
 ) => Promise<void>;
 
 export class UtteranceFinalizer {
+  private readonly previewPending?: (turn: Utterance) => void;
   private readonly adaptive: boolean;
   private readonly prefetchEmbedding: boolean;
   private readonly previews = new Map<
@@ -98,6 +99,7 @@ export class UtteranceFinalizer {
   constructor(
     publisher: UtterancePublisher,
     options: {
+      previewPending?: (turn: Utterance) => void;
       adaptive?: boolean;
       prefetchEmbedding?: boolean;
       persist?: (turn: Utterance) => Promise<void>;
@@ -113,6 +115,7 @@ export class UtteranceFinalizer {
     } = {}
   ) {
     this.publisher = publisher;
+    this.previewPending = options.previewPending;
     this.adaptive = options.adaptive ?? EMBER_ENABLED;
     this.prefetchEmbedding =
       options.prefetchEmbedding ?? (EMBER_ENABLED && SPECULATIVE_ENABLED);
@@ -200,7 +203,19 @@ export class UtteranceFinalizer {
   async process(result: SttResult) {
     if (!result.isFinal) {
       const pending = this.mergers.get(result.sessionId)?.peekPending();
-      if (this.adaptive && pending && continuesPending(pending, result)) {
+      if (
+        this.adaptive &&
+        pending &&
+        continuesPending(
+          pending,
+          result,
+          this.previewPending
+            ? this.speakerIdentifiers
+                .get(result.sessionId)
+                ?.getSpeakerMapping(result.diarizationIndex)?.speaker
+            : undefined
+        )
+      ) {
         this.scheduleMergerGapFlush(result.sessionId, maxWindowMs);
       }
 
@@ -289,7 +304,13 @@ export class UtteranceFinalizer {
         if (this.mergers.get(sessionId)?.peekPending() === echo) {
           this.scheduleMergerGapFlush(
             sessionId,
-            this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+            this.adaptive
+              ? endpointWindow(
+                  result.transcript,
+                  wordCount,
+                  !!this.previewPending
+                )
+              : 0
           );
         } else {
           await this.publishUtterance(echo, { republish: "echo" });
@@ -336,7 +357,9 @@ export class UtteranceFinalizer {
 
     this.scheduleMergerGapFlush(
       sessionId,
-      this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+      this.adaptive
+        ? endpointWindow(result.transcript, wordCount, !!this.previewPending)
+        : 0
     );
 
     let ringBuffer = this.ringBuffers.get(sessionId);
@@ -347,8 +370,15 @@ export class UtteranceFinalizer {
     ringBuffer.push(pendingAfterPush ?? utterance);
 
     this.enqueueTopic(pendingAfterPush ?? utterance);
+    this.startPreview(pendingAfterPush ?? utterance, result.transcript);
   }
 
+  private startPreview(turn: Utterance, raw: string) {
+    // An unfinished fragment will likely merge. Don't pay for a second inference on its prefix.
+    if (this.previewPending && ENDS_WITH_PUNCTUATION.test(raw.trim())) {
+      this.previewPending(turn);
+    }
+  }
   private enqueueTopic(utterance: Utterance) {
     const { sessionId } = utterance;
     const queue = this.enrichment.get(sessionId) ?? {

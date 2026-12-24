@@ -16,7 +16,12 @@ import { CommitmentManager } from "./commitment/manager";
 import { ConstraintManager } from "./constraint/manager";
 import type { PreloadedContextPayload } from "./constraint/types";
 import { CostManager, hasPricingForModel } from "./cost/manager";
-import { LIVE_CLASSIFIER_MODEL, LIVE_DECISION_MODEL, validateEnv } from "./env";
+import {
+  LIVE_CLASSIFIER_MODEL,
+  LIVE_DECISION_MODEL,
+  LIVE_SPECULATIVE_REASONING,
+  validateEnv,
+} from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
 import { rootLogger } from "./logger";
 import { SpeakerManager } from "./transcript/speakers/manager";
@@ -96,6 +101,15 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
       hset: (key, field, value) => redisClient.hset(key, field, value),
     },
     {
+      previewPending: LIVE_SPECULATIVE_REASONING
+        ? (turn) => {
+            pipelineEngine
+              ?.previewDecision(turn, "pending")
+              .catch((error) =>
+                rootLogger.warn({ err: error }, "Live preview failed")
+              );
+          }
+        : undefined,
       generation: (id) => leaseFor(id).generation,
       persist: (turn) => {
         const lease = leaseFor(turn.sessionId);

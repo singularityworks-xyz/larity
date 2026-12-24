@@ -4,6 +4,14 @@ Set `LIVE_AI_PROVIDER=meta` and supply `META_API_KEY` to send both live decision
 
 With `SPECULATIVE_ENABLED=true`, the first partial starts loading session context. A punctuated partial can start one embedding per session at a time. Only an exact match with normalized final text reuses it. A revised transcript triggers fresh embedding. Only final speech can produce a warning. The decision request uses minimal reasoning, strict JSON and a 3.5 second abort deadline. A correct answer after two seconds still fails the latency objective.
 
+## Validate speculative reasoning
+
+With the Meta and speculation flags above, set `LIVE_SPECULATIVE_REASONING=true` to let Ember evaluate eligible punctuated partials and pending transcript turns. This sends provisional text to Meta and can incur extra charges. It is disabled by default. The trial also reserves 1.7 seconds for short monetary corrections instead of 1.35 seconds, overlapping that window with inference.
+
+The engine allows one in-flight preview per session and channel and spaces starts by at least 2.5 seconds. It checks the session budget before starting. Only an identified speaker qualifies. Final speech still passes the normal filters, retrieval and cost gates. Reuse requires matching speech timing, channel, exact Ember request, topic and underlying evidence IDs. Changed words, new evidence, a different speaker or an invalid result force fresh evaluation. A preview cannot publish, retract or update meeting state. A stalled speech endpoint can still delay publication.
+
+Compare the same clips with the new flag off and on. Keep endpointing, provider, reasoning effort and pacing fixed. Check `pipeline.preview_partial_started`, `pipeline.preview_pending_started`, the corresponding `_used` counters, `pipeline.preview_rejected` and `pipeline.preview_failed`. Count all attempts, including discarded requests. Separate timeouts without reported usage from known token totals. Record speech-end to WebSocket receipt, warnings before speech ends, misses and false warnings separately. Track `pipeline.live_queue_overflow_total` under load.
+
 ## Run the live check
 
 This opt-in check makes billable calls. Use a local checkout with dependencies installed, the generated Prisma client, Docker Compose, ffmpeg and Bun. Export `DEEPGRAM_API_KEY`, `META_API_KEY` and `GEMINI_API_KEY` through your secret manager. Use the [Open Speech Repository recording](https://www.voiptroubleshooter.com/open_speech/american/OSR_us_000_0010_8k.wav). The runner verifies the file digest before streaming it.

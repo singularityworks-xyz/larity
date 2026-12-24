@@ -13,9 +13,12 @@ export const SPECULATIVE_MAX_ENTRIES_PER_SESSION = Number.parseInt(
 export const SPECULATIVE_TTL_MS = 10_000;
 
 export interface PartialUtterance {
+  readonly channel?: number;
   readonly confidence: number;
+  readonly duration?: number;
   readonly sessionId: string;
   readonly speaker: SpeakerIdentity;
+  readonly startOffset?: number;
   readonly text: string;
   readonly timestamp: number;
 }

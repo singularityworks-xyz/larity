@@ -45,6 +45,7 @@ export interface LiveAnalyzer {
     input: Tier2Input,
     signal: AbortSignal
   ): Promise<LiveAnalysis>;
+  previewKey?(context: Tier4Context): string | undefined;
   readonly requiresClassification?: boolean;
 }
 

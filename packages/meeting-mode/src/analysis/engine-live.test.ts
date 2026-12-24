@@ -129,6 +129,7 @@ function fixture(
   const engine = new MeetingPipelineEngine({
     liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
+      previewKey: analyzer.previewKey,
       analyze: (context, input, signal) => {
         contexts.push(context);
         return analyzer.analyze(context, input, signal);
@@ -574,4 +575,108 @@ test("a personal retraction delivers only the ID on the original channel", async
   expect(messages[1]?.message).toBe(
     JSON.stringify({ type: "alert_retracted", id: alert.id })
   );
+});
+
+test("a preview cannot publish or commit and only an identical final reuses it", async () => {
+  const analyze = mock(async () => analysis());
+  const f = fixture({
+    analyze,
+    previewKey: (ctx) =>
+      JSON.stringify([
+        ctx.utterance,
+        ctx.speaker,
+        ctx.recentUtterances,
+        ctx.relevantConstraints,
+      ]),
+  });
+  const turn = {
+    ...utterance(0, "Give them a 28% discount without written approval."),
+    channel: 0,
+  };
+  await f.engine.previewDecision(turn, "partial");
+  expect(analyze).toHaveBeenCalledTimes(1);
+  expect(f.alerts).toHaveLength(0);
+  expect(f.commits).toHaveLength(0);
+  await f.engine.evaluateUtterance(turn);
+  expect(analyze).toHaveBeenCalledTimes(1);
+  expect(f.alerts).toHaveLength(1);
+  const next = {
+    ...utterance(2, "Authorize the 25% discount on this order."),
+    channel: 1,
+  };
+  await f.engine.previewDecision(next, "partial");
+  await f.engine.evaluateUtterance({
+    ...next,
+    text: "Do not authorize the 25% discount on this order.",
+  });
+  expect(analyze).toHaveBeenCalledTimes(3);
+});
+
+test("speculative requests obey session budget and stale requests cannot cross session closure", async () => {
+  const analyze = mock(async () => analysis());
+  const f = fixture({ analyze, previewKey: (ctx) => ctx.utterance });
+  const u = {
+    ...utterance(1, "Give a 25% discount to the client."),
+    channel: 0,
+  };
+  await f.engine.previewDecision(
+    { ...u, speaker: { ...u.speaker, userId: undefined } },
+    "partial"
+  );
+  expect(analyze).not.toHaveBeenCalled();
+  await Promise.all([
+    f.engine.previewDecision(u, "partial"),
+    f.engine.previewDecision(u, "partial"),
+  ]);
+  expect(analyze).toHaveBeenCalledTimes(1);
+  f.engine.closeSession(u.sessionId);
+  await f.engine.evaluateUtterance(u);
+  expect(analyze).toHaveBeenCalledTimes(2);
+  const over = fixture({ analyze, previewKey: (ctx) => ctx.utterance });
+  over.costManager.getSessionCost = async () => 1.9;
+  await over.engine.previewDecision(u, "partial");
+  expect(analyze).toHaveBeenCalledTimes(2);
+});
+
+test("failed preview falls back to an authoritative evaluation", async () => {
+  let calls = 0;
+  const f = fixture({
+    analyze: async () =>
+      ++calls === 1 ? { ...analysis(), response: null } : analysis(),
+    previewKey: (ctx) => ctx.utterance,
+  });
+  const u = {
+    ...utterance(1, "Give a 25% discount to the client."),
+    channel: 0,
+  };
+  await f.engine.previewDecision(u, "pending");
+  await f.engine.evaluateUtterance(u);
+  expect(calls).toBe(2);
+  expect(f.alerts).toHaveLength(1);
+});
+
+test("charge discarded previews as well as final calls, with no double charge on reuse", async () => {
+  const f = fixture({
+    analyze: async () => analysis(),
+    previewKey: (ctx) => ctx.utterance,
+  });
+  const cost = mock(async () => 0);
+  f.costManager.recordCost = cost;
+  const u = {
+    ...utterance(1, "Give a 25% discount to the client."),
+    channel: 0,
+  };
+  await f.engine.previewDecision(u, "pending");
+  await f.engine.evaluateUtterance(u);
+  expect(cost).toHaveBeenCalledTimes(1);
+  const next = {
+    ...utterance(2, "Give a 15% discount to the client."),
+    channel: 1,
+  };
+  await f.engine.previewDecision(next, "partial");
+  await f.engine.evaluateUtterance({
+    ...next,
+    text: "We cannot change the price today.",
+  });
+  expect(cost).toHaveBeenCalledTimes(3);
 });

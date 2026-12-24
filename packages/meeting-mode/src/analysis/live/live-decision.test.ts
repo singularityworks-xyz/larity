@@ -284,3 +284,30 @@ test("repair references resolve only to canonical earlier utterance IDs", async 
     expect(result.correctedUtteranceId).toBe(id === "1" ? "s:0" : undefined);
   }
 });
+
+test("an Ember preview binds the full prompt and the original evidence IDs", () => {
+  const analyzer = new LiveDecisionAnalyzer({
+    provider: "meta",
+    invoke: () => Promise.reject(new Error("unexpected request")),
+  });
+  const ctx = context();
+  const original = analyzer.previewKey(ctx);
+  expect(original).toBeDefined();
+  expect(analyzer.previewKey({ ...ctx, triggerUtteranceId: "final" })).toBe(
+    original
+  );
+  for (const change of [
+    { utterance: "We can deliver in June" },
+    { speaker: { ...ctx.speaker, userId: "bob" } },
+    { memoryStatus: "unavailable" as const },
+    {
+      recentUtterances: ctx.recentUtterances.map((u) => ({
+        ...u,
+        utteranceId: "new",
+      })),
+    },
+    { topicSummary: "Other project" },
+  ]) {
+    expect(analyzer.previewKey({ ...ctx, ...change })).not.toBe(original);
+  }
+});

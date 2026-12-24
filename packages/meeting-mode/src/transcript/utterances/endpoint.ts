@@ -1,5 +1,5 @@
 import type { SttResult } from "@larity/stt";
-import type { Utterance } from "./types";
+import type { SpeakerIdentity, Utterance } from "./types";
 
 const openClause =
   /(?:[,;:]|\b(?:and|but|unless|because|until|the|to|for|by|aur|lekin))$/iu;
@@ -11,7 +11,7 @@ export const repair =
 const terminal = /[.!?।]$/u;
 export const maxWindowMs = 8000;
 
-export function endpointWindow(text: string, words: number) {
+export function endpointWindow(text: string, words: number, preview = false) {
   const raw = text.trim();
   if (repair.test(raw) && terminal.test(raw)) {
     return 0;
@@ -20,7 +20,7 @@ export function endpointWindow(text: string, words: number) {
     return 1600;
   }
   if (words <= 12 && amount.test(raw)) {
-    return 1350;
+    return preview ? 1700 : 1350;
   }
   if (terminal.test(raw)) {
     return 0;
@@ -28,11 +28,15 @@ export function endpointWindow(text: string, words: number) {
   return promiseFragment.test(raw) ? 1650 : 650;
 }
 
-export function continuesPending(turn: Utterance, result: SttResult) {
+export function continuesPending(
+  turn: Utterance,
+  result: SttResult,
+  speaker?: SpeakerIdentity
+) {
   if (
     turn.channel !== result.channel ||
     result.diarizationIndex < 0 ||
-    !turn.speaker.diarizationIndices.includes(result.diarizationIndex)
+    !sameSource(turn, result.diarizationIndex, speaker)
   ) {
     return false;
   }
@@ -44,4 +48,16 @@ export function continuesPending(turn: Utterance, result: SttResult) {
     repair.test(result.transcript.trim()) ||
     openClause.test(turn.text.replace(terminal, ""))
   );
+}
+
+function sameSource(turn: Utterance, index: number, speaker?: SpeakerIdentity) {
+  if (speaker?.userId && turn.speaker.userId) {
+    return (
+      speaker.userId === turn.speaker.userId &&
+      speaker.type === turn.speaker.type &&
+      speaker.confidence > 0 &&
+      turn.speaker.confidence > 0
+    );
+  }
+  return turn.speaker.diarizationIndices.includes(index);
 }

@@ -396,6 +396,17 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       });
   }
 
+  previewKey(context: Tier4Context) {
+    if (!this.ember) {
+      return;
+    }
+    const evidence = evidenceFor(context);
+    return JSON.stringify([
+      emberPrompt(context, evidence),
+      evidence.map((e) => [e.id, e.speaker]),
+      context.topicId,
+    ]);
+  }
   async analyze(
     context: Tier4Context,
     _input: Tier2Input,

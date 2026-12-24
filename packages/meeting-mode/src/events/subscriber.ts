@@ -125,6 +125,9 @@ export function dispatchSpeculativePartial(
   const speaker = identifier.identifySpeaker(result.diarizationIndex, speechTs);
   pipelineEngine
     .evaluatePartial({
+      channel: result.channel,
+      startOffset: result.start,
+      duration: result.duration,
       confidence: result.confidence,
       sessionId: result.sessionId,
       speaker,

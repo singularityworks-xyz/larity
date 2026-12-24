@@ -192,3 +192,37 @@ test("only a contiguous same-channel speaker can extend a price correction", () 
   expect(endpointWindow("This is complete, but", 4)).toBeGreaterThan(0);
   expect(endpointWindow(turn.text, 3)).toBeGreaterThan(0);
 });
+
+test("allow a late repair cue on a new diarization index for the same verified identity", () => {
+  const speaker = {
+    ...createUnidentifiedSpeaker(0),
+    userId: "ada",
+    confidence: 1,
+  };
+  const turn = {
+    speaker,
+    sessionId: "s",
+    utteranceId: "s:1",
+    wordCount: 3,
+    mergedCount: 1,
+    text: "Apply 19% off.",
+    timestamp: 10,
+    startOffset: 0,
+    duration: 1,
+    channel: 0,
+    confidenceScore: 1,
+  };
+  const partial = {
+    ...makeFinal(1, "Sorry, I meant", 1010),
+    sessionId: "s",
+    start: 1.1,
+    isFinal: false,
+  };
+  expect(endpointWindow(turn.text, 3, true)).toBeGreaterThan(1409);
+  expect(
+    continuesPending(turn, partial, { ...speaker, diarizationIndices: [1] })
+  ).toBe(true);
+  expect(continuesPending(turn, partial, { ...speaker, userId: "bob" })).toBe(
+    false
+  );
+});

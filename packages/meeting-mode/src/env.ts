@@ -120,3 +120,8 @@ export function validateEnv(): void {
     }
   }
 }
+
+export const LIVE_SPECULATIVE_REASONING =
+  EMBER_ENABLED &&
+  SPECULATIVE_ENABLED &&
+  process.env.LIVE_SPECULATIVE_REASONING === "true";
