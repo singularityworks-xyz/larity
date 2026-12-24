@@ -1,7 +1,12 @@
 import type { SttResult } from "@larity/stt";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
-import { MERGE_GROUPING_MS, MERGE_PUBLISH_GAP_MS } from "../../env";
+import {
+  EMBER_ENABLED,
+  MERGE_GROUPING_MS,
+  MERGE_PUBLISH_GAP_MS,
+  SPECULATIVE_ENABLED,
+} from "../../env";
 import { topicChannel, utteranceChannel } from "../../events/channels";
 import { createMeetingModeLogger } from "../../logger";
 import { GoogleGenAIEmbedder } from "../../topic/embedder";
@@ -48,6 +53,11 @@ export type UtterancePublishedHandler = (
 ) => Promise<void>;
 
 export class UtteranceFinalizer {
+  private readonly prefetchEmbedding: boolean;
+  private readonly previews = new Map<
+    string,
+    { text: string; embedding: Promise<number[] | undefined> }
+  >();
   private readonly mergerGroupingMs: number;
   private readonly mergerPublishGapMs: number;
   private readonly enrichment = new Map<
@@ -86,6 +96,7 @@ export class UtteranceFinalizer {
   constructor(
     publisher: UtterancePublisher,
     options: {
+      prefetchEmbedding?: boolean;
       persist?: (turn: Utterance) => Promise<void>;
       generation?: (sessionId: string) => number;
       topicManager?: TopicManagerOptions;
@@ -99,6 +110,8 @@ export class UtteranceFinalizer {
     } = {}
   ) {
     this.publisher = publisher;
+    this.prefetchEmbedding =
+      options.prefetchEmbedding ?? (EMBER_ENABLED && SPECULATIVE_ENABLED);
     this.persist = options.persist;
     this.generation = options.generation;
     const legacyBoth = options.mergerGapMs;
@@ -181,11 +194,23 @@ export class UtteranceFinalizer {
   }
 
   async process(result: SttResult) {
-    if (result.isFinal) {
-      await this.enqueue(result.sessionId, () =>
-        this.processFinal(result.sessionId, result)
-      );
+    if (!result.isFinal) {
+      if (
+        this.prefetchEmbedding &&
+        !this.previews.has(result.sessionId) &&
+        ENDS_WITH_PUNCTUATION.test(result.transcript.trim())
+      ) {
+        const text = normalizePunctuation(result.transcript);
+        this.previews.set(result.sessionId, {
+          text,
+          embedding: this.embedder.embed(text).catch(() => undefined),
+        });
+      }
+      return;
     }
+    await this.enqueue(result.sessionId, () =>
+      this.processFinal(result.sessionId, result)
+    );
   }
 
   private enqueue(sessionId: string, work: () => Promise<void>) {
@@ -322,7 +347,14 @@ export class UtteranceFinalizer {
       return;
     }
     const _embedWallStart = PERF.now();
-    const embedOutcome = this.embedder.embed(utterance.text);
+    const preview = this.previews.get(sessionId);
+    this.previews.delete(sessionId);
+    const embedOutcome =
+      preview?.text === utterance.text
+        ? preview.embedding.then(
+            (vector) => vector ?? this.embedder.embed(utterance.text)
+          )
+        : this.embedder.embed(utterance.text);
     embedOutcome.then(
       () =>
         recordHistogram(
@@ -493,6 +525,7 @@ export class UtteranceFinalizer {
     await this.awaitPublishedHandlersForSession(sessionId);
     await drain?.();
 
+    this.previews.delete(sessionId);
     this.mergers.delete(sessionId);
     this.sequences.delete(sessionId);
     this.ringBuffers.delete(sessionId);

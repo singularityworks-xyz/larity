@@ -33,6 +33,12 @@ export LARITY_RELEASE=fixture
 "${stack[@]}" exec -T database psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE meeting_admission SET release='fixture', capacity=100"
 export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
+if [[ ${1:-} == ember ]]; then
+  export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=true REALTIME_PORT=0 LOG_LEVEL=warn NODE_ENV=test
+  export DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true
+  timeout -k 5 105 bun scripts/verification/ember.js "${2:?Pass the Open Speech Repository WAV path}"
+  exit
+fi
 if [[ ${1:-} == capacity ]]; then
   export MAX_CONNECTIONS="${MEETINGS:-100}" LOG_LEVEL=error REALTIME_PORT=0
   export SECONDS_TO_RUN="${SECONDS_TO_RUN:-32}"
