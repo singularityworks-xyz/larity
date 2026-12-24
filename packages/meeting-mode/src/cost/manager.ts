@@ -11,6 +11,7 @@ const MODEL_PRICING: Record<string, { inputRate: number; outputRate: number }> =
     "gemini-3.1-flash-lite": { inputRate: 0.25, outputRate: 1.5 },
     "gemini-3.5-flash-lite": { inputRate: 0.3, outputRate: 2.5 },
     "gemini-pro": { inputRate: 1.25, outputRate: 1.25 },
+    "muse-ember-1.1": { inputRate: 0.07, outputRate: 0.35 },
     "gpt-oss-120b": { inputRate: 0.21, outputRate: 0.79 },
     "openai/gpt-oss-120b": { inputRate: 0.21, outputRate: 0.79 },
     "gemini-2.5-flash": { inputRate: 0.3, outputRate: 2.5 },

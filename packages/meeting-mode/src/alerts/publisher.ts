@@ -1,15 +1,14 @@
 import { redisKeys } from "@larity/db/redis/keys";
-import type { Redis } from "ioredis";
 
 import type { Alert } from "./types";
 
 export interface AlertPublisherConfig {
-  redis: Redis;
+  redis: { publish(channel: string, message: string): Promise<number> };
   sessionId: string;
 }
 
 export class AlertPublisher {
-  private readonly redis: Redis;
+  private readonly redis: AlertPublisherConfig["redis"];
   private readonly sessionId: string;
 
   constructor(config: AlertPublisherConfig) {
@@ -17,7 +16,16 @@ export class AlertPublisher {
     this.sessionId = config.sessionId;
   }
 
-  async publish(alert: Alert): Promise<void> {
+  publish(alert: Alert): Promise<void> {
+    return this.deliver(alert, JSON.stringify({ ...alert, type: "alert" }));
+  }
+  retract(alert: Alert) {
+    return this.deliver(
+      alert,
+      JSON.stringify({ type: "alert_retracted", id: alert.id })
+    );
+  }
+  private async deliver(alert: Alert, payload: string) {
     const keys: string[] = [];
     if (alert.routing === "personal" || alert.routing === "both") {
       if (!alert.targetUserId) {
@@ -33,11 +41,15 @@ export class AlertPublisher {
     if (keys.length === 0) {
       throw new Error("Invalid alert routing");
     }
-    const payload = JSON.stringify({ ...alert, type: "alert" });
-    const deliveries = await Promise.all(
+
+    const deliveries = await Promise.allSettled(
       keys.map((key) => this.redis.publish(key, payload))
     );
-    if (deliveries.some((count) => count < 1)) {
+    if (
+      deliveries.some(
+        (result) => result.status === "rejected" || result.value < 1
+      )
+    ) {
       throw new Error("No realtime subscriber for alert");
     }
   }

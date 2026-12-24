@@ -1,7 +1,12 @@
 import type { SttResult } from "@larity/stt";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
-import { MERGE_GROUPING_MS, MERGE_PUBLISH_GAP_MS } from "../../env";
+import {
+  EMBER_ENABLED,
+  MERGE_GROUPING_MS,
+  MERGE_PUBLISH_GAP_MS,
+  SPECULATIVE_ENABLED,
+} from "../../env";
 import { topicChannel, utteranceChannel } from "../../events/channels";
 import { createMeetingModeLogger } from "../../logger";
 import { GoogleGenAIEmbedder } from "../../topic/embedder";
@@ -12,6 +17,7 @@ import {
 } from "../../topic/manager";
 import { isEcho } from "../echo";
 import type { SpeakerIdentifier } from "../speakers/identifier";
+import { continuesPending, endpointWindow, maxWindowMs } from "./endpoint";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
 import { createUnidentifiedSpeaker, type Utterance } from "./types";
@@ -48,6 +54,12 @@ export type UtterancePublishedHandler = (
 ) => Promise<void>;
 
 export class UtteranceFinalizer {
+  private readonly adaptive: boolean;
+  private readonly prefetchEmbedding: boolean;
+  private readonly previews = new Map<
+    string,
+    { text: string; embedding: Promise<number[] | undefined> }
+  >();
   private readonly mergerGroupingMs: number;
   private readonly mergerPublishGapMs: number;
   private readonly enrichment = new Map<
@@ -86,6 +98,8 @@ export class UtteranceFinalizer {
   constructor(
     publisher: UtterancePublisher,
     options: {
+      adaptive?: boolean;
+      prefetchEmbedding?: boolean;
       persist?: (turn: Utterance) => Promise<void>;
       generation?: (sessionId: string) => number;
       topicManager?: TopicManagerOptions;
@@ -99,6 +113,9 @@ export class UtteranceFinalizer {
     } = {}
   ) {
     this.publisher = publisher;
+    this.adaptive = options.adaptive ?? EMBER_ENABLED;
+    this.prefetchEmbedding =
+      options.prefetchEmbedding ?? (EMBER_ENABLED && SPECULATIVE_ENABLED);
     this.persist = options.persist;
     this.generation = options.generation;
     const legacyBoth = options.mergerGapMs;
@@ -181,11 +198,28 @@ export class UtteranceFinalizer {
   }
 
   async process(result: SttResult) {
-    if (result.isFinal) {
-      await this.enqueue(result.sessionId, () =>
-        this.processFinal(result.sessionId, result)
-      );
+    if (!result.isFinal) {
+      const pending = this.mergers.get(result.sessionId)?.peekPending();
+      if (this.adaptive && pending && continuesPending(pending, result)) {
+        this.scheduleMergerGapFlush(result.sessionId, maxWindowMs);
+      }
+
+      if (
+        this.prefetchEmbedding &&
+        !this.previews.has(result.sessionId) &&
+        ENDS_WITH_PUNCTUATION.test(result.transcript.trim())
+      ) {
+        const text = normalizePunctuation(result.transcript);
+        this.previews.set(result.sessionId, {
+          text,
+          embedding: this.embedder.embed(text).catch(() => undefined),
+        });
+      }
+      return;
     }
+    await this.enqueue(result.sessionId, () =>
+      this.processFinal(result.sessionId, result)
+    );
   }
 
   private enqueue(sessionId: string, work: () => Promise<void>) {
@@ -253,7 +287,10 @@ export class UtteranceFinalizer {
           confidenceScore: result.confidence,
         });
         if (this.mergers.get(sessionId)?.peekPending() === echo) {
-          this.scheduleMergerGapFlush(sessionId);
+          this.scheduleMergerGapFlush(
+            sessionId,
+            this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+          );
         } else {
           await this.publishUtterance(echo, { republish: "echo" });
         }
@@ -297,9 +334,10 @@ export class UtteranceFinalizer {
       this.publishTrack.delete(utterance.utteranceId);
     }
 
-    if (merger.hasPending()) {
-      this.scheduleMergerGapFlush(sessionId);
-    }
+    this.scheduleMergerGapFlush(
+      sessionId,
+      this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+    );
 
     let ringBuffer = this.ringBuffers.get(sessionId);
     if (!ringBuffer) {
@@ -308,10 +346,10 @@ export class UtteranceFinalizer {
     }
     ringBuffer.push(pendingAfterPush ?? utterance);
 
-    this.enqueueTopic(utterance, mergedAway);
+    this.enqueueTopic(pendingAfterPush ?? utterance);
   }
 
-  private enqueueTopic(utterance: Utterance, mergedAway: boolean) {
+  private enqueueTopic(utterance: Utterance) {
     const { sessionId } = utterance;
     const queue = this.enrichment.get(sessionId) ?? {
       tail: Promise.resolve(),
@@ -322,7 +360,14 @@ export class UtteranceFinalizer {
       return;
     }
     const _embedWallStart = PERF.now();
-    const embedOutcome = this.embedder.embed(utterance.text);
+    const preview = this.previews.get(sessionId);
+    this.previews.delete(sessionId);
+    const embedOutcome =
+      preview?.text === utterance.text
+        ? preview.embedding.then(
+            (vector) => vector ?? this.embedder.embed(utterance.text)
+          )
+        : this.embedder.embed(utterance.text);
     embedOutcome.then(
       () =>
         recordHistogram(
@@ -352,7 +397,7 @@ export class UtteranceFinalizer {
           return;
         }
         utterance.topicId = topicId;
-        if (!mergedAway) {
+        if (this.ringBuffers.get(sessionId)?.getAll().includes(utterance)) {
           await this.publishTopicDelta(
             sessionId,
             utterance.utteranceId,
@@ -493,6 +538,7 @@ export class UtteranceFinalizer {
     await this.awaitPublishedHandlersForSession(sessionId);
     await drain?.();
 
+    this.previews.delete(sessionId);
     this.mergers.delete(sessionId);
     this.sequences.delete(sessionId);
     this.ringBuffers.delete(sessionId);
@@ -546,7 +592,7 @@ export class UtteranceFinalizer {
    * past the pending audio end plus `mergerPublishGapMs` if no new final arrives — otherwise
    * pipeline and alerts lag one utterance behind realtime speech.
    */
-  private scheduleMergerGapFlush(sessionId: string): void {
+  private scheduleMergerGapFlush(sessionId: string, windowMs: number): void {
     const merger = this.mergers.get(sessionId);
     const pending = merger?.peekPending();
     if (!pending) {
@@ -555,15 +601,28 @@ export class UtteranceFinalizer {
 
     const pendingEndMs = pending.timestamp + pending.duration * 1000;
     const fireAt = pendingEndMs + this.mergerPublishGapMs;
-    const delayMs = Math.max(0, Math.ceil(fireAt - Date.now()));
+    const started =
+      this.publishTrack.get(pending.utteranceId)?.finalizeStartPerf ??
+      PERF.now();
+    const remaining = Math.max(0, maxWindowMs - (PERF.now() - started));
+    const base = Math.max(0, fireAt - Date.now());
+    const delayMs = Math.ceil(
+      this.adaptive ? Math.min(remaining, Math.max(base, windowMs)) : base
+    );
 
     this.clearMergerFlushTimer(sessionId);
 
     const handle = setTimeout(() => {
-      this.mergerFlushTimers.delete(sessionId);
-      const flush = this.enqueue(sessionId, () =>
-        this.flushMergerPendingAfterGap(sessionId)
-      ).catch((error) => {
+      const flush = this.enqueue(sessionId, async () => {
+        if (
+          this.mergerFlushTimers.get(sessionId) !== handle ||
+          merger?.peekPending() !== pending
+        ) {
+          return;
+        }
+        this.mergerFlushTimers.delete(sessionId);
+        await this.flushMergerPendingAfterGap(sessionId);
+      }).catch((error) => {
         log.error({ err: error, sessionId }, "Merger gap flush failed");
       });
       this.trackPublishedHandler(sessionId, flush);

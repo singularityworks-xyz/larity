@@ -1,3 +1,5 @@
+const syntheticPeriod = /([,;:])\.$/u;
+
 import { MERGE_GROUPING_MS } from "../../env";
 import type { Utterance } from "./types";
 
@@ -44,6 +46,13 @@ export class UtteranceMerger {
     if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
       return false;
     }
+    if (
+      prev.speaker.userId &&
+      next.speaker.userId &&
+      prev.speaker.userId !== next.speaker.userId
+    ) {
+      return false;
+    }
     if (prev.speaker.speakerId !== next.speaker.speakerId) {
       // Fallback: if speakerId differs because speaker identification
       // resolved between utterances (e.g. "spk_1" → "user123"), check
@@ -70,7 +79,7 @@ export class UtteranceMerger {
   }
 
   private merge(prev: Utterance, next: Utterance): Utterance {
-    const combinedText = `${prev.text.trimEnd()} ${next.text}`;
+    const combinedText = `${prev.text.trimEnd().replace(syntheticPeriod, "$1")} ${next.text}`;
 
     const totalWords = prev.wordCount + next.wordCount;
     const weightedConfidence =
@@ -98,7 +107,6 @@ export class UtteranceMerger {
       wordCount: totalWords,
       mergedCount: prev.mergedCount + next.mergedCount,
       topicId: prev.topicId,
-      embedding: prev.embedding,
     };
   }
 }

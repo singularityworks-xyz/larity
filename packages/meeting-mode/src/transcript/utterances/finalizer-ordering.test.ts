@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { SttResult } from "@larity/stt";
 import { getMetricsSnapshot, resetMetrics } from "../../analysis/metrics";
+import { continuesPending, endpointWindow } from "./endpoint";
 import { UtteranceFinalizer } from "./finalizer";
+import { createUnidentifiedSpeaker } from "./types";
 
 const resolvers: Array<(embedding: number[]) => void> = [];
 const finalizerDependencies = {
@@ -89,4 +91,104 @@ describe("UtteranceFinalizer per-session ordering", () => {
         ?.count
     ).toBe(2);
   });
+});
+
+test("prefetches once and uses only the exact finalized text", async () => {
+  const texts: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: () => Promise.resolve(0), publish: () => Promise.resolve(1) },
+    {
+      prefetchEmbedding: true,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: {
+          embed(text: string) {
+            texts.push(text);
+            return Promise.resolve([1]);
+          },
+        },
+      },
+    }
+  );
+  const final = makeFinal(0, "We will deliver on Friday.", Date.now());
+  const partial = { ...final, isFinal: false, type: "stt_partial" as const };
+  await finalizer.process(partial);
+  await finalizer.process(partial);
+  expect(texts).toEqual([final.transcript]);
+  await finalizer.process(final);
+  expect(texts).toHaveLength(1);
+  await finalizer.process(partial);
+  await finalizer.process({
+    ...final,
+    transcript: "We will not deliver on Friday.",
+  });
+  expect(texts).toEqual([
+    final.transcript,
+    final.transcript,
+    "We will deliver on Friday. We will not deliver on Friday.",
+  ]);
+  await finalizer.closeSession(final.sessionId);
+});
+
+test("a same-speaker repair remains one literal turn with a fresh embedding", async () => {
+  const texts: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: { embed: async (text: string) => [text.length] },
+      },
+    }
+  );
+  let length: number | undefined;
+  f.onUtterancePublished(async (u) => {
+    texts.push(u.text);
+    length = (await u.embeddingPromise)?.[0] ?? u.embedding?.[0];
+  });
+  const now = Date.now() - 2000;
+  await f.process(makeFinal(0, "Give them 25% off.", now));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(texts).toEqual([]);
+  await f.process({
+    ...makeFinal(0, "Sorry, I meant 5%.", now + 1200),
+    start: 1.2,
+  });
+  await f.closeSession("test-session");
+  expect(length).toBe(texts[0]?.length);
+  expect(texts).toEqual(["Give them 25% off. Sorry, I meant 5%."]);
+});
+
+test("only a contiguous same-channel speaker can extend a price correction", () => {
+  const turn = {
+    channel: 0,
+    sessionId: "test-session",
+    confidenceScore: 1,
+    duration: 1,
+    mergedCount: 1,
+    speaker: createUnidentifiedSpeaker(0),
+    startOffset: 0,
+    text: "Apply 17% off.",
+    timestamp: 10,
+    utteranceId: "a",
+    wordCount: 3,
+  };
+  const partial = {
+    ...makeFinal(0, "Sorry I meant", 1100),
+    isFinal: false,
+    start: 1.1,
+  };
+  expect(continuesPending(turn, partial)).toBe(true);
+  for (const change of [
+    { diarizationIndex: 1 },
+    { channel: 1 },
+    { start: 5 },
+    { transcript: "Next topic" },
+  ]) {
+    expect(continuesPending(turn, { ...partial, ...change })).toBe(false);
+  }
+  expect(endpointWindow("This is complete.", 3)).toBe(0);
+  expect(endpointWindow("This is complete, but", 4)).toBeGreaterThan(0);
+  expect(endpointWindow(turn.text, 3)).toBeGreaterThan(0);
 });

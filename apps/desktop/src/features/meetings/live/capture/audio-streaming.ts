@@ -717,7 +717,7 @@ function detectIncomingMessageType(
   if (dataType === "meeting_processed") {
     return "meeting_processed";
   }
-  if (dataType === "alert") {
+  if (dataType === "alert" || dataType === "alert_retracted") {
     return "alert";
   }
   if (

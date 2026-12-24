@@ -3,10 +3,13 @@ import OpenAI from "openai";
 import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
 import type { ReasoningEffort } from "openai/resources/shared";
 import {
+  EMBER_ENABLED,
   GENERALCOMPUTE_API_KEY,
   GENERALCOMPUTE_BASE_URL,
-  GENERALCOMPUTE_TIER2_MODEL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
+  LIVE_CLASSIFIER_MODEL,
+  META_API_KEY,
+  META_BASE_URL,
   TIER2_REASONING_EFFORT,
 } from "../../../env";
 import { createMeetingModeLogger } from "../../../logger";
@@ -20,6 +23,11 @@ import { tier2ClassificationSchema } from "../../types";
 
 const log = createMeetingModeLogger("tier2-classifier");
 
+const provider = EMBER_ENABLED ? "meta" : "generalcompute";
+const schemaErrorCode = EMBER_ENABLED
+  ? "META_SCHEMA_ERROR"
+  : "GENERALCOMPUTE_SCHEMA_ERROR";
+const providerErrorCode = EMBER_ENABLED ? "META_ERROR" : "GENERALCOMPUTE_ERROR";
 const TIER2_MAX_COMPLETION_TOKENS = 1024;
 
 export interface Tier2InvokeResult {
@@ -63,14 +71,13 @@ export class Tier2Classifier {
     if (options.invoke) {
       this.openai = undefined;
       this.invoke = options.invoke;
-    } else if (GENERALCOMPUTE_API_KEY) {
+    } else if (EMBER_ENABLED ? META_API_KEY : GENERALCOMPUTE_API_KEY) {
       this.openai = new OpenAI({
-        apiKey: GENERALCOMPUTE_API_KEY,
-        baseURL: GENERALCOMPUTE_BASE_URL,
+        apiKey: EMBER_ENABLED ? META_API_KEY : GENERALCOMPUTE_API_KEY,
+        baseURL: EMBER_ENABLED ? META_BASE_URL : GENERALCOMPUTE_BASE_URL,
         maxRetries: 0,
       });
-      this.invoke = (input, timeoutMs) =>
-        this.invokeGeneralComputeTier2(input, timeoutMs);
+      this.invoke = (input, timeoutMs) => this.invokeTier2(input, timeoutMs);
     } else {
       this.openai = undefined;
       this.invoke = async () => ({
@@ -101,9 +108,9 @@ export class Tier2Classifier {
         );
         if (sessionId) {
           publishSystemEvent(sessionId, {
-            source: "generalcompute",
+            source: provider,
             severity: "warning",
-            code: "GENERALCOMPUTE_SCHEMA_ERROR",
+            code: schemaErrorCode,
             message:
               "Fast classification returned an invalid response schema. Fallback rules applied.",
           }).catch(() => undefined);
@@ -132,9 +139,9 @@ export class Tier2Classifier {
       }
       if (sessionId) {
         publishSystemEvent(sessionId, {
-          source: "generalcompute",
+          source: provider,
           severity: "warning",
-          code: "GENERALCOMPUTE_ERROR",
+          code: providerErrorCode,
           message:
             "Fast classification engine is offline or timed out. Fallback rules applied.",
         }).catch(() => undefined);
@@ -150,12 +157,12 @@ export class Tier2Classifier {
     }
   }
 
-  private async invokeGeneralComputeTier2(
+  private async invokeTier2(
     input: Tier2Input,
     timeoutMs: number
   ): Promise<Tier2InvokeResult> {
     if (!this.openai) {
-      throw new Error("Tier2 General Compute client not initialized");
+      throw new Error("Tier2 client not initialized");
     }
 
     const request = buildTier2Request(input);
@@ -165,7 +172,7 @@ export class Tier2Classifier {
 
     const text = completion.choices[0]?.message?.content;
     if (!text?.trim()) {
-      throw new Error("General Compute tier2 returned empty content");
+      throw new Error("Tier 2 returned empty content");
     }
 
     return {
@@ -185,7 +192,7 @@ export class Tier2Classifier {
  */
 export function buildTier2Request(input: Tier2Input): Tier2ChatRequest {
   return {
-    model: GENERALCOMPUTE_TIER2_MODEL,
+    model: LIVE_CLASSIFIER_MODEL,
     messages: [
       { role: "system", content: TIER2_CLASSIFICATION_PROMPT },
       { role: "user", content: buildUserMessage(input) },

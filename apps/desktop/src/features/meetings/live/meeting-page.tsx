@@ -26,7 +26,10 @@ import { closeOverlayWindow } from "../overlay/window";
 import { AudioStreamingClient } from "./capture/audio-streaming";
 import { useAudioCapture } from "./capture/use-audio-capture";
 import { VadManager } from "./capture/vad";
-import { useMeetingLiveEvents } from "./events/use-meeting-live-events";
+import {
+  type SystemEvent,
+  useMeetingLiveEvents,
+} from "./events/use-meeting-live-events";
 import { MeetingHeader } from "./meeting-header";
 import { MeetingSidebar } from "./meeting-sidebar";
 import { NameConfigModal } from "./name-config-modal";
@@ -79,13 +82,11 @@ function getSystemEventBannerClass(
   return "rounded-[var(--radius-0)] border border-border bg-bg-elevated p-3 text-xs font-medium text-fg-muted flex items-start justify-between gap-2";
 }
 
-function getSystemEventSourceLabel(
-  source: "deepgram" | "generalcompute" | "gemini"
-): string {
+function getSystemEventSourceLabel(source: SystemEvent["source"]): string {
   if (source === "deepgram") {
     return "STT";
   }
-  if (source === "generalcompute") {
+  if (source === "generalcompute" || source === "meta") {
     return "AI Classifier";
   }
   return "AI Reasoner";
@@ -188,6 +189,7 @@ export function MeetingPage() {
     wsPartialMs,
   } = useMeetingLiveEvents({
     addAlert: alertQueue.addAlert,
+    retractAlert: alertQueue.retractAlert,
     sessionId,
     streamingClient,
     userId,

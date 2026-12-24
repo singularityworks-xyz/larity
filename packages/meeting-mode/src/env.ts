@@ -36,6 +36,10 @@ export const PIPELINE_TRACE_PRETTY_JSON =
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 export const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+export const EMBER_MODEL = "muse-ember-1.1";
+export const EMBER_ENABLED = process.env.LIVE_AI_PROVIDER === "meta";
+export const META_API_KEY = process.env.META_API_KEY || "";
+export const META_BASE_URL = "https://api.meta.ai/v1";
 export const GENERALCOMPUTE_API_KEY = process.env.GENERALCOMPUTE_API_KEY || "";
 export const GENERALCOMPUTE_BASE_URL =
   process.env.GENERALCOMPUTE_BASE_URL || "https://api.generalcompute.com/v1";
@@ -78,6 +82,13 @@ export const SPECULATIVE_ENABLED =
   process.env.SPECULATIVE_ENABLED === "true" ||
   process.env.SPECULATIVE_ENABLED === "1";
 
+export const LIVE_DECISION_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GEMINI_TIER4_MODEL;
+export const LIVE_CLASSIFIER_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GENERALCOMPUTE_TIER2_MODEL;
+
 export function validateEnv(): void {
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
@@ -94,7 +105,10 @@ export function validateEnv(): void {
       );
     }
   }
-  if (!GENERALCOMPUTE_API_KEY) {
+  if (EMBER_ENABLED && !META_API_KEY) {
+    throw new Error("META_API_KEY is required for LIVE_AI_PROVIDER=meta");
+  }
+  if (!(EMBER_ENABLED || GENERALCOMPUTE_API_KEY)) {
     if (isDev) {
       console.warn(
         "[meeting-mode] GENERALCOMPUTE_API_KEY not set — Tier 2 classification disabled"
