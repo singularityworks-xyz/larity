@@ -41,6 +41,7 @@ interface IdentityGuess {
 
 interface UseMeetingLiveEventsOptions {
   addAlert: (alert: MeetingAlert) => void;
+  retractAlert: (id: string) => void;
   sessionId: string;
   streamingClient: AudioStreamingClient;
   userId: string;
@@ -98,6 +99,7 @@ function upsertSystemEvent(
 
 export function useMeetingLiveEvents({
   addAlert,
+  retractAlert,
   sessionId,
   streamingClient,
   userId,
@@ -129,6 +131,8 @@ export function useMeetingLiveEvents({
     final: [],
     partial: [],
   });
+  const retractRef = useRef(retractAlert);
+  retractRef.current = retractAlert;
   const addAlertRef = useRef(addAlert);
   addAlertRef.current = addAlert;
 
@@ -336,6 +340,17 @@ export function useMeetingLiveEvents({
           ]);
         },
         alert: (data) => {
+          if (data.type === "alert_retracted" && typeof data.id === "string") {
+            retractRef.current(data.id);
+            emitTo("meeting-overlay", "overlay-data", {
+              type: "alert_retracted",
+              payload: { id: data.id },
+            }).catch((error) =>
+              console.warn("overlay retraction failed", error)
+            );
+            return;
+          }
+
           const alert = mapBackendAlertToMeetingAlert(data);
           if (alert) {
             addAlertRef.current(alert);

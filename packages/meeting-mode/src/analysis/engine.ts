@@ -29,9 +29,10 @@ import {
 } from "./evaluation-gates";
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import { LiveCommitOrder } from "./live/commit-order";
-import type { LiveAnalyzer } from "./live/live-analyzer";
+import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
+import { LiveRevisions, replaces } from "./live/revisions";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
 import { SpeakerStateTracker } from "./speaker-state/tracker";
@@ -111,6 +112,7 @@ export class MeetingPipelineEngine {
   private readonly evaluationDepth = new Map<string, number>();
   private readonly liveAnalyzer?: LiveAnalyzer;
   private readonly liveScheduler: LiveEvaluationScheduler;
+  private readonly revisions = new Map<string, LiveRevisions>();
   private readonly liveCommitOrder = new LiveCommitOrder();
   private readonly sessionControllers = new Map<string, AbortController>();
   private readonly hydrationTasks = new Map<string, Promise<void>>();
@@ -526,6 +528,8 @@ export class MeetingPipelineEngine {
       return emptyResult();
     }
 
+    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
+    this.revisions.set(sessionId, revisions);
     // Capture history before inference; a slow request must not see later speech.
     const recentUtterances = this.finalizer
       .getRecentUtterancesChronological(sessionId, {
@@ -535,6 +539,7 @@ export class MeetingPipelineEngine {
       .filter(
         (u) =>
           u.utteranceId !== utterance.utteranceId &&
+          !revisions.superseded(u.utteranceId) &&
           u.timestamp <= utterance.timestamp
       )
       .map((u) => ({ ...u, speaker: { ...u.speaker } }));
@@ -606,6 +611,7 @@ export class MeetingPipelineEngine {
           .filter(
             (c) =>
               c.utteranceId !== utterance.utteranceId &&
+              !revisions.superseded(c.utteranceId) &&
               c.timestamp <= utterance.timestamp
           ),
         allConstraints: this.constraintManager.getAll(sessionId),
@@ -646,7 +652,17 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
+      await this.retractCorrection(
+        revisions,
+        utterance,
+        recentUtterances.at(-1),
+        analysis
+      );
+      if (signal.aborted) {
+        return emptyResult();
+      }
       const surfaced = await this.publishLiveAlert(
+        revisions,
         utterance,
         analysis.response,
         queuedAtMs
@@ -706,7 +722,25 @@ export class MeetingPipelineEngine {
     });
   }
 
+  private async retractCorrection(
+    revisions: LiveRevisions,
+    utterance: Utterance,
+    prior: Utterance | undefined,
+    analysis: LiveAnalysis
+  ) {
+    if (
+      prior &&
+      this.tier4Alerts &&
+      analysis.correctedUtteranceId === prior.utteranceId &&
+      replaces(utterance, prior)
+    ) {
+      await revisions
+        .retract(this.tier4Alerts, prior)
+        .catch((error) => log.warn({ err: error }, "Live retraction failed"));
+    }
+  }
   private async publishLiveAlert(
+    revisions: LiveRevisions,
     utterance: Utterance,
     response: Tier4Response | null,
     queuedAtMs?: number
@@ -724,7 +758,11 @@ export class MeetingPipelineEngine {
       return false;
     }
     try {
-      await this.tier4Alerts.publish(utterance.sessionId, alert);
+      if (
+        !(await revisions.publish(this.tier4Alerts, utterance.sessionId, alert))
+      ) {
+        return false;
+      }
       if (queuedAtMs !== undefined) {
         recordHistogram(
           "pipeline.utterance_to_alert_ms",
@@ -874,6 +912,8 @@ export class MeetingPipelineEngine {
     this.sessionControllers.delete(sessionId);
     this.hydrationTasks.delete(sessionId);
     this.liveScheduler.closeSession(sessionId);
+    this.revisions.get(sessionId)?.close();
+    this.revisions.delete(sessionId);
     this.liveCommitOrder.closeSession(sessionId);
     this.preFilter.closeSession(sessionId);
     this.costManager

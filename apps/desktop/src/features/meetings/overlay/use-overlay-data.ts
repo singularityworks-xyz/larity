@@ -89,12 +89,19 @@ export function useOverlayData() {
     [alertQueue]
   );
 
+  const retractRef = useRef(alertQueue.retractAlert);
+  retractRef.current = alertQueue.retractAlert;
   const addAlertRef = useRef(alertQueue.addAlert);
   addAlertRef.current = alertQueue.addAlert;
 
   const seenCommitmentIdsRef = useRef(new Set<string>());
 
   useEffect(() => {
+    function handleRetraction(payload?: Record<string, unknown>) {
+      if (typeof payload?.id === "string") {
+        retractRef.current(payload.id);
+      }
+    }
     function handleAlert(payload: Record<string, unknown> | undefined): void {
       if (!payload) {
         return;
@@ -190,6 +197,9 @@ export function useOverlayData() {
       }
 
       switch (type) {
+        case "alert_retracted":
+          handleRetraction(payload);
+          break;
         case "alert":
           handleAlert(payload);
           break;

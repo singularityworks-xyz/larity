@@ -189,6 +189,7 @@ export function MeetingPage() {
     wsPartialMs,
   } = useMeetingLiveEvents({
     addAlert: alertQueue.addAlert,
+    retractAlert: alertQueue.retractAlert,
     sessionId,
     streamingClient,
     userId,

@@ -256,3 +256,31 @@ describe("Ember live evidence", () => {
     ).toBeNull();
   });
 });
+
+test("repair references resolve only to canonical earlier utterance IDs", async () => {
+  for (const id of ["1", "01", "0", "2", "1e0", null]) {
+    const ctx = context();
+    ctx.utterance = "Sorry, I meant 8%.";
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      invoke: () =>
+        Promise.resolve({
+          text: JSON.stringify({
+            alertType: "none",
+            severity: "low",
+            confidence: 1,
+            evidenceId: null,
+            corrects: id,
+          }),
+          promptTokens: 1,
+          completionTokens: 1,
+        }),
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    expect(result.correctedUtteranceId).toBe(id === "1" ? "s:0" : undefined);
+  }
+});

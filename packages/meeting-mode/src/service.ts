@@ -145,6 +145,9 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     tier2: new Tier2Classifier(),
     liveAnalyzer: new LiveDecisionAnalyzer(),
     tier4Alerts: {
+      retract: async (sessionId, alert) => {
+        await alertPublisherCache.get(sessionId)?.retract(alert);
+      },
       publish: async (sessionId: string, alert: Alert) => {
         let pub = alertPublisherCache.get(sessionId);
         if (!pub) {

@@ -22,6 +22,7 @@ import type {
 
 export interface Tier4AlertsPublisher {
   publish(sessionId: string, alert: Alert): Promise<void>;
+  retract?(sessionId: string, alert: Alert): Promise<void>;
 }
 
 export interface PipelineFinalizerAdapter {
