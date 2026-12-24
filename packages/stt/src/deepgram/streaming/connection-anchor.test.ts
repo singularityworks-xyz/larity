@@ -128,7 +128,7 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     const conn = new DeepgramConnection("test-session", 0);
     conn.setAudioStreamStart(1_000_000);
 
-    const pendings = Array.from({ length: 70 }, () =>
+    const pendings = Array.from({ length: 262 }, () =>
       conn.sendAudio(Buffer.alloc(1024))
     );
     await tick(10);

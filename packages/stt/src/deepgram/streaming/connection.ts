@@ -107,6 +107,8 @@ export class DeepgramConnection {
   private samples = new SampleClock();
   private readonly pendingFrames: { pcm: Buffer; sequence?: number }[] = [];
   private static readonly MAX_PENDING_FRAMES = 64;
+  // Eight seconds of 32 ms PCM at cold start. Keep the shorter reconnect backlog.
+  private static readonly STARTUP_FRAMES = 256;
 
   /**
    * Monotonic generation of the live socket. Incremented every time the
@@ -328,7 +330,10 @@ export class DeepgramConnection {
     if (this.genFirstEnqueueMs === 0) {
       this.genFirstEnqueueMs = Date.now();
     }
-    if (this.pendingFrames.length >= DeepgramConnection.MAX_PENDING_FRAMES) {
+    const capacity = this.hasOpened
+      ? DeepgramConnection.MAX_PENDING_FRAMES
+      : DeepgramConnection.STARTUP_FRAMES;
+    while (this.pendingFrames.length >= capacity) {
       const dropped = this.pendingFrames.shift();
       const droppedBytes = dropped?.pcm.length ?? 0;
       this.droppedBytesCurrentGen += droppedBytes;

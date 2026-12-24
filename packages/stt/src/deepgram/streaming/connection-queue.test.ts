@@ -82,9 +82,22 @@ describe("DeepgramConnection pre-connect queue", () => {
     resetMetrics();
   });
 
+  test("keeps the opening words across a 5.86 second cold handshake", async () => {
+    const conn = new DeepgramConnection("cold-start", 0);
+    for (let index = 0; index < 183; index++) {
+      conn.sendAudio(Buffer.alloc(1024, index));
+    }
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    expect(
+      socket.sentMedia.map((frame) => new Uint8Array(frame as ArrayBuffer)[0])
+    ).toEqual(Array.from({ length: 183 }, (_, index) => index));
+  });
+
   test("frames arriving during the handshake are delivered in order", async () => {
     const conn = new DeepgramConnection("test-session", 0);
-    const frames = Array.from({ length: 70 }, (_, i) =>
+    const frames = Array.from({ length: 262 }, (_, i) =>
       Buffer.alloc(1024, i % 256)
     );
     const pendings = frames.map((frame) => conn.sendAudio(frame));
@@ -97,11 +110,11 @@ describe("DeepgramConnection pre-connect queue", () => {
     socket.emit("open");
     await Promise.all(pendings);
 
-    expect(socket.sentMedia.length).toBe(64);
+    expect(socket.sentMedia.length).toBe(256);
     const firstByte = (entry: unknown): number =>
       new Uint8Array(entry as ArrayBuffer)[0] ?? -1;
     expect(firstByte(socket.sentMedia[0])).toBe(6);
-    expect(firstByte(socket.sentMedia[63])).toBe(69);
+    expect(firstByte(socket.sentMedia[255])).toBe(5);
     expect(
       getMetricsSnapshot().counters["ingest.frames_dropped_connecting_total"]
     ).toBe(6);
