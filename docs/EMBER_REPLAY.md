@@ -2,7 +2,7 @@
 
 Set `LIVE_AI_PROVIDER=meta` and supply `META_API_KEY` to send both live decisions and parallel classification to Muse Ember 1.1. Leaving the selector unset preserves the existing provider routing. Gemini still handles embeddings and other tasks outside these two requests. Review data handling before enabling a new provider for real meetings.
 
-With `SPECULATIVE_ENABLED=true`, the first partial starts loading session context. A punctuated partial can start one embedding per session at a time. Only an exact match with normalized final text reuses it. A revised transcript triggers fresh embedding. Only final speech can produce a warning. Both Ember requests use `minimal` reasoning and strict JSON. The decision deadline is 3.5 seconds. `TIER2_REASONING_EFFORT` applies only to General Compute. A correct answer after two seconds still fails the latency objective.
+With `SPECULATIVE_ENABLED=true`, the first partial starts loading session context. A punctuated partial can start one embedding per session at a time. Only an exact match with normalized final text reuses it. A revised transcript triggers fresh embedding. Only final speech can produce a warning. The decision request uses minimal reasoning, strict JSON and a 3.5 second abort deadline. A correct answer after two seconds still fails the latency objective.
 
 ## Run the live check
 

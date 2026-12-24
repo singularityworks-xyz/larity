@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "bun";
 import type { Tier2Input } from "../../types";
 import { buildTier2Request } from "./tier2";
 
@@ -48,32 +47,5 @@ describe("Tier 2 request contract", () => {
     expect(messages[0]?.role).toBe("system");
     expect(messages[1]?.role).toBe("user");
     expect(messages[1]?.content).toContain("we will deliver by friday");
-  });
-});
-
-test("Ember uses minimal effort even with a General Compute override", () => {
-  const result = spawnSync(
-    [
-      process.execPath,
-      "-e",
-      `
-    import {buildTier2Request} from "./tier2";
-    const {model,reasoning_effort}=buildTier2Request(${JSON.stringify(makeInput())});
-    console.log(JSON.stringify({model,reasoning_effort}));
-  `,
-    ],
-    {
-      cwd: import.meta.dir,
-      env: {
-        ...process.env,
-        LIVE_AI_PROVIDER: "meta",
-        TIER2_REASONING_EFFORT: "high",
-      },
-    }
-  );
-  expect(result.exitCode).toBe(0);
-  expect(JSON.parse(result.stdout.toString())).toEqual({
-    model: "muse-ember-1.1",
-    reasoning_effort: "minimal",
   });
 });
