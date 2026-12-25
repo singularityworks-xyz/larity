@@ -121,7 +121,21 @@ export function validateEnv(): void {
   }
 }
 
-export const LIVE_SPECULATIVE_REASONING =
-  EMBER_ENABLED &&
-  SPECULATIVE_ENABLED &&
-  process.env.LIVE_SPECULATIVE_REASONING === "true";
+export function livePreviewMode(
+  ember: boolean,
+  enabled: boolean,
+  setting?: string
+) {
+  if (!(ember && enabled)) {
+    return "off";
+  }
+  if (setting === "true") {
+    return "full";
+  }
+  return setting === "pending" ? "pending" : "off";
+}
+export const LIVE_PREVIEW_MODE = livePreviewMode(
+  EMBER_ENABLED,
+  SPECULATIVE_ENABLED,
+  process.env.LIVE_SPECULATIVE_REASONING
+);

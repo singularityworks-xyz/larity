@@ -7,7 +7,7 @@ import {
   LIVE_CLASSIFIER_MODEL,
   LIVE_DECISION_MODEL,
   LIVE_PIPELINE_CONCURRENCY,
-  LIVE_SPECULATIVE_REASONING,
+  LIVE_PREVIEW_MODE,
 } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { TopicState } from "../topic/types";
@@ -919,7 +919,7 @@ export class MeetingPipelineEngine {
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {
     if (this.liveAnalyzer) {
-      if (LIVE_SPECULATIVE_REASONING && candidate(partial.text, "partial")) {
+      if (LIVE_PREVIEW_MODE === "full" && candidate(partial.text, "partial")) {
         await this.previewDecision(
           {
             ...partial,

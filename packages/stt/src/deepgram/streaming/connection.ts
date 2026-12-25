@@ -1,5 +1,6 @@
 import { publishSystemEvent } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import { STT_CLAUSE_BOUNDARIES } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
@@ -119,9 +120,15 @@ export class DeepgramConnection {
    * `isConnecting` under the live connection and corrupt relay state.
    */
   private connectionGeneration = 0;
+  private readonly clauseBoundaries: boolean;
 
-  constructor(sessionId: string, logicalChannel = 0) {
+  constructor(
+    sessionId: string,
+    logicalChannel = 0,
+    clauseBoundaries = STT_CLAUSE_BOUNDARIES
+  ) {
     this.sessionId = sessionId;
+    this.clauseBoundaries = clauseBoundaries;
     this.logicalChannel = logicalChannel;
   }
 
@@ -516,13 +523,28 @@ export class DeepgramConnection {
         diarizationIndex,
         confidence: alternative.confidence || 0,
       });
-      if (result.speech_final || i < turns.length - 1) {
+      if (
+        result.speech_final ||
+        i < turns.length - 1 ||
+        this.hasClauseBoundary()
+      ) {
         deliveries.push(this.flushAccumulatedFinal());
       }
     }
     await Promise.all(deliveries);
   }
 
+  private hasClauseBoundary() {
+    if (!this.clauseBoundaries) {
+      return false;
+    }
+    const boundary = this.transcript.boundary();
+    if (!boundary) {
+      return false;
+    }
+    incrementCounter(`stt.clause_${boundary}_total`);
+    return true;
+  }
   private async publishTranscript(result: SttResult): Promise<void> {
     const channel = result.isFinal
       ? redisKeys.meetingSttFinal(result.sessionId)

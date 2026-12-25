@@ -4,6 +4,7 @@ import {
   GENERALCOMPUTE_BASE_URL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
   LIVE_PIPELINE_CONCURRENCY,
+  livePreviewMode,
   MERGE_GROUPING_MS,
   MERGE_PUBLISH_GAP_MS,
   PIPELINE_TRACE_PRETTY_JSON,
@@ -44,4 +45,13 @@ describe("meeting-mode env defaults", () => {
     expect(process.env.GEMINI_TIER4_MODEL).toBeUndefined();
     expect(GEMINI_TIER4_MODEL).toBe("gemini-3.5-flash-lite");
   });
+});
+
+test("pending-only reasoning preserves the original full mode and stays opt-in", () => {
+  expect(livePreviewMode(true, true, "pending")).toBe("pending");
+  expect(livePreviewMode(true, true, "true")).toBe("full");
+  expect(livePreviewMode(true, true)).toBe("off");
+  expect(livePreviewMode(true, true, "partial")).toBe("off");
+  expect(livePreviewMode(false, true, "pending")).toBe("off");
+  expect(livePreviewMode(true, false, "pending")).toBe("off");
 });

@@ -1,3 +1,7 @@
+const endsSentence = /[.!?।。！？]["’”')\]]*$/u;
+const openTail =
+  /(?:[,;:]|\b(?:and|or|if|unless|until|because|but|before|the|to|aur|lekin))\.?$/iu;
+const whitespace = /\s+/u;
 interface Segment {
   confidence: number;
   diarizationIndex: number;
@@ -35,6 +39,26 @@ export class TranscriptAccumulator {
     return this.text;
   }
 
+  // Only inspect provider-final segments. Interims are revisable and never trigger a flush.
+  boundary(): "sentence" | "duration" | undefined {
+    if (!this.count) {
+      return;
+    }
+    const elapsed = this.end - this.start;
+    const text = this.text.trim();
+    if (
+      elapsed >= 2 &&
+      endsSentence.test(text) &&
+      !openTail.test(text) &&
+      text.split(whitespace).length >= 5
+    ) {
+      return "sentence";
+    }
+    // Defer an unfinished qualifier to the next confirmed segment, until at least 14 seconds.
+    if (elapsed >= 10 && (!openTail.test(text) || elapsed >= 14)) {
+      return "duration";
+    }
+  }
   partialText(text: string): string {
     return this.text && !text.startsWith(this.text)
       ? `${this.text} ${text}`

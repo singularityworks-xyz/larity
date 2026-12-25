@@ -9,6 +9,8 @@ export const MAX_CONNECTIONS = Number.parseInt(
 
 export const LOG_LEVEL = process.env.LOG_LEVEL || "info";
 
+export const STT_CLAUSE_BOUNDARIES =
+  process.env.STT_CLAUSE_BOUNDARIES === "true";
 export const DEEPGRAM_ENDPOINTING_MS =
   process.env.DEEPGRAM_ENDPOINTING_MS || "450";
 export const DEEPGRAM_UTTERANCE_END_MS =

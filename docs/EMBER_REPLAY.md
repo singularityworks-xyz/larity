@@ -12,6 +12,14 @@ The engine allows one in-flight preview per session and channel and spaces start
 
 Compare the same clips with the new flag off and on. Keep endpointing, provider, reasoning effort and pacing fixed. Check `pipeline.preview_partial_started`, `pipeline.preview_pending_started`, the corresponding `_used` counters, `pipeline.preview_rejected` and `pipeline.preview_failed`. Count all attempts, including discarded requests. Separate timeouts without reported usage from known token totals. Record speech-end to WebSocket receipt, warnings before speech ends, misses and false warnings separately. Track `pipeline.live_queue_overflow_total` under load.
 
+## Trial with pending turns and continuous speech
+
+Set `LIVE_SPECULATIVE_REASONING=pending` to skip raw partial reasoning while retaining pending-turn inference and final validation. Keep `LIVE_AI_PROVIDER=meta` and `SPECULATIVE_ENABLED=true`. Partial embedding prefetch remains active. The previous `true` setting still enables both reasoning paths.
+
+Separately, `STT_CLAUSE_BOUNDARIES=true` lets the STT worker emit a confirmed segment before a pause. This opt-in setting affects every session on that worker. The worker looks for sentence punctuation after at least two seconds and five words. If speech continues, it checks for a boundary after ten seconds of accumulated audio and lets an unfinished qualifier run to fourteen seconds. Checks happen on provider-final segments only. These durations are thresholds, not deadlines. Interim text alone never triggers a turn. The downstream merger can still combine adjacent turns.
+
+Set both options for the hybrid trial. Verify `stt.clause_sentence_total` and `stt.clause_duration_total` in the STT metrics. Confirm zero starts for `pipeline.preview_partial_started` and inspect pending-turn reuse. Compare against full previews with STT clause detection off. Use both separated clips and uninterrupted audio to check for false alerts on repaired claims and missed risks in combined turns.
+
 ## Run the live check
 
 This opt-in check makes billable calls. Use a local checkout with dependencies installed, the generated Prisma client, Docker Compose, ffmpeg and Bun. Export `DEEPGRAM_API_KEY`, `META_API_KEY` and `GEMINI_API_KEY` through your secret manager. Use the [Open Speech Repository recording](https://www.voiptroubleshooter.com/open_speech/american/OSR_us_000_0010_8k.wav). The runner verifies the file digest before streaming it.

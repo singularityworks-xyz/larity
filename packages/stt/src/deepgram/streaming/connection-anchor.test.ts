@@ -104,6 +104,41 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
 
   afterEach(() => unsubscribe());
 
+  test("clause mode only emits confirmed words, once, before an endpoint", async () => {
+    const conn = new DeepgramConnection("test-session", 0, true);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    await tick(10);
+    const result = {
+      ...finalResult(0, 4),
+      speech_final: false,
+      channel: {
+        alternatives: [
+          {
+            confidence: 1,
+            transcript: "We are releasing the design tomorrow.",
+          },
+        ],
+      },
+    };
+    socket.emit("message", { ...result, is_final: false });
+    await tick(5);
+    expect(published.filter((item) => item.result.isFinal)).toHaveLength(0);
+    socket.emit("message", result);
+    await tick(5);
+    expect(published.filter((item) => item.result.isFinal)).toHaveLength(1);
+    socket.emit("message", { type: "UtteranceEnd" });
+    socket.emit("message", finalResult(4));
+    await tick(5);
+    expect(
+      published
+        .filter((item) => item.result.isFinal)
+        .map((item) => item.result.transcript)
+    ).toEqual(["We are releasing the design tomorrow.", "hello world today"]);
+  });
+
   test("empty endpoint delivers previously finalized speech exactly once", async () => {
     const conn = new DeepgramConnection("test-session", 0);
     const pending = conn.sendAudio(Buffer.alloc(1024));

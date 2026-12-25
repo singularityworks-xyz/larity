@@ -19,7 +19,7 @@ import { CostManager, hasPricingForModel } from "./cost/manager";
 import {
   LIVE_CLASSIFIER_MODEL,
   LIVE_DECISION_MODEL,
-  LIVE_SPECULATIVE_REASONING,
+  LIVE_PREVIEW_MODE,
   validateEnv,
 } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
@@ -101,15 +101,16 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
       hset: (key, field, value) => redisClient.hset(key, field, value),
     },
     {
-      previewPending: LIVE_SPECULATIVE_REASONING
-        ? (turn) => {
-            pipelineEngine
-              ?.previewDecision(turn, "pending")
-              .catch((error) =>
-                rootLogger.warn({ err: error }, "Live preview failed")
-              );
-          }
-        : undefined,
+      previewPending:
+        LIVE_PREVIEW_MODE === "off"
+          ? undefined
+          : (turn) => {
+              pipelineEngine
+                ?.previewDecision(turn, "pending")
+                .catch((error) =>
+                  rootLogger.warn({ err: error }, "Live preview failed")
+                );
+            },
       generation: (id) => leaseFor(id).generation,
       persist: (turn) => {
         const lease = leaseFor(turn.sessionId);

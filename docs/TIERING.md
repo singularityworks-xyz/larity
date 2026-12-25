@@ -99,7 +99,8 @@ gating; compare cost per meeting along with precision and recall.
 | `GEMINI_TIER4_MODEL` | Repo: `gemini-3.5-flash-lite` | Decision model / legacy final reasoner |
 | `GEMINI_TIER4_TIMEOUT_MS` | `1500` | Decision inference deadline |
 | `GENERALCOMPUTE_*` | Existing values | Detailed classification/extraction in both modes |
-| `LIVE_SPECULATIVE_REASONING` | `false` | Optional Ember previews validated against final evidence. Requires `SPECULATIVE_ENABLED` |
+| `STT_CLAUSE_BOUNDARIES` | `false` | Check confirmed STT segments for sentence and duration boundaries during continuous speech |
+| `LIVE_SPECULATIVE_REASONING` | `false` | Ember previews, `pending` for pending turns only or `true` for both. Requires `SPECULATIVE_ENABLED` |
 | `SPECULATIVE_ENABLED` | `false` | Partial context and embedding prefetch for Ember, legacy partial classification otherwise |
 
 The active deployment was verified separately: `larity-prod` runs in Mumbai,
