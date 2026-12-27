@@ -1,8 +1,6 @@
-import { personalCategory } from "@larity/contracts/alerts";
-import { createRealtimeLogger } from "../../logger";
-import { broadcast, sendToUser } from "../../sessions/session";
-
-const log = createRealtimeLogger("subscriber");
+import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { broadcast } from "../../sessions/session";
+import { forwardAlert, type ReadAudience } from "./alert-audience";
 
 /**
  * Forward meeting processed events to WebSocket clients.
@@ -86,34 +84,53 @@ function allowedAlert(message: string, sessionId: string, recipient?: string) {
     if (alert.type !== "alert") {
       return false;
     }
+    const category = alert.category ?? alert.alertType;
+    if (alert.alertType !== undefined && alert.alertType !== category) {
+      return false;
+    }
+    if (
+      alert.grouped &&
+      (alert.sessionId !== sessionId ||
+        typeof category !== "string" ||
+        !Object.hasOwn(alertPriority, category))
+    ) {
+      return false;
+    }
     if (alert.targetUserId && alert.targetUserId !== recipient) {
       return false;
     }
-    if (alert.routing === "personal" && !recipient) {
-      return false;
-    }
-    if (personalCategory(alert.category)) {
+    if (personalCategory(category)) {
       return (
         !!recipient &&
         alert.routing === "personal" &&
         recipient === alert.targetUserId &&
         alert.speaker?.type === "TEAM" &&
+        typeof alert.speaker.confidence === "number" &&
         alert.speaker.confidence > 0 &&
         alert.speaker.userId === recipient
       );
     }
-    return true;
+    return alert.grouped
+      ? !recipient && alert.routing === "shared"
+      : !!recipient || alert.routing !== "personal";
   } catch {
     return false;
   }
 }
 
-export function handleAlertChannel(channel: string, message: string): void {
+export async function handleAlertChannel(
+  channel: string,
+  message: string,
+  load?: ReadAudience
+) {
+  if (!channel.startsWith("meeting.alert.")) {
+    return;
+  }
   const parts = channel.split(".");
   const sessionId = parts[2];
   const route = parts[3];
 
-  if (sessionId === undefined || route === undefined) {
+  if (!(sessionId && route)) {
     return;
   }
 
@@ -122,26 +139,5 @@ export function handleAlertChannel(channel: string, message: string): void {
   if (!((shared || personal) && allowedAlert(message, sessionId, parts[4]))) {
     return;
   }
-  if (route === "shared") {
-    broadcast(sessionId, message);
-    log.info(
-      {
-        sessionId,
-        channelLen: channel.length,
-      },
-      "handleAlertChannel: broadcast alert to session"
-    );
-    return;
-  }
-
-  if (route !== "user") {
-    return;
-  }
-
-  const userId = parts[4];
-  if (!userId) {
-    return;
-  }
-
-  sendToUser(sessionId, userId, message);
+  await forwardAlert(sessionId, parts[4], message, load);
 }

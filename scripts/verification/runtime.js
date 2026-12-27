@@ -20,6 +20,7 @@ import { validateSession } from "../../apps/realtime/src/sessions/validate-sessi
 import { dispatchDue } from "../../apps/workers/src/runtime/outbox.ts";
 import { CommitmentLedger } from "../../packages/meeting-mode/src/commitment/ledger";
 import { CostManager } from "../../packages/meeting-mode/src/cost/manager";
+import { verifyAudience } from "./alerts/audience";
 
 for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   strictEqual(new URL(process.env[key]).hostname, "127.0.0.1");
@@ -126,6 +127,7 @@ deepStrictEqual(await validateSession(id, "h", "host", ticket), scope);
 strictEqual(await validateSession(id, "h", "participant", ticket), null);
 strictEqual(await validateSession(id, "other", "host", ticket), null);
 strictEqual(await validateSession(id, "h", "host"), null);
+await verifyAudience(id, scope, "h");
 const acks = [];
 addConnection(id, {
   data: { role: "host", userId: "h" },

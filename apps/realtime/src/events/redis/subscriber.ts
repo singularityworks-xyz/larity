@@ -169,7 +169,9 @@ function handleMessage(
     }
 
     if (channel.startsWith("meeting.alert.")) {
-      handleAlertChannel(channel, message);
+      handleAlertChannel(channel, message).catch((error) =>
+        log.error({ err: error }, "Failed to forward alert")
+      );
     }
   } catch (error) {
     log.error({ err: error, channel }, "Failed to handle Redis message");
