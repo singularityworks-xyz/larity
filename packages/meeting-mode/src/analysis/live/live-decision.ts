@@ -95,6 +95,11 @@ function evidenceFor(context: Tier4Context): Evidence[] {
       text: u.text,
       speaker: u.speaker,
     })),
+    ...(context.revisedClaims ?? []).map((c) => ({
+      id: `revised:${c.utteranceId}`,
+      text: c.text,
+      speaker: c.speaker,
+    })),
     ...context.matchedCommitments.map(({ commitment: c }) => ({
       id: `commitment:${c.id}`,
       text: c.statement,

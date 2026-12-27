@@ -851,4 +851,89 @@ describe("meeting-wide claim revisions", () => {
     expect(f.removed.map((a) => a.category)).toEqual(["policy_violation"]);
     f.engine.closeAll();
   });
+  test("a correction completing before the original decision suppresses only the retired claim", async () => {
+    const { date, price } = fakes();
+    const pending = deferred<LiveAnalysis>();
+    const f = fixture({
+      analyze: (context) =>
+        context.triggerUtteranceId === prior.utteranceId
+          ? pending.promise
+          : Promise.resolve({
+              ...analysis(),
+              response: null,
+              responses: [],
+              corrections: context.correctionCandidates,
+            }),
+    });
+    const first = f.engine.evaluateUtterance(prior);
+    await until(() => f.contexts.length === 1);
+    const second = f.engine.evaluateUtterance(current);
+    await until(() => f.contexts.length === 2);
+    pending.resolve({
+      ...analysis(),
+      response: date,
+      responses: [date, price],
+    });
+    await Promise.all([first, second]);
+    expect(f.alerts.map((a) => a.category)).toEqual(["risky_commitment"]);
+    expect(f.persisted[0]).toMatchObject({
+      statement: "We guarantee Friday delivery for Atlas.",
+      embedding: [],
+      extractedData: { amount: undefined },
+    });
+    expect(f.removed).toEqual([]);
+    f.engine.closeAll();
+  });
+  test("never removes a valid warning when the risky replacement could not be delivered", async () => {
+    const { price } = fakes();
+    const f = fixture(
+      {
+        analyze: async (context) => ({
+          ...analysis(),
+          response: price,
+          responses: [price],
+          corrections: context.correctionCandidates,
+        }),
+      },
+      [],
+      undefined,
+      undefined,
+      (alert) =>
+        alert.triggerUtteranceId === current.utteranceId
+          ? Promise.reject(new Error("route unavailable"))
+          : Promise.resolve()
+    );
+    await f.engine.evaluateUtterance(prior);
+    const result = await f.engine.evaluateUtterance({
+      ...current,
+      text: "Correction: give the hotel a 17% discount.",
+    });
+    expect(result.tier4Outcome?.deliveries?.[0]?.failed).toBe(true);
+    expect(f.removed).toEqual([]);
+    f.engine.closeAll();
+  });
+  test("uses corrected terms after they fall outside the recent history window", async () => {
+    const { price } = fakes();
+    const f = fixture({
+      analyze: async (context) =>
+        context.triggerUtteranceId === prior.utteranceId
+          ? { ...analysis(), response: price, responses: [price] }
+          : {
+              ...analysis(),
+              response: null,
+              responses: [],
+              corrections: context.correctionCandidates,
+            },
+    });
+    await f.engine.evaluateUtterance(prior);
+    await f.engine.evaluateUtterance(current);
+    await f.engine.evaluateUtterance({
+      ...utterance(3400, "What discount did we agree on for the hotel?"),
+      channel: 0,
+    });
+    expect(f.contexts.at(-1)?.revisedClaims?.map((c) => c.text)).toEqual([
+      current.text,
+    ]);
+    f.engine.closeAll();
+  });
 });

@@ -8,6 +8,14 @@ export interface ClaimReference {
   utteranceId: string;
 }
 
+interface UpdatedClaim {
+  sessionId: string;
+  speaker: Utterance["speaker"];
+  text: string;
+  timestamp: number;
+  utteranceId: string;
+}
+
 interface RecordEntry extends ClaimReference {
   at: number;
   channel: number;
@@ -84,6 +92,8 @@ function uniqueBest(scores: Map<RecordEntry, number>) {
 // A meeting owns its own index. Do not retain Utterances or their embeddings.
 // Lookup only narrows the candidate set; it cannot authorize a withdrawal.
 export class ClaimIndex {
+  private readonly updated = new Map<string, UpdatedClaim>();
+  private readonly updatedByTerm = new Map<string, Set<string>>();
   private readonly turns = new Map<string, RecordEntry[]>();
   private readonly terms = new Map<string, Set<RecordEntry>>();
 
@@ -174,6 +184,59 @@ export class ClaimIndex {
     }
     return true;
   }
+  update(target: ClaimReference, turn: Utterance) {
+    const { utteranceId, speaker, timestamp, text, sessionId } = turn;
+    this.updated.set(utteranceId, {
+      utteranceId,
+      speaker,
+      timestamp,
+      text,
+      sessionId,
+    });
+    for (const key of tokens(`${target.text} ${text}`)) {
+      if (key.startsWith("#")) {
+        continue;
+      }
+      const ids = this.updatedByTerm.get(key) ?? new Set<string>();
+      ids.add(utteranceId);
+      this.updatedByTerm.set(key, ids);
+    }
+  }
+
+  related(turn: Utterance, alreadyIncluded: Utterance[]) {
+    if (!this.updated.size) {
+      return [];
+    }
+    const scores = new Map<string, number>();
+    const seen = new Set(alreadyIncluded.map((t) => t.utteranceId));
+    for (const key of tokens(turn.text)) {
+      for (const id of this.updatedByTerm.get(key) ?? []) {
+        if (!seen.has(id)) {
+          scores.set(id, (scores.get(id) ?? 0) + 1);
+        }
+      }
+    }
+    const matches: UpdatedClaim[] = [];
+    for (const [id] of [...scores].sort((a, b) => b[1] - a[1])) {
+      const claim = this.updated.get(id);
+      if (
+        !claim ||
+        claim.timestamp >= turn.timestamp ||
+        claim.sessionId !== turn.sessionId
+      ) {
+        continue;
+      }
+      const text = this.activeText(id, claim.text);
+      if (text) {
+        matches.push({ ...claim, text });
+      }
+      if (matches.length >= 4) {
+        break;
+      }
+    }
+    return matches;
+  }
+
   revision(id: string, turn: Utterance): ClaimRevision | undefined {
     const entries = this.turns.get(id);
     const first = entries?.[0];
@@ -208,5 +271,7 @@ export class ClaimIndex {
   close() {
     this.turns.clear();
     this.terms.clear();
+    this.updated.clear();
+    this.updatedByTerm.clear();
   }
 }

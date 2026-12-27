@@ -696,6 +696,10 @@ export class MeetingPipelineEngine {
           ),
         speakerStates: this.speakerStateTracker.getSummaries(sessionId),
       });
+      context.revisedClaims = revisions.claims.related(
+        utterance,
+        recentUtterances
+      );
       if (candidates.length) {
         context.correctionCandidates = candidates;
       }
@@ -922,6 +926,7 @@ export class MeetingPipelineEngine {
       }
       await revisions.correct(pub, utterance.sessionId, target).catch(failure);
       if (revisions.claims.retired(target.utteranceId, target.claimIndex)) {
+        revisions.claims.update(target, utterance);
         changed.add(target.utteranceId);
       }
     }

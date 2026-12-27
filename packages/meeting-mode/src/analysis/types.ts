@@ -168,6 +168,7 @@ export interface Tier4Context {
   memoryStatus?: Tier3Result["memoryStatus"];
   recentUtterances: Utterance[];
   relevantConstraints: Constraint[];
+  revisedClaims?: Pick<Utterance, "utteranceId" | "text" | "speaker">[];
   sessionId: string;
   speaker: SpeakerIdentity;
   speakerStates?: SpeakerStateSummary[];
