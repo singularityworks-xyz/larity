@@ -42,7 +42,12 @@ interface Options {
   store: AnalysisStore;
 }
 
-function deferReason(result: PipelineEvaluationResult) {
+export type LiveResult = Pick<
+  PipelineEvaluationResult,
+  "dropped" | "dropReason" | "runTier4" | "tier4Outcome"
+>;
+
+function deferReason(result: LiveResult) {
   if (result.tier4Outcome?.incomplete) {
     return "incomplete";
   }
@@ -136,7 +141,7 @@ export class RecoverySession {
     const priority = explicitRevision(turn.text);
     const release = priority ? this.lane.holdCorrection() : undefined;
     let finished = false;
-    const finish = (result?: PipelineEvaluationResult, reason?: string) => {
+    const finish = (result?: LiveResult, reason?: string) => {
       if (finished) {
         return;
       }
@@ -153,7 +158,7 @@ export class RecoverySession {
 
   private async completeLive(
     utterance: Utterance,
-    result?: PipelineEvaluationResult,
+    result?: LiveResult,
     reason?: string
   ) {
     if (this.options.signal.aborted || reason === "closed") {
@@ -206,17 +211,28 @@ export class RecoverySession {
       reason,
       outcome,
     };
-    try {
-      if (await this.options.store.save(utterance, checkpoint)) {
-        return true;
+    for (const delay of [0, 40, 160]) {
+      if (delay) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
-      incrementCounter("pipeline.analysis_write_rejected_total");
-    } catch (error) {
-      incrementCounter("pipeline.analysis_write_failed_total");
-      log.warn(
-        { err: error },
-        "Analysis checkpoint pending after storage error"
-      );
+      if (this.options.signal.aborted) {
+        return false;
+      }
+      try {
+        if (await this.options.store.save(utterance, checkpoint)) {
+          return true;
+        }
+        incrementCounter("pipeline.analysis_write_rejected_total");
+        return false;
+      } catch (error) {
+        incrementCounter("pipeline.analysis_write_failed_total");
+        if (delay === 160) {
+          log.warn(
+            { err: error },
+            "Analysis checkpoint pending after storage error"
+          );
+        }
+      }
     }
     return false;
   }

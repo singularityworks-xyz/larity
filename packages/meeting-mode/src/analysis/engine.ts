@@ -36,7 +36,7 @@ import { LiveCommitOrder } from "./live/commit-order";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
-import { RecoverySession } from "./live/recovery-session";
+import { type LiveResult, RecoverySession } from "./live/recovery-session";
 import { LiveRevisions, replaces } from "./live/revisions";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
@@ -234,7 +234,12 @@ export class MeetingPipelineEngine {
             const result = await this.evaluateLiveUtterance(
               utterance,
               queuedAtMs,
-              this.liveAnalyzer?.grouped ? release : undefined,
+              this.liveAnalyzer?.grouped
+                ? (decision) => {
+                    ticket?.finish(decision);
+                    release();
+                  }
+                : undefined,
               early
             );
             ticket?.finish(result);
@@ -859,7 +864,7 @@ export class MeetingPipelineEngine {
   private async evaluateLiveUtterance(
     utterance: Utterance,
     queuedAtMs?: number,
-    onDecision?: () => void,
+    onDecision?: (result: LiveResult) => void,
     filtered?: PreFilterDecision & { preFilterMs: number }
   ): Promise<PipelineEvaluationResult> {
     const start = PERF.now();
@@ -946,9 +951,16 @@ export class MeetingPipelineEngine {
         deliveries,
         signal
       );
-      onDecision?.();
       const firstDelivered = deliveries.findIndex((d) => d.surfaced);
       const surfaced = firstDelivered >= 0;
+      const tier4Outcome = {
+        invoked: runAnalysis,
+        surfaced,
+        latencyMs: analysisMs,
+        deliveries,
+        incomplete: analysis.incomplete,
+      };
+      onDecision?.({ dropped: false, runTier4: runAnalysis, tier4Outcome });
       await commit.ready;
       if (signal.aborted) {
         return emptyResult();
@@ -979,13 +991,7 @@ export class MeetingPipelineEngine {
         tier3,
         tier4Response:
           analysis.responses?.[firstDelivered] ?? analysis.response,
-        tier4Outcome: {
-          invoked: runAnalysis,
-          surfaced,
-          latencyMs: analysisMs,
-          deliveries,
-          incomplete: analysis.incomplete,
-        },
+        tier4Outcome,
         latencies: {
           preFilterMs: preFilter.preFilterMs,
           retrievalMs,

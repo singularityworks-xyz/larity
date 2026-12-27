@@ -1248,3 +1248,87 @@ test("when inference stalls, favor fresh speech, account for every discarded req
   ).toBe(true);
   f.engine.closeAll();
 });
+
+test("a restart after delivery but before classification does not republish the warning", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const turn = { ...utterance(13, "I guarantee free deployment."), channel: 0 };
+  records.set(turn.utteranceId, {
+    utterance: turn,
+    checkpoint: { version: 1, state: "pending", attempt: 0 },
+  });
+  const blocked = Promise.withResolvers<void>();
+  const analyzer = {
+    grouped: true,
+    requiresClassification: true,
+    analyze: async () => ({
+      ...emptyDecision(),
+      responses: [groupedRisk(0, true)],
+    }),
+  };
+  const first = fixture(
+    analyzer,
+    [],
+    undefined,
+    {
+      enrich: async () => {
+        await blocked.promise;
+        return { classification: null, usage: [] };
+      },
+    },
+    undefined,
+    [],
+    store
+  );
+  first.engine.evaluateUtteranceQueued(turn);
+  await until(() => first.alerts.length === 1);
+  const saved = records.get(turn.utteranceId)?.checkpoint;
+  first.engine.closeAll();
+  blocked.resolve();
+  const replacement = fixture(
+    analyzer,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store
+  );
+  await replacement.engine.resumeAnalysis("live-test");
+  await replacement.engine.waitForIdle("live-test");
+  expect(replacement.alerts).toEqual([]);
+  expect(saved?.state).toBe("complete");
+  expect(saved?.outcome?.delivered?.[0]?.targetUserId).toBe("ada");
+  replacement.engine.closeAll();
+});
+
+test("a transient checkpoint write failure retries the identical outcome without another model call", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const original = store.save;
+  let writes = 0;
+  store.save = (u, result) =>
+    ++writes === 1
+      ? Promise.reject(new Error("database busy"))
+      : original(u, result);
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: async () => ({
+        ...emptyDecision(),
+        responses: [groupedRisk(0)],
+      }),
+    },
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store
+  );
+  f.engine.evaluateUtteranceQueued({ ...utterance(0), channel: 0 });
+  await f.engine.waitForIdle("live-test");
+  expect(f.contexts).toHaveLength(1);
+  expect(f.alerts).toHaveLength(1);
+  expect(records.get("live-test:0")?.checkpoint.state).toBe("complete");
+  expect(writes).toBe(2);
+  f.engine.closeAll();
+});
