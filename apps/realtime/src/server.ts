@@ -4,6 +4,7 @@ import { Elysia, t } from "elysia";
 import { addAdminRoutes } from "./admin/admin";
 import { admitHost, getRecording } from "./audio/registry";
 import { env } from "./env";
+import type { ReadAudience } from "./events/redis/alert-audience";
 import { createRealtimeLogger } from "./logger";
 import { validateSession } from "./sessions/validate-session";
 import { onClose } from "./transport/on-close";
@@ -19,7 +20,8 @@ const WEBSOCKET_IDLE_TIMEOUT_SECONDS = 600;
 
 export function startServer(
   validate = validateSession,
-  hasOwner = (id: string) => Boolean(getRecording(id))
+  hasOwner = (id: string) => Boolean(getRecording(id)),
+  readAudience?: ReadAudience
 ): Promise<{ stop: () => void }> {
   return new Promise((resolve, reject) => {
     try {
@@ -104,7 +106,7 @@ export function startServer(
             lastFrameTs: now,
           });
 
-          onOpen(socket as unknown as RealtimeSocket);
+          onOpen(socket as unknown as RealtimeSocket, readAudience);
         },
 
         message(socket, message) {

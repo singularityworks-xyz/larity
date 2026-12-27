@@ -1,6 +1,7 @@
 import { sessionManager } from "@larity/stt";
 import { getRecording } from "../audio/registry";
-
+import type { ReadAudience } from "../events/redis/alert-audience";
+import { confirmConnection } from "../events/redis/participant-access";
 import {
   publishParticipantJoin,
   publishSessionStart,
@@ -13,12 +14,13 @@ import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-open");
 
-export function onOpen(ws: RealtimeSocket): void {
+export function onOpen(ws: RealtimeSocket, read?: ReadAudience): void {
   const data = ws.data;
   const { sessionId, userId, role } = data;
 
   const resumed = role === "host" && resumeHost(sessionId);
   addConnection(sessionId, ws);
+  const confirmation = confirmConnection(ws, subscribeSession(sessionId), read);
 
   if (role === "host") {
     getRecording(sessionId)?.committed.forEach((nextSequence, channel) => {
@@ -35,8 +37,8 @@ export function onOpen(ws: RealtimeSocket): void {
     sessionManager.connectSession(sessionId);
   }
 
-  subscribeSession(sessionId).catch((error) => {
-    log.error({ err: error, sessionId }, "Failed to subscribe session");
+  confirmation.catch((error) => {
+    log.error({ err: error, sessionId }, "Failed to confirm meeting access");
   });
 
   log.info({ sessionId, userId, role }, "Connection established");

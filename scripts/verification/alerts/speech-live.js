@@ -18,6 +18,7 @@ import {
   subscribeSession,
 } from "../../../apps/realtime/src/events/redis/subscriber";
 import { startServer } from "../../../apps/realtime/src/server";
+import { getConnection } from "../../../apps/realtime/src/sessions/session";
 import { openRenderer } from "./browser";
 import { rules } from "./english";
 import { decodeFixture, reviewedPcm, sourceClip } from "./speech-fixture";
@@ -187,6 +188,19 @@ async function setup() {
   const host = await connect(session, "speaker");
   await connect(peer, "teammate");
   await subscribeSession(sessionId);
+  const deadline = performance.now() + 3000;
+  while (
+    [...participants.values()].some((id) => {
+      const connection = getConnection(sessionId, id);
+      return !connection || connection.socket.data.membershipCheck;
+    })
+  ) {
+    assert(
+      performance.now() < deadline,
+      "A replay viewer did not complete registration"
+    );
+    await sleep(10);
+  }
   return { host, sessionId };
 }
 
@@ -336,7 +350,10 @@ async function play(socket) {
       await sleep(at - now());
     }
     maxLag = Math.max(maxLag, now() - at);
-    assert.equal(socket.readyState, WebSocket.OPEN);
+    assert(
+      sockets.every((viewer) => viewer.readyState === WebSocket.OPEN),
+      "A replay viewer disconnected"
+    );
     sendFrame(socket, seq, base + at, signal, blank);
   }
   report.lagMs = maxLag;

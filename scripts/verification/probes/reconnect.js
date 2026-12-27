@@ -86,7 +86,9 @@ const host = () => ({
 });
 const original = host();
 strictEqual(await admitHost("s", scope), true);
-onOpen(original);
+const readHost = () =>
+  Promise.resolve([{ userId: "h", role: "HOST", orgId: "o" }]);
+onOpen(original, readHost);
 const frame = encodeAudio(0, 0, 0, new Uint8Array(1024));
 onMessage(original, {
   type: "audio_end",
@@ -97,7 +99,7 @@ onMessage(original, frame);
 onClose(original, 1006, "temporary network drop");
 const replacement = host();
 strictEqual(await admitHost("s", scope), true);
-onOpen(replacement);
+onOpen(replacement, readHost);
 onClose(original, 1000, "stale close");
 onMessage(replacement, frame);
 onMessage(replacement, encodeAudio(0, 1, 32, new Uint8Array(1024)));

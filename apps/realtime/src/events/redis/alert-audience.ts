@@ -6,7 +6,7 @@ import { sendSocketMessage } from "../../transport/outbound";
 import type { SessionEntry } from "../../transport/types";
 
 const log = createRealtimeLogger("alert-audience");
-interface Viewer {
+export interface Viewer {
   orgId: string;
   role: "HOST" | "PARTICIPANT";
   userId: string;

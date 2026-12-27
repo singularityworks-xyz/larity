@@ -203,6 +203,10 @@ const received = [];
 sessionManager.connectSession = () => true;
 sessionManager.sendAudio = (sid, frame) => received.push([sid, frame[0]]);
 process.env.REALTIME_PORT = "0";
+const { startSubscriber, stopSubscriber } = await import(
+  "../../apps/realtime/src/events/redis/subscriber"
+);
+await startSubscriber();
 const server = await startServer();
 const endpoint = `ws://127.0.0.1:${server.server.port}/?sessionId=${socketId}&role=host&userId=h&ticket=${grant}`;
 const socket = new WebSocket(endpoint);
@@ -250,6 +254,7 @@ strictEqual(
   "SEALED"
 );
 server.stop();
+await stopSubscriber();
 console.log(
   "Verified authenticated WebSocket, duplicate suppression, durable ACK and clean close"
 );

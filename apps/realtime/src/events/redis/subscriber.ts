@@ -101,6 +101,12 @@ function reconcileSession(sessionId: string): Promise<void> {
 }
 
 export async function subscribeSession(sessionId: string): Promise<void> {
+  // Joiners in the same room can share an outstanding subscribe. A new
+  // subscription after a close must still serialize behind the unsubscribe.
+  const current = subscriptionOps.get(sessionId);
+  if (current && desiredSubscriptions.has(sessionId)) {
+    return current;
+  }
   desiredSubscriptions.add(sessionId);
   await reconcileSession(sessionId);
 }

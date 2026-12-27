@@ -28,7 +28,11 @@ describe("realtime WS limits (P1.10)", () => {
     process.env.REALTIME_PORT = String(PORT);
     app = await startServer(
       () => Promise.resolve({ meetingId: "meeting", orgId: "org" }),
-      () => true
+      () => true,
+      () =>
+        Promise.resolve([
+          { userId: "u1", orgId: "org", role: "PARTICIPANT" as const },
+        ])
     );
 
     const ws = await connectTestSocket();

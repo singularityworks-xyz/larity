@@ -14,6 +14,7 @@ import {
   releaseCommitments,
   resumeLiveAnalysis,
 } from "meeting-mode";
+import { createMembershipSweep } from "../events/redis/membership-sweep";
 import { createRealtimeLogger } from "../logger";
 import { getSession } from "../sessions/session";
 import { openRecording } from "./durable-recording";
@@ -296,8 +297,13 @@ export async function recover() {
 }
 
 export function startRecovery() {
+  const verify = createMembershipSweep();
+  let checking: Promise<void> | undefined;
   let pending: Promise<void> | undefined;
   const timer = setInterval(() => {
+    checking = verify().catch((err) =>
+      log.error({ err }, "Membership check failed")
+    );
     pending ??= recover()
       .catch((err) => log.error({ err }, "Recovery scan failed"))
       .finally(() => {
@@ -306,7 +312,7 @@ export function startRecovery() {
   }, 5000);
   return async () => {
     clearInterval(timer);
-    await pending;
+    await Promise.all([pending, checking]);
     await Promise.allSettled(starting.values());
     await Promise.allSettled(
       Array.from(active, async ([id, item]) => {

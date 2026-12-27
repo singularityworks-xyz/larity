@@ -19,6 +19,7 @@ export interface RealtimeSocket {
 
 export interface SessionConnection {
   connectedAt: number;
+  lastCheck?: symbol;
   role: "host" | "participant";
   socket: RealtimeSocket;
   userId: string;

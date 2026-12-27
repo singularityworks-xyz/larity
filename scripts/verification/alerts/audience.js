@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { prisma } from "@larity/db";
 import { handleAlertChannel } from "../../../apps/realtime/src/events/redis/meeting-forwarding";
+import { createMembershipSweep } from "../../../apps/realtime/src/events/redis/membership-sweep";
 import {
   addConnection,
   removeConnection,
@@ -19,10 +20,12 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
   const member = await prisma.meetingParticipant.create({
     data: { meetingId, userId: user.id },
   });
+  const closed = [];
   const connect = (userId, role) => {
     const received = [];
     addConnection(sessionId, {
       data: { sessionId, orgId, userId, role },
+      close: (code) => closed.push([userId, code]),
       send: (message) => received.push(JSON.parse(message).id),
     });
     return received;
@@ -45,6 +48,9 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
       })
     );
   try {
+    const revalidate = createMembershipSweep();
+    await revalidate();
+    assert.deepEqual(closed, []);
     await Promise.all([send("shared"), send("private", true)]);
     assert.deepEqual(owner, ["shared"]);
     assert.deepEqual(listener, ["shared", "private"]);
@@ -69,8 +75,11 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
       "after-removal",
       "shared",
     ]);
+    // No message was sent for the direct SQL removal. Check bulk recovery.
+    await revalidate();
+    assert.deepEqual(closed, [[user.id, 1008]]);
     console.log(
-      "Verified live SQL role changes, removed viewers and withdrawal audiences"
+      "Verified live SQL role changes, removed viewers, withdrawal audiences and missed removal recovery"
     );
   } finally {
     removeConnection(sessionId, user.id);

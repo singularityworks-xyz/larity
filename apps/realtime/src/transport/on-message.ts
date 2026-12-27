@@ -1,6 +1,7 @@
 import { sessionManager } from "@larity/stt";
 import { recordHistogram } from "@larity/stt/metrics";
 import { getRecording, lost } from "../audio/registry";
+import { acceptsInput } from "../events/redis/participant-access";
 import {
   publishParticipantRoleChange,
   publishVadSignal,
@@ -184,7 +185,7 @@ export function onMessage(
 ): void {
   const data = ws.data;
   const { sessionId, role, userId } = data;
-  if (data.membershipCheck || !isActiveConnection(sessionId, userId, ws)) {
+  if (!(acceptsInput(data) && isActiveConnection(sessionId, userId, ws))) {
     return;
   }
   const ts = Date.now();

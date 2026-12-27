@@ -4,7 +4,12 @@ import {
   getConnection,
   getSession,
 } from "../../sessions/session";
-import { audience, type ReadAudience } from "./alert-audience";
+import type {
+  RealtimeSocket,
+  SessionConnection,
+  SocketData,
+} from "../../transport/types";
+import { audience, type ReadAudience, type Viewer } from "./alert-audience";
 
 const closed = Symbol("closed");
 const disconnected = Symbol("disconnected");
@@ -77,28 +82,92 @@ async function verify(sessionId: string, userId?: string, load?: ReadAudience) {
     socket.data.membershipCheck = check;
   }
   const grants = await audience(session, sessionId, load);
+
   for (const connection of targets) {
-    const { socket } = connection;
+    enforceGrant(connection, check, grants?.get(connection.userId), !grants);
+  }
+}
+
+// Never drop the beginning of the recording while a previously admitted
+// host is waiting for a fresh roster. A definitive denial stops input too.
+export function acceptsInput(data: SocketData) {
+  return (
+    !data.membershipCheck ||
+    (data.role === "host" && data.membershipCheck !== closed)
+  );
+}
+
+// Take another snapshot after registering and subscribing. A revocation
+// between the upgrade check and the socket registration may have no listener.
+export async function confirmConnection(
+  socket: RealtimeSocket,
+  subscribed: Promise<void>,
+  load?: ReadAudience,
+  timeoutMs = 1000
+) {
+  const { sessionId, userId } = socket.data;
+  const session = getSession(sessionId);
+  const connection = session?.connections.get(userId);
+  if (!session || connection?.socket !== socket) {
+    return;
+  }
+  const check = Symbol("joining");
+  socket.data.membershipCheck = check;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("Subscription timed out")),
+        timeoutMs
+      );
+    });
+    await Promise.race([subscribed, deadline]);
     if (
-      getConnection(sessionId, connection.userId) !== connection ||
+      getConnection(sessionId, userId) !== connection ||
       socket.data.membershipCheck !== check
     ) {
-      continue;
+      return;
     }
-    const grant = grants?.get(connection.userId);
-    if (grant?.role === "PARTICIPANT" && grant.orgId === socket.data.orgId) {
-      socket.data.membershipCheck = undefined;
-      continue;
+    const grants = await audience(session, sessionId, load);
+    enforceGrant(connection, check, grants?.get(userId), !grants);
+  } catch {
+    enforceGrant(connection, check, undefined, true);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function enforceGrant(
+  connection: SessionConnection,
+  check: symbol | undefined,
+  grant: Viewer | undefined,
+  unavailable = false
+) {
+  const { socket, userId, role } = connection;
+  if (
+    getConnection(socket.data.sessionId, userId) !== connection ||
+    socket.data.membershipCheck !== check
+  ) {
+    return;
+  }
+  if (
+    grant?.role === (role === "host" ? "HOST" : "PARTICIPANT") &&
+    grant.orgId === socket.data.orgId
+  ) {
+    if (check) {
+      connection.lastCheck = check;
     }
-    socket.data.membershipCheck = closed;
-    incrementCounter("realtime.participant_access_closed_total");
-    try {
-      socket.close(
-        grants ? 1008 : 1013,
-        grants ? "Meeting access revoked" : "Cannot verify meeting access"
-      );
-    } catch {
-      // The socket may already be closing. Keep it blocked until onClose.
-    }
+    socket.data.membershipCheck = undefined;
+    return;
+  }
+  socket.data.membershipCheck = closed;
+  incrementCounter("realtime.participant_access_closed_total");
+  try {
+    socket.close(
+      unavailable ? 1013 : 1008,
+      unavailable ? "Cannot verify meeting access" : "Meeting access revoked"
+    );
+  } catch {
+    // The socket may already be closing. Keep it blocked until onClose.
   }
 }

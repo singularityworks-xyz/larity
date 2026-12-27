@@ -11,12 +11,16 @@ import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
 import { sleep } from "bun";
 import { AlertPublisher } from "meeting-mode";
-import { closeRecording } from "../../apps/realtime/src/audio/registry";
+import {
+  closeRecording,
+  startRecovery,
+} from "../../apps/realtime/src/audio/registry";
 import {
   startSubscriber,
   subscribeSession,
 } from "../../apps/realtime/src/events/redis/subscriber";
 import { startServer } from "../../apps/realtime/src/server";
+import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
 
 const meetings = Number(process.env.MAX_CONNECTIONS);
@@ -239,6 +243,16 @@ async function run() {
     await assert.rejects(reserve(), MeetingCapacityError);
   }
   assert.equal(peers.length, meetings * people);
+  // The WebSocket upgrade completes before the subscribed viewer's
+  // second roster check. Start the load clock once all viewers can receive.
+  await waitFor(() =>
+    active.every((room) =>
+      room.users.every((id) => {
+        const connection = getConnection(room.id, id);
+        return connection && !connection.socket.data.membershipCheck;
+      })
+    )
+  );
   const { rounds, elapsed } = await stream(active);
   await verify(active, rounds, elapsed);
 }
@@ -441,6 +455,7 @@ async function verify(active, rounds, elapsed) {
     })
   );
 }
+const stopRecovery = startRecovery();
 try {
   await run();
 } finally {
@@ -448,6 +463,7 @@ try {
     ws.close();
   }
   server.stop();
+  await stopRecovery();
   await prisma.$disconnect();
   redis.disconnect();
 }
