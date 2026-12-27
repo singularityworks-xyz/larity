@@ -4,6 +4,7 @@ import {
   scoreAssignment,
   scoreDiarization,
   scoreNamedSpeech,
+  scoreSpeakerReplay,
 } from "./diarization.js";
 
 function fixture(labels) {
@@ -127,4 +128,37 @@ test("named coverage uses the latest actual assignments without changing anonymo
   expect(() => scoreNamedSpeech(fixture([1000, 1000, 1000, 1001]))).toThrow();
   input.report.turns[0].namedIndex = 1001;
   expect(() => scoreNamedSpeech(input)).toThrow();
+});
+
+test("a delivery pass cannot hide a missing introduction or relabel a contested cluster", () => {
+  const input = fixture([1000, 1000, 1000, 1001]);
+  input.report.turns.forEach((t, i) => {
+    t.uid = String(i);
+    t.namedIndex = i === 0 || i === 2 ? 1000 : null;
+  });
+  input.report.names = {
+    deliveryPassed: false,
+    unexpected: 0,
+    observations: [
+      { index: 1000, accepted: true, persisted: true, channels: [] },
+      { index: null, accepted: false, persisted: false, channels: [] },
+    ],
+  };
+  const evidence = scoreSpeakerReplay(input, ["A", "B"]);
+  expect(evidence.assignments[0].actual).toMatchObject({
+    correctMs: 1000,
+    incorrectMs: 1000,
+    missedMs: 1000,
+    precision: 0.5,
+    recall: 0.5,
+  });
+  expect(evidence.assignments[1].actual).toMatchObject({
+    missedMs: 2000,
+    precision: null,
+    recall: 0,
+  });
+  expect(JSON.stringify(evidence)).not.toContain("secret");
+  expect(() => scoreSpeakerReplay(input, ["A", "A"])).toThrow();
+  expect(() => scoreSpeakerReplay(input, ["A"])).toThrow();
+  expect(() => scoreSpeakerReplay(input, ["A", "C"])).toThrow();
 });

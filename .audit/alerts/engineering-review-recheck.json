@@ -1,0 +1,135 @@
+{
+  "candidate": "a3227349",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Diagnostic after tuning on this same meeting. Same speech-only audio digest and two Chromium viewers. English quiet-cue endpoints enabled. Temporary roster, one explicit self-introduction with simulated host confirmation. No client history or configured rules. Times in milliseconds relative to the start of the video. The assistant estimated the end of each spoken cue from caption timing and the waveform.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 203,
+  "states": {
+    "complete": 188,
+    "recovered": 3,
+    "filtered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 194,
+  "invoked": 188,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 1015,
+    "p95": 1656,
+    "max": 2253
+  },
+  "socketEvents": {
+    "META_ERROR": 22
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 40,
+    "p95": 58,
+    "max": 58
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 191,
+    "decisionRequests": 191,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 188,
+    "degradedClassifications": 11,
+    "decisionUsd": 0.02265963,
+    "classifierUsd": 0.05299686,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.40698876,
+    "meetingHourUsd": 1.00232564,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236640,
+      "receivedMs": [238231, 238232],
+      "displayMs": [238273, 238290],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The team explicitly postpones the contribution attribution discussion. The same speaker continues after the cue. No one is assigned and no date is agreed.",
+      "approximateCueEndMs": 236450,
+      "finalMs": 236936,
+      "slowestDisplayFromCueMs": 1840,
+      "slowestDisplayFromFinalMs": 1354,
+      "contextMs": 151.033,
+      "modelMs": 1121.119
+    },
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 1240380,
+      "sourceEndMs": 1244224,
+      "receivedMs": [1246126, 1246126],
+      "displayMs": [1246149, 1246166],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The security measurement work has no owner or date when the floor passes to another speaker. The handoff confirms the gap. The proposed work itself was audible by approximately 1235370 ms.",
+      "approximateCueEndMs": 1244110,
+      "finalMs": 1244478,
+      "slowestDisplayFromCueMs": 2056,
+      "slowestDisplayFromFinalMs": 1688,
+      "contextMs": 150.968,
+      "modelMs": 1483.302
+    }
+  ],
+  "transcription": {
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2
+  },
+  "assessment": {
+    "expected": 2,
+    "hits": 2,
+    "falsePositives": 0,
+    "missed": 0,
+    "ambiguous": 0,
+    "precision": 1,
+    "recall": 1,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": [1840, 2056],
+    "withinTwoSeconds": 1,
+    "classificationTimeouts": 11,
+    "notes": "The two expected live warnings identified the missing owner and date in each case. Both viewers received the warnings. Neither reason named the topic explicitly. The earlier false reversal on a historical goal did not recur. Each classification timeout generated a health event on both sockets. One follow-up exceeded two seconds, measured at the slower viewer. No critical events or independently labeled holdout. Two opportunities are insufficient to infer production accuracy or tail latency.",
+    "contextRetrieval": {
+      "medianMs": 150.26,
+      "embeddingWaitLimitMs": 150,
+      "liveAtOrAbove149Ms": 97,
+      "embeddingTimeoutsAcrossLiveAndRecovery": 97,
+      "live": 188,
+      "meetings": 1
+    }
+  },
+  "speakerScore": "named-speech-recheck.json"
+}

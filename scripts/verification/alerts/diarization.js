@@ -198,17 +198,46 @@ export function scoreDiarization({ pcm, report, gallery }) {
     bySpeaker: Object.fromEntries(bySpeaker),
   };
 }
+
+// Reference slots follow the frozen introduction order, never the order
+// of model guesses. A missed introduction must still contribute missed time.
+export function scoreSpeakerReplay(input, slots) {
+  const { report } = input;
+  const { deliveryPassed, unexpected, observations } = report.names;
+  assert(slots.length && new Set(slots).size === slots.length);
+  assert.equal(observations.length, slots.length);
+  const { bySpeaker, ...anonymous } = scoreDiarization(input);
+  const applied = scoreNamedSpeech(input);
+  return {
+    releaseEvidence: false,
+    anonymous,
+    deliveryPassed,
+    unexpected,
+    assignments: observations.map(
+      ({ index, accepted, persisted, channels }, i) => {
+        const label = slots[i];
+        return {
+          label,
+          index,
+          accepted,
+          persisted,
+          viewers: channels,
+          raw: scoreAssignment({ bySpeaker }, label, index),
+          actual: scoreAssignment(applied, label, index),
+        };
+      }
+    ),
+  };
+}
 if (import.meta.main) {
-  const [log, audio, labels] = process.argv.slice(2);
-  console.log(
-    JSON.stringify(
-      scoreDiarization({
-        pcm: readFileSync(audio),
-        report: readAudioReport(log),
-        gallery: JSON.parse(readFileSync(labels, "utf8")),
-      }),
-      null,
-      2
-    )
-  );
+  const [log, audio, labels, ...slots] = process.argv.slice(2);
+  const input = {
+    pcm: readFileSync(audio),
+    report: readAudioReport(log),
+    gallery: JSON.parse(readFileSync(labels, "utf8")),
+  };
+  const result = slots.length
+    ? scoreSpeakerReplay(input, slots)
+    : scoreDiarization(input);
+  console.log(JSON.stringify(result, null, 2));
 }

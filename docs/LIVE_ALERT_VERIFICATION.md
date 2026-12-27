@@ -63,6 +63,21 @@ bun scripts/verification/alerts/meeting-report.js "$private/current.log"
 
 Source and display positions are relative to playback after removing the leading silence. Cite both the last meaningful word and the provider's final segment endpoint if the speaker continues talking. Count one issue across multiple viewers, then report display performance per recipient. The report omits transcript text, model-generated prose, user IDs and credentials. The meeting is a development case once used for tuning.
 
+### Speaker and name checks
+
+Freeze the speaker intervals and expected introductions before testing. Use a private JSON file with the recording `digest`, a `members` array of temporary display names, and an `expected` array of unique contacts in introduction order. The harness simulates host acceptance of only those contacts. It verifies the database mapping and both viewers. Keep the roster, clips and raw logs out of Git. Run the scorer on a failed replay too. A missing introduction counts as missed speech.
+
+```sh
+REPLAY_REFERENCE=$(git rev-parse HEAD) REPLAY_NAMES="$private/roster.json" \
+  LIVE_ALERT_MODE=grouped DEEPGRAM_STREAM_LANGUAGE=en DEEPGRAM_CUE_ENDPOINTS=true \
+  bash scripts/verification/services.sh alert-meeting "$PCM" "$SHA256" >"$private/names.log" 2>&1
+bun scripts/verification/alerts/diarization.js "$private/names.log" "$PCM" "$private/intervals.json" A B
+```
+
+The trailing letters identify reference speakers in the same order as `expected`. Supply only `A` for the [public gallery](../.audit/alerts/engineering-review-gallery.json). Omit all letters for anonymous scoring alone. Each interval gives start and end seconds followed by a reference letter. Record sample spacing, edge exclusion and the audio energy threshold in the same file. Use the exact recording digest. Name attribution uses the latest saved revision per turn. Anonymous scoring allows a one-to-one renumbering of the original voice clusters. The [speaker checks](../.audit/alerts/named-speech-recheck.json) show both, including a missed introduction and withheld speech. Silence, omitted windows and speaker transitions limit interpretation.
+
+In the [public meeting recheck](../.audit/alerts/engineering-review-recheck.json), Larity caught the two prespecified gaps in follow-up ownership. The earlier false reversal did not recur. The slower screen displayed the warnings 1.840 and 2.056 seconds after the estimated cues. The first recognized contact's name was wrong on 12.8 seconds of stable speech. These figures describe a meeting used during development. Independent recordings and verified capacity remain mandatory for release.
+
 ## Recovery and capacity checks
 
 - Run `bash scripts/verification/services.sh` against disposable local services to exercise lease loss, replay, durable writes, rollback, revoked membership, corrections after closure, immutable manifests and cleanup.
