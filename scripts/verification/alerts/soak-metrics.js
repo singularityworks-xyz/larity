@@ -39,6 +39,9 @@ export function summarize(rows, render = false) {
     recovered: recovered.length,
     missing: risks.length - sent.length,
     livePublishMs: distribution(live.map((r) => r.sentMs)),
+    allPublishMs: distribution(sent.map((r) => r.sentMs)),
+    livePublishedUnder2s: live.filter((r) => r.sentMs >= 0 && r.sentMs < 2000)
+      .length,
     recoveredPublishMs: distribution(recovered.map((r) => r.sentMs)),
     liveDisplayMs: render
       ? distribution(displayed.map((r) => r.displayMs))

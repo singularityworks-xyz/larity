@@ -42,7 +42,21 @@ test("delayed recoveries, missing displays and dropped work cannot inflate live 
     missing: 1,
     displayedLive: 1,
     liveUnder2s: 1,
+    livePublishedUnder2s: 1,
+    allPublishMs: { median: 1290, p95: 2050 },
     liveDisplayMs: { p95: 1200 },
     livePublishMs: { p95: 2050 },
   });
+});
+
+test("keep the full denominator for server timeliness without a renderer", () => {
+  const row = summarize(
+    [-2, 0, 1999, 2000, 3000].map((sentMs) => ({
+      state: "complete",
+      expected: true,
+      sentMs,
+    }))
+  );
+  expect(row.livePublishedUnder2s).toBe(2);
+  expect(row.liveUnder2s).toBeNull();
 });
