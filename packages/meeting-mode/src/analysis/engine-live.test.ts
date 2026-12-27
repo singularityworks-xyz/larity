@@ -139,6 +139,7 @@ function fixture(
   const engine = new MeetingPipelineEngine({
     liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
+      grouped: analyzer.grouped,
       analyze: (context, input, signal) => {
         contexts.push(context);
         return analyzer.analyze(context, input, signal);
@@ -1005,5 +1006,81 @@ test("a missing speaker recipient cannot turn private coaching into a shared eve
     });
   }
   expect(f.alerts).toEqual([]);
+  f.engine.closeAll();
+});
+
+test("slow classification cannot occupy grouped decision slots or make drain return early", async () => {
+  const hold = Promise.withResolvers<void>();
+  let classifiers = 0;
+  let peak = 0;
+  const f = fixture(
+    {
+      grouped: true,
+      requiresClassification: true,
+      analyze: async () => ({ ...analysis(), classification: null }),
+    },
+    [],
+    undefined,
+    {
+      enrich: async (input) => {
+        classifiers++;
+        peak = Math.max(classifiers, peak);
+        await hold.promise;
+        classifiers--;
+        const classification = analysis().classification;
+        if (classification) {
+          classification.topicDelta = { labelHint: input.utterance };
+        }
+        return { classification, usage: [] };
+      },
+    }
+  );
+  for (let i = 0; i < 4; i++) {
+    f.engine.evaluateUtteranceQueued(utterance(i));
+  }
+  let idle = false;
+  const drained = f.engine.waitForIdle("live-test").then(() => {
+    idle = true;
+  });
+  try {
+    await until(() => f.alerts.length === 4);
+    expect(peak).toBe(2);
+    expect(idle).toBe(false);
+    expect(f.commits).toEqual([]);
+  } finally {
+    hold.resolve();
+    await drained;
+  }
+  expect(f.commits).toEqual([0, 1, 2, 3].map((i) => utterance(i).text));
+  expect(peak).toBe(2);
+  f.engine.closeAll();
+});
+
+test("a rejected classifier degrades once without hiding the alert or blocking later commits", async () => {
+  const failure = mock((input: { utterance: string }) => {
+    if (input.utterance === utterance(0).text) {
+      return Promise.reject(new Error("unavailable"));
+    }
+    return Promise.resolve({
+      classification: analysis().classification,
+      usage: [],
+    });
+  });
+  const f = fixture(
+    {
+      grouped: true,
+      requiresClassification: true,
+      analyze: async () => ({ ...analysis(), classification: null }),
+    },
+    [],
+    undefined,
+    { enrich: failure }
+  );
+  f.engine.evaluateUtteranceQueued(utterance(0));
+  f.engine.evaluateUtteranceQueued(utterance(1));
+  await f.engine.waitForIdle("live-test");
+  expect(f.degraded).toHaveBeenCalledTimes(1);
+  expect(f.alerts).toHaveLength(2);
+  expect(f.persisted).toHaveLength(1);
   f.engine.closeAll();
 });

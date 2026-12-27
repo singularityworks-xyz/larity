@@ -122,6 +122,7 @@ export class MeetingPipelineEngine {
   private readonly liveTier2Enricher?: PipelineEngineDependencies["liveTier2Enricher"];
   private readonly onLiveTier2Degraded?: PipelineEngineDependencies["onLiveTier2Degraded"];
   private readonly liveScheduler: LiveEvaluationScheduler;
+  private readonly enrichmentScheduler: LiveEvaluationScheduler;
   private readonly revisions = new Map<string, LiveRevisions>();
   private readonly liveCommitOrder = new LiveCommitOrder();
   private readonly sessionControllers = new Map<string, AbortController>();
@@ -138,6 +139,9 @@ export class MeetingPipelineEngine {
     this.liveTier2Enricher = deps.liveTier2Enricher;
     this.onLiveTier2Degraded = deps.onLiveTier2Degraded;
     this.liveScheduler = new LiveEvaluationScheduler(
+      deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
+    );
+    this.enrichmentScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
     );
     this.finalizer = deps.finalizer;
@@ -187,20 +191,25 @@ export class MeetingPipelineEngine {
     if (this.liveAnalyzer) {
       const enqueuePerf = PERF.now();
       const queuedAtMs = Date.now();
-      const accepted = this.liveScheduler.enqueue(sessionId, async () => {
-        recordHistogram("pipeline.queue_wait_ms", PERF.now() - enqueuePerf);
-        try {
-          const result = await this.evaluateUtterance(utterance, {
-            queuedAtMs,
-          });
-          await afterEvaluate?.(utterance, result);
-        } catch (error) {
-          log.warn(
-            { err: error, utteranceId: utterance.utteranceId },
-            "Live evaluation failed"
-          );
+      const accepted = this.liveScheduler.enqueue(
+        sessionId,
+        async (release) => {
+          recordHistogram("pipeline.queue_wait_ms", PERF.now() - enqueuePerf);
+          try {
+            const result = await this.evaluateLiveUtterance(
+              utterance,
+              queuedAtMs,
+              this.liveAnalyzer?.grouped ? release : undefined
+            );
+            await afterEvaluate?.(utterance, result);
+          } catch (error) {
+            log.warn(
+              { err: error, utteranceId: utterance.utteranceId },
+              "Live evaluation failed"
+            );
+          }
         }
-      });
+      );
       if (!accepted) {
         incrementCounter("pipeline.live_queue_overflow_total");
       }
@@ -496,6 +505,7 @@ export class MeetingPipelineEngine {
             incrementCounter("pipeline.drain_timeout_total");
             this.sessionControllers.get(sessionId)?.abort();
             this.liveScheduler.closeSession(sessionId);
+            this.enrichmentScheduler.closeSession(sessionId);
             resolve();
           }, 3000);
         }),
@@ -516,6 +526,7 @@ export class MeetingPipelineEngine {
 
   async waitForIdle(sessionId: string): Promise<void> {
     await this.liveScheduler.waitForIdle(sessionId);
+    await this.enrichmentScheduler.waitForIdle(sessionId);
     await this.evaluationChains.get(sessionId);
   }
 
@@ -605,7 +616,8 @@ export class MeetingPipelineEngine {
 
   private async evaluateLiveUtterance(
     utterance: Utterance,
-    queuedAtMs?: number
+    queuedAtMs?: number,
+    onDecision?: () => void
   ): Promise<PipelineEvaluationResult> {
     const start = PERF.now();
     const { sessionId } = utterance;
@@ -767,6 +779,7 @@ export class MeetingPipelineEngine {
         deliveries,
         signal
       );
+      onDecision?.();
       const firstDelivered = deliveries.findIndex((d) => d.surfaced);
       const surfaced = firstDelivered >= 0;
       await commit.ready;
@@ -864,6 +877,44 @@ export class MeetingPipelineEngine {
     if (!(run && this.liveAnalyzer?.requiresClassification)) {
       return;
     }
+    const { promise, resolve } =
+      Promise.withResolvers<Tier2Classification | null>();
+    const degraded = () => {
+      if (!signal.aborted) {
+        incrementCounter("pipeline.live_enrichment_unavailable_total");
+        this.onLiveTier2Degraded?.(sessionId).catch((error) =>
+          log.warn({ err: error }, "Enrichment warning publication failed")
+        );
+      }
+      resolve(null);
+    };
+    const accepted = this.enrichmentScheduler.enqueue(
+      sessionId,
+      async () => {
+        try {
+          resolve(
+            signal.aborted
+              ? null
+              : await this.classifyLive(input, sessionId, signal)
+          );
+        } catch (error) {
+          log.warn({ err: error }, "Live classification failed");
+          degraded();
+        }
+      },
+      { onDeferred: degraded }
+    );
+    if (!accepted) {
+      degraded();
+    }
+    return promise;
+  }
+
+  private classifyLive(
+    input: Tier2Input,
+    sessionId: string,
+    signal: AbortSignal
+  ) {
     if (this.liveTier2Enricher) {
       return this.liveTier2Enricher.enrich(input, signal).then((outcome) => {
         for (const usage of outcome.usage) {
@@ -1166,6 +1217,7 @@ export class MeetingPipelineEngine {
     this.sessionControllers.delete(sessionId);
     this.hydrationTasks.delete(sessionId);
     this.liveScheduler.closeSession(sessionId);
+    this.enrichmentScheduler.closeSession(sessionId);
     this.revisions.get(sessionId)?.close();
     this.revisions.delete(sessionId);
     this.liveCommitOrder.closeSession(sessionId);
@@ -1196,6 +1248,7 @@ export class MeetingPipelineEngine {
     }
     this.revisions.clear();
     this.liveScheduler.closeAll();
+    this.enrichmentScheduler.closeAll();
     this.liveCommitOrder.closeAll();
     this.preFilter.closeAll();
     this.tier1.closeAll();

@@ -20,3 +20,101 @@ test("backlog is bounded per meeting and draining retains the accepted work", as
   await scheduler.waitForIdle("a");
   expect(finished).toBe(18);
 });
+
+test("keeps fresh speech and corrections when overloaded, reporting all displaced work", async () => {
+  const scheduler = new LiveEvaluationScheduler(1, 2);
+  const gate = Promise.withResolvers<void>();
+  const deferred: number[] = [];
+  const ran: number[] = [];
+  const add = (index: number, priority = false) =>
+    scheduler.enqueue(
+      "a",
+      async () => {
+        ran.push(index);
+        await gate.promise;
+      },
+      { priority, onDeferred: () => deferred.push(index) }
+    );
+  for (const [id, priority] of [
+    [0, false],
+    [1, false],
+    [2, true],
+    [3, false],
+    [4, false],
+  ] as const) {
+    expect(add(id, priority)).toBe(true);
+  }
+  expect(deferred).toEqual([1, 3]);
+  gate.resolve();
+  await scheduler.waitForIdle("a");
+  expect(ran).toEqual([0, 2, 4]);
+});
+
+test("closing resolves queued continuations and does not reuse an old session's permits", async () => {
+  const scheduler = new LiveEvaluationScheduler(1);
+  const gate = Promise.withResolvers<void>();
+  let cancelled = 0;
+  const submit = () =>
+    scheduler.enqueue("a", async () => await gate.promise, {
+      onDeferred: () => cancelled++,
+    });
+  submit();
+  submit();
+  await Promise.resolve();
+  const old = scheduler.waitForIdle("a");
+  scheduler.closeSession("a");
+  expect(cancelled).toBe(1);
+  scheduler.enqueue("a", async () => undefined);
+  await scheduler.waitForIdle("a");
+  gate.resolve();
+  await old;
+});
+
+test("releasing permits twice does not oversubscribe and suspended follow-up work stays bounded", async () => {
+  const scheduler = new LiveEvaluationScheduler(1);
+  const hold = Promise.withResolvers<void>();
+  let started = 0;
+  let active = 0;
+  let peak = 0;
+  let accepted = 0;
+  for (let i = 0; i < 100; i++) {
+    if (
+      scheduler.enqueue("s", async (release) => {
+        started++;
+        active++;
+        peak = Math.max(peak, active);
+        await Promise.resolve();
+        active--;
+        release();
+        release();
+        await hold.promise;
+      })
+    ) {
+      accepted++;
+    }
+    await Promise.resolve();
+  }
+  expect(peak).toBe(1);
+  expect(started).toBe(17);
+  expect(accepted).toBe(33);
+  hold.resolve();
+  await scheduler.waitForIdle("s");
+  expect(started).toBe(accepted);
+});
+
+test("never evicts a correction for a newer non-correction; expires stale work exactly once", async () => {
+  const scheduler = new LiveEvaluationScheduler(1, 1);
+  const held = Promise.withResolvers<void>();
+  const reasons: string[] = [];
+  const onDeferred = (reason: string) => reasons.push(reason);
+  scheduler.enqueue("a", () => held.promise);
+  scheduler.enqueue("a", async () => undefined, { onDeferred, priority: true });
+  expect(scheduler.enqueue("a", async () => undefined, { onDeferred })).toBe(
+    false
+  );
+  held.resolve();
+  await scheduler.waitForIdle("a");
+  scheduler.enqueue("a", async () => undefined, { onDeferred, deadline: 0 });
+  await scheduler.waitForIdle("a");
+  expect(reasons).toEqual(["expired"]);
+});
