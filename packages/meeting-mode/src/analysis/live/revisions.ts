@@ -51,7 +51,7 @@ interface Entry {
 }
 
 export class LiveRevisions {
-  readonly claims = new ClaimIndex();
+  readonly claims: ClaimIndex;
   private readonly entries = new Map<string, Map<string, Entry>>();
   private readonly withdrawn = new Set<string>();
   private readonly corrected = new Map<string, ClaimReference[]>();
@@ -60,6 +60,10 @@ export class LiveRevisions {
     Pick<Outcome, "findings" | "withdrawalRoutes">
   >();
   private closed = false;
+
+  constructor(claims = new ClaimIndex()) {
+    this.claims = claims;
+  }
 
   superseded(id: string) {
     return this.withdrawn.has(id);
@@ -233,7 +237,12 @@ export class LiveRevisions {
       throw new Error("Missing verified withdrawal target or delivery path");
     }
     let attempted = 0;
+    let invalidated = false;
     for (const ref of refs) {
+      if (!this.claims.restoreTarget(ref.utteranceId, ref.claimIndex, turn)) {
+        invalidated = true;
+        continue;
+      }
       const sent = await this.withdraw(
         pub,
         turn.sessionId,
@@ -253,7 +262,7 @@ export class LiveRevisions {
         entry.alert.targetUserId !== route.targetUserId
       );
     });
-    if (!attempted || missing) {
+    if (!attempted || missing || invalidated) {
       throw new Error("Unverified withdrawal route");
     }
     this.pendingWithdrawals.delete(turn.utteranceId);

@@ -4,6 +4,7 @@ import type { Commitment } from "../commitment/types";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
+import type { PipelineFinalizerAdapter } from "./engine-types";
 import type { AnalysisStore } from "./live/checkpoints";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import type { LiveTier2Enricher } from "./live/tier2-enrichment";
@@ -100,12 +101,14 @@ interface FixtureOptions {
   liveTier2Enricher?: LiveTier2Enricher;
   onPublish?: (alert: Alert) => Promise<void>;
   retiredOptions?: { offlineLegacyMode: true };
+  speakerForAnalysis?: PipelineFinalizerAdapter["speakerForAnalysis"];
 }
 
 export function fixture(
   analyzer: LiveAnalyzer | undefined,
   {
     history = [],
+    speakerForAnalysis,
     retiredOptions,
     enrichment,
     liveTier2Enricher,
@@ -194,6 +197,7 @@ export function fixture(
       processUtterance: async () => null,
     },
     finalizer: {
+      speakerForAnalysis,
       applyTier2TopicDelta: (_sessionId, _topicId, delta) => {
         commits.push(delta.labelHint ?? "");
         return Promise.resolve();

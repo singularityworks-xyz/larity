@@ -377,6 +377,8 @@ async function handleParticipantRoleChange(channel: string, message: string) {
         return;
       }
       change.apply();
+      // A resumed room may receive edits before its first new speech frame.
+      finalizer.registerSpeakerIdentifier(sessionId, identifier);
       const speakers = change.mappings.map((m) => m.speaker);
       // An idle speaker may no longer have a turn in the recent buffer.
       // Keep the roster independent of whether a transcript is republished.

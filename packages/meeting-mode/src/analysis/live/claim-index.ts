@@ -8,6 +8,10 @@ export interface ClaimReference {
   utteranceId: string;
 }
 
+type ResolveSpeaker = (
+  speaker: Utterance["speaker"]
+) => Utterance["speaker"] | undefined;
+
 interface UpdatedClaim {
   sessionId: string;
   speaker: Utterance["speaker"];
@@ -22,6 +26,7 @@ interface RecordEntry extends ClaimReference {
   duration: number;
   owner: string;
   retired: boolean;
+  speaker: Utterance["speaker"];
   startOffset: number;
 }
 
@@ -51,8 +56,8 @@ export function explicitRevision(text: string) {
   return revisionCue.test(text) && !question.test(text);
 }
 
-function owner(turn: Utterance) {
-  const { userId, speakerId, confidence, type } = turn.speaker;
+function owner(turn: Utterance, speaker = turn.speaker) {
+  const { userId, speakerId, confidence, type } = speaker;
   const id = userId || (type === "EXTERNAL" ? speakerId : undefined);
   if (!id || confidence <= 0 || turn.channel === undefined) {
     return;
@@ -97,6 +102,25 @@ export class ClaimIndex {
   private readonly turns = new Map<string, RecordEntry[]>();
   private readonly terms = new Map<string, Set<RecordEntry>>();
 
+  private readonly resolve?: ResolveSpeaker;
+
+  constructor(resolve?: ResolveSpeaker) {
+    this.resolve = resolve;
+  }
+
+  // One account may span several slots. A later assignment can invalidate
+  // either end of the correction without changing the other.
+  private assigned(entry: RecordEntry, turn: Utterance) {
+    if (!this.resolve) {
+      return true;
+    }
+    return (
+      owner(turn, this.resolve(entry.speaker) ?? entry.speaker) ===
+        entry.owner &&
+      owner(turn, this.resolve(turn.speaker) ?? turn.speaker) === entry.owner
+    );
+  }
+
   remember(turn: Utterance) {
     const identity = owner(turn);
     if (
@@ -109,6 +133,7 @@ export class ClaimIndex {
     const { channel, duration, startOffset } = turn;
     const entries = claimSpans(turn.text).map(({ text, index }) => ({
       owner: identity,
+      speaker: turn.speaker,
       at: turn.timestamp,
       channel,
       duration,
@@ -137,7 +162,7 @@ export class ClaimIndex {
     for (const span of claimSpans(turn.text)) {
       const scores = this.scores(span.text, identity, turn.timestamp);
       const best = uniqueBest(scores);
-      if (best) {
+      if (best && this.assigned(best, turn)) {
         result.add(best);
       }
       if (result.size >= 4) {
@@ -178,6 +203,7 @@ export class ClaimIndex {
     if (
       !entry ||
       entry.owner !== owner(turn) ||
+      !this.assigned(entry, turn) ||
       !explicitRevision(turn.text) ||
       entry.at >= turn.timestamp
     ) {

@@ -143,7 +143,7 @@ export class UtteranceFinalizer {
     this.speakerIdentifiers.set(sessionId, identifier);
   }
 
-  speakerForAnalysis(turn: Utterance) {
+  speakerForAnalysis(turn: Pick<Utterance, "sessionId" | "speaker">) {
     const identifier = this.speakerIdentifiers.get(turn.sessionId);
     if (!identifier) {
       return;

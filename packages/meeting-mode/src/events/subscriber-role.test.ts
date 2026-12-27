@@ -23,6 +23,7 @@ async function fixture(hydrate = true) {
   const existing = mappings.readSpeakerMappings({ 1001: "contact" }, [
     { id: "contact", name: "Contact Name" },
   ]);
+  const register = mock(() => undefined);
   const relabel = mock(() => Promise.resolve());
   const save = spyOn(mappings, "saveRole").mockResolvedValue(false);
   const restore = spyOn(mappings, "currentMappings");
@@ -32,7 +33,10 @@ async function fixture(hydrate = true) {
     restore.mockRejectedValue(new Error("lookup failed"));
   }
   startSubscriber(
-    { processRetroactiveRoleChange: relabel } as unknown as UtteranceFinalizer,
+    {
+      processRetroactiveRoleChange: relabel,
+      registerSpeakerIdentifier: register,
+    } as unknown as UtteranceFinalizer,
     manager,
     {} as never
   );
@@ -45,7 +49,7 @@ async function fixture(hydrate = true) {
       name: "Host",
     })
   );
-  return { manager, id, save, relabel };
+  return { manager, id, save, relabel, register };
 }
 
 afterEach(() => {
@@ -146,7 +150,7 @@ test("a late result cannot relabel a replaced session", async () => {
 });
 
 test("a committed role change updates an idle roster even when no turn can be republished", async () => {
-  const { save } = await fixture();
+  const { save, id, register } = await fixture();
   const events: unknown[] = [];
   const unsubscribe = subscribeLocalEvents((channel, raw) => {
     if (channel === "meeting.speaker.room") {
@@ -156,8 +160,10 @@ test("a committed role change updates an idle roster even when no turn can be re
   try {
     await send();
     expect(events).toHaveLength(0);
+    expect(register).not.toHaveBeenCalled();
     save.mockResolvedValueOnce(true);
     await send();
+    expect(register).toHaveBeenCalledWith("room", id);
     expect(events).toEqual([
       {
         type: "participant_role_changed",

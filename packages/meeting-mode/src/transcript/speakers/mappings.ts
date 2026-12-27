@@ -136,7 +136,7 @@ export function withoutRevokedIdentity(
           current.speaker.userId !== speaker.userId)
       );
     }
-    if (speaker.userId) {
+    if (speaker.userId || current?.speaker.type === "TEAM") {
       return true;
     }
     return (

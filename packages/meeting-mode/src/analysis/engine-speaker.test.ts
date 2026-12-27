@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { SpeakerIdentifier } from "../transcript/speakers/identifier";
+import { withoutRevokedIdentity } from "../transcript/speakers/mappings";
+import type { Utterance } from "../transcript/utterances/types";
 import { analysis, fixture, utterance } from "./engine-live.fixture";
 
 test("an external role alone still allows one spoken directory suggestion without assigning a name", async () => {
@@ -123,6 +125,117 @@ for (const when of ["inference", "delivery"]) {
     expect(f.alerts).toHaveLength(when === "inference" ? 1 : 2);
     expect(history.at(-1)).toBe(revised);
     expect(f.removed).toEqual([]);
+    f.engine.closeAll();
+  });
+}
+
+function correctionPair() {
+  const { stale: original } = speakerChange(
+    utterance(1, "We offer Atlas an 18% discount.")
+  );
+  const { stale: correction } = speakerChange(
+    utterance(2, "Correction: offer Atlas 8% instead.")
+  );
+  correction.speaker.diarizationIndices = [1003];
+  const voices = new SpeakerIdentifier("live-test");
+  const speakerForAnalysis = ({ speaker }: Pick<Utterance, "speaker">) =>
+    withoutRevokedIdentity(speaker, (index) => voices.getSpeakerMapping(index));
+  return { original, correction, voices, speakerForAnalysis };
+}
+
+test("a later slot for the same account cannot correct a reassigned original voice", async () => {
+  const { original, correction, voices, speakerForAnalysis } = correctionPair();
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: (ctx) => {
+        const result = analysis();
+        if (
+          ctx.triggerUtteranceId === original.utteranceId &&
+          result.response
+        ) {
+          return Promise.resolve({
+            ...result,
+            responses: [{ ...result.response, claimIndex: 0 }],
+          });
+        }
+        voices.changeParticipantRole("spk_1002", "EXTERNAL");
+        return Promise.resolve({
+          ...result,
+          response: null,
+          responses: [],
+          corrections: ctx.correctionCandidates,
+        });
+      },
+    },
+    { speakerForAnalysis }
+  );
+  await f.engine.evaluateUtterance(original);
+  await f.engine.evaluateUtterance(correction);
+  expect(f.contexts.at(-1)?.correctionCandidates).toHaveLength(1);
+  expect(f.alerts).toHaveLength(1);
+  expect(f.removed).toEqual([]);
+  f.engine.closeAll();
+});
+
+for (const revoked of [null, "spk_1002", "spk_1003"]) {
+  test(`a restored withdrawal rechecks both voice slots before sending (revoked: ${revoked})`, async () => {
+    const { original, correction, voices, speakerForAnalysis } =
+      correctionPair();
+    const receipt = {
+      id: "old",
+      category: "risky_commitment" as const,
+      targetUserId: "ada",
+      claimIndex: 0,
+    };
+    const claim = { claimIndex: 0, utteranceId: original.utteranceId };
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: () => Promise.reject(new Error("unexpected model call")),
+      },
+      {
+        speakerForAnalysis,
+        analysisStore: {
+          load: () =>
+            Promise.resolve([
+              {
+                utterance: original,
+                checkpoint: {
+                  state: "complete",
+                  version: 1,
+                  attempt: 1,
+                  outcome: { delivered: [receipt] },
+                },
+              },
+              {
+                utterance: correction,
+                checkpoint: {
+                  state: "deferred",
+                  version: 1,
+                  attempt: 1,
+                  reason: "withdrawal",
+                  outcome: {
+                    withdrawalPending: true,
+                    corrections: [claim],
+                    withdrawalRoutes: [{ ...claim, ...receipt }],
+                  },
+                },
+              },
+            ]),
+          save: (_, next) => {
+            if (revoked && next.reason === "recovering") {
+              voices.changeParticipantRole(revoked, "EXTERNAL");
+            }
+            return Promise.resolve(true);
+          },
+        },
+      }
+    );
+    await f.engine.resumeAnalysis("live-test");
+    await f.engine.waitForIdle("live-test");
+    expect(f.contexts).toEqual([]);
+    expect(f.removed.map((a) => a.id)).toEqual(revoked ? [] : ["old"]);
     f.engine.closeAll();
   });
 }

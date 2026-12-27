@@ -180,6 +180,35 @@ test("reviewing a historical turn cannot transfer a role correction to another a
     "u1"
   );
   const { userId: _id, ...external } = archive.speaker;
+  const roleOnly = {
+    ...archive,
+    speaker: {
+      ...external,
+      type: "EXTERNAL",
+      speakerId: "spk_1001",
+      name: "Speaker 2",
+    },
+  };
+  const changedRole = readSpeakerMappings(
+    {
+      1001: {
+        diarizationIndex: 1001,
+        confidence: 1,
+        confirmedAt: 1300,
+        lastUtteranceTs: 1300,
+        speaker: archive.speaker,
+      },
+    },
+    members
+  );
+  expect(changedRole.get(1001)?.speaker.type).toBe("TEAM");
+  expect(
+    storedAnalysis(roleOnly, "s", changedRole).utterance.speaker.nameDisputed
+  ).toBe(true);
+  expect(storedAnalysis(roleOnly, "s", revoked).utterance.speaker.name).toBe(
+    "Speaker 2"
+  );
+
   const earlier = {
     ...archive,
     speaker: {

@@ -7,7 +7,7 @@ import type {
   PipelineEvaluationResult,
 } from "./engine-types";
 import { shouldRunLiveAnalysis } from "./evaluation-gates";
-import type { ClaimReference } from "./live/claim-index";
+import { ClaimIndex, type ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
 import { recordSpeakerAlertLatency } from "./live/delivery";
 import { LiveEnrichment } from "./live/enrichment";
@@ -214,10 +214,21 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     await recovery?.idle();
   }
 
+  private revisionsFor(sessionId: string) {
+    let revisions = this.revisions.get(sessionId);
+    if (!revisions) {
+      const claims = new ClaimIndex((speaker) =>
+        this.finalizer.speakerForAnalysis?.({ sessionId, speaker })
+      );
+      revisions = new LiveRevisions(claims);
+      this.revisions.set(sessionId, revisions);
+    }
+    return revisions;
+  }
+
   private captureHistory(utterance: Utterance) {
     const { sessionId } = utterance;
-    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
-    this.revisions.set(sessionId, revisions);
+    const revisions = this.revisionsFor(sessionId);
     const candidates =
       this.liveAnalyzer.grouped === false
         ? []
@@ -348,8 +359,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     if (!(this.analysisStore && analyzer.grouped && alerts)) {
       return;
     }
-    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
-    this.revisions.set(sessionId, revisions);
+    const revisions = this.revisionsFor(sessionId);
     const signal = this.getSessionController(sessionId).signal;
     const recovery = new RecoverySession({
       store: this.analysisStore(sessionId),
