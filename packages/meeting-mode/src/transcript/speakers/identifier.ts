@@ -172,6 +172,15 @@ export class SpeakerIdentifier {
       apply: () => {
         if (mappings.some((m) => m.speaker.speakerId !== speakerId)) {
           this.speakerMappings.delete(speakerId);
+          // VAD can attach another slot while the host write is pending.
+          // Release those links too, but assign only the committed slots.
+          for (const [index, owner] of this.indexToSpeakerId) {
+            if (owner === speakerId) {
+              this.indexToSpeakerId.delete(index);
+              this.provisionalIndexToUser.delete(index);
+              this.confirmations.delete(index);
+            }
+          }
         }
         for (const mapping of mappings) {
           const id = mapping.speaker.speakerId;

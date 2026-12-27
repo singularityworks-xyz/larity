@@ -45,6 +45,7 @@ export interface LiveParticipant {
   isHost: boolean;
   isSelf: boolean;
   name: string;
+  nameDisputed?: boolean;
   remoteVoice?: boolean;
   type: "TEAM" | "EXTERNAL";
 }

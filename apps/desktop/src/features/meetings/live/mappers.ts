@@ -110,6 +110,9 @@ function mapSpeakerTypeToSide(
 
 const numbered = /^Speaker \d+$/iu;
 function voiceName(speaker: BackendSpeaker) {
+  if (speaker.nameDisputed) {
+    return "Unknown speaker";
+  }
   const name = speaker.name?.trim();
   const index = remoteIndex(speaker.speakerId);
   if (index !== null && (!name || numbered.test(name))) {
@@ -175,6 +178,7 @@ export function mapSpeakerToParticipant(
   return {
     id: speaker.speakerId,
     name: voiceName(speaker),
+    nameDisputed: speaker.nameDisputed,
     type: speaker.type,
     confidence: speaker.confidence,
     isSelf: isViewer(speaker, viewerId),

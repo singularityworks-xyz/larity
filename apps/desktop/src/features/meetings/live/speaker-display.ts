@@ -15,6 +15,9 @@ export interface IdentityGuess {
   sessionId: string;
 }
 export function participantName(p: LiveParticipant, override?: string) {
+  if (p.nameDisputed) {
+    return "Unknown speaker";
+  }
   return p.type === "EXTERNAL" && p.confidence > 0
     ? p.name
     : (override ?? p.name);
@@ -61,7 +64,10 @@ export function withoutConfirmed(
   previous: IdentityGuess[],
   participant: LiveParticipant
 ) {
-  if (!previous.length || participant.confidence <= 0) {
+  if (
+    !previous.length ||
+    (participant.confidence <= 0 && !participant.nameDisputed)
+  ) {
     return previous;
   }
   return previous.filter((item) => `spk_${item.index}` !== participant.id);

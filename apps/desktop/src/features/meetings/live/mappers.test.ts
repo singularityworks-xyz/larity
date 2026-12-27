@@ -5,6 +5,11 @@ import {
   mapBackendUtteranceToLive,
   mapSpeakerToParticipant,
 } from "./mappers";
+import {
+  participantName,
+  readSuggestion,
+  withoutConfirmed,
+} from "./speaker-display";
 import { upsertLiveUtterance } from "./transcript-state";
 
 function makeBackendUtterance(topicId?: string) {
@@ -228,4 +233,41 @@ test("only real remote voices are eligible for a manual role change, including V
       mapSpeakerToParticipant({ ...remote, ...patch }, "host").remoteVoice
     ).toBe(false);
   }
+});
+
+test("a spoken name conflict hides local labels, current transcript names and matching pending guesses", () => {
+  const base = makeBackendUtterance();
+  const selected = {
+    ...base.speaker,
+    speakerId: "spk_1001",
+    diarizationIndices: [1001],
+    type: "EXTERNAL" as const,
+    name: "Ari Lee",
+    confidence: 1,
+  };
+  const disputed = { ...selected, confidence: 0, nameDisputed: true };
+  const participant = mapSpeakerToParticipant(disputed);
+  expect(participantName(participant, "Ari Lee")).toBe("Unknown speaker");
+  expect(
+    mapBackendUtteranceToLive({ ...base, speaker: disputed }).speakerName
+  ).toBe("Unknown speaker");
+  const suggestion = (index: string) =>
+    readSuggestion(
+      {
+        sessionId: "s",
+        deepgramIndex: index,
+        name: "Ari Lee",
+        clientMemberId: "member",
+      },
+      "s"
+    );
+  const first = suggestion("1001");
+  const other = suggestion("1002");
+  if (!(first && other)) {
+    throw new Error("Invalid fixture guesses");
+  }
+  expect(withoutConfirmed([first, other], participant)).toEqual([other]);
+  expect(
+    participantName(mapSpeakerToParticipant(selected), "Prior label")
+  ).toBe("Ari Lee");
 });

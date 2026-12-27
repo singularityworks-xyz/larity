@@ -454,3 +454,25 @@ test("manual roles cannot erase a disputed turn before the next full introductio
   expect(changed[0]?.speaker.nameDisputed).toBe(true);
   expect(changed[1]?.speaker).toEqual(confirmed);
 });
+
+test("a voice joining during a role write stays available for correction after its old speaker is detached", () => {
+  const id = new SpeakerIdentifier("voice");
+  const now = Date.now();
+  id.registerTeamMember("host", "Host", "host");
+  id.registerTeamMember("peer", "Peer", "participant");
+  id.processVadSignal(activity("peer", now));
+  const matched = id.identifySpeakerForFinal(1002, now);
+  const change = id.prepareRoleChange(matched.speakerId, "EXTERNAL");
+  expect(id.identifySpeakerForFinal(1003, now + 10).userId).toBe("peer");
+  expect(change.mappings.map((slot) => slot.diarizationIndex)).toEqual([1002]);
+  change.apply();
+  expect(id.getSpeakerMapping(1002)?.speaker.type).toBe("EXTERNAL");
+  expect(id.getSpeakerMapping(1003)).toBeUndefined();
+  expect(id.getIdentifiedCount()).toBe(id.getAllMappings().size);
+  const speaker = id.identifySpeakerForFinal(1003, now + 20_000);
+  expect(speaker.speakerId).toBe("spk_1003");
+  expect(speaker.userId).toBeUndefined();
+  expect(id.prepareRoleChange(speaker.speakerId, "TEAM").mappings).toHaveLength(
+    1
+  );
+});
