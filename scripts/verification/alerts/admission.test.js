@@ -846,6 +846,26 @@ test("grouped admission needs the matching four-hour transport run and replay", 
   }
 });
 
+test("two synchronized channels per meeting can add at most one segment each", () => {
+  const report = simulatedProofForTests();
+  const { soak } = report;
+  const accept = (segments) =>
+    admit({
+      ...report,
+      soak: {
+        ...soak,
+        segments,
+        replay: { ...soak.replay, objects: segments },
+      },
+    });
+  for (const n of [703_200, 703_266, 703_400]) {
+    expect(() => accept(n)).not.toThrow();
+  }
+  for (const n of [703_198, 703_201, 703_401, 703_402, soak.audioFrames]) {
+    expect(() => accept(n)).toThrow();
+  }
+});
+
 test("the transport proof can include exactly one deliberate receipt retry", () => {
   const report = simulatedProofForTests();
   Object.assign(report.soak, {

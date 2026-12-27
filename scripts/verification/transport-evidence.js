@@ -44,12 +44,16 @@ export function validateGroupedTransport(soak) {
   assert.equal(soak.audioFrames, channels * frames);
   assert.equal(soak.logicalPcmBytes, bytes);
   assert.equal(soak.replay?.bytes, bytes);
+  // The uninterrupted fixture uses the same first cut (64–127 frames)
+  // for both channels of each room, then full 128-frame segments.
+  const chunks = (first) => 1 + Math.ceil(Math.max(0, frames - first) / 128);
   range(
     soak.segments,
-    channels * Math.ceil(frames / 128),
-    soak.audioFrames,
+    channels * chunks(127),
+    channels * chunks(64),
     "segments"
   );
+  assert.equal(soak.segments % 2, 0, "unpaired recording segments");
   assert.equal(soak.replay.objects, soak.segments);
   assert.equal(soak.vad, rounds * sockets);
   assert.equal(soak.sharedDeliveries, rounds * sockets);
