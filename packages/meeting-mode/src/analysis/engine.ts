@@ -122,10 +122,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     const accepted = this.liveScheduler.enqueue(
       sessionId,
       async (release) => {
-        recordHistogram(
-          "pipeline.queue_wait_ms",
-          performance.now() - enqueuePerf
-        );
+        const queueMs = performance.now() - enqueuePerf;
+        recordHistogram("pipeline.queue_wait_ms", queueMs);
         try {
           const result = await this.evaluateLiveUtterance(
             utterance,
@@ -139,6 +137,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
             early,
             !!admission?.priority
           );
+          result.latencies.queueMs = queueMs;
           ticket?.finish(result);
           await afterEvaluate?.(utterance, result);
         } catch (error) {
@@ -610,19 +609,30 @@ export class MeetingPipelineEngine extends PipelineRuntime {
             promptTokens: 0,
             completionTokens: 0,
           };
+      const enrichmentStart = performance.now();
+      let tier2Ms: number | undefined;
       const enrichment =
         runAnalysis && this.liveAnalyzer.requiresClassification
-          ? this.enrichment.start(input, sessionId, signal)
+          ? this.enrichment.start(input, sessionId, signal).then((value) => {
+              tier2Ms = performance.now() - enrichmentStart;
+              return value;
+            })
           : undefined;
       const analysis: LiveAnalysis = await decision;
       const analysisMs = performance.now() - analysisStart;
+      let tokens: { input: number; output: number } | undefined;
       if (runAnalysis) {
+        tokens = {
+          input: analysis.promptTokens,
+          output: analysis.completionTokens,
+        };
         recordHistogram("pipeline.analysis_ms", analysisMs);
         recordDecisionCost(this.costManager, sessionId, analysis);
       }
       if (signal.aborted) {
         return emptyResult();
       }
+      const deliveryStart = performance.now();
       const deliveries = await this.delivery.publishRisks(
         revisions,
         utterance,
@@ -638,12 +648,14 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         deliveries,
         signal,
       });
+      const deliveryMs = performance.now() - deliveryStart;
       const firstDelivered = deliveries.findIndex((d) => d.surfaced);
       const surfaced = firstDelivered >= 0;
       const tier4Outcome = {
         invoked: runAnalysis,
         surfaced,
         latencyMs: analysisMs,
+        tokens,
         deliveries,
         incomplete: analysis.incomplete,
       };
@@ -693,6 +705,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           preFilterMs: preFilter.preFilterMs,
           retrievalMs,
           analysisMs,
+          tier2Ms,
+          deliveryMs: deliveries.length || changed ? deliveryMs : undefined,
           tier4Ms: runAnalysis ? analysisMs : undefined,
           pipelineBudgetMs: performance.now() - start,
         },

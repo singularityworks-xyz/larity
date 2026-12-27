@@ -131,7 +131,6 @@ probe.on("message", (_ch, msg) => {
   const d = JSON.parse(msg);
   report.traces.push({
     at: now(),
-    text: d.textPreview,
     uid: d.utteranceId,
     gate: d.gate,
     t2: d.tier2,

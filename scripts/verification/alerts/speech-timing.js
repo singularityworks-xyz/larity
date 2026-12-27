@@ -30,6 +30,23 @@ function finalFor(report, uid) {
   return finals?.length === 1 ? finals[0].at : undefined;
 }
 
+// These overlap the trace-derived estimates. Delivery includes waiting
+// for acknowledgments and classification runs alongside the decision.
+function observations(trace) {
+  const fields = {
+    queueMs: trace.ms?.queue,
+    classificationMs: trace.ms?.tier2,
+    deliveryMs: trace.ms?.delivery,
+    decisionInputTokens: trace.decisionTokens?.input,
+    decisionOutputTokens: trace.decisionTokens?.output,
+  };
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => Number.isFinite(value) && value >= 0)
+      .map(([key, value]) => [key, Math.round(value)])
+  );
+}
+
 function breakdown(report, event, delay) {
   const finalAt = finalFor(report, event.uid);
   const traces = report.traces.filter((t) => t.uid === event.uid);
@@ -57,6 +74,7 @@ function breakdown(report, event, delay) {
   const decisionMs = Math.round(analysis);
   const retrievalMs = Math.round(retrieval);
   return {
+    ...observations(trace),
     speechToFinalMs: finalAt - (event.renderMs - delay),
     estimatedWaitMs: start - finalAt,
     retrievalMs,
@@ -84,7 +102,9 @@ export function timedScore(reports, rows) {
   });
   const complete = samples.filter((s) => s.decisionMs !== undefined);
   const stages = {};
-  for (const key of Object.keys(complete[0] ?? {})) {
+  for (const key of new Set(
+    complete.flatMap((sample) => Object.keys(sample))
+  )) {
     if (key.endsWith("Ms")) {
       stages[key] = distribution(complete.map((s) => s[key]));
     }

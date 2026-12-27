@@ -249,3 +249,24 @@ test("a failed decision, invalid duration or conflicting revision keeps display 
   expect(result.timing.missing).toBe(4);
   expect(result.timing.stages).toEqual({});
 });
+
+test("measured service stages and token counts remain distinct from estimated delays on mixed revisions", () => {
+  const previous = timedSample();
+  const current = timedSample();
+  for (const t of current.traces) {
+    Object.assign(t.ms, { queue: 2.25, tier2: 1400, delivery: 31.75 });
+    t.decisionTokens = { input: 1234, output: 42 };
+  }
+  const report = speechReport([previous, current]);
+  expect(report.timing.samples[0]).not.toHaveProperty("queueMs");
+  expect(report.timing.samples[4]).toMatchObject({
+    queueMs: 2,
+    classificationMs: 1400,
+    deliveryMs: 32,
+    decisionInputTokens: 1234,
+    decisionOutputTokens: 42,
+  });
+  expect(report.timing.stages.queueMs?.median).toBe(2);
+  expect(report.timing.stages.deliveryMs?.median).toBe(32);
+  expect(report.timing.stages.classificationMs?.median).toBe(1400);
+});

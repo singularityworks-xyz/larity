@@ -182,6 +182,7 @@ async function setup() {
       surfaced: d.tier4?.surfaced,
       incomplete: d.tier4?.incomplete,
       ms: d.latencyMs,
+      decisionTokens: d.tier4?.tokens,
     });
   });
   await probe.subscribe(`meeting.pipeline.${sessionId}`);

@@ -155,6 +155,7 @@ export interface Tier4EvaluationSummary {
   invoked: boolean;
   latencyMs?: number;
   surfaced?: boolean;
+  tokens?: { input: number; output: number };
   withdrawalPending?: boolean;
 }
 
@@ -165,6 +166,8 @@ export interface PipelineEvaluationResult {
     preFilterMs: number;
     retrievalMs?: number;
     analysisMs?: number;
+    queueMs?: number;
+    deliveryMs?: number;
     tier1Ms?: number;
     tier2Ms?: number;
     gateMs?: number;
