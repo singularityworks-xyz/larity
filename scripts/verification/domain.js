@@ -12,6 +12,8 @@ import {
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 
+import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/checkpoints";
+
 const url = new URL(process.env.DATABASE_URL);
 strictEqual(url.hostname, "127.0.0.1");
 strictEqual(url.password, "fixture");
@@ -47,7 +49,16 @@ try {
     offsetSamples: 0,
     lengthSamples: 512,
     text: "कल तक",
-    speaker: { kind: "unknown" },
+    speaker: {
+      kind: "unknown",
+      type: "EXTERNAL",
+      speakerId: "e",
+      name: "Speaker",
+      confidence: 0,
+      isCurrentUser: false,
+      diarizationIndices: [1],
+      speechTimestamp: 1234,
+    },
   };
   await Promise.all([
     recordTurn(first, turn, true),
@@ -109,7 +120,32 @@ try {
     (await readTurnAnalysis(second, sessionId, turn.turnId)).length,
     0
   );
-  const done = { state: "recovered", attempt: 2 };
+  const journal = analysisStore(second, sessionId);
+  const [{ utterance }] = await journal.load(true);
+  strictEqual(utterance.utteranceId, "t");
+  strictEqual(utterance.timestamp, 1234);
+  strictEqual(utterance.duration, 0.032);
+  strictEqual(utterance.speaker.speakerId, "e");
+  const done = {
+    state: "recovered",
+    attempt: 2,
+    outcome: {
+      findings: [
+        {
+          category: "policy_violation",
+          claimIndex: 0,
+          id: "a1",
+          description: "Test policy risk",
+        },
+      ],
+    },
+  };
+  strictEqual(await journal.save(utterance, { ...done, version: 1 }), true);
+  strictEqual((await journal.load(true)).length, 0);
+  deepStrictEqual((await journal.load())[0].checkpoint, {
+    ...done,
+    version: 1,
+  });
   strictEqual(await write(second, done), true);
   strictEqual(await write(second, delayed), false);
   strictEqual(await write(second, { ...delayed, attempt: 3 }), false);

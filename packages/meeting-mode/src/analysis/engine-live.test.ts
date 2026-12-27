@@ -5,6 +5,7 @@ import type { Commitment } from "../commitment/types";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
+import type { AnalysisStore, StoredAnalysis } from "./live/checkpoints";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveRevisions, replaces } from "./live/revisions";
 import {
@@ -103,7 +104,8 @@ function fixture(
   enrichment?: () => Promise<Tier2InvokeResult>,
   liveTier2Enricher?: LiveTier2Enricher,
   onPublish?: (alert: Alert) => Promise<void>,
-  agenda: string[] = []
+  agenda: string[] = [],
+  analysisStore?: AnalysisStore
 ) {
   const alerts: Alert[] = [];
   const removed: Alert[] = [];
@@ -146,6 +148,8 @@ function fixture(
       },
     },
     liveConcurrency: 2,
+    analysisStore: analysisStore ? () => analysisStore : undefined,
+    recoveryDelayMs: 8,
     getAgendaItems: () => agenda,
     liveTier2Enricher,
     costManager,
@@ -1082,5 +1086,165 @@ test("a rejected classifier degrades once without hiding the alert or blocking l
   expect(f.degraded).toHaveBeenCalledTimes(1);
   expect(f.alerts).toHaveLength(2);
   expect(f.persisted).toHaveLength(1);
+  f.engine.closeAll();
+});
+
+function recoveryFixtureStore() {
+  const records = new Map<string, StoredAnalysis>();
+  const store: AnalysisStore = {
+    save: (utterance, checkpoint) => {
+      records.set(utterance.utteranceId, { utterance, checkpoint });
+      return Promise.resolve(true);
+    },
+    load: () => Promise.resolve([...records.values()]),
+  };
+  return { store, records };
+}
+
+function groupedRisk(index: number, privateRisk = false, critical = true) {
+  const base = analysis().response;
+  if (!base) {
+    throw new Error("missing fixture risk");
+  }
+  return {
+    ...base,
+    claimIndex: index,
+    evidenceId: "constraint:limit",
+    alertType: privateRisk
+      ? ("risky_commitment" as const)
+      : ("policy_violation" as const),
+    severity: critical ? ("critical" as const) : ("high" as const),
+    routing: privateRisk ? ("personal" as const) : ("shared" as const),
+    targetUserId: privateRisk ? "ada" : undefined,
+  };
+}
+const emptyDecision = () => ({
+  ...analysis(),
+  classification: null,
+  response: null,
+  responses: [],
+});
+
+test("recover only an unresolved critical risk, preserve per-claim summary audiences and never double-count replay", async () => {
+  const { store, records } = recoveryFixtureStore();
+  let calls = 0;
+  const inputs = [
+    "We will give Atlas an 18% discount.",
+    "We will waive all onboarding fees.",
+    "We will give free support. I promise data migration.",
+  ].map((text, i) => ({ ...utterance(i, text), channel: 0 }));
+  const analyzer: LiveAnalyzer = {
+    grouped: true,
+    analyze: (context) => {
+      if (context.correctionCandidates?.length) {
+        return Promise.resolve({
+          ...emptyDecision(),
+          corrections: context.correctionCandidates,
+        });
+      }
+      if (calls++ < 3) {
+        return Promise.resolve({ ...emptyDecision(), incomplete: true });
+      }
+      return Promise.resolve({
+        ...emptyDecision(),
+        responses: [
+          groupedRisk(0),
+          groupedRisk(1),
+          groupedRisk(2, false, false),
+          groupedRisk(3, true, false),
+        ],
+      });
+    },
+  };
+  const f = fixture(analyzer, [], undefined, undefined, undefined, [], store);
+  for (const item of inputs) {
+    f.engine.evaluateUtteranceQueued(item);
+  }
+  f.engine.evaluateUtteranceQueued({
+    ...utterance(4, "Correction, Atlas gets an 8% discount."),
+    channel: 0,
+  });
+  await f.engine.waitForIdle("live-test");
+  expect(calls).toBe(4);
+  expect(
+    f.alerts.map((a) => [a.triggerUtteranceId, a.claimIndex, a.recovered])
+  ).toEqual([["live-test:1", 0, true]]);
+  expect(f.removed).toEqual([]);
+  expect(
+    [...records.values()].filter((r) => r.checkpoint.state === "recovered")
+  ).toHaveLength(3);
+  expect(
+    records
+      .get("live-test:2")
+      ?.checkpoint.outcome?.findings?.map((a) => [a.category, a.targetUserId])
+  ).toEqual([
+    ["policy_violation", undefined],
+    ["risky_commitment", "ada"],
+  ]);
+  f.engine.closeAll();
+  const after = fixture(
+    analyzer,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store
+  );
+  await after.engine.resumeAnalysis("live-test");
+  await after.engine.resumeAnalysis("live-test");
+  await after.engine.waitForIdle("live-test");
+  expect(calls).toBe(4);
+  expect(after.alerts).toEqual([]);
+  after.engine.evaluateUtteranceQueued({
+    ...utterance(100, "Correction, I meant the standard onboarding fees."),
+    channel: 0,
+  });
+  await after.engine.waitForIdle("live-test");
+  expect(after.removed.map((a) => a.id)).toEqual(f.alerts.map((a) => a.id));
+  after.engine.closeAll();
+});
+
+test("when inference stalls, favor fresh speech, account for every discarded request and stop retrying after two attempts", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const hold = Promise.withResolvers<void>();
+  const seen: string[] = [];
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: async (context) => {
+        seen.push(context.triggerUtteranceId);
+        await hold.promise;
+        return { ...emptyDecision(), incomplete: true };
+      },
+    },
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store
+  );
+  for (let i = 0; i < 2; i++) {
+    f.engine.evaluateUtteranceQueued({ ...utterance(i), channel: 0 });
+  }
+  await until(() => seen.length === 2);
+  for (let i = 2; i < 26; i++) {
+    f.engine.evaluateUtteranceQueued({ ...utterance(i), channel: 0 });
+  }
+  hold.resolve();
+  await f.engine.waitForIdle("live-test");
+  expect(seen.slice(0, 4)).toEqual([
+    "live-test:0",
+    "live-test:1",
+    "live-test:24",
+    "live-test:25",
+  ]);
+  expect(records.size).toBe(26);
+  expect(
+    [...records.values()].every(
+      (r) => r.checkpoint.state === "unresolved" && r.checkpoint.attempt === 3
+    )
+  ).toBe(true);
   f.engine.closeAll();
 });

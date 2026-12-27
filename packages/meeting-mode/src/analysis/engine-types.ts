@@ -4,6 +4,7 @@ import type { Constraint, PreloadedContextPayload } from "../constraint/types";
 import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
+import type { AnalysisStore } from "./live/checkpoints";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import type { LiveTier2Enricher } from "./live/tier2-enrichment";
 import type { PreFilter } from "./pre-filter";
@@ -93,6 +94,7 @@ export interface CommitmentManagerAdapter {
 }
 
 export interface PipelineEngineDependencies {
+  analysisStore?: (sessionId: string) => AnalysisStore;
   commitmentManager: CommitmentManagerAdapter;
   constraintManager: ConstraintManagerAdapter;
   costManager?: CostManager;
@@ -123,6 +125,7 @@ export interface PipelineEngineDependencies {
   ) => void;
   predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;
+  recoveryDelayMs?: number;
   speakerStateTracker?: SpeakerStateTracker;
   speculativeProcessor?: SpeculativeProcessor;
   tier1?: Tier1StructuralDetector;
@@ -146,6 +149,7 @@ export interface Tier4EvaluationSummary {
   invoked: boolean;
   latencyMs?: number;
   surfaced?: boolean;
+  withdrawalPending?: boolean;
 }
 
 export interface PipelineEvaluationResult {

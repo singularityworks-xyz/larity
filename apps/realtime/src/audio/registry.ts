@@ -8,7 +8,11 @@ import {
 } from "@larity/db/meeting-runtime";
 import { createS3Client, getS3Config } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
-import { releaseCommitments } from "meeting-mode";
+import {
+  abandonLiveAnalysis,
+  releaseCommitments,
+  resumeLiveAnalysis,
+} from "meeting-mode";
 import { createRealtimeLogger } from "../logger";
 import { getSession } from "../sessions/session";
 import { openRecording } from "./durable-recording";
@@ -67,6 +71,7 @@ export function lost(id: string, item: Active, error: unknown) {
     { err: error, sessionId: id },
     "Recording lease or storage unavailable"
   );
+  abandonLiveAnalysis(id);
   release(id, item);
   for (const connection of getSession(id)?.connections.values() ?? []) {
     connection.socket.close(1013, "Reconnect to recording owner");
@@ -166,6 +171,17 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
       destroy: () => client.destroy(),
     };
     active.set(id, item);
+    if (recovery || lease.generation > 2) {
+      try {
+        await resumeLiveAnalysis(id);
+      } catch (error) {
+        lost(id, item, error);
+        return false;
+      }
+      if (active.get(id) !== item) {
+        return false;
+      }
+    }
     if (recovery || recording.state === "DRAINING") {
       await closeRecording(id);
       return false;

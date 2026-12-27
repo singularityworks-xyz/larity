@@ -22,6 +22,7 @@ export interface Alert {
   id: string;
   message: string;
   reasoning?: string;
+  recovered?: boolean;
 
   routing: AlertRouting;
   severity: AlertSeverity;

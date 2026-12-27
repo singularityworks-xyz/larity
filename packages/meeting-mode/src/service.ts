@@ -6,6 +6,7 @@ import type { Redis } from "ioredis";
 import { AlertPublisher } from "./alerts/publisher";
 import type { Alert } from "./alerts/types";
 import { MeetingPipelineEngine } from "./analysis/engine";
+import { analysisStore } from "./analysis/live/checkpoints";
 import { LiveDecisionAnalyzer } from "./analysis/live/live-decision";
 import {
   createGeminiTier2Extractor,
@@ -27,6 +28,7 @@ import {
   CLOUDFLARE_AUTH_TOKEN,
   EMBER_ENABLED,
   GEMINI_TIER4_MODEL,
+  LIVE_ALERT_MODE,
   LIVE_CLASSIFIER_MODEL,
   LIVE_DECISION_MODEL,
   LIVE_TIER2_PROVIDER,
@@ -111,6 +113,18 @@ export async function shutdown(signal: string): Promise<void> {
   costManager = null;
 }
 
+export async function resumeLiveAnalysis(sessionId: string) {
+  if (LIVE_ALERT_MODE === "grouped") {
+    await pipelineEngine?.resumeAnalysis(sessionId);
+  }
+}
+
+export function abandonLiveAnalysis(sessionId: string) {
+  if (LIVE_ALERT_MODE === "grouped") {
+    pipelineEngine?.closeSession(sessionId);
+  }
+}
+
 export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
   rootLogger.info("Starting Larity Meeting Mode service...");
   validateEnv();
@@ -158,16 +172,20 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
             kind = "team";
           }
         }
-        return recordTurn(lease, {
-          sessionId: turn.sessionId,
-          turnId: turn.utteranceId,
-          revision: turn.revision,
-          channel: turn.channel,
-          offsetSamples: Math.round(turn.startOffset * 16_000),
-          lengthSamples: Math.max(1, Math.round(turn.duration * 16_000)),
-          text: turn.text,
-          speaker: { ...speaker, kind, speechTimestamp: turn.timestamp },
-        });
+        return recordTurn(
+          lease,
+          {
+            sessionId: turn.sessionId,
+            turnId: turn.utteranceId,
+            revision: turn.revision,
+            channel: turn.channel,
+            offsetSamples: Math.round(turn.startOffset * 16_000),
+            lengthSamples: Math.max(1, Math.round(turn.duration * 16_000)),
+            text: turn.text,
+            speaker: { ...speaker, kind, speechTimestamp: turn.timestamp },
+          },
+          LIVE_ALERT_MODE === "grouped"
+        );
       },
       topicManager: {
         enableAsyncSummarization: false,
@@ -175,7 +193,23 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     }
   );
 
+  function publisher(sessionId: string) {
+    if (LIVE_ALERT_MODE === "grouped") {
+      leaseFor(sessionId);
+    }
+    let pub = alertPublisherCache.get(sessionId);
+    if (!pub) {
+      pub = new AlertPublisher({ redis: redisClient as Redis, sessionId });
+      alertPublisherCache.set(sessionId, pub);
+    }
+    return pub;
+  }
+
   pipelineEngine = new MeetingPipelineEngine({
+    analysisStore:
+      LIVE_ALERT_MODE === "grouped"
+        ? (sessionId) => analysisStore(leaseFor(sessionId), sessionId)
+        : undefined,
     finalizer,
     constraintManager,
     commitmentManager,
@@ -194,20 +228,9 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
           "Meeting detail extraction was unavailable for a recent utterance. Live alert checks can continue.",
       }),
     tier4Alerts: {
-      retract: async (sessionId, alert) => {
-        await alertPublisherCache.get(sessionId)?.retract(alert);
-      },
-      publish: async (sessionId: string, alert: Alert) => {
-        let pub = alertPublisherCache.get(sessionId);
-        if (!pub) {
-          pub = new AlertPublisher({
-            redis: redisClient as Redis,
-            sessionId,
-          });
-          alertPublisherCache.set(sessionId, pub);
-        }
-        await pub.publish(alert);
-      },
+      retract: (sessionId, alert) => publisher(sessionId).retract(alert),
+      publish: (sessionId: string, alert: Alert) =>
+        publisher(sessionId).publish(alert),
     },
     onPipelineSessionClosed: (sessionId) => {
       alertPublisherCache.delete(sessionId);

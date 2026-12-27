@@ -169,6 +169,23 @@ export class ClaimIndex {
     }
     return scores;
   }
+  restoreTarget(
+    utteranceId: string,
+    claimIndex: number,
+    turn: Utterance
+  ): ClaimReference | undefined {
+    const entry = this.turns.get(utteranceId)?.[claimIndex];
+    if (
+      !entry ||
+      entry.owner !== owner(turn) ||
+      !explicitRevision(turn.text) ||
+      entry.at >= turn.timestamp
+    ) {
+      return;
+    }
+    return { utteranceId, claimIndex, text: entry.text };
+  }
+
   retire(target: ClaimReference) {
     const entry = this.turns.get(target.utteranceId)?.[target.claimIndex];
     if (!entry || entry.retired || entry.text !== target.text) {

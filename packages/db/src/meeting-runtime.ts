@@ -404,7 +404,8 @@ export async function saveTurnAnalysis(
 export function readTurnAnalysis(
   lease: Lease,
   sessionId: string,
-  after?: string
+  after?: string,
+  pendingOnly = false
 ) {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<
@@ -420,6 +421,11 @@ export function readTurnAnalysis(
         meetingId: lease.meetingId,
         revision: 1,
         analysis: { not: Prisma.DbNull },
+        OR: pendingOnly
+          ? ["pending", "deferred"].map((state) => ({
+              analysis: { path: ["state"], equals: state },
+            }))
+          : undefined,
         turnId: after === undefined ? undefined : { gt: after },
       },
       orderBy: { turnId: "asc" },

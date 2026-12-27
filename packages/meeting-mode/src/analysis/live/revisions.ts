@@ -1,7 +1,13 @@
-import type { Alert } from "../../alerts/types";
+import { personalCategory } from "@larity/contracts/alerts";
+import { type Alert, createAlert } from "../../alerts/types";
 import { repair } from "../../transcript/utterances/endpoint";
 import type { Utterance } from "../../transcript/utterances/types";
 import type { Tier4AlertsPublisher } from "../engine-types";
+import {
+  deliveryReceipt,
+  type Outcome,
+  type StoredAnalysis,
+} from "./checkpoints";
 import { ClaimIndex, type ClaimReference } from "./claim-index";
 
 const severalClaims = /[.!?;।]\s+\S|\b(?:and|also|plus|but|aur)\b/iu;
@@ -45,6 +51,8 @@ export class LiveRevisions {
   readonly claims = new ClaimIndex();
   private readonly entries = new Map<string, Map<string, Entry>>();
   private readonly withdrawn = new Set<string>();
+  private readonly corrected = new Map<string, ClaimReference[]>();
+  private readonly pendingWithdrawals = new Set<string>();
   private closed = false;
 
   superseded(id: string) {
@@ -59,10 +67,102 @@ export class LiveRevisions {
     this.closed = true;
     this.entries.clear();
     this.withdrawn.clear();
+    this.corrected.clear();
+    this.pendingWithdrawals.clear();
     this.claims.close();
   }
 
-  private suppressed(alert: Alert) {
+  snapshot(id: string): Outcome {
+    const delivered: NonNullable<Outcome["delivered"]> = [];
+    for (const entry of this.entries.get(id)?.values() ?? []) {
+      const route = deliveryReceipt(entry.alert);
+      if (!entry.failed && route) {
+        delivered.push(route);
+      }
+    }
+    const corrections = this.corrected
+      .get(id)
+      ?.map(({ utteranceId, claimIndex }) => ({ utteranceId, claimIndex }));
+    return {
+      delivered: delivered.length ? delivered : undefined,
+      corrections,
+      withdrawalPending: this.pendingWithdrawals.has(id) || undefined,
+    };
+  }
+
+  restore({ utterance, checkpoint }: StoredAnalysis) {
+    const { utteranceId, speaker } = utterance;
+    this.claims.remember(utterance);
+    const outcome = checkpoint.outcome;
+    for (const route of outcome?.delivered ?? []) {
+      const alert = createAlert({
+        ...route,
+        severity: "high",
+        title: "",
+        message: "",
+        triggerUtteranceId: utteranceId,
+        speaker,
+        routing: personalCategory(route.category) ? "personal" : "shared",
+      });
+      if (
+        !deliveryReceipt(alert) ||
+        (alert.routing === "shared" && alert.targetUserId)
+      ) {
+        continue;
+      }
+      const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
+      group.set(alert.id, { alert, sent: Promise.resolve() });
+      this.entries.set(utteranceId, group);
+    }
+    for (const edit of outcome?.corrections ?? []) {
+      const target = this.claims.restoreTarget(
+        edit.utteranceId,
+        edit.claimIndex,
+        utterance
+      );
+      if (target && this.claims.retire(target)) {
+        this.noteCorrection(utterance, target);
+      }
+    }
+    if (outcome?.withdrawalPending) {
+      this.pendingWithdrawals.add(utteranceId);
+    }
+  }
+
+  noteCorrection(turn: Utterance, target: ClaimReference) {
+    const refs = this.corrected.get(turn.utteranceId) ?? [];
+    if (
+      !refs.some(
+        (r) =>
+          r.utteranceId === target.utteranceId &&
+          r.claimIndex === target.claimIndex
+      )
+    ) {
+      refs.push(target);
+    }
+    this.corrected.set(turn.utteranceId, refs);
+    this.claims.update(target, turn);
+  }
+
+  withdrawalFailed(id: string) {
+    this.pendingWithdrawals.add(id);
+  }
+  async retryWithdrawals(turn: Utterance, pub: Tier4AlertsPublisher) {
+    if (!this.pendingWithdrawals.has(turn.utteranceId)) {
+      return;
+    }
+    for (const ref of this.corrected.get(turn.utteranceId) ?? []) {
+      await this.withdraw(pub, turn.sessionId, ref.utteranceId, ref.claimIndex);
+    }
+    this.pendingWithdrawals.delete(turn.utteranceId);
+  }
+
+  has(alert: Alert) {
+    const existing = this.entries.get(alert.triggerUtteranceId)?.get(alert.id);
+    return !!existing && !existing.failed;
+  }
+
+  suppressed(alert: Alert) {
     if (this.closed) {
       return true;
     }

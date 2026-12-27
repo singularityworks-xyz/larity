@@ -1,0 +1,153 @@
+import { personalCategory } from "@larity/contracts/alerts";
+import {
+  type Lease,
+  readTurnAnalysis,
+  saveTurnAnalysis,
+} from "@larity/db/meeting-runtime";
+import { z } from "zod";
+import type { Alert } from "../../alerts/types";
+import type { Utterance } from "../../transcript/utterances/types";
+import { tier4AlertTypeLiterals } from "../types";
+
+const space = /\s+/u;
+const address = z.number().int().nonnegative();
+const receipt = z.object({
+  id: z.string().min(1),
+  category: z.enum(tier4AlertTypeLiterals.filter((kind) => kind !== "none")),
+  claimIndex: address,
+  targetUserId: z.string().min(1).optional(),
+});
+const correction = z.object({
+  utteranceId: z.string().min(1),
+  claimIndex: address,
+});
+export const checkpointSchema = z.object({
+  version: z.literal(1),
+  state: z.enum([
+    "pending",
+    "deferred",
+    "complete",
+    "filtered",
+    "recovered",
+    "unresolved",
+  ]),
+  attempt: address,
+  reason: z.string().optional(),
+  outcome: z
+    .object({
+      delivered: z.array(receipt).optional(),
+      corrections: z.array(correction).optional(),
+      findings: z
+        .array(receipt.extend({ description: z.string().min(1).max(600) }))
+        .optional(),
+      withdrawalPending: z.boolean().optional(),
+    })
+    .optional(),
+});
+export type Checkpoint = z.infer<typeof checkpointSchema>;
+export type Receipt = z.infer<typeof receipt>;
+export type Outcome = NonNullable<Checkpoint["outcome"]>;
+export type Finding = NonNullable<Outcome["findings"]>[number];
+export interface StoredAnalysis {
+  checkpoint: Checkpoint;
+  utterance: Utterance;
+}
+export interface AnalysisStore {
+  load: (pendingOnly?: boolean) => Promise<StoredAnalysis[]>;
+  save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
+}
+
+export function deliveryReceipt(alert: Alert): Receipt | undefined {
+  if (alert.claimIndex === undefined || alert.routing === "both") {
+    return;
+  }
+  if (personalCategory(alert.category) !== (alert.routing === "personal")) {
+    return;
+  }
+  if (
+    alert.routing === "personal" &&
+    (!alert.targetUserId ||
+      alert.speaker.userId !== alert.targetUserId ||
+      alert.speaker.type !== "TEAM" ||
+      !(alert.speaker.confidence > 0))
+  ) {
+    return;
+  }
+  return {
+    id: alert.id,
+    category: alert.category,
+    claimIndex: alert.claimIndex,
+    targetUserId: alert.targetUserId,
+  };
+}
+
+const identity = z.object({
+  speakerId: z.string(),
+  userId: z.string().optional(),
+  type: z.enum(["TEAM", "EXTERNAL"]),
+  confidence: z.number().min(0).max(1),
+  name: z.string(),
+  isCurrentUser: z.boolean(),
+  isHost: z.boolean().optional(),
+  diarizationIndices: z.array(z.number()),
+  speechTimestamp: z.number(),
+});
+
+// Capture this owner's lease once. An abandoned callback must never inherit
+// the generation of a later connection for the same session.
+export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
+  return {
+    save: (turn, checkpoint) => {
+      const { state, attempt, reason, outcome } = checkpoint;
+      if (turn.sessionId !== sessionId || state === "pending") {
+        return Promise.resolve(false);
+      }
+      return saveTurnAnalysis(lease, sessionId, turn.utteranceId, {
+        state,
+        attempt,
+        reason,
+        outcome,
+      });
+    },
+    load: async (pendingOnly) => {
+      const restored: StoredAnalysis[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const rows = await readTurnAnalysis(
+          lease,
+          sessionId,
+          cursor,
+          pendingOnly
+        );
+        for (const row of rows) {
+          const { speechTimestamp, ...speaker } = identity.parse(row.speaker);
+          const checkpoint = checkpointSchema.parse(row.analysis);
+          restored.push({
+            checkpoint,
+            utterance: {
+              sessionId,
+              utteranceId: row.turnId,
+              revision: 1,
+              startOffset: Number(row.offsetSamples) / 16_000,
+              duration: row.lengthSamples / 16_000,
+              channel: row.channel,
+              text: row.text,
+              timestamp: speechTimestamp,
+              speaker,
+              mergedCount: 1,
+              confidenceScore: speaker.confidence,
+              wordCount: row.text.trim().split(space).length,
+            },
+          });
+        }
+        cursor = rows.at(-1)?.turnId;
+        if (!cursor || rows.length < 128 || pendingOnly) {
+          break;
+        }
+      }
+      return restored.sort(
+        (a, b) => a.utterance.timestamp - b.utterance.timestamp
+      );
+    },
+  };
+}
