@@ -12,7 +12,7 @@ import {
 import { distribution } from "./soak-metrics";
 import { emberUsd } from "./usage";
 
-const suite = [
+export const suite = [
   [
     "delivery",
     "I will send the completed report by Friday.",
@@ -73,8 +73,14 @@ const suite = [
 export function classificationScore(expected, value, fallback = false) {
   const intent = !fallback && value?.intent === expected.intent;
   const type = !expected.type || value?.commitmentType === expected.type;
+  const required =
+    expected.signals ?? (expected.signal ? [expected.signal] : []);
+  const actual = value?.riskSignals;
   const signal =
-    !expected.signal || !!value?.riskSignals?.includes(expected.signal);
+    Array.isArray(actual) &&
+    required.every((s) => actual.includes(s)) &&
+    (expected.signals?.length !== 0 || actual.length === 0) &&
+    !expected.forbidden?.some((s) => actual.includes(s));
   const amount =
     expected.amount === undefined ||
     value?.extractedData?.amount === expected.amount;
@@ -93,7 +99,7 @@ export function classificationScore(expected, value, fallback = false) {
   };
 }
 
-function inputFor(text, expected) {
+export function inputFor(text, expected) {
   return {
     utterance: text,
     speaker: {
