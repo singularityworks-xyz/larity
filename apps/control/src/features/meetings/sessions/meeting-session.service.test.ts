@@ -186,9 +186,18 @@ describe("meeting session side effects", () => {
       "host-1",
       result.sessionId
     );
-    expect(
-      new URL(result.websocketUrl).searchParams.get("ticket")
-    ).toBeTruthy();
+    const ticket = new URL(result.websocketUrl).searchParams.get("ticket");
+    expect(ticket).toBeTruthy();
+    expect(redis.set).toHaveBeenCalledWith(
+      redisKeys.socketTicket(ticket ?? ""),
+      JSON.stringify({
+        sessionId: result.sessionId,
+        userId: "host-1",
+        role: "host",
+      }),
+      "EX",
+      14_400
+    );
     expect(operations.indexOf("redis.hset")).toBeLessThan(
       operations.indexOf("claim")
     );

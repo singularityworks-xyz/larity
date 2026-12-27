@@ -20,7 +20,7 @@ import type {
   StartSessionResponse,
 } from "./meeting-session.validator";
 
-import { SESSION_TTL } from "./session-constants";
+import { SESSION_TTL, SOCKET_TICKET_TTL } from "./session-constants";
 import { preloadContext } from "./session-context";
 import { registerAttendee } from "./session-membership";
 import {
@@ -73,7 +73,7 @@ async function socketUrl(
     redisKeys.socketTicket(ticket),
     JSON.stringify({ sessionId, userId, role }),
     "EX",
-    SESSION_TTL
+    SOCKET_TICKET_TTL
   );
   const url = new URL(REALTIME_WS_URL);
   url.search = new URLSearchParams({

@@ -19,6 +19,7 @@ import { createRealtimeLogger } from "../logger";
 import { getSession } from "../sessions/session";
 import { openRecording } from "./durable-recording";
 import { finalizeSession } from "./finalize";
+import { refreshSessionCache } from "./session-cache";
 import { AudioTimeline } from "./timeline";
 
 const log = createRealtimeLogger("recordings");
@@ -37,6 +38,7 @@ interface Active {
   heartbeat: ReturnType<typeof setInterval>;
   idle: ReturnType<typeof setTimeout>;
   lease: Lease;
+  nextRefresh: number;
   ready: boolean;
   recording: Recording;
   renewing: boolean;
@@ -118,6 +120,38 @@ export function getRecording(id: string) {
   return item;
 }
 
+function refreshCache(id: string, item: Active, start: number) {
+  if (start < item.nextRefresh || getRecording(id) !== item) {
+    return;
+  }
+  const socket = host(id);
+  if (
+    !socket ||
+    socket.data.membershipCheck ||
+    socket.data.orgId !== item.lease.orgId
+  ) {
+    return;
+  }
+  item.nextRefresh = Number.POSITIVE_INFINITY;
+  refreshSessionCache(
+    id,
+    item.lease,
+    socket.data.userId,
+    () =>
+      getRecording(id) === item &&
+      host(id) === socket &&
+      !socket.data.membershipCheck
+  ).then(
+    () => {
+      item.nextRefresh = performance.now() + 15 * 60_000;
+    },
+    () => {
+      item.nextRefresh = performance.now() + 60_000;
+      log.warn({ sessionId: id }, "Session cache refresh failed");
+    }
+  );
+}
+
 async function heartbeat(id: string, item: Active) {
   const start = performance.now();
   if (start >= item.deadline) {
@@ -137,6 +171,9 @@ async function heartbeat(id: string, item: Active) {
       throw new Error("Ownership changed");
     }
     item.deadline = start + 14_000;
+    if (state === "LIVE") {
+      refreshCache(id, item, start);
+    }
     if (state === "DRAINING" && !item.closing && !starting.get(id)?.drain) {
       host(id)?.close(1000, "Meeting ended");
       // Keep renewing while delayed writes or transcript finalization drain.
@@ -214,6 +251,7 @@ async function openOwner(id: string, lease: Lease, start: number) {
       recording,
       timeline: new AudioTimeline(recording.cursors),
       deadline: start + 14_000,
+      nextRefresh: 0,
       ready: false,
       renewing: false,
       heartbeat: setInterval(() => heartbeat(id, item), 5000),

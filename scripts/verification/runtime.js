@@ -21,6 +21,7 @@ import { dispatchDue } from "../../apps/workers/src/runtime/outbox.ts";
 import { CommitmentLedger } from "../../packages/meeting-mode/src/commitment/ledger";
 import { CostManager } from "../../packages/meeting-mode/src/cost/manager";
 import { verifyAudience } from "./alerts/audience";
+import { verifySessionCache } from "./alerts/session-cache";
 
 for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   strictEqual(new URL(process.env[key]).hostname, "127.0.0.1");
@@ -84,6 +85,7 @@ strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
     "Verified outage, lost acknowledgement, usage handoff and text-only commitment recovery"
   );
 }
+await verifySessionCache();
 const org = await prisma.org.create({
   data: { name: "runtime", slug: crypto.randomUUID() },
 });

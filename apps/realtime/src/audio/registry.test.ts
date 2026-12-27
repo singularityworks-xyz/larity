@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 // Registry scenarios replace process-wide timers and service modules. Keep the
 // fakes out of the other realtime tests and fail if any scenario stalls.
 for (const scenario of [
+  "owner cache",
   "failed takeover",
   "parallel scopes",
   "independent uploads",

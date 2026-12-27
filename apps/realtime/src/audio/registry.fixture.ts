@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { encodeAudio, frameBytes } from "@larity/contracts/audio";
 
+import { redisKeys } from "@larity/db/redis/keys";
 import type { RealtimeSocket } from "../transport/types";
 
 const scenario = process.argv[2];
@@ -27,6 +28,31 @@ globalThis.setInterval = ((callback: () => void) => {
   return setTimeout(() => undefined, 60_000).unref();
 }) as typeof setInterval;
 
+let cacheResult: number | Error | Promise<number> = 1;
+const cacheKeys: string[] = [];
+const sessionKey = redisKeys.meetingSession(id);
+mock.module("@larity/db/redis", () => ({
+  redis: {
+    eval(
+      _script: string,
+      count: number,
+      key: string,
+      ttl: number,
+      ...args: string[]
+    ) {
+      assert.equal(count, 1);
+      assert.equal(ttl, 14_400);
+      cacheKeys.push(key);
+      if (key === sessionKey) {
+        assert.deepEqual(args, [id, scope.meetingId, "host"]);
+        return cacheResult instanceof Error
+          ? Promise.reject(cacheResult)
+          : Promise.resolve(cacheResult);
+      }
+      return Promise.resolve(1);
+    },
+  },
+}));
 mock.module("@larity/db/client", () => ({
   prisma: {
     meetingRuntime: {
@@ -65,6 +91,9 @@ mock.module("@larity/db/meeting-runtime", () => ({
   drainMeeting: () => true,
   renewOwnership: async () => {
     renewals++;
+    if (scenario === "owner cache") {
+      return "LIVE";
+    }
     if (scenario === "late heartbeat") {
       started.resolve();
       await release.promise;
@@ -224,6 +253,75 @@ async function sendAudioEnd(complete = true) {
 }
 
 switch (scenario) {
+  case "owner cache": {
+    const { addConnection } = await import("../sessions/session");
+    let cacheClock = 0;
+    performance.now = () => cacheClock;
+    assert(await admitHost(id, scope));
+    const heartbeat = async (count = 1) => {
+      for (let i = 0; i < count; i++) {
+        cacheClock += 5000;
+        tick();
+        await nextTurn();
+      }
+      assert(getRecording(id));
+    };
+    await heartbeat();
+    const ws: RealtimeSocket = {
+      data: {
+        userId: "host",
+        sessionId: id,
+        role: "host",
+        orgId: scope.orgId,
+        connectedAt: 1,
+        lastFrameTs: 1,
+        name: "",
+        membershipCheck: Symbol("checking"),
+      },
+      close: () => undefined,
+      send: () => undefined,
+    };
+    addConnection(id, ws);
+    await heartbeat();
+    assert.deepEqual(cacheKeys, []);
+    ws.data.membershipCheck = undefined;
+    await heartbeat();
+    const expected = [
+      sessionKey,
+      redisKeys.meetingToSession(scope.meetingId),
+      redisKeys.meetingContext(id),
+      redisKeys.sessionConfig(id),
+    ].sort();
+    assert.deepEqual(cacheKeys.splice(0).sort(), expected);
+    // One attempt per quarter-hour through the full four-hour run.
+    for (let i = 0; i < 16; i++) {
+      await heartbeat(179);
+      assert.equal(cacheKeys.length, 0);
+      await heartbeat();
+      assert.deepEqual(cacheKeys.splice(0).sort(), expected);
+    }
+    cacheResult = new Error("offline");
+    await heartbeat(180);
+    assert.deepEqual(cacheKeys.splice(0), [sessionKey]);
+    cacheResult = 1;
+    await heartbeat(12);
+    assert.deepEqual(cacheKeys.splice(0).sort(), expected);
+    // A terminal or missing hash may not extend the other keys.
+    cacheResult = 0;
+    await heartbeat(180);
+    assert.deepEqual(cacheKeys.splice(0), [sessionKey]);
+    // A delayed Redis reply must not block SQL renewal or revive a closed owner.
+    const pending = Promise.withResolvers<number>();
+    cacheResult = pending.promise;
+    await heartbeat(400);
+    assert.deepEqual(cacheKeys.splice(0), [sessionKey]);
+    await closeRecording(id);
+    pending.resolve(1);
+    await nextTurn();
+    assert.equal(cacheKeys.length, 0);
+    assert.equal(sealed, 1);
+    break;
+  }
   case "paced cancellation": {
     const rooms = ["first", "second", "third"];
     for (const name of rooms) {
