@@ -1,16 +1,15 @@
 import { mock } from "bun:test";
-import { strictEqual } from "node:assert/strict";
+import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { encodeAudio } from "@larity/contracts/audio";
 import { check } from "../check.js";
 
+const restored = [];
 const src = `${process.cwd()}/apps/realtime/src`;
 mock.module("meeting-mode", () => ({
   closingCommitments: () => [],
   closingRevisions: () => [{ utteranceId: "u", remaining: "current" }],
   releaseCommitments: () => true,
-  resumeLiveAnalysis: () => {
-    throw new Error("Reconnection must preserve the active lease");
-  },
+  resumeLiveAnalysis: (id) => restored.push(["resume", id]),
   abandonLiveAnalysis: () => {
     throw new Error("A stale close cannot abandon the active analysis");
   },
@@ -34,13 +33,18 @@ mock.module("@larity/stt", () => ({
   sessionManager: {
     hasSession: (id) => active.has(id),
     createSession: (id) => active.add(id),
+    reserveRemoteSpeakers: (id, count) => restored.push(["reserve", id, count]),
     connectSession: () => true,
     closeSession: (id) => active.delete(id),
     sendAudio: (_id, frame) => frames.push(frame),
   },
 }));
 mock.module("@larity/db/meeting-runtime", () => ({
-  claimMeeting: (scope) => ({ ...scope, generation: ++claims }),
+  claimMeeting: (scope) => ({ ...scope, generation: 1 + ++claims }),
+  reservedRemoteSpeakers: (lease, id) => {
+    restored.push(["read", lease.meetingId, lease.generation, id]);
+    return 6;
+  },
   recordingCheckpoint: () => ({ mic: 0n, system: 0n, state: "LIVE" }),
   recordSegment: (_lease, segment) => records.push(segment),
   renewOwnership: () => "LIVE",
@@ -106,3 +110,14 @@ await closeRecording("s");
 strictEqual(seals, 1);
 strictEqual(records.length, 1);
 strictEqual(records[0].lengthSamples, 1024);
+
+deepStrictEqual(restored, []);
+// Simulate a different live meeting after its recorder's lease expires.
+strictEqual(await admitHost("next", { ...scope, meetingId: "n" }), true);
+deepStrictEqual(restored, [
+  ["read", "n", 3, "next"],
+  ["reserve", "next", 6],
+  ["resume", "next"],
+]);
+await closeRecording("next");
+strictEqual(seals, 2);
