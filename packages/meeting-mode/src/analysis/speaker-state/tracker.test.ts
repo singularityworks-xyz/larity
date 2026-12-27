@@ -173,3 +173,34 @@ test("a delivered follow-up prevents a second clarity warning when the topic cha
   tracker.recordClarity("s", "one");
   expect(check("two")).toEqual([]);
 });
+
+function afterPromise(dueDate?: string, owner?: string) {
+  const tracker = new SpeakerStateTracker();
+  const previous = topic("private-topic-id", false);
+  previous.label = "Shipment";
+  previous.commitmentsMentioned.push({
+    id: "c",
+    description: "Ship the order",
+    dueDate,
+    owner,
+  });
+  const topics = [previous, topic("next", false)];
+  function check(topicId: string) {
+    const u = { ...makeUtterance("s", topicId), topicId };
+    tracker.ingest("s", u, makeClassification());
+    return tracker.checkAlerts("s", u, topics, [], false);
+  }
+  check(previous.topicId);
+  return check("next");
+}
+test("a dated or owned delivery is already an action even when the topic summary lags", () => {
+  expect(afterPromise("Friday")).toEqual([]);
+  expect(afterPromise(undefined, "Sam")).toEqual([]);
+});
+test("an unresolved promise needs an owner and date without exposing a topic identifier", () => {
+  const warnings = afterPromise();
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]?.message).toContain("owner, deadline");
+  expect(warnings[0]?.message).not.toContain("action items");
+  expect(warnings[0]?.surfaceReason).not.toContain("private-topic-id");
+});

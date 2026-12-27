@@ -169,9 +169,18 @@ export class SpeakerStateTracker {
     ) {
       return;
     }
+    // A saved promise can outlive the summary that described its owner or date.
+    const { completeness, commitmentsMentioned: promises } = prevTopic;
     const clarityInput: ClarityCheckInput = {
       prevTopicId: prevTopic.topicId,
-      prevTopicCompleteness: prevTopic.completeness,
+      prevTopicCompleteness: {
+        ...completeness,
+        hasActionItems: completeness.hasActionItems || promises.length > 0,
+        hasOwner:
+          completeness.hasOwner || promises.some((p) => p.owner?.trim()),
+        hasDeadline:
+          completeness.hasDeadline || promises.some((p) => p.dueDate?.trim()),
+      },
       prevTopicUtteranceCount: prevTopic.utteranceCount,
       currentTopicId: utterance.topicId,
       isTopicShift: true,

@@ -55,3 +55,26 @@ describe("TopicManager persist+publish (P2.10)", () => {
     expect(parsed.label).toBe("Delivery timeline");
   });
 });
+
+test("a delivery commitment is a concrete next step, even if no question was asked", async () => {
+  let payload = "";
+  const manager = new TopicManager(
+    {
+      hset: () => Promise.resolve(1),
+      publish: (_channel: string, text: string) => {
+        payload = text;
+        return Promise.resolve(1);
+      },
+    },
+    { enableAsyncSummarization: false }
+  );
+  const id = await manager.assignTopic(makeUtterance());
+  const step = { commitment: "Deliver the release", deadline: "Friday" };
+  await manager.applyTier2TopicDelta("test-session", id, step);
+  await manager.applyTier2TopicDelta("test-session", id, step);
+  expect(JSON.parse(payload).completeness).toMatchObject({
+    hasActionItems: true,
+    actionItems: ["Deliver the release"],
+    hasDeadline: true,
+  });
+});

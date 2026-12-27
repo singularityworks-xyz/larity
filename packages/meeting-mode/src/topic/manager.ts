@@ -201,11 +201,14 @@ export class TopicManager {
       summarySegments.push(`Risk: ${delta.risk}`);
     }
 
-    if (delta.openQuestion) {
-      topic.completeness.hasActionItems = true;
-      if (!topic.completeness.actionItems.includes(delta.openQuestion)) {
-        topic.completeness.actionItems.push(delta.openQuestion);
+    for (const action of [delta.commitment, delta.openQuestion]) {
+      if (action && !topic.completeness.actionItems.includes(action)) {
+        topic.completeness.actionItems.push(action);
+        topic.completeness.hasActionItems = true;
       }
+    }
+
+    if (delta.openQuestion) {
       summarySegments.push(`Open question: ${delta.openQuestion}`);
     }
 
