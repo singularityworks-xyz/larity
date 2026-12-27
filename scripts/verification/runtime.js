@@ -206,9 +206,24 @@ process.env.REALTIME_PORT = "0";
 const { startSubscriber, stopSubscriber } = await import(
   "../../apps/realtime/src/events/redis/subscriber"
 );
-await startSubscriber();
 const server = await startServer();
 const endpoint = `ws://127.0.0.1:${server.server.port}/?sessionId=${socketId}&role=host&userId=h&ticket=${grant}`;
+const noEvents = await fetch(endpoint.replace("ws:", "http:"), {
+  headers: {
+    Connection: "Upgrade",
+    Upgrade: "websocket",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+  },
+});
+strictEqual(noEvents.status, 503);
+strictEqual(await noEvents.text(), "Meeting events unavailable");
+strictEqual(
+  Boolean(getRecording(socketId)),
+  false,
+  "Rejected upgrade must leave the recording lease untouched"
+);
+await startSubscriber();
 const socket = new WebSocket(endpoint);
 const committed = Promise.withResolvers();
 socket.onmessage = (event) => {

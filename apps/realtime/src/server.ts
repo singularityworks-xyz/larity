@@ -81,6 +81,11 @@ export function startServer(
             set.status = 401;
             return "Invalid or expired session";
           }
+          // A failed subscription must not start the recording lease or its idle timeout.
+          if (!(await ensureSessionSubscription(query.sessionId))) {
+            set.status = 503;
+            return "Meeting events unavailable";
+          }
           if (
             query.role === "host"
               ? !(await admitHost(query.sessionId, sessionValidation))
@@ -88,10 +93,6 @@ export function startServer(
           ) {
             set.status = 503;
             return "Meeting owner unavailable";
-          }
-          if (!(await ensureSessionSubscription(query.sessionId))) {
-            set.status = 503;
-            return "Meeting events unavailable";
           }
         },
 
