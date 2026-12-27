@@ -254,8 +254,24 @@ try {
     offsetSamples: 0n,
     lengthSamples: 512,
   };
-  strictEqual(await recordSegment(second, audio), true);
-  strictEqual(await recordSegment(second, audio), true);
+  deepStrictEqual(
+    await Promise.all([
+      recordSegment(second, audio),
+      recordSegment(second, audio),
+    ]),
+    [true, true]
+  );
+  strictEqual(
+    await recordSegment(second, { ...audio, lengthSamples: 1024 }),
+    false
+  );
+  strictEqual(
+    await recordSegment(second, {
+      ...audio,
+      objectKey: `${audio.objectKey}-changed`,
+    }),
+    false
+  );
   const gap = {
     kind: "gap",
     reason: "disconnected",
@@ -286,6 +302,15 @@ try {
     system: 0n,
   });
   strictEqual(await recordSegment(third, gap), true);
+  strictEqual(await recordSegment(third, gap), true);
+  strictEqual(await recordSegment(third, { ...gap, reason: "other" }), false);
+  await rejects(
+    recordSegment(third, { ...gap, offsetSamples: 1536n }),
+    /Missing/
+  );
+  console.log(
+    "Verified serialized appends, duplicate receipts and incompatible offsets"
+  );
   const results = await Promise.all([
     sealMeeting(third, manifest),
     sealMeeting(third, manifest),

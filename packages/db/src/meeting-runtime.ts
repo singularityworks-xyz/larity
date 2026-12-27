@@ -213,6 +213,7 @@ async function nextOffset(
   const last = await tx.recordingSegment.findFirst({
     where: { meetingId, channel },
     orderBy: { offsetSamples: "desc" },
+    select: { offsetSamples: true, lengthSamples: true },
   });
   return last ? last.offsetSamples + BigInt(last.lengthSamples) : 0n;
 }
@@ -259,22 +260,28 @@ export async function recordSegment(lease: Lease, segment: Segment) {
     if (!(Array.isArray(rows) && rows.length)) {
       return false;
     }
-    const prior = await tx.recordingSegment.findUnique({
-      where: {
-        meetingId_channel_offsetSamples: { meetingId, channel, offsetSamples },
-      },
-    });
-    if (prior) {
+    // The runtime lock serializes writers. Every segment has positive length,
+    // so only a retry or an invalid offset requires a second lookup.
+    const next = await nextOffset(tx, meetingId, channel);
+    if (next !== offsetSamples) {
+      const prior = await tx.recordingSegment.findUnique({
+        where: {
+          meetingId_channel_offsetSamples: {
+            meetingId,
+            channel,
+            offsetSamples,
+          },
+        },
+      });
+      if (!prior) {
+        throw new Error("Missing or overlapping recording samples");
+      }
       return (
         prior.generation === generation &&
         prior.objectKey === objectKey &&
         prior.gapReason === gapReason &&
         prior.lengthSamples === lengthSamples
       );
-    }
-    const next = await nextOffset(tx, meetingId, channel);
-    if (next !== offsetSamples) {
-      throw new Error("Missing or overlapping recording samples");
     }
     await tx.recordingSegment.create({
       data: {
