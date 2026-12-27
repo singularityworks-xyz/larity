@@ -9,6 +9,11 @@ mock.module("@larity/db/redis", () => ({
 
 afterAll(() => mock.restore());
 
+import {
+  createDisputedSpeaker,
+  createUnidentifiedSpeaker,
+} from "../utterances/types";
+import { ContactNames } from "./contact-names";
 import { SpeakerIdentifier } from "./identifier";
 import type { VadSignal } from "./types";
 
@@ -313,4 +318,139 @@ test("a restored microphone fallback cannot bind the next host or a participant 
   id.registerTeamMember("current", "Current host", "host");
   expect(id.identifySpeakerForFinal(999, t).userId).toBe("current");
   expect(id.getSpeakerMapping(999)).toBeUndefined();
+});
+
+test("moving a teammate to external detaches each voice without granting a new contact or losing other speakers", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.registerTeamMember("host", "Host", "host");
+  id.registerTeamMember("u1", "Ada", "participant");
+  const host = id.identifySpeakerForFinal(0, t);
+  id.processVadSignal(activity("u1", t));
+  const first = id.identifySpeakerForFinal(1002, t);
+  const next = id.identifySpeakerForFinal(1004, t + 50);
+  expect(first.speakerId).toBe(next.speakerId);
+  expect(first.diarizationIndices).toEqual([1002]);
+  expect(next.diarizationIndices).toEqual([1004]);
+  expect(id.getSpeakerMapping(1002)?.speaker.diarizationIndices).toEqual([
+    1002, 1004,
+  ]);
+  const changed = id.changeParticipantRole(first.speakerId, "EXTERNAL");
+  expect(changed.map((m) => m.diarizationIndex)).toEqual([1002, 1004]);
+  expect(id.getSpeakerMappingBySpeakerId(first.speakerId)).toBeUndefined();
+  id.registerTeamMember("u1", "Updated", "participant");
+  const restored = new SpeakerIdentifier("voice");
+  restored.hydrate(id.getAllMappings());
+  for (const current of [id, restored]) {
+    expect(current.identifySpeakerForFinal(0, t + 100)).toEqual(host);
+    for (const index of [1002, 1004]) {
+      const after = current.identifySpeakerForFinal(index, t + 100);
+      expect(after).toMatchObject({
+        speakerId: `spk_${index}`,
+        name: `Speaker ${index - 999}`,
+        type: "EXTERNAL",
+        diarizationIndices: [index],
+        isCurrentUser: false,
+        confidence: 1,
+      });
+      expect(after.userId).toBeUndefined();
+      expect(current.getSpeakerMapping(index)?.clientMemberId).toBeUndefined();
+      expect(
+        current.tryLateIdentification([
+          { diarizationIndex: index, timestamp: t + 100 },
+        ])
+      ).toEqual([]);
+    }
+  }
+  id.changeParticipantRole("spk_1002", "TEAM");
+  expect(id.identifySpeakerForFinal(1002, t + 500).userId).toBeUndefined();
+  expect(id.identifySpeakerForFinal(1004, t + 500).type).toBe("EXTERNAL");
+});
+
+test("a role change cannot remove the authenticated microphone", () => {
+  const id = new SpeakerIdentifier("voice");
+  id.registerTeamMember("host", "Host", "host");
+  const host = id.identifySpeakerForFinal(0, 1000);
+  id.changeParticipantRole(host.speakerId, "EXTERNAL");
+  expect(id.identifySpeakerForFinal(0, 1100)).toMatchObject({
+    type: "TEAM",
+    userId: "host",
+  });
+  expect(id.identifySpeakerForFinal(999, 1200)).toMatchObject({
+    type: "TEAM",
+    userId: "host",
+  });
+});
+
+test("separately restored voice records for one teammate are all detached when the role changes", () => {
+  const id = new SpeakerIdentifier("voice");
+  const aliases = [1002, 1004];
+  id.hydrate(
+    new Map(
+      aliases.map((index) => [
+        index,
+        {
+          diarizationIndex: index,
+          confidence: 1,
+          confirmedAt: 0,
+          lastUtteranceTs: 10,
+          speaker: {
+            ...createUnidentifiedSpeaker(index),
+            name: "Member",
+            userId: "u1",
+            type: "TEAM" as const,
+            speakerId: "spk_2",
+            confidence: 1,
+          },
+        },
+      ])
+    )
+  );
+  const changed = id.changeParticipantRole("spk_2", "EXTERNAL");
+  expect(changed.map((m) => m.diarizationIndex)).toEqual(aliases);
+  id.processVadSignal(activity("u1", 100));
+  for (const index of aliases) {
+    expect(id.identifySpeakerForFinal(index, 110).userId).toBeUndefined();
+  }
+});
+
+test("manual roles cannot erase a disputed turn before the next full introduction", () => {
+  const names = new ContactNames();
+  const turn = {
+    utteranceId: "voice:1",
+    sessionId: "voice",
+    channel: 1,
+    startOffset: 0,
+    timestamp: 0,
+    duration: 1,
+    text: "The next item.",
+    wordCount: 3,
+    mergedCount: 1,
+    confidenceScore: 1,
+    speaker: createDisputedSpeaker(1002),
+  };
+  for (const type of ["TEAM", "EXTERNAL"] as const) {
+    const requested = {
+      ...createUnidentifiedSpeaker(1002),
+      type,
+      confidence: 1,
+    };
+    const update = names.reidentify("voice", [turn], requested)[0];
+    expect(update?.speaker).toMatchObject({ type, nameDisputed: true });
+    turn.speaker = update?.speaker ?? requested;
+  }
+  const confirmed = {
+    ...createUnidentifiedSpeaker(1002),
+    confidence: 1,
+    name: "Casey Lee",
+  };
+  const full = {
+    ...turn,
+    utteranceId: "voice:2",
+    startOffset: 3,
+    text: "My name is Casey Lee.",
+  };
+  const changed = names.reidentify("voice", [turn, full], confirmed);
+  expect(changed[0]?.speaker.nameDisputed).toBe(true);
+  expect(changed[1]?.speaker).toEqual(confirmed);
 });

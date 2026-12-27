@@ -64,7 +64,8 @@ const profile = originals.map((text, i) => ({
 profile[4].speaker = {
   ...speaker,
   type: "EXTERNAL",
-  speakerId: "guest",
+  speakerId: "spk_1000",
+  diarizationIndices: [1000],
   userId: undefined,
   isCurrentUser: false,
   speechTimestamp: 40_000,
@@ -139,6 +140,15 @@ const transaction = {
 };
 mock.module("@larity/db/client", () => ({
   prisma: {
+    meeting: {
+      findFirst: ({ where }) => {
+        expect(where.runtime.sessionId).toBe(scope.sessionId);
+        return {
+          speakerMappings: { 1000: "contact" },
+          client: { members: [{ id: "contact", name: "Host" }] },
+        };
+      },
+    },
     meetingRuntime: {
       findFirstOrThrow: () => ({
         manifest: ledger,

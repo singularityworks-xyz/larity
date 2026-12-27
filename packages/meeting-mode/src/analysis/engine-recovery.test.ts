@@ -852,3 +852,54 @@ test("a failed recovery delivery is remembered after restart even if the next de
   expect(records.get(id)?.checkpoint.state).toBe("unresolved");
   f.engine.closeAll();
 });
+
+test("queued recovery cannot route a new personal warning to a revoked teammate", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const original = utterance(2, "We will include migration at no charge.");
+  const prior = {
+    ...original,
+    channel: 1,
+    revision: 1,
+    speaker: {
+      ...original.speaker,
+      isCurrentUser: false,
+      diarizationIndices: [1002],
+    },
+  };
+  const history: Utterance[] = [prior];
+  let attempts = 0;
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: () => {
+        if (++attempts === 1) {
+          return Promise.resolve({ ...emptyDecision(), incomplete: true });
+        }
+        history[0] = {
+          ...prior,
+          revision: 2,
+          speaker: {
+            ...prior.speaker,
+            type: "EXTERNAL",
+            name: "Speaker 3",
+            userId: undefined,
+            speakerId: "spk_1002",
+          },
+        };
+        return Promise.resolve({
+          ...emptyDecision(),
+          responses: [groupedRisk(0, true)],
+        });
+      },
+    },
+    { analysisStore: store, history }
+  );
+  f.engine.evaluateUtteranceQueued(prior);
+  await f.engine.waitForIdle(prior.sessionId);
+  expect(attempts).toBeGreaterThanOrEqual(2);
+  expect(f.alerts).toHaveLength(0);
+  expect(
+    records.get(prior.utteranceId)?.checkpoint.outcome?.findings ?? []
+  ).toHaveLength(0);
+  f.engine.closeAll();
+});

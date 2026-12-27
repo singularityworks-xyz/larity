@@ -275,7 +275,8 @@ function alignedParticipant(
   segment: BatchUtteranceSegment,
   live: ReturnType<typeof alignedTurns>,
   active: string[],
-  members: Map<string, SessionStateTeamMember>
+  members: Map<string, SessionStateTeamMember>,
+  mappings: Record<string, SessionStateSpeakerMapping>
 ): string | undefined {
   if (active.length > 1) {
     return;
@@ -286,6 +287,9 @@ function alignedParticipant(
       speaker.type !== "TEAM" ||
       speaker.nameDisputed ||
       !speaker.userId ||
+      speaker.diarizationIndices.some(
+        (index) => mappings[index]?.speaker.type === "EXTERNAL"
+      ) ||
       (userId && speaker.userId !== userId)
     ) {
       return;
@@ -308,7 +312,6 @@ function alignedParticipant(
 }
 
 function alignedContact(
-  segment: BatchUtteranceSegment,
   turns: Utterance[],
   mappings: Record<string, SessionStateSpeakerMapping>
 ): SessionStateSpeakerMapping | undefined {
@@ -322,10 +325,9 @@ function alignedContact(
       speaker.userId ||
       speaker.nameDisputed ||
       spokenNameEvidence(text, current.speaker.name) === "different" ||
-      spokenNameEvidence(segment.text, current.speaker.name) === "different" ||
       speaker.diarizationIndices.length !== 1 ||
       speaker.speakerId !== current.speaker.speakerId ||
-      (match && current.clientMemberId !== match.clientMemberId)
+      (match && current.speaker.speakerId !== match.speaker.speakerId)
     ) {
       return;
     }
@@ -334,14 +336,52 @@ function alignedContact(
   return match;
 }
 
+// Keep an introduction on the live voice that actually overlaps the audio.
+// A denial disputes every fragment of that turn. A later matching name
+// cannot be applied to audio that preceded the introduction.
+function alignBatch(
+  segments: BatchUtteranceSegment[],
+  turns: Utterance[],
+  mappings: Record<string, SessionStateSpeakerMapping>
+) {
+  const evidence = new Map<Utterance, string>();
+  const aligned = segments.map((segment) => {
+    const live =
+      segment.channel === 1 &&
+      !segment.unresolvedSpeaker &&
+      segment.duration > 0
+        ? alignedTurns(segment, turns)
+        : { turns: [], substantial: false };
+    const contact = live.substantial
+      ? alignedContact(live.turns, mappings)
+      : undefined;
+    if (contact) {
+      const signal = spokenNameEvidence(segment.text, contact.speaker.name);
+      for (const turn of live.turns) {
+        if (
+          signal === "different" ||
+          (signal === "same" &&
+            segment.timestamp <= turn.startOffset &&
+            !evidence.has(turn))
+        ) {
+          evidence.set(turn, segment.text);
+        }
+      }
+    }
+    return { segment, live, contact };
+  });
+  return { aligned, evidence };
+}
+
 function correlateSingleSegment(
   segment: BatchUtteranceSegment,
   vadIntervals: VadInterval[],
   members: Map<string, SessionStateTeamMember>,
-  liveUtterances: Utterance[],
+  live: ReturnType<typeof alignedTurns>,
   connectionStartTime: number,
   effectiveHostName: string,
   speakerMappings: Record<string, SessionStateSpeakerMapping>,
+  contact: SessionStateSpeakerMapping | undefined,
   clientName?: string
 ): { name: string; type: "TEAM" | "EXTERNAL"; clientMemberId?: string } {
   if (segment.channel === 0) {
@@ -354,9 +394,6 @@ function correlateSingleSegment(
   ) {
     return { name: "Unknown speaker", type: "EXTERNAL" };
   }
-  const live = alignedTurns(segment, liveUtterances);
-  const contact =
-    live.substantial && alignedContact(segment, live.turns, speakerMappings);
   if (contact) {
     return {
       name: contact.speaker.name,
@@ -370,7 +407,13 @@ function correlateSingleSegment(
     vadIntervals,
     members
   );
-  const participant = alignedParticipant(segment, live, active, members);
+  const participant = alignedParticipant(
+    segment,
+    live,
+    active,
+    members,
+    speakerMappings
+  );
   if (participant) {
     return { name: participant, type: "TEAM" };
   }
@@ -383,9 +426,10 @@ function correlateSingleSegment(
 
 // Rebuild dispute windows for older transcripts and for speech outside the
 // live ring buffer. Keep the original speaker metadata for team correlation.
-function eligibleContacts(
+function blockedContacts(
   turns: Utterance[],
-  mappings: Record<string, SessionStateSpeakerMapping>
+  mappings: Record<string, SessionStateSpeakerMapping>,
+  evidence: Map<Utterance, string>
 ) {
   const byContact = new Map<SessionStateSpeakerMapping, Utterance[]>();
   for (const turn of turns) {
@@ -409,21 +453,22 @@ function eligibleContacts(
     if (!first) {
       continue;
     }
-    for (const { turn, speaker } of names.reidentify(
+    const judged = names.reidentify(
       first.sessionId,
-      history,
+      history.map((turn) =>
+        evidence.has(turn)
+          ? { ...turn, text: evidence.get(turn) ?? turn.text }
+          : turn
+      ),
       contact.speaker
-    )) {
-      if (speaker.nameDisputed) {
+    );
+    for (const [index, turn] of history.entries()) {
+      if (judged[index]?.speaker.nameDisputed) {
         blocked.add(turn);
       }
     }
   }
-  return turns.map((turn) =>
-    blocked.has(turn)
-      ? { ...turn, speaker: { ...turn.speaker, nameDisputed: true } }
-      : turn
-  );
+  return blocked;
 }
 
 export function processOfflineCorrelation(options: {
@@ -443,11 +488,6 @@ export function processOfflineCorrelation(options: {
   } = options;
   const liveUtterances = [...options.liveUtterances].sort(
     (a, b) => a.startOffset - b.startOffset
-  );
-
-  const eligible = eligibleContacts(
-    liveUtterances,
-    sessionState.speakerMappings
   );
 
   log.info(
@@ -492,27 +532,33 @@ export function processOfflineCorrelation(options: {
     return true;
   });
 
-  const resultSegments: BatchUtteranceSegment[] = [];
-
-  for (const segment of nonEchoSegments) {
+  const { aligned, evidence } = alignBatch(
+    nonEchoSegments,
+    liveUtterances,
+    sessionState.speakerMappings
+  );
+  const blocked = blockedContacts(
+    liveUtterances,
+    sessionState.speakerMappings,
+    evidence
+  );
+  return aligned.map(({ segment, live, contact }) => {
     const correlated = correlateSingleSegment(
       segment,
       vadIntervals,
       teamMemberMap,
-      eligible,
+      live,
       connectionStartTime,
       effectiveHostName,
       sessionState.speakerMappings,
+      live.turns.some((turn) => blocked.has(turn)) ? undefined : contact,
       clientName
     );
-
-    resultSegments.push({
+    return {
       ...segment,
       speaker: correlated.name,
       speakerType: correlated.type,
       clientMemberId: correlated.clientMemberId,
-    });
-  }
-
-  return resultSegments;
+    };
+  });
 }

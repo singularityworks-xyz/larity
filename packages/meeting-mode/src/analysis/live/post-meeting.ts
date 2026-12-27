@@ -8,6 +8,7 @@ import { redisKeys } from "@larity/db/redis/keys";
 import { parseMeetingContext } from "../../constraint/context";
 import type { PreloadedContextPayload } from "../../constraint/types";
 import { createMeetingModeLogger } from "../../logger";
+import { currentMappings } from "../../transcript/speakers/mappings";
 import { type StoredAnalysis, storedAnalysis } from "./checkpoints";
 import type { LiveAnalyzer } from "./live-analyzer";
 import { LiveDecisionAnalyzer } from "./live-decision";
@@ -49,10 +50,12 @@ export async function settleSealedMeeting(
   const attempts = new Map<string, number>();
   const reviewClaim = crypto.randomUUID();
   let after: string | undefined;
+  let mappings: Awaited<ReturnType<typeof currentMappings>> | undefined;
   for (;;) {
     const page = await readReviewAnalysis(scope, after);
     for (const record of page) {
-      const row = storedAnalysis(record, scope.sessionId);
+      mappings ??= await currentMappings(scope.sessionId);
+      const row = storedAnalysis(record, scope.sessionId, mappings);
       rows.push(row);
       if (needsReview(row)) {
         attempts.set(record.turnId, row.checkpoint.attempt);

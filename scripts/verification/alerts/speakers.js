@@ -8,7 +8,45 @@ import {
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 import { confirmContact } from "../../../apps/control/src/features/meetings/speaker-confirmation";
-import { currentMappings } from "../../../packages/meeting-mode/src/transcript/speakers/mappings";
+import { SpeakerIdentifier } from "../../../packages/meeting-mode/src/transcript/speakers/identifier";
+import {
+  currentMappings,
+  saveRole,
+  withoutRevokedIdentity,
+} from "../../../packages/meeting-mode/src/transcript/speakers/mappings";
+
+async function verifyRoleChange(sessionId, mappings) {
+  const previous = structuredClone(mappings.get(1001).speaker);
+  const identifier = new SpeakerIdentifier(sessionId);
+  identifier.hydrate(mappings);
+  const team = structuredClone(
+    identifier.changeParticipantRole("spk_1001", "TEAM")
+  );
+  assert.equal(team.length, 1);
+  await saveRole(sessionId, team);
+  const changed = await currentMappings(sessionId);
+  assert.equal(changed.get(1001)?.clientMemberId, undefined);
+  assert.equal(changed.get(1001)?.speaker.type, "TEAM");
+  assert.equal(
+    withoutRevokedIdentity(previous, (i) => changed.get(i)).nameDisputed,
+    true
+  );
+  assert.equal(changed.get(1000)?.speaker.name, "Alice Jones");
+
+  const restored = new SpeakerIdentifier(sessionId);
+  restored.hydrate(changed);
+  await saveRole(
+    sessionId,
+    restored.changeParticipantRole("spk_1001", "EXTERNAL")
+  );
+  const after = await currentMappings(sessionId);
+  const speaker = after.get(1001)?.speaker;
+  assert.equal(speaker?.type, "EXTERNAL");
+  assert.equal(speaker.userId, undefined);
+  assert.notEqual(speaker.name, previous.name);
+  assert.equal(after.get(1000)?.speaker.name, "Alice Jones");
+  return team;
+}
 
 export async function verifySpeakers(client) {
   const other = await prisma.client.findFirstOrThrow({
@@ -142,9 +180,15 @@ export async function verifySpeakers(client) {
   assert.equal(mappings.size, 2);
   assert.equal(mappings.get(1000)?.speaker.name, "Alice Jones");
   assert.equal(mappings.get(1001)?.speaker.name, "Sasha Ryan");
+  const staleRole = await verifyRoleChange(sessionId, mappings);
   await prisma.clientMember.delete({ where: { id: first.id } });
   assert.equal((await currentMappings(sessionId)).has(1000), false);
   assert(await drainMeeting(lease));
+  await saveRole(sessionId, staleRole);
+  assert.equal(
+    (await currentMappings(sessionId)).get(1001)?.speaker.type,
+    "EXTERNAL"
+  );
   assert.equal(await confirm({ clientMemberId: second.id }), null);
   assert.equal((await currentMappings("unknown")).size, 0);
   assert(
@@ -163,6 +207,6 @@ export async function verifySpeakers(client) {
   });
   await prisma.meeting.delete({ where: { id: meetingId } });
   console.log(
-    "Verified participant and tenant scope, speaker confirmation, independent concurrent writes and rehydration"
+    "Verified participant and tenant scope, concurrent speaker confirmation, role revocation, rehydration and drain fencing"
   );
 }

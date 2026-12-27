@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { storedAnalysis } from "../../analysis/live/checkpoints";
 import { SpeakerIdentifier } from "./identifier";
 import { readSpeakerMappings } from "./mappings";
 
@@ -114,4 +115,88 @@ test("legacy host records retain measured voices without carrying shared fallbac
     speaker: { ...legacy.speaker, diarizationIndices: [0, 1001] },
   };
   expect(readSpeakerMappings({ "0": mixed, "1001": mixed }, []).size).toBe(0);
+});
+
+test("restoring a legacy external role cannot reattach a prior team account", () => {
+  const legacy = {
+    diarizationIndex: 1003,
+    confidence: 1,
+    confirmedAt: 1,
+    lastUtteranceTs: 2,
+    speaker: {
+      diarizationIndices: [1003, 1005],
+      type: "EXTERNAL",
+      userId: "u1",
+      speakerId: "spk_0",
+      name: "Member",
+      confidence: 1,
+      isCurrentUser: false,
+    },
+  };
+  const restored = readSpeakerMappings(
+    { 1003: legacy, 1005: legacy, 1006: "m1" },
+    members
+  );
+  for (const index of [1003, 1005]) {
+    const mapping = restored.get(index);
+    expect(mapping?.speaker).toMatchObject({
+      name: `Speaker ${index - 999}`,
+      speakerId: `spk_${index}`,
+      type: "EXTERNAL",
+      diarizationIndices: [index],
+    });
+    expect(mapping?.speaker.userId).toBeUndefined();
+    expect(mapping?.diarizationIndex).toBe(index);
+  }
+  expect(restored.get(1006)?.clientMemberId).toBe("m1");
+});
+
+test("reviewing a historical turn cannot transfer a role correction to another account or name", () => {
+  const archive = {
+    turnId: "t",
+    channel: 1,
+    offsetSamples: 0n,
+    lengthSamples: 16_000,
+    text: "A proposal.",
+    analysis: { version: 1, state: "pending", attempt: 0 },
+    speaker: {
+      speechTimestamp: 1200,
+      confidence: 1,
+      isCurrentUser: false,
+      type: "TEAM",
+      speakerId: "spk_2",
+      name: "Member",
+      userId: "u1",
+      diarizationIndices: [1001],
+    },
+  };
+  const revoked = readSpeakerMappings({ "1001": "m1" }, members);
+  const identity = storedAnalysis(archive, "s", revoked).utterance.speaker;
+  expect(identity.nameDisputed).toBe(true);
+  expect(identity.userId).toBeUndefined();
+  expect(identity.name).toBe("Unknown speaker");
+  const other = readSpeakerMappings({ "1002": "m2" }, members);
+  expect(storedAnalysis(archive, "s", other).utterance.speaker.userId).toBe(
+    "u1"
+  );
+  const { userId: _id, ...external } = archive.speaker;
+  const earlier = {
+    ...archive,
+    speaker: {
+      ...external,
+      type: "EXTERNAL",
+      speakerId: "spk_1001",
+      name: "Riley Park",
+    },
+  };
+  expect(storedAnalysis(earlier, "s", revoked).utterance.speaker.name).toBe(
+    "Riley Park"
+  );
+  expect(
+    storedAnalysis(earlier, "s", other).utterance.speaker.nameDisputed
+  ).toBe(true);
+  expect(
+    storedAnalysis(earlier, "s", readSpeakerMappings({ 1001: "m2" }, members))
+      .utterance.speaker.nameDisputed
+  ).toBe(true);
 });

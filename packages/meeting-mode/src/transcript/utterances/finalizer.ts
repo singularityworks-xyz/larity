@@ -18,10 +18,15 @@ import {
 import { isEcho } from "../echo";
 import { ContactNames } from "../speakers/contact-names";
 import type { SpeakerIdentifier } from "../speakers/identifier";
+import { withoutRevokedIdentity } from "../speakers/mappings";
 import { continuesPending, endpointWindow, maxWindowMs } from "./endpoint";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
-import { createUnidentifiedSpeaker, type Utterance } from "./types";
+import {
+  createDisputedSpeaker,
+  createUnidentifiedSpeaker,
+  type Utterance,
+} from "./types";
 
 const log = createMeetingModeLogger("utterance-finalizer");
 
@@ -138,6 +143,16 @@ export class UtteranceFinalizer {
     this.speakerIdentifiers.set(sessionId, identifier);
   }
 
+  speakerForAnalysis(turn: Utterance) {
+    const identifier = this.speakerIdentifiers.get(turn.sessionId);
+    if (!identifier) {
+      return;
+    }
+    return withoutRevokedIdentity(turn.speaker, (index) =>
+      identifier.getSpeakerMapping(index)
+    );
+  }
+
   onRetroactiveUpdate(handler: RetroactiveUpdateHandler): void {
     this.retroactiveHandlers.push(handler);
   }
@@ -162,25 +177,36 @@ export class UtteranceFinalizer {
   processRetroactiveRoleChange(
     sessionId: string,
     speakerId: string,
-    newSpeaker: Utterance["speaker"]
+    newSpeaker: Utterance["speaker"] | Utterance["speaker"][]
   ) {
-    return this.correctSpeaker(sessionId, speakerId, newSpeaker, "role_change");
+    const single =
+      Array.isArray(newSpeaker) && newSpeaker.length === 1
+        ? newSpeaker[0]
+        : undefined;
+    return this.correctSpeaker(
+      sessionId,
+      speakerId,
+      single?.speakerId === speakerId ? single : newSpeaker,
+      "role_change"
+    );
   }
 
   private correctSpeaker(
     sessionId: string,
     speakerId: string,
-    requested: Utterance["speaker"],
+    requested: Utterance["speaker"] | Utterance["speaker"][],
     republish: NonNullable<UtterancePublishOptions["republish"]>
   ) {
     return this.enqueue(sessionId, async () => {
       const turns =
         this.ringBuffers.get(sessionId)?.getBySpeakerId(speakerId) ?? [];
-      for (const { turn, speaker } of this.contacts.reidentify(
-        sessionId,
-        turns,
-        requested
-      )) {
+      const updates = Array.isArray(requested)
+        ? turns.map((turn) => ({
+            turn,
+            speaker: detachedVoice(turn, requested),
+          }))
+        : this.contacts.reidentify(sessionId, turns, requested);
+      for (const { turn, speaker } of updates) {
         const old = turn.speaker;
         if (
           old.nameDisputed === speaker.nameDisputed &&
@@ -793,6 +819,22 @@ export class UtteranceFinalizer {
       );
     }
   }
+}
+
+// A merged turn can contain more than one remote index. Never pick one
+// to authorize a future contact confirmation for the entire span.
+function detachedVoice(turn: Utterance, voices: Utterance["speaker"][]) {
+  const indices = turn.speaker.diarizationIndices;
+  const first = indices[0];
+  if (indices.length === 1 && first !== undefined) {
+    const match = voices.find((voice) =>
+      voice.diarizationIndices.includes(first)
+    );
+    if (match) {
+      return match;
+    }
+  }
+  return createDisputedSpeaker(1999);
 }
 
 const REPEATED_PUNCTUATION = /([.!?]){2,}/g;

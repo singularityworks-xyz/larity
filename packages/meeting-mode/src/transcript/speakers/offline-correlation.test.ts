@@ -185,7 +185,11 @@ function teammate(userId: string, startOffset = 10, duration = 2): Utterance {
   return active;
 }
 
-function archiveTeam(liveUtterances: Utterance[], activeIds: string[] = []) {
+function archiveTeam(
+  liveUtterances: Utterance[],
+  activeIds: string[] = [],
+  mappings = {}
+) {
   return processOfflineCorrelation({
     batchSegments: [
       {
@@ -202,7 +206,7 @@ function archiveTeam(liveUtterances: Utterance[], activeIds: string[] = []) {
     hostName: "Host",
     clientName: "Acme",
     sessionState: {
-      speakerMappings: {},
+      speakerMappings: mappings,
       teamMembers: [
         { userId: "h", name: "Host", role: "host" },
         { userId: "u", name: "Current", role: "participant" },
@@ -215,6 +219,25 @@ function archiveTeam(liveUtterances: Utterance[], activeIds: string[] = []) {
     },
   })[0];
 }
+
+test("older team turns and matching VAD cannot override a newer manual role", () => {
+  const prior = teammate("u");
+  const changed = {
+    1002: {
+      diarizationIndex: 1002,
+      speaker: { ...createUnidentifiedSpeaker(1002), confidence: 1 },
+      confidence: 1,
+      confirmedAt: 20,
+      lastUtteranceTs: 20,
+    },
+  };
+  for (const active of [[], ["u"]]) {
+    expect(archiveTeam([prior], active, changed)?.speakerType).toBe("EXTERNAL");
+    expect(
+      archiveTeam([prior], active, { 1004: changed[1002] })?.speakerType
+    ).toBe("TEAM");
+  }
+});
 
 test("saved teammate speech takes its name and role from the current roster", () => {
   expect(archiveTeam([teammate("u")])).toMatchObject({
@@ -263,4 +286,136 @@ test("teammate fallback counts distinct audio time and requires the correct chan
   ]) {
     expect(archiveTeam(live)?.speakerType).toBe("EXTERNAL");
   }
+});
+
+test("a denial in a batch segment suspends only the aligned live voice until a full match", () => {
+  const sequence = [
+    [1000, "Earlier remarks."],
+    [1000, "I'm not Ada Grey."],
+    [1000, "The next item."],
+    [1001, "Another item."],
+    [1000, "Hi, I'm Ada."],
+    [1000, "My name is Ada Grey."],
+    [1000, "I agree."],
+  ] as const;
+  const liveUtterances = sequence.map(([index], i) => {
+    const live = turn(index, i * 3);
+    if (i === 0) {
+      live.speaker = { ...live.speaker, name: "Ada Grey", confidence: 1 };
+    }
+    return live;
+  });
+  const batchSegments = sequence.map(([, text], i) => ({
+    channel: 1,
+    duration: 2,
+    id: String(i),
+    speaker: "Speaker 0",
+    text,
+    timestamp: i * 3,
+  }));
+  const results = processOfflineCorrelation({
+    batchSegments: batchSegments.reverse(),
+    liveUtterances,
+    connectionStartTime: 0,
+    hostName: "Host",
+    sessionState: { speakerMappings, teamMembers: [], vadHistory: [] },
+  });
+  expect(results.map((s) => s.id)).toEqual(batchSegments.map((s) => s.id));
+  expect(results.reverse().map((s) => s.clientMemberId)).toEqual([
+    "a",
+    undefined,
+    undefined,
+    "b",
+    undefined,
+    "a",
+    "a",
+  ]);
+});
+
+test("a mixed or weakly aligned batch introduction cannot suspend another voice", () => {
+  for (const uncertain of [
+    [turn(1000, 0), turn(1001, 0)],
+    [turn(1000, 0, 0.5)],
+    [turn(1000, 0, 2, 0)],
+  ]) {
+    const results = processOfflineCorrelation({
+      batchSegments: [
+        {
+          id: "conflict",
+          timestamp: 0,
+          duration: 2,
+          channel: 1,
+          speaker: "Speaker 0",
+          text: "My name is Alex Chen.",
+        },
+        {
+          id: "later",
+          timestamp: 10,
+          duration: 2,
+          channel: 1,
+          speaker: "Speaker 0",
+          text: "Okay.",
+        },
+      ],
+      liveUtterances: [...uncertain, turn(1000)],
+      connectionStartTime: 0,
+      hostName: "Host",
+      sessionState: { speakerMappings, teamMembers: [], vadHistory: [] },
+    });
+    expect(results.map((s) => s.clientMemberId)).toEqual([undefined, "a"]);
+  }
+});
+
+test("a batch denial covers split fragments of the same turn and a full live reintroduction restores the name", () => {
+  const first = turn(1000, 0, 1);
+  first.speaker = { ...first.speaker, name: "Ada Grey", confidence: 1 };
+  const next = { ...turn(1000, 3, 1), text: "My name is Ada Grey." };
+  const result = processOfflineCorrelation({
+    batchSegments: [
+      "Thanks.",
+      "Wait.",
+      "I'm not Ada Grey.",
+      "Here.",
+      "We agree.",
+    ].map((text, i) => ({
+      channel: 1,
+      duration: 1,
+      id: String(i),
+      timestamp: i,
+      speaker: "Speaker 0",
+      text,
+    })),
+    liveUtterances: [first, turn(1000, 1, 2), next, turn(1000, 4, 1)],
+    connectionStartTime: 0,
+    hostName: "Host",
+    sessionState: { speakerMappings, teamMembers: [], vadHistory: [] },
+  });
+  expect(result.map((segment) => segment.clientMemberId)).toEqual([
+    "a",
+    undefined,
+    undefined,
+    "a",
+    "a",
+  ]);
+});
+
+test("a first batch introduction does not name earlier anonymous speech", () => {
+  const result = processOfflineCorrelation({
+    batchSegments: ["Thanks.", "My name is Ada Grey."].map((text, i) => ({
+      channel: 1,
+      duration: 1,
+      id: String(i),
+      timestamp: i,
+      speaker: "Speaker 0",
+      text,
+    })),
+    liveUtterances: [turn(1000, 0, 1), turn(1000, 1, 1)],
+    connectionStartTime: 0,
+    hostName: "Host",
+    sessionState: { speakerMappings, teamMembers: [], vadHistory: [] },
+  });
+  expect(result.map((segment) => segment.clientMemberId)).toEqual([
+    undefined,
+    "a",
+  ]);
 });

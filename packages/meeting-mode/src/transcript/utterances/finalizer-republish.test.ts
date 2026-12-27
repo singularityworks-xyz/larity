@@ -348,3 +348,73 @@ test("a denial survives speech merging and late confirmation until a full reintr
     "Avery Shah",
   ]);
 });
+
+test("detaching a teammate preserves each real voice on stored and still-pending turns", async () => {
+  const session = "test-session";
+  const identifier = new SpeakerIdentifier(session);
+  const mappings = readSpeakerMappings(
+    Object.fromEntries(
+      [1000, 1001].map((index) => [
+        index,
+        {
+          diarizationIndex: 1000,
+          confidence: 1,
+          confirmedAt: 0,
+          lastUtteranceTs: 1,
+          speaker: {
+            type: "TEAM",
+            confidence: 1,
+            speakerId: "spk_2",
+            userId: "u1",
+            name: "Member",
+            isCurrentUser: false,
+            diarizationIndices: [1000, 1001],
+          },
+        },
+      ])
+    ),
+    []
+  );
+  identifier.hydrate(mappings);
+  const latest = new Map<string, string>();
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      dependencies: finalizerDependencies,
+      mergerGroupingMs: 120,
+      persist: (turn) => {
+        latest.set(turn.utteranceId, turn.speaker.speakerId);
+        return Promise.resolve();
+      },
+    }
+  );
+  finalizer.registerSpeakerIdentifier(session, identifier);
+  const now = Date.now();
+  await finalizer.process({
+    ...makeFinal(1000, "First remark."),
+    speechTimestamp: now,
+  });
+  await finalizer.process({
+    ...makeFinal(1001, "Second remark."),
+    speechTimestamp: now + 3000,
+    start: 3,
+  });
+  expect([...latest.values()]).toEqual(["spk_2"]);
+  const original = finalizer.getRecentUtterancesChronological(session)[0];
+  if (!original) {
+    throw new Error("missing original voice");
+  }
+  const pending = { ...original };
+  expect(finalizer.speakerForAnalysis(pending)?.userId).toBe("u1");
+  const changed = identifier.changeParticipantRole("spk_2", "EXTERNAL");
+  expect(finalizer.speakerForAnalysis(pending)?.userId).toBeUndefined();
+  expect(finalizer.speakerForAnalysis(pending)?.nameDisputed).toBe(true);
+  await finalizer.processRetroactiveRoleChange(
+    session,
+    "spk_2",
+    changed.map((m) => m.speaker)
+  );
+  expect([...latest.values()]).toEqual(["spk_1000"]);
+  await finalizer.closeSession(session);
+  expect([...latest.values()]).toEqual(["spk_1000", "spk_1001"]);
+});

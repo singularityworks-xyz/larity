@@ -254,6 +254,30 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     return { revisions, candidates, recentUtterances };
   }
 
+  // A role correction can be republished while reasoning or classification
+  // is pending. Never route or attribute a new result to the revoked account.
+  private currentSpeaker(turn: Utterance): Utterance {
+    if (!turn.revision || turn.speaker.isCurrentUser) {
+      return turn;
+    }
+    const checked = this.finalizer.speakerForAnalysis?.(turn);
+    if (checked) {
+      return checked === turn.speaker ? turn : { ...turn, speaker: checked };
+    }
+    const current = this.finalizer
+      .getRecentUtterancesChronological(turn.sessionId, { limit: 120 })
+      .find(
+        (u) =>
+          u.utteranceId === turn.utteranceId &&
+          u.sessionId === turn.sessionId &&
+          u.text === turn.text &&
+          (u.revision ?? 0) > (turn.revision ?? 0)
+      );
+    return current && !current.speaker.userId
+      ? { ...turn, speaker: current.speaker }
+      : turn;
+  }
+
   // The finalizer publishes a snapshot before the topic and embedding may
   // have arrived. Rejoin only an exact version, after the live decision.
   private withLateEnrichment(turn: Utterance): Utterance {
@@ -329,6 +353,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     const signal = this.getSessionController(sessionId).signal;
     const recovery = new RecoverySession({
       store: this.analysisStore(sessionId),
+      currentSpeaker: (turn) => this.currentSpeaker(turn).speaker,
       restoreSignal: (key) =>
         this.speakerStateTracker.restoreAlert(sessionId, key),
       sessionId,
@@ -336,7 +361,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       revisions,
       alerts,
       delayMs: this.recoveryDelayMs,
-      analyze: async (turn) => {
+      analyze: async (pending) => {
+        const turn = this.currentSpeaker(pending);
         if (signal.aborted) {
           return;
         }
@@ -652,15 +678,16 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         return emptyResult();
       }
       const deliveryStart = performance.now();
+      const current = this.currentSpeaker(utterance);
       const deliveries = await this.delivery.publishRisks(
         revisions,
-        utterance,
+        current,
         analysis,
         queuedAtMs
       );
       const changed = await this.delivery.retractCorrection({
         revisions,
-        utterance,
+        utterance: current,
         prior: recentUtterances.at(-1),
         analysis,
         candidates,
@@ -690,7 +717,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       if (signal.aborted) {
         return emptyResult();
       }
-      const enriched = this.withLateEnrichment(utterance);
+      const enriched = this.withLateEnrichment(this.currentSpeaker(utterance));
       if (
         enriched.topicId &&
         !utterance.topicId &&

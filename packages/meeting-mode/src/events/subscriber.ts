@@ -335,19 +335,19 @@ async function handleParticipantRoleChange(
 
     const identifier = await getHydratedIdentifier(sessionId);
     if (identifier) {
-      identifier.changeParticipantRole(event.speakerId, event.role);
-
-      const mapping = identifier.getSpeakerMappingBySpeakerId(event.speakerId);
-      if (mapping && finalizerRef) {
-        await finalizerRef.processRetroactiveRoleChange(
-          sessionId,
-          event.speakerId,
-          mapping.speaker
-        );
-      }
-
-      if (mapping) {
-        await saveRole(sessionId, mapping);
+      const changes = identifier.changeParticipantRole(
+        event.speakerId,
+        event.role
+      );
+      if (changes.length) {
+        await Promise.all([
+          saveRole(sessionId, changes),
+          finalizerRef?.processRetroactiveRoleChange(
+            sessionId,
+            event.speakerId,
+            changes.map((mapping) => mapping.speaker)
+          ),
+        ]);
       }
     }
   } catch (error) {

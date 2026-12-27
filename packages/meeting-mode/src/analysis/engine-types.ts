@@ -46,6 +46,7 @@ export interface PipelineFinalizerAdapter {
     sessionId: string,
     options?: { excludeUtteranceId?: string; limit?: number }
   ): Utterance[];
+  speakerForAnalysis?(turn: Utterance): Utterance["speaker"] | undefined;
 }
 
 export interface ConstraintManagerAdapter {

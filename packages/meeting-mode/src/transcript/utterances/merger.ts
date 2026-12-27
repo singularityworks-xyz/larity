@@ -107,7 +107,18 @@ export class UtteranceMerger {
       channel: prev.channel,
       utteranceId: prev.utteranceId,
       sessionId: prev.sessionId,
-      speaker: prev.speaker,
+      speaker:
+        prev.channel === 1 && prev.speaker.userId
+          ? {
+              ...prev.speaker,
+              diarizationIndices: [
+                ...new Set([
+                  ...prev.speaker.diarizationIndices,
+                  ...next.speaker.diarizationIndices,
+                ]),
+              ],
+            }
+          : prev.speaker,
       text: combinedText,
       timestamp: prev.timestamp,
       confidenceScore: Math.round(weightedConfidence * 100) / 100,

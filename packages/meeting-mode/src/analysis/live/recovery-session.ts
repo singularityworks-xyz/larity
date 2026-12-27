@@ -41,6 +41,7 @@ interface Options {
     analysis: LiveAnalysis,
     candidates: ClaimReference[]
   ) => Promise<void>;
+  currentSpeaker?: (turn: Utterance) => Utterance["speaker"];
   delayMs?: number;
   restoreSignal?: (key: string) => void;
   revisions: LiveRevisions;
@@ -449,7 +450,7 @@ export class RecoverySession {
       const alert = buildAlertFromTier4Response({
         response,
         triggerUtteranceId: turn.utteranceId,
-        speaker: turn.speaker,
+        speaker: this.options.currentSpeaker?.(turn) ?? turn.speaker,
         topicId: turn.topicId,
       });
       if (

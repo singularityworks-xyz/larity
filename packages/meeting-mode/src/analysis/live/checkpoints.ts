@@ -7,6 +7,10 @@ import {
 } from "@larity/db/meeting-runtime";
 import { z } from "zod";
 import type { Alert } from "../../alerts/types";
+import {
+  currentMappings,
+  withoutRevokedIdentity,
+} from "../../transcript/speakers/mappings";
 import type { Utterance } from "../../transcript/utterances/types";
 import { tier4AlertTypeLiterals } from "../types";
 
@@ -188,6 +192,7 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
     load: async (pendingOnly) => {
       const restored: StoredAnalysis[] = [];
       let cursor: string | undefined;
+      let mappings: Awaited<ReturnType<typeof currentMappings>> | undefined;
       for (;;) {
         const rows = await readTurnAnalysis(
           lease,
@@ -196,7 +201,8 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
           pendingOnly
         );
         for (const row of rows) {
-          restored.push(storedAnalysis(row, sessionId));
+          mappings ??= await currentMappings(sessionId);
+          restored.push(storedAnalysis(row, sessionId, mappings));
         }
         cursor = rows.at(-1)?.turnId;
         if (!cursor || rows.length < 128 || pendingOnly) {
@@ -213,10 +219,14 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
 type CanonicalRow = Awaited<ReturnType<typeof readTurnAnalysis>>[number];
 export function storedAnalysis(
   row: CanonicalRow,
-  sessionId: string
+  sessionId: string,
+  mappings: Awaited<ReturnType<typeof currentMappings>>
 ): StoredAnalysis {
   const { speechTimestamp, ...speaker } = identity.parse(row.speaker);
   const checkpoint = checkpointSchema.parse(row.analysis);
+  const safeSpeaker = withoutRevokedIdentity(speaker, (index) =>
+    mappings.get(index)
+  );
   return {
     checkpoint,
     utterance: {
@@ -228,9 +238,9 @@ export function storedAnalysis(
       channel: row.channel,
       text: row.text,
       timestamp: speechTimestamp,
-      speaker,
+      speaker: safeSpeaker,
       mergedCount: 1,
-      confidenceScore: speaker.confidence,
+      confidenceScore: safeSpeaker.confidence,
       wordCount: row.text.trim().split(space).length,
     },
   };

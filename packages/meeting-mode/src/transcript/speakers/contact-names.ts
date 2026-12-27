@@ -96,6 +96,16 @@ export class ContactNames {
       if (index !== null && earlier?.has(turn)) {
         return { turn, speaker: createDisputedSpeaker(index) };
       }
+      // A role can change without confirming an identity. Keep the dispute
+      // on the turn so a later confirmation must still resolve it.
+      if (
+        index !== null &&
+        turn.speaker.nameDisputed &&
+        !speaker.userId &&
+        speaker.name === speakerLabel(index)
+      ) {
+        return { turn, speaker: { ...speaker, nameDisputed: true } };
+      }
       return { turn, speaker };
     });
   }

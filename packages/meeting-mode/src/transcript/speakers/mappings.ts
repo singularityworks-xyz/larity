@@ -1,7 +1,11 @@
-import { remoteIndex } from "@larity/contracts/speakers";
+import { remoteIndex, speakerLabel } from "@larity/contracts/speakers";
 import { prisma } from "@larity/db/client";
 import { z } from "zod";
-import { createUnidentifiedSpeaker } from "../utterances/types";
+import {
+  createDisputedSpeaker,
+  createUnidentifiedSpeaker,
+  type SpeakerIdentity,
+} from "../utterances/types";
 import type { SpeakerMapping } from "./types";
 
 interface Member {
@@ -100,12 +104,55 @@ function parseStoredMapping(
     if (indices.some((i) => Math.floor(i / 1000) !== channel)) {
       return;
     }
+    // Older role changes left the teammate's account on an external
+    // mapping. Only a directory ID checked above can authorize a name.
+    if (channel === 1 && parsed.speaker.type === "EXTERNAL") {
+      parsed.diarizationIndex = index;
+      parsed.speaker = {
+        ...createUnidentifiedSpeaker(index),
+        confidence: parsed.speaker.confidence,
+      };
+      return parsed;
+    }
     parsed.speaker.diarizationIndices = indices;
     if (!indices.includes(parsed.diarizationIndex)) {
       parsed.diarizationIndex = index;
     }
     return parsed;
   }
+}
+
+// A delayed analysis may lose an identity, never acquire a new one from
+// later mappings. Keep the original evidence and delivery receipts intact.
+export function withoutRevokedIdentity(
+  speaker: SpeakerIdentity,
+  lookup: (index: number) => SpeakerMapping | undefined
+): SpeakerIdentity {
+  const indices = speaker.diarizationIndices;
+  const revoked = indices.some((index) => {
+    if (index < 1000 || index >= 1999) {
+      return false;
+    }
+    const current = lookup(index);
+    if (speaker.type === "TEAM") {
+      return (
+        current &&
+        (current.speaker.type !== "TEAM" ||
+          current.speaker.userId !== speaker.userId)
+      );
+    }
+    if (speaker.userId) {
+      return true;
+    }
+    return (
+      speaker.confidence > 0 &&
+      speaker.name !== speakerLabel(index) &&
+      (!current?.clientMemberId || current.speaker.name !== speaker.name)
+    );
+  });
+  return revoked
+    ? createDisputedSpeaker(indices.length === 1 ? (indices[0] ?? 1999) : 1999)
+    : speaker;
 }
 
 export async function currentMappings(sessionId: string) {
@@ -123,14 +170,18 @@ export async function currentMappings(sessionId: string) {
 }
 
 // Updating a single participant must not clobber an unrelated confirmation.
-export async function saveRole(sessionId: string, mapping: SpeakerMapping) {
-  const keys = mapping.speaker.diarizationIndices;
-  if (!keys.length) {
+export async function saveRole(sessionId: string, mappings: SpeakerMapping[]) {
+  if (!mappings.length) {
     return;
   }
   const patch = JSON.stringify(
     Object.fromEntries(
-      keys.map((key) => [key, mapping.clientMemberId ?? mapping])
+      mappings.flatMap((mapping) =>
+        mapping.speaker.diarizationIndices.map((key) => [
+          key,
+          mapping.clientMemberId ?? mapping,
+        ])
+      )
     )
   );
   await prisma.$executeRaw`

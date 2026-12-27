@@ -144,58 +144,73 @@ export class SpeakerIdentifier {
     return id;
   }
 
-  changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
-    if (speakerId === "spk_999" || speakerId === "spk_1999") {
-      return;
-    }
+  changeParticipantRole(
+    speakerId: string,
+    role: "TEAM" | "EXTERNAL"
+  ): SpeakerMapping[] {
     const mapping = this.speakerMappings.get(speakerId);
-    if (mapping) {
-      if (mapping.clientMemberId && role === "TEAM") {
-        mapping.clientMemberId = undefined;
-        mapping.speaker = {
-          ...mapping.speaker,
-          name: speakerLabel(mapping.diarizationIndex),
-        };
-      }
-      mapping.speaker = { ...mapping.speaker, type: role, confidence: 1 };
-      mapping.confidence = 1;
-      log.info(
-        { sessionId: this.sessionId, speakerId, role },
-        "Manually updated participant role in existing mapping"
-      );
-    } else {
-      const diarizationIndex = Number(numberedSpeaker.exec(speakerId)?.[1]);
+    if (!mapping) {
+      const index = Number(numberedSpeaker.exec(speakerId)?.[1]);
       if (
-        !Number.isInteger(diarizationIndex) ||
-        this.indexToSpeakerId.has(diarizationIndex)
+        !Number.isInteger(index) ||
+        index < 1000 ||
+        index >= 1999 ||
+        this.indexToSpeakerId.has(index)
       ) {
-        return;
+        return [];
       }
-
-      const speaker: SpeakerIdentity = {
-        speakerId,
-        type: role,
-        name: speakerLabel(diarizationIndex),
-        diarizationIndices: [diarizationIndex],
-        isCurrentUser: false,
-        confidence: 1.0,
-      };
-
-      const newMapping: SpeakerMapping = {
-        diarizationIndex,
-        speaker,
-        confirmedAt: Date.now(),
-        confidence: 1.0,
-        lastUtteranceTs: Date.now(),
-      };
-
-      this.indexToSpeakerId.set(diarizationIndex, speakerId);
-      this.speakerMappings.set(speakerId, newMapping);
-      log.info(
-        { sessionId: this.sessionId, speakerId, diarizationIndex, role },
-        "Created new manual mapping for participant role"
-      );
+      return [this.assignRole(index, role)];
     }
+    if (
+      mapping.speaker.isHost ||
+      mapping.speaker.isCurrentUser ||
+      mapping.diarizationIndex < 1000
+    ) {
+      return [];
+    }
+    if (role === "EXTERNAL" && mapping.speaker.userId) {
+      // A teammate can span several voice numbers. Removing the account
+      // must not turn them into one shared, confirmable client identity.
+      // Restored records can each contain just one of the assigned indices.
+      const indices = [...this.indexToSpeakerId]
+        .filter(([, assigned]) => assigned === speakerId)
+        .map(([index]) => index);
+      if (indices.some((index) => index < 1000 || index >= 1999)) {
+        return [];
+      }
+      this.speakerMappings.delete(speakerId);
+      return indices.map((index) => this.assignRole(index, role));
+    }
+    if (mapping.clientMemberId && role === "TEAM") {
+      mapping.clientMemberId = undefined;
+      mapping.speaker = {
+        ...mapping.speaker,
+        name: speakerLabel(mapping.diarizationIndex),
+      };
+    }
+    mapping.speaker = { ...mapping.speaker, type: role, confidence: 1 };
+    mapping.confidence = 1;
+    return [mapping];
+  }
+
+  private assignRole(index: number, type: "TEAM" | "EXTERNAL"): SpeakerMapping {
+    const speaker = {
+      ...createUnidentifiedSpeaker(index),
+      type,
+      confidence: 1,
+    };
+    const mapping = {
+      diarizationIndex: index,
+      speaker,
+      confirmedAt: Date.now(),
+      confidence: 1,
+      lastUtteranceTs: Date.now(),
+    };
+    this.provisionalIndexToUser.delete(index);
+    this.confirmations.delete(index);
+    this.indexToSpeakerId.set(index, speaker.speakerId);
+    this.speakerMappings.set(speaker.speakerId, mapping);
+    return mapping;
   }
 
   getSpeakerMappingBySpeakerId(speakerId: string): SpeakerMapping | undefined {
@@ -338,7 +353,7 @@ export class SpeakerIdentifier {
         return createDisputedSpeaker(diarizationIndex);
       }
       mapping.lastUtteranceTs = utteranceTimestamp;
-      return mapping.speaker;
+      return voiceForTurn(mapping.speaker, diarizationIndex);
     }
     if (diarizationIndex < 1000) {
       const host = Array.from(this.teamMembers.values()).find(
@@ -678,7 +693,13 @@ export class SpeakerIdentifier {
         if (
           !existingMapping.speaker.diarizationIndices.includes(diarizationIndex)
         ) {
-          existingMapping.speaker.diarizationIndices.push(diarizationIndex);
+          existingMapping.speaker = {
+            ...existingMapping.speaker,
+            diarizationIndices: [
+              ...existingMapping.speaker.diarizationIndices,
+              diarizationIndex,
+            ],
+          };
         }
         existingMapping.lastUtteranceTs = Math.max(
           existingMapping.lastUtteranceTs,
@@ -691,7 +712,7 @@ export class SpeakerIdentifier {
         );
         this.indexToSpeakerId.set(diarizationIndex, targetSpeakerId);
         this.provisionalIndexToUser.delete(diarizationIndex);
-        return existingMapping.speaker;
+        return voiceForTurn(existingMapping.speaker, diarizationIndex);
       }
 
       log.warn(
@@ -781,6 +802,13 @@ export class SpeakerIdentifier {
       }
     }
   }
+}
+
+// The mapping is an aggregate. A final belongs to just one observed voice.
+function voiceForTurn(speaker: SpeakerIdentity, index: number) {
+  return speaker.diarizationIndices.length === 1
+    ? speaker
+    : { ...speaker, diarizationIndices: [index] };
 }
 
 /**
