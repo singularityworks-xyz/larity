@@ -533,15 +533,10 @@ test("grouped empty-context decisions can start without stalling on an unneeded 
   f.engine.closeAll();
 });
 
-test("an older or altered commitment keeps semantic retrieval even for a new client", async () => {
+test("an altered promise still requires search and a visible promise needs no duplicate", async () => {
   const original = utterance(1, "Atlas delivery is due in June.");
-  const makeTurn = () => ({
-    ...utterance(90, "Atlas now arrives in July."),
-    embedding: undefined,
-    embeddingPromise: deferred<number[]>().promise,
-  });
+
   for (const history of [
-    [],
     [{ ...original, text: "Atlas delivery is still tentative." }],
     [original],
   ]) {
@@ -550,20 +545,8 @@ test("an older or altered commitment keeps semantic retrieval even for a new cli
       { grouped: true, analyze: () => Promise.resolve(emptyDecision()) },
       { history }
     );
-    f.ledger.push({
-      id: "due",
-      utteranceId: original.utteranceId,
-      statement: original.text,
-      normalizedStatement: original.text,
-      timestamp: original.timestamp,
-      speaker: original.speaker,
-      type: "timeline",
-      status: "confirmed",
-      relatedCommitments: [],
-      topicId: "delivery",
-      embedding: [1, 0],
-    });
-    await f.engine.evaluateUtterance(makeTurn());
+    f.ledger.push(delivery(1));
+    await f.engine.evaluateUtterance(overdueEmbedding());
     const visible = history[0] === original;
     expect(f.tier3.evaluate).toHaveBeenCalledTimes(visible ? 0 : 1);
     expect(
@@ -622,4 +605,101 @@ test("only the current remote voice can suggest its own unique roster match, eve
   expect(second.suggestions).toEqual([
     ["live-test", "1002", "client-1", "Grace"],
   ]);
+});
+
+function overdueEmbedding() {
+  return {
+    ...utterance(90, "Atlas now arrives in July."),
+    embedding: undefined,
+    embeddingPromise: deferred<number[]>().promise,
+  };
+}
+function delivery(index: number, statement = "Atlas delivery is due in June.") {
+  const turn = utterance(index, statement);
+  return {
+    id: `due-${index}`,
+    utteranceId: turn.utteranceId,
+    statement,
+    normalizedStatement: statement,
+    timestamp: turn.timestamp,
+    speaker: turn.speaker,
+    type: "timeline" as const,
+    status: "confirmed" as const,
+    relatedCommitments: [],
+    topicId: "delivery",
+    embedding: [1, 0],
+  };
+}
+test("all older promises can be supplied verbatim without waiting on similarity when the complete ledger fits", async () => {
+  const f = fixture({
+    grouped: true,
+    analyze: () => Promise.resolve(emptyDecision()),
+  });
+  const earlier = delivery(1);
+  f.ledger.push(
+    earlier,
+    { ...delivery(2), status: "superseded" },
+    { ...delivery(3), status: "contradicted" },
+    delivery(90),
+    delivery(99)
+  );
+  await f.engine.evaluateUtterance(overdueEmbedding());
+  expect(f.tier3.evaluate).not.toHaveBeenCalled();
+  expect(f.contexts[0]?.matchedCommitments).toEqual([
+    { commitment: earlier, similarity: null },
+  ]);
+  f.engine.closeAll();
+});
+test("use search when historical text exceeds the direct budget, the ledger grows or memory could add facts", async () => {
+  for (const reason of ["count", "size", "memory", "prompt"]) {
+    const history = reason === "prompt" ? [utterance(4, "x".repeat(4799))] : [];
+    const f = fixture(
+      { grouped: true, analyze: () => Promise.resolve(emptyDecision()) },
+      { history }
+    );
+    f.ledger.push(delivery(1, reason === "size" ? "a".repeat(641) : undefined));
+    if (reason === "count") {
+      f.ledger.push(delivery(2), delivery(3), delivery(4));
+    }
+    if (reason === "memory") {
+      f.tier3.canSkipMemory = async () => false;
+    }
+    await f.engine.evaluateUtterance(overdueEmbedding());
+    expect(f.tier3.evaluate).toHaveBeenCalledTimes(1);
+    f.engine.closeAll();
+  }
+});
+test("a very long earlier turn cannot hide a visible more recent commitment from the context check", async () => {
+  const earlier = delivery(2);
+  const history = [
+    utterance(1, "z".repeat(4800)),
+    utterance(2, earlier.statement),
+  ];
+  const f = fixture(
+    { grouped: true, analyze: () => Promise.resolve(emptyDecision()) },
+    { history }
+  );
+  f.ledger.push(earlier);
+  await f.engine.evaluateUtterance(overdueEmbedding());
+  expect(f.tier3.evaluate).not.toHaveBeenCalled();
+  expect(f.contexts[0]?.matchedCommitments).toEqual([]);
+  f.engine.closeAll();
+});
+
+test("lost vector service still supplies a short, complete promise ledger with no invented similarity", async () => {
+  const f = fixture({
+    grouped: true,
+    analyze: () => Promise.resolve(emptyDecision()),
+  });
+  const earlier = { ...delivery(1), embedding: [] };
+  f.ledger.push(earlier);
+  await f.engine.evaluateUtterance({
+    ...overdueEmbedding(),
+    embeddingPromise: undefined,
+  });
+  expect(f.tier3.evaluate).toHaveBeenCalledTimes(1);
+  expect(f.contexts[0]?.matchedCommitments).toEqual([
+    { commitment: earlier, similarity: null },
+  ]);
+  f.engine.closeAll();
 });

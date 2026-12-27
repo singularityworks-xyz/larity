@@ -27,6 +27,7 @@ import type {
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { type ClaimSpan, claimSpans, reportsDifferentPeriods } from "./claims";
 import { DecisionRequests } from "./decision-requests";
+import { recentEvidence } from "./evidence";
 import { type FollowUp, followUpCandidate } from "./follow-up";
 import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
@@ -97,7 +98,7 @@ const SUGGESTIONS: Record<Exclude<Tier4AlertKind, "none">, string> = {
 
 function evidenceFor(
   context: Tier4Context,
-  recent = recentEvidence(context)
+  recent = recentEvidence(context.recentUtterances)
 ): Evidence[] {
   return [
     { id: "current", text: context.utterance, speaker: context.speaker },
@@ -132,22 +133,6 @@ function evidenceFor(
 function resolveEvidence(id: string | null | undefined, evidence: Evidence[]) {
   const index = Number(id);
   return String(index) === id ? (evidence[index]?.id ?? null) : null;
-}
-
-function recentEvidence(context: Tier4Context) {
-  const selected: Tier4Context["recentUtterances"] = [];
-  let chars = 0;
-  for (const utterance of [...context.recentUtterances].reverse()) {
-    if (selected.length && chars + utterance.text.length > 4800) {
-      break;
-    }
-    selected.unshift(utterance);
-    chars += utterance.text.length;
-    if (selected.length >= 48) {
-      break;
-    }
-  }
-  return selected;
 }
 
 function sameSpeaker(a: SpeakerIdentity, b: SpeakerIdentity): boolean {
@@ -721,7 +706,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           once: true,
         });
       });
-      const recent = recentEvidence(context);
+      const recent = recentEvidence(context.recentUtterances);
       const evidence = evidenceFor(context, recent);
       const spans = this.grouped ? claimSpans(context.utterance) : undefined;
       const followUp = spans

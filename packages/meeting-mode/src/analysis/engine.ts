@@ -11,6 +11,7 @@ import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
 import { recordSpeakerAlertLatency } from "./live/delivery";
 import { LiveEnrichment } from "./live/enrichment";
+import { activeCommitments, directCommitments } from "./live/evidence";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
@@ -378,32 +379,27 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     }
   }
 
-  private async noAdditionalEvidence(
+  private async completeEvidence(
     turn: Utterance,
     recent: Utterance[],
+    revisions: LiveRevisions,
     hydrated: Promise<void>,
     signal: AbortSignal
   ) {
     await hydrated;
-    if (signal.aborted) {
-      return false;
-    }
     const session = this.sessions.get(turn.sessionId);
-    if (!session?.hydrated) {
+    if (signal.aborted || !session?.hydrated) {
       return false;
     }
-    const ledger = this.commitmentManager.getAll(turn.sessionId);
-    if (ledger.length) {
-      // A commitment outside the exact visible context still needs search.
-      if (recent.reduce((n, u) => n + u.text.length, 0) > 4800) {
-        return false;
-      }
-      const visible = new Map(recent.map((u) => [u.utteranceId, u.text]));
-      if (ledger.some((c) => visible.get(c.utteranceId) !== c.statement)) {
-        return false;
-      }
-    }
-    return this.tier3.canSkipMemory(session.contextPayload, turn.text);
+    const active = activeCommitments(
+      this.commitmentManager.getAll(turn.sessionId),
+      turn,
+      revisions
+    );
+    const direct = directCommitments(active, recent);
+    return (
+      !!direct && this.tier3.canSkipMemory(session.contextPayload, turn.text)
+    );
   }
 
   private async prepareLive(
@@ -420,9 +416,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       this.liveAnalyzer.grouped &&
       utterance.embeddingPromise &&
       !utterance.embedding?.length
-        ? this.noAdditionalEvidence(
+        ? this.completeEvidence(
             utterance,
             recentUtterances,
+            revisions,
             hydrated,
             signal
           )
@@ -491,6 +488,11 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       knownClientMembers:
         this.sessions.get(sessionId)?.knownClientMembers ?? [],
     };
+    const allCommitments = activeCommitments(
+      this.commitmentManager.getAll(sessionId),
+      utterance,
+      revisions
+    );
     const context = assembleTier4Context({
       grouped: this.liveAnalyzer.grouped,
       utterance,
@@ -500,16 +502,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       tier3,
       payload,
       recentUtterances,
-      allCommitments: this.commitmentManager
-        .getAll(sessionId)
-        .filter(
-          (c) =>
-            c.utteranceId !== utterance.utteranceId &&
-            c.status !== "superseded" &&
-            c.status !== "contradicted" &&
-            revisions.activeText(c.utteranceId, c.statement) === c.statement &&
-            c.timestamp <= utterance.timestamp
-        ),
+      allCommitments,
       allConstraints: this.constraintManager
         .getAll(sessionId)
         .filter(
@@ -520,6 +513,17 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         ),
       speakerStates: this.speakerStateTracker.getSummaries(sessionId),
     });
+    if (this.liveAnalyzer.grouped && !utterance.embedding?.length) {
+      // Recheck after hydration. A correction may have arrived in the meantime.
+      const direct = directCommitments(allCommitments, recentUtterances);
+      if (direct?.length) {
+        context.matchedCommitments = direct.map((commitment) => ({
+          commitment,
+          similarity: null,
+        }));
+        incrementCounter("pipeline.direct_ledger_total");
+      }
+    }
     if (context.omittedGuardrails) {
       incrementCounter(
         "pipeline.live_guardrails_omitted_total",

@@ -159,7 +159,8 @@ export interface Tier4HistoricalMatch {
 
 export interface Tier4CommitmentMatch {
   commitment: Commitment;
-  similarity: number;
+  /** Null when the entire ledger is provided without vector ranking. */
+  similarity: number | null;
 }
 
 export interface ReviewedRisk {
