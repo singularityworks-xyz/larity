@@ -1,5 +1,4 @@
 import { speakerLabel } from "@larity/contracts/speakers";
-import { redis } from "@larity/db/redis";
 import { createMeetingModeLogger } from "../../logger";
 import type { SpeakerIdentity } from "../utterances/types";
 import {
@@ -19,43 +18,8 @@ import {
 
 const log = createMeetingModeLogger("speaker-identifier");
 
-const CLOCK_OFFSET_TTL_SECONDS = 2 * 60 * 60;
-
 const MAX_VAD_INTERVAL_MS = 10_000;
 const numberedSpeaker = /^spk_(0|[1-9]\d{0,2}|1\d{3})$/u;
-
-interface ClockOffsetRedisClient {
-  expire?(key: string, seconds: number): Promise<unknown>;
-  hset(key: string, field: string, value: string): Promise<unknown>;
-}
-
-interface ClockOffsetLogger {
-  error(obj: { err: unknown; sessionId: string }, msg: string): void;
-}
-
-async function persistClockOffset(
-  redisClient: ClockOffsetRedisClient,
-  sessionId: string,
-  userId: string,
-  medianOffset: number,
-  logger: ClockOffsetLogger
-): Promise<void> {
-  try {
-    await redisClient.hset(
-      `meeting.clock_offsets.${sessionId}`,
-      userId,
-      medianOffset.toString()
-    );
-    if (typeof redisClient.expire === "function") {
-      await redisClient.expire(
-        `meeting.clock_offsets.${sessionId}`,
-        CLOCK_OFFSET_TTL_SECONDS
-      );
-    }
-  } catch (err) {
-    logger.error({ err, sessionId }, "Failed to persist clock offset to Redis");
-  }
-}
 
 function manualRole(index: number, type: "TEAM" | "EXTERNAL"): SpeakerMapping {
   return {
@@ -292,7 +256,7 @@ export class SpeakerIdentifier {
     );
   }
 
-  processVadSignal(signal: VadSignal): void {
+  processVadSignal(signal: VadSignal): number | undefined {
     const { userId, type, clientSendTs, serverReceiveTs, role } = signal;
 
     let teamMember = this.teamMembers.get(userId);
@@ -322,10 +286,6 @@ export class SpeakerIdentifier {
       role,
     });
 
-    if (redis && typeof redis.hset === "function") {
-      persistClockOffset(redis, this.sessionId, userId, medianOffset, log);
-    }
-
     if (type === "vad_speaking") {
       this.vadState.set(userId, { isSpeaking: true, startTs: adjustedTs });
       this.openInterval(userId, adjustedTs);
@@ -334,6 +294,7 @@ export class SpeakerIdentifier {
       this.closeInterval(userId, adjustedTs);
     }
     this.provisionalIndexToUser.clear();
+    return medianOffset;
   }
 
   processSttPartial(diarizationIndex: number, eventTimestamp: number): void {

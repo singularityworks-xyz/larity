@@ -15,7 +15,10 @@ function send(payload: unknown = event, channel = "meeting.role.room") {
 }
 
 async function fixture(hydrate = true) {
-  const manager = new SpeakerManager();
+  const manager = new SpeakerManager({
+    hset: mock(() => Promise.resolve(1)),
+    expire: mock(() => Promise.resolve(1)),
+  });
   const id = manager.getIdentifier("room");
   const existing = mappings.readSpeakerMappings({ 1001: "contact" }, [
     { id: "contact", name: "Contact Name" },

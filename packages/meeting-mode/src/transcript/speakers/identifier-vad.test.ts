@@ -1,13 +1,4 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-
-const hsetMock = mock(() => Promise.resolve(1));
-const expireMock = mock(() => Promise.resolve(1));
-
-mock.module("@larity/db/redis", () => ({
-  redis: { expire: expireMock, hset: hsetMock },
-}));
-
-afterAll(() => mock.restore());
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import {
   createDisputedSpeaker,
@@ -15,7 +6,13 @@ import {
 } from "../utterances/types";
 import { ContactNames } from "./contact-names";
 import { SpeakerIdentifier } from "./identifier";
+import { SpeakerManager } from "./manager";
 import type { VadSignal } from "./types";
+
+const hsetMock = mock(() => Promise.resolve(1));
+const expireMock = mock(() => Promise.resolve(1));
+
+const clockOffsets = { expire: expireMock, hset: hsetMock };
 
 function makeSignal(type: VadSignal["type"]): VadSignal {
   const now = Date.now();
@@ -40,24 +37,37 @@ describe("VAD single processing", () => {
   });
 
   test("one VAD edge produces one history entry and one Redis persist", async () => {
-    const identifier = new SpeakerIdentifier("test-session");
+    const manager = new SpeakerManager(clockOffsets);
+    const identifier = manager.getIdentifier("test-session");
     const signal = makeSignal("vad_speaking");
 
-    identifier.processVadSignal(signal);
+    manager.handleVadSignal(signal);
     identifier.tryLateIdentification([]);
     await flushPersists();
 
     const state = identifier.exportSessionState();
-    expect(state.vadHistory.length).toBe(1);
+    expect(state.vadHistory).toMatchObject([
+      { adjustedTs: signal.clientSendTs + 50 },
+    ]);
     expect(hsetMock).toHaveBeenCalledTimes(1);
+    expect(hsetMock).toHaveBeenCalledWith(
+      "meeting.clock_offsets.test-session",
+      signal.userId,
+      "50"
+    );
+    expect(expireMock).toHaveBeenCalledWith(
+      "meeting.clock_offsets.test-session",
+      7200
+    );
     expect(expireMock).toHaveBeenCalledTimes(1);
   });
 
   test("speaking + silence edges produce two entries and two persists", async () => {
-    const identifier = new SpeakerIdentifier("test-session");
+    const manager = new SpeakerManager(clockOffsets);
+    const identifier = manager.getIdentifier("test-session");
 
-    identifier.processVadSignal(makeSignal("vad_speaking"));
-    identifier.processVadSignal(makeSignal("vad_silence"));
+    manager.handleVadSignal(makeSignal("vad_speaking"));
+    manager.handleVadSignal(makeSignal("vad_silence"));
     await flushPersists();
 
     const state = identifier.exportSessionState();
@@ -68,6 +78,26 @@ describe("VAD single processing", () => {
     ]);
     expect(hsetMock).toHaveBeenCalledTimes(2);
     expect(expireMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("clock persistence failure keeps a zero-offset edge available for correlation", async () => {
+    const signal = makeSignal("vad_speaking");
+    signal.clientSendTs = signal.serverReceiveTs;
+    hsetMock.mockRejectedValueOnce(new Error("simulated outage"));
+    const manager = new SpeakerManager(clockOffsets);
+    manager.handleVadSignal(signal);
+    await flushPersists();
+
+    expect(hsetMock).toHaveBeenCalledWith(
+      "meeting.clock_offsets.test-session",
+      "u1",
+      "0"
+    );
+    expect(expireMock).not.toHaveBeenCalled();
+    const identifier = manager.getIdentifier(signal.sessionId);
+    expect(identifier.exportSessionState().vadHistory).toMatchObject([
+      { userId: "u1", adjustedTs: signal.serverReceiveTs },
+    ]);
   });
 
   test("late identification still correlates without reprocessing", () => {

@@ -145,7 +145,7 @@ export function startMeetingModeService(
     throw new Error("Redis client is not available");
   }
 
-  speakerManager = new SpeakerManager();
+  speakerManager = new SpeakerManager(redisClient);
   commitmentManager = new CommitmentManager(
     redisClient as unknown as ConstructorParameters<typeof CommitmentManager>[0]
   );
