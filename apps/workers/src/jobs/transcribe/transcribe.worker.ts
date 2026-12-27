@@ -130,7 +130,8 @@ function buildBatchSegments(
         timestamp: u.start,
         duration: u.end - u.start,
         channel: 1,
-        speaker: `Speaker ${u.speaker}`,
+        speaker: u.speaker >= 0 ? `Speaker ${u.speaker}` : "Unknown speaker",
+        unresolvedSpeaker: u.speaker < 0,
       });
     }
   }

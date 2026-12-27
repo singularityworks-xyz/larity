@@ -42,6 +42,9 @@ async function readChannel(
     const result = await transcribeAudioBuffer(audio);
     const speakers = new Map<number, number>();
     function identity(local: number) {
+      if (!Number.isInteger(local) || local < 0) {
+        return -1;
+      }
       const existing = speakers.get(local);
       if (existing !== undefined) {
         return existing;

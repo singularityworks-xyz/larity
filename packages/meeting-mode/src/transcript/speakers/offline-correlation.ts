@@ -36,6 +36,7 @@ export interface BatchUtteranceSegment {
   speakerType?: "TEAM" | "EXTERNAL";
   text: string;
   timestamp: number;
+  unresolvedSpeaker?: boolean;
 }
 
 export function reconstructVadIntervals(
@@ -413,6 +414,9 @@ function correlateSingleSegment(
   speakerMappings: Record<string, SessionStateSpeakerMapping>,
   clientName?: string
 ): { name: string; type: "TEAM" | "EXTERNAL"; clientMemberId?: string } {
+  if (segment.channel === 1 && segment.unresolvedSpeaker) {
+    return { name: "Unknown speaker", type: "EXTERNAL" };
+  }
   const contact = alignedContact(segment, liveUtterances, speakerMappings);
   if (contact) {
     return {

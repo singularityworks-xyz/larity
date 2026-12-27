@@ -44,3 +44,22 @@ test("the English-only verification profile changes language on both streams and
     });
   }
 });
+
+test("unassigned words after a named voice stay anonymous on the live stream", () => {
+  const words = ["Yes.", "No."].map((word, i) => ({
+    word,
+    confidence: 1,
+    start: i,
+    end: i + 1,
+    speaker: i ? undefined : 1,
+  }));
+  const turns = speakerTurns(
+    { words, transcript: "Yes. No.", confidence: 1 },
+    0,
+    2
+  );
+  expect(turns.map((t) => [t.text, t.speaker])).toEqual([
+    ["Yes.", 1],
+    ["No.", -1],
+  ]);
+});
