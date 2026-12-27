@@ -90,6 +90,10 @@ The trailing letters identify reference speakers in the same order as `expected`
 
 In the [public meeting recheck](../.audit/alerts/engineering-review-recheck.json), Larity caught the two prespecified gaps in follow-up ownership. The earlier false reversal did not recur. The slower screen displayed the warnings 1.840 and 2.056 seconds after the estimated cues. The first recognized contact's name was wrong on 12.8 seconds of stable speech. These figures describe a meeting used during development. Independent recordings and verified capacity remain mandatory for release.
 
+With [embeddings deliberately unavailable](../.audit/alerts/engineering-review-outage.json), the same two warnings took 1.421 and 2.354 seconds. A routine agreement produced an incorrect reversal during background review. The [speaker comparison](../.audit/alerts/speaker-outage-replay.json) matched nine anonymous clusters to nine gallery speakers on 800.6 of 821.2 seconds of stable speech. The confirmed name appeared on 10.8 seconds of another speaker's speech. Approval in these checks was simulated. Withholding an uncertain name is safer than assigning a different speaker's words to a contact.
+
+Three [paired complex speech trials](../.audit/alerts/complex-speech.json) exposed both a precision problem and a latency problem. Grouped delivery matched all 12 intended risks, added three unwanted clarity prompts and reached every required screen within two seconds for five risks. [Earlier silence triggers](../.audit/alerts/silence-endpoints.json) did not improve the median and one changed a percentage in the transcript. Keep those triggers disabled.
+
 ## Recovery and capacity checks
 
 - Run `bash scripts/verification/services.sh` against disposable local services to exercise lease loss, replay, durable writes, rollback, revoked membership, corrections after closure, immutable manifests and cleanup.

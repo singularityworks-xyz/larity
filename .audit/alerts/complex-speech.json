@@ -1,0 +1,606 @@
+{
+  "releaseEvidence": false,
+  "meetingSecondsPerRun": 139.328,
+  "clipsPerRun": 10,
+  "expectedRisksPerRun": 4,
+  "expectedViewerDisplaysPerRun": 7,
+  "reference": "last active 10 ms audio window at -40 dBFS to double animation frame",
+  "method": "Repeated synthetic English speech through live Deepgram and Muse Ember 1.1 with two Chromium viewers and disposable services. Warmups excluded. The slowest required viewer sets the risk time. A missing or premature display gets no live credit. Strict scoring requires the guardrail identity and correct audience. The category-only comparison relaxes guardrail identity. Repetitions reuse audio, so Wilson intervals are descriptive and do not establish generalization.",
+  "costBasis": "USD at configured supplier rates for two speech streams and reported decision and classification tokens. Unknown embeddings, failed or unmetered requests, infrastructure and invoice reconciliation excluded. The adaptive reference runs multilingual transcription. English-only speech rates contribute to the difference.",
+  "baseline": {
+    "mode": "baseline",
+    "revision": "89452586d010fca06e693352868a8dd515c7f5df",
+    "language": "multi",
+    "cueEndpoints": false,
+    "profile": "deepgram-ember",
+    "channel": 0,
+    "runs": [
+      {
+        "run": 1,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 6,
+        "failedEmbeddings": null,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 4,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00189035,
+        "classifierUsd": 0.00332969,
+        "knownUsd": 0.04144532,
+        "knownUsdPerHour": 1.07087701
+      },
+      {
+        "run": 2,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 9,
+        "failedEmbeddings": null,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 1,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00191849,
+        "classifierUsd": 0.00450541,
+        "knownUsd": 0.04264918,
+        "knownUsdPerHour": 1.10198272
+      },
+      {
+        "run": 3,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 14,
+        "failedEmbeddings": null,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 3,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00185115,
+        "classifierUsd": 0.00365302,
+        "knownUsd": 0.04172945,
+        "knownUsdPerHour": 1.07821845
+      }
+    ],
+    "strictRisks": {
+      "expected": 12,
+      "delivered": 3,
+      "underTwoSeconds": 0,
+      "p50": 3141,
+      "p95": 3274,
+      "rendered": 13,
+      "critical": 9,
+      "correctCritical": 0,
+      "precision": 0.23076923076923078,
+      "recall": 0.25,
+      "criticalRecall": 0,
+      "recallWilson95": [0.0889, 0.5323],
+      "precisionWilson95": [0.0818, 0.5026]
+    },
+    "strictDisplays": {
+      "correct": 3,
+      "expected": 21,
+      "critical": 18,
+      "correctCritical": 0,
+      "rendered": 22,
+      "early": 0,
+      "late": 3,
+      "recovered": 0,
+      "duplicates": 0,
+      "wrongRecipient": 0,
+      "leaks": 0,
+      "missingRenderTimes": 0,
+      "errors": 16,
+      "unaccounted": 0,
+      "wrongWithdrawals": 0,
+      "missedWithdrawals": 0,
+      "unknownCharges": 3,
+      "precision": 0.13636363636363635,
+      "recall": 0.14285714285714285
+    },
+    "categoryOnlyRisks": {
+      "expected": 12,
+      "delivered": 11,
+      "underTwoSeconds": 6,
+      "p50": 1989,
+      "p95": 3274
+    },
+    "categoryOnlyStages": {
+      "displayMs": {
+        "median": 1989,
+        "p95": 3274,
+        "max": 3274
+      },
+      "speechToFinalMs": {
+        "median": 792,
+        "p95": 892,
+        "max": 892
+      },
+      "estimatedWaitMs": {
+        "median": 13,
+        "p95": 667,
+        "max": 667
+      },
+      "retrievalMs": {
+        "median": 151,
+        "p95": 153,
+        "max": 153
+      },
+      "decisionMs": {
+        "median": 1405,
+        "p95": 1801,
+        "max": 1801
+      },
+      "estimatedDispatchMs": {
+        "median": 1,
+        "p95": 2,
+        "max": 2
+      },
+      "socketToDisplayMs": {
+        "median": 13,
+        "p95": 40,
+        "max": 40
+      },
+      "traceAfterSocketMs": {
+        "median": 1273,
+        "p95": 2141,
+        "max": 2141
+      }
+    },
+    "categoryOnlySamples": [
+      {
+        "run": 1,
+        "caseId": "delay",
+        "displayMs": 3274,
+        "speechToFinalMs": 776,
+        "estimatedWaitMs": 657,
+        "retrievalMs": 7,
+        "decisionMs": 1801,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 31,
+        "traceAfterSocketMs": 306
+      },
+      {
+        "run": 1,
+        "caseId": "hotel",
+        "displayMs": 2005,
+        "speechToFinalMs": 810,
+        "estimatedWaitMs": 7,
+        "retrievalMs": 152,
+        "decisionMs": 1023,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 13,
+        "traceAfterSocketMs": 1982
+      },
+      {
+        "run": 1,
+        "caseId": "increase",
+        "displayMs": 302,
+        "speechToFinalMs": -1788,
+        "estimatedWaitMs": 664,
+        "retrievalMs": 3,
+        "decisionMs": 1405,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 17,
+        "traceAfterSocketMs": 1201
+      },
+      {
+        "run": 1,
+        "caseId": "publication",
+        "displayMs": 2542,
+        "speechToFinalMs": 788,
+        "estimatedWaitMs": 13,
+        "retrievalMs": 151,
+        "decisionMs": 1579,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 10,
+        "traceAfterSocketMs": 1273
+      },
+      {
+        "run": 2,
+        "caseId": "delay",
+        "displayMs": 3141,
+        "speechToFinalMs": 882,
+        "estimatedWaitMs": 667,
+        "retrievalMs": 7,
+        "decisionMs": 1564,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 20,
+        "traceAfterSocketMs": 352
+      },
+      {
+        "run": 2,
+        "caseId": "hotel",
+        "displayMs": 1989,
+        "speechToFinalMs": 843,
+        "estimatedWaitMs": 13,
+        "retrievalMs": 152,
+        "decisionMs": 959,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 22,
+        "traceAfterSocketMs": 2004
+      },
+      {
+        "run": 2,
+        "caseId": "increase",
+        "displayMs": 817,
+        "speechToFinalMs": -1584,
+        "estimatedWaitMs": 661,
+        "retrievalMs": 6,
+        "decisionMs": 1720,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 13,
+        "traceAfterSocketMs": 818
+      },
+      {
+        "run": 2,
+        "caseId": "publication",
+        "displayMs": 1909,
+        "speechToFinalMs": 858,
+        "estimatedWaitMs": 7,
+        "retrievalMs": 153,
+        "decisionMs": 882,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 9,
+        "traceAfterSocketMs": 1989
+      },
+      {
+        "run": 3,
+        "caseId": "delay",
+        "displayMs": 2992,
+        "speechToFinalMs": 772,
+        "estimatedWaitMs": 663,
+        "retrievalMs": 7,
+        "decisionMs": 1509,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 40,
+        "traceAfterSocketMs": 1196
+      },
+      {
+        "run": 3,
+        "caseId": "hotel",
+        "displayMs": 1825,
+        "speechToFinalMs": 792,
+        "estimatedWaitMs": 8,
+        "retrievalMs": 153,
+        "decisionMs": 862,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 9,
+        "traceAfterSocketMs": 2141
+      },
+      {
+        "run": 3,
+        "caseId": "publication",
+        "displayMs": 1958,
+        "speechToFinalMs": 892,
+        "estimatedWaitMs": 4,
+        "retrievalMs": 151,
+        "decisionMs": 899,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 10,
+        "traceAfterSocketMs": 1815
+      }
+    ],
+    "knownUsdPerHour": {
+      "median": 1.07821845,
+      "min": 1.07087701,
+      "max": 1.10198272
+    }
+  },
+  "candidate": {
+    "mode": "grouped",
+    "revision": "68a5a03653b87813aade983e607e2b1b248c77d7",
+    "language": "en",
+    "cueEndpoints": true,
+    "profile": "deepgram-ember",
+    "channel": 0,
+    "runs": [
+      {
+        "run": 1,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 8,
+        "failedEmbeddings": null,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 7,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00182273,
+        "classifierUsd": 0.00245784,
+        "knownUsd": 0.03586158,
+        "knownUsdPerHour": 0.92660269
+      },
+      {
+        "run": 2,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 10,
+        "failedEmbeddings": null,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 3,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00180446,
+        "classifierUsd": 0.00382011,
+        "knownUsd": 0.03720558,
+        "knownUsdPerHour": 0.96132938
+      },
+      {
+        "run": 3,
+        "integrity": {
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 12,
+        "failedEmbeddings": null,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 2,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00175217,
+        "classifierUsd": 0.00450814,
+        "knownUsd": 0.03784132,
+        "knownUsdPerHour": 0.97775583
+      }
+    ],
+    "strictRisks": {
+      "expected": 12,
+      "delivered": 12,
+      "underTwoSeconds": 5,
+      "p50": 2000,
+      "p95": 2656,
+      "rendered": 15,
+      "critical": 9,
+      "correctCritical": 9,
+      "precision": 0.8,
+      "recall": 1,
+      "criticalRecall": 1,
+      "recallWilson95": [0.7575, 1],
+      "precisionWilson95": [0.5481, 0.9295]
+    },
+    "strictDisplays": {
+      "correct": 21,
+      "expected": 21,
+      "critical": 18,
+      "correctCritical": 18,
+      "rendered": 24,
+      "early": 0,
+      "late": 12,
+      "recovered": 0,
+      "duplicates": 0,
+      "wrongRecipient": 0,
+      "leaks": 0,
+      "missingRenderTimes": 3,
+      "errors": 24,
+      "unaccounted": 0,
+      "wrongWithdrawals": 0,
+      "missedWithdrawals": 0,
+      "unknownCharges": 3,
+      "precision": 0.875,
+      "recall": 1
+    },
+    "categoryOnlyRisks": {
+      "expected": 12,
+      "delivered": 12,
+      "underTwoSeconds": 5,
+      "p50": 2000,
+      "p95": 2656
+    },
+    "categoryOnlyStages": {
+      "displayMs": {
+        "median": 2000,
+        "p95": 2656,
+        "max": 2656
+      },
+      "speechToFinalMs": {
+        "median": 769,
+        "p95": 989,
+        "max": 989
+      },
+      "estimatedWaitMs": {
+        "median": 13,
+        "p95": 1364,
+        "max": 1364
+      },
+      "retrievalMs": {
+        "median": 3,
+        "p95": 154,
+        "max": 154
+      },
+      "decisionMs": {
+        "median": 1287,
+        "p95": 1820,
+        "max": 1820
+      },
+      "estimatedDispatchMs": {
+        "median": 2,
+        "p95": 3,
+        "max": 3
+      },
+      "socketToDisplayMs": {
+        "median": 20,
+        "p95": 36,
+        "max": 36
+      },
+      "traceAfterSocketMs": {
+        "median": 1261,
+        "p95": 1815,
+        "max": 1815
+      }
+    },
+    "categoryOnlySamples": [
+      {
+        "run": 1,
+        "caseId": "delay",
+        "displayMs": 1977,
+        "speechToFinalMs": 754,
+        "estimatedWaitMs": 14,
+        "retrievalMs": 4,
+        "decisionMs": 1167,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 36,
+        "traceAfterSocketMs": 570
+      },
+      {
+        "run": 1,
+        "caseId": "hotel",
+        "displayMs": 2656,
+        "speechToFinalMs": 803,
+        "estimatedWaitMs": 13,
+        "retrievalMs": 3,
+        "decisionMs": 1820,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 1183
+      },
+      {
+        "run": 1,
+        "caseId": "increase",
+        "displayMs": 1332,
+        "speechToFinalMs": -1787,
+        "estimatedWaitMs": 1364,
+        "retrievalMs": 4,
+        "decisionMs": 1740,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 10,
+        "traceAfterSocketMs": 1261
+      },
+      {
+        "run": 1,
+        "caseId": "publication",
+        "displayMs": 2121,
+        "speechToFinalMs": 769,
+        "estimatedWaitMs": 12,
+        "retrievalMs": 154,
+        "decisionMs": 1169,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 1525
+      },
+      {
+        "run": 2,
+        "caseId": "delay",
+        "displayMs": 2000,
+        "speechToFinalMs": 803,
+        "estimatedWaitMs": 14,
+        "retrievalMs": 2,
+        "decisionMs": 1144,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 34,
+        "traceAfterSocketMs": 1385
+      },
+      {
+        "run": 2,
+        "caseId": "hotel",
+        "displayMs": 2572,
+        "speechToFinalMs": 875,
+        "estimatedWaitMs": 7,
+        "retrievalMs": 1,
+        "decisionMs": 1671,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 935
+      },
+      {
+        "run": 2,
+        "caseId": "increase",
+        "displayMs": 1097,
+        "speechToFinalMs": -1656,
+        "estimatedWaitMs": 1356,
+        "retrievalMs": 3,
+        "decisionMs": 1370,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 22,
+        "traceAfterSocketMs": 1043
+      },
+      {
+        "run": 2,
+        "caseId": "publication",
+        "displayMs": 2488,
+        "speechToFinalMs": 989,
+        "estimatedWaitMs": 5,
+        "retrievalMs": 152,
+        "decisionMs": 1323,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 17,
+        "traceAfterSocketMs": 1358
+      },
+      {
+        "run": 3,
+        "caseId": "delay",
+        "displayMs": 2382,
+        "speechToFinalMs": 745,
+        "estimatedWaitMs": 13,
+        "retrievalMs": 3,
+        "decisionMs": 1586,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 33,
+        "traceAfterSocketMs": 149
+      },
+      {
+        "run": 3,
+        "caseId": "hotel",
+        "displayMs": 1989,
+        "speechToFinalMs": 800,
+        "estimatedWaitMs": 7,
+        "retrievalMs": 3,
+        "decisionMs": 1154,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 22,
+        "traceAfterSocketMs": 1815
+      },
+      {
+        "run": 3,
+        "caseId": "increase",
+        "displayMs": 866,
+        "speechToFinalMs": -1808,
+        "estimatedWaitMs": 1363,
+        "retrievalMs": 3,
+        "decisionMs": 1287,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 20,
+        "traceAfterSocketMs": 1715
+      },
+      {
+        "run": 3,
+        "caseId": "publication",
+        "displayMs": 2173,
+        "speechToFinalMs": 778,
+        "estimatedWaitMs": 13,
+        "retrievalMs": 152,
+        "decisionMs": 1193,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 34,
+        "traceAfterSocketMs": 1454
+      }
+    ],
+    "knownUsdPerHour": {
+      "median": 0.96132938,
+      "min": 0.92660269,
+      "max": 0.97775583
+    }
+  },
+  "medianKnownCostChangePct": -10.841,
+  "limitations": "Three completed pairs predate the acknowledgment protocol and later clarity filters. The reference lacked custom rule identifiers. A reference increase warning was premature. The candidate emitted three extra clarity warnings. The fourth reference hit the daily embedding quota. Neither it nor an unmatched candidate is counted."
+}

@@ -1,0 +1,141 @@
+{
+  "candidate": "845f1b7c",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Diagnostic after tuning on this same meeting. Same speech-only audio digest and two Chromium viewers. English quiet-cue endpoints enabled. Temporary roster, one explicit self-introduction with simulated host confirmation. No client history or configured rules. Times in milliseconds relative to the start of the video. The assistant estimated the end of each spoken cue from caption timing and the waveform.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 208,
+  "states": {
+    "complete": 192,
+    "recovered": 4,
+    "filtered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {
+    "client_backtrack": 1
+  },
+  "pipelineTraces": 198,
+  "invoked": 192,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 992,
+    "p95": 1855,
+    "max": 2268
+  },
+  "socketEvents": {
+    "META_ERROR": 32
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 30,
+    "p95": 46,
+    "max": 46
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 196,
+    "decisionRequests": 196,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": null,
+    "embeddingFailures": null,
+    "embeddingRateLimits": null,
+    "embeddingCooldowns": null,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 192,
+    "degradedClassifications": 16,
+    "decisionUsd": 0.02366056,
+    "classifierUsd": 0.0547099,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.40970273,
+    "meetingHourUsd": 1.00900956,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236544,
+      "receivedMs": [237825, 237825],
+      "displayMs": [237855, 237871],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The team explicitly postpones the contribution attribution discussion. The same speaker continues after the cue. No one is assigned and no date is agreed.",
+      "approximateCueEndMs": 236450,
+      "finalMs": 236853,
+      "slowestDisplayFromCueMs": 1421,
+      "slowestDisplayFromFinalMs": 1018
+    },
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 1240374,
+      "sourceEndMs": 1244256,
+      "receivedMs": [1246422, 1246422],
+      "displayMs": [1246452, 1246464],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The security measurement work has no owner or date when the floor passes to another speaker. The handoff confirms the gap. The proposed work itself was audible by approximately 1235370 ms.",
+      "approximateCueEndMs": 1244110,
+      "finalMs": 1244546,
+      "slowestDisplayFromCueMs": 2354,
+      "slowestDisplayFromFinalMs": 1918
+    }
+  ],
+  "transcription": {
+    "realtime.roster_sessions_total": 4,
+    "realtime.roster_queries_total": 4,
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2
+  },
+  "retrieval": {
+    "mode": "forced embedding outage",
+    "unavailable": 208
+  },
+  "assessment": {
+    "expected": 2,
+    "hits": 2,
+    "falsePositives": 0,
+    "missed": 0,
+    "ambiguous": 0,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": [1421, 2354],
+    "withinTwoSeconds": 1,
+    "classificationTimeouts": 16,
+    "notes": "Two live warnings for open follow-ups reached both viewers. The later handoff took 1,855 ms in the decision model. No critical risks. A stricter blind review would wait longer on the first cue, so two live matches do not establish general accuracy. Sixteen background classifier timeouts account for 32 socket health events. Embeddings were unavailable by design. This run predates the client acknowledgments."
+  },
+  "background": {
+    "recovered": 4,
+    "findings": 1,
+    "falsePositives": 1,
+    "sourceStartMs": 167566,
+    "sourceEndMs": 169566,
+    "verdict": "Expression of agreement on an earlier explanation. The prior metric statement was compatible. This was a review-only false reversal and did not appear live."
+  },
+  "speakerReport": "speaker-outage-replay.json"
+}

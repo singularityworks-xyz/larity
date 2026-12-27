@@ -1,0 +1,425 @@
+{
+  "releaseEvidence": false,
+  "reference": "named-speech-recheck.json",
+  "method": "Speech-only input through live Deepgram, Muse Ember and two desktop viewers in Chromium. Temporary roster entries and simulated approval only for predeclared introductions. Raw attribution counts an entire voice number. Actual attribution uses only the latest saved version of each turn carrying the approved name. Each viewer reports the same counts. Times are milliseconds of stable, audible speech. Score missed introductions even when no label was applied. All four runs injected embedding failures. They reused the same recordings. The short cases use a different revision from the full meeting.",
+  "limitations": "The assistant labeled the public gallery using the active speaker indicator. It can lag speech. No overlapping-voice ground truth, independent human labels or voice recognition. Synthetic clips have known turn order. These repeated diagnostics do not establish general accuracy.",
+  "cases": [
+    {
+      "fixture": "review",
+      "description": "Full public meeting with a temporary contact list and one full-name self-introduction. Compare against engineering-review-gallery.json. The first matching introduction starts near two seconds.",
+      "source": "review",
+      "revision": "845f1b7c",
+      "language": "en",
+      "deliveryPassed": true,
+      "unexpected": 0,
+      "integrity": {
+        "durable": true,
+        "recorded": true,
+        "isolated": true
+      },
+      "anonymous": {
+        "releaseEvidence": false,
+        "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+        "edgeExclusionMs": 1500,
+        "sampleIntervalMs": 200,
+        "referenceSpeakers": 9,
+        "coveredClusters": 9,
+        "voicedMs": 821200,
+        "coveredMs": 817000,
+        "uncoveredMs": 4200,
+        "overlapMs": 0,
+        "correctMs": 800600,
+        "confusedMs": 16400,
+        "agreementOnCovered": 0.97993,
+        "agreementOnVoiced": 0.97491
+      },
+      "assignments": [
+        {
+          "label": "A",
+          "index": 1000,
+          "accepted": true,
+          "persisted": true,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 57,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 57,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            }
+          ],
+          "raw": {
+            "assignedMs": 222000,
+            "correctMs": 211200,
+            "incorrectMs": 10800,
+            "missedMs": 3000,
+            "precision": 0.95135,
+            "recall": 0.98599
+          },
+          "actual": {
+            "assignedMs": 222000,
+            "correctMs": 211200,
+            "incorrectMs": 10800,
+            "missedMs": 3000,
+            "precision": 0.95135,
+            "recall": 0.98599
+          }
+        }
+      ]
+    },
+    {
+      "fixture": "names",
+      "description": "Three excerpts from the public meeting joined with pauses. One expected full name.",
+      "revision": "ae899fc25a49042daf8ae2aead6d35a09a198f46",
+      "language": "en",
+      "embeddingMode": "outage",
+      "failedEmbeddings": 13,
+      "integrity": {
+        "durable": true,
+        "recorded": true,
+        "isolated": true
+      },
+      "releaseEvidence": false,
+      "anonymous": {
+        "releaseEvidence": false,
+        "digest": "37a8053b63563649f1b36395d2dc2ae821759e2bd0088699d85046f619ae920e",
+        "edgeExclusionMs": 1500,
+        "sampleIntervalMs": 200,
+        "referenceSpeakers": 3,
+        "coveredClusters": 3,
+        "voicedMs": 31800,
+        "coveredMs": 30600,
+        "uncoveredMs": 1200,
+        "overlapMs": 0,
+        "correctMs": 25800,
+        "confusedMs": 4800,
+        "agreementOnCovered": 0.84314,
+        "agreementOnVoiced": 0.81132
+      },
+      "deliveryPassed": true,
+      "unexpected": 0,
+      "assignments": [
+        {
+          "label": "A",
+          "index": 1000,
+          "accepted": true,
+          "persisted": true,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 8,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 8,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            }
+          ],
+          "raw": {
+            "assignedMs": 27600,
+            "correctMs": 22800,
+            "incorrectMs": 4800,
+            "missedMs": 800,
+            "precision": 0.82609,
+            "recall": 0.9661
+          },
+          "actual": {
+            "assignedMs": 27600,
+            "correctMs": 22800,
+            "incorrectMs": 4800,
+            "missedMs": 800,
+            "precision": 0.82609,
+            "recall": 0.9661
+          }
+        }
+      ]
+    },
+    {
+      "fixture": "natural",
+      "description": "Eight turns of generated speech. Two unique introductions, one ambiguous first name and one quote.",
+      "revision": "ae899fc25a49042daf8ae2aead6d35a09a198f46",
+      "language": "en",
+      "embeddingMode": "outage",
+      "failedEmbeddings": 17,
+      "integrity": {
+        "durable": true,
+        "recorded": true,
+        "isolated": true
+      },
+      "releaseEvidence": false,
+      "anonymous": {
+        "releaseEvidence": false,
+        "digest": "0120a24176dc688e5a1d2fce944be576a3052d15beeb2b56338253c22cdbe149",
+        "edgeExclusionMs": 250,
+        "sampleIntervalMs": 100,
+        "referenceSpeakers": 3,
+        "coveredClusters": 3,
+        "voicedMs": 21200,
+        "coveredMs": 21200,
+        "uncoveredMs": 0,
+        "overlapMs": 0,
+        "correctMs": 12200,
+        "confusedMs": 9000,
+        "agreementOnCovered": 0.57547,
+        "agreementOnVoiced": 0.57547
+      },
+      "deliveryPassed": true,
+      "unexpected": 0,
+      "assignments": [
+        {
+          "label": "A",
+          "index": 1000,
+          "accepted": true,
+          "persisted": true,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 2,
+              "withheld": 7,
+              "stale": 0,
+              "rendered": true
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 2,
+              "withheld": 7,
+              "stale": 0,
+              "rendered": true
+            }
+          ],
+          "raw": {
+            "assignedMs": 13500,
+            "correctMs": 8200,
+            "incorrectMs": 5300,
+            "missedMs": 0,
+            "precision": 0.60741,
+            "recall": 1
+          },
+          "actual": {
+            "assignedMs": 4000,
+            "correctMs": 3500,
+            "incorrectMs": 500,
+            "missedMs": 4700,
+            "precision": 0.875,
+            "recall": 0.42683
+          }
+        },
+        {
+          "label": "B",
+          "index": 1001,
+          "accepted": true,
+          "persisted": true,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 1,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 1,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": true
+            }
+          ],
+          "raw": {
+            "assignedMs": 4000,
+            "correctMs": 4000,
+            "incorrectMs": 0,
+            "missedMs": 4200,
+            "precision": 1,
+            "recall": 0.4878
+          },
+          "actual": {
+            "assignedMs": 4000,
+            "correctMs": 4000,
+            "incorrectMs": 0,
+            "missedMs": 4200,
+            "precision": 1,
+            "recall": 0.4878
+          }
+        }
+      ]
+    },
+    {
+      "fixture": "voices",
+      "description": "Same speakers and dialogue as the generated case, rendered by local synthesizers. The recognizer split the first self-introduction between voice numbers and combined speakers. The expected introduction was missed.",
+      "revision": "ae899fc25a49042daf8ae2aead6d35a09a198f46",
+      "language": "en",
+      "embeddingMode": "outage",
+      "failedEmbeddings": 19,
+      "integrity": {
+        "durable": true,
+        "recorded": true,
+        "isolated": true
+      },
+      "releaseEvidence": false,
+      "anonymous": {
+        "releaseEvidence": false,
+        "digest": "fce2f40492a0142654ef7b8cae4c99341904a8f7ed48bf2569ecc23d91edb734",
+        "edgeExclusionMs": 250,
+        "sampleIntervalMs": 100,
+        "referenceSpeakers": 3,
+        "coveredClusters": 2,
+        "voicedMs": 29600,
+        "coveredMs": 29500,
+        "uncoveredMs": 100,
+        "overlapMs": 0,
+        "correctMs": 11400,
+        "confusedMs": 18100,
+        "agreementOnCovered": 0.38644,
+        "agreementOnVoiced": 0.38514
+      },
+      "deliveryPassed": false,
+      "unexpected": 0,
+      "assignments": [
+        {
+          "label": "A",
+          "index": null,
+          "accepted": false,
+          "persisted": false,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 0,
+              "corrected": 0,
+              "subsequent": 0,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": false
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 0,
+              "corrected": 0,
+              "subsequent": 0,
+              "withheld": 0,
+              "stale": 0,
+              "rendered": false
+            }
+          ],
+          "raw": {
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 11300,
+            "precision": null,
+            "recall": 0
+          },
+          "actual": {
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 11300,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "label": "B",
+          "index": 1001,
+          "accepted": true,
+          "persisted": true,
+          "viewers": [
+            {
+              "viewer": "speaker",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 1,
+              "withheld": 14,
+              "stale": 0,
+              "rendered": true
+            },
+            {
+              "viewer": "teammate",
+              "suggestions": 1,
+              "corrected": 1,
+              "subsequent": 1,
+              "withheld": 14,
+              "stale": 0,
+              "rendered": true
+            }
+          ],
+          "raw": {
+            "assignedMs": 28400,
+            "correctMs": 10300,
+            "incorrectMs": 18100,
+            "missedMs": 100,
+            "precision": 0.36268,
+            "recall": 0.99038
+          },
+          "actual": {
+            "assignedMs": 4100,
+            "correctMs": 4100,
+            "incorrectMs": 0,
+            "missedMs": 6300,
+            "precision": 1,
+            "recall": 0.39423
+          }
+        }
+      ]
+    }
+  ],
+  "independentCheck": {
+    "method": "Second analysis of the same active-speaker gallery, at 200 ms intervals inside stable windows. The live warning labels and post-meeting finding are independent of speaker scoring. A and C denote two visually distinct participants.",
+    "applied": "A",
+    "windows": [
+      {
+        "startMs": 167566,
+        "endMs": 169566,
+        "stage": "review",
+        "reference": "C",
+        "samples": 8,
+        "matching": 0
+      },
+      {
+        "startMs": 230686,
+        "endMs": 236544,
+        "stage": "live",
+        "reference": "A",
+        "samples": 13,
+        "matching": 13
+      },
+      {
+        "startMs": 1240374,
+        "endMs": 1244256,
+        "stage": "live",
+        "reference": "A",
+        "samples": 9,
+        "matching": 9
+      }
+    ]
+  },
+  "firstIntroductionMiss": "In the robotic voice case the recognizer split a self-introduction between two clusters. No label was inferred across that boundary. The second introduction was confirmed."
+}
