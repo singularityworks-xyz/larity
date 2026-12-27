@@ -66,8 +66,10 @@ if [[ ${1:-} == capacity ]]; then
   # The default Compose fixtures share the Docker storage filesystem.
   free_kib=$("${stack[@]}" exec -T database df -Pk / | awk 'NR==2 { print $4 }')
   required_kib=$((MAX_CONNECTIONS * SECONDS_TO_RUN * 96 + 1048576))
-  # Allow a post-seal replay of every 128-frame object at 250 GETs/s.
-  objects=$((MAX_CONNECTIONS * 2 * ((SECONDS_TO_RUN * 1000 / 32 + 127) / 128)))
+  # Budget for the earliest possible first cut, then every 128 frames.
+  # Read every manifest object after sealing at an assumed 250 GETs/s.
+  frames=$((SECONDS_TO_RUN * 1000 / 32))
+  objects=$((MAX_CONNECTIONS * 2 * (1 + (frames - 64 + 127) / 128)))
   budget=$((SECONDS_TO_RUN + 300 + (objects + 249) / 250))
   if [[ ${COMPRESSED_FIXTURE:-0} == 1 ]]; then
     # Only for compressible test tones after a measured storage calibration.
