@@ -75,6 +75,23 @@ export async function verifySpeakers(client) {
   await prisma.canonicalTurn.createMany({
     data: [turn(1000, true), turn(1001, true), turn(1002, false)],
   });
+  // A first anonymous turn must not authorize contact assignment after
+  // another turn with the same diarization index identifies a teammate.
+  await prisma.canonicalTurn.create({
+    data: {
+      ...turn(1002, true),
+      turnId: `${sessionId}:early`,
+      offsetSamples: 960,
+    },
+  });
+  const mixed = turn(1001, false);
+  await prisma.canonicalTurn.create({
+    data: {
+      ...mixed,
+      turnId: `${sessionId}:team`,
+      speaker: { ...mixed.speaker, speakerId: host.id, userId: host.id },
+    },
+  });
   const confirm = (patch = {}) =>
     confirmContact({
       actorId: host.id,
@@ -88,6 +105,7 @@ export async function verifySpeakers(client) {
     { actorId: listener.id },
     { clientMemberId: foreign.id },
     { index: "1002" },
+    { index: "1001" },
     { index: "1003" },
     { index: "spk_0" },
     { index: "1999" },
@@ -95,6 +113,10 @@ export async function verifySpeakers(client) {
   ]) {
     assert.equal(await confirm(bad), null);
   }
+  // A superseding speaker correction for the same turn releases the conflict.
+  await prisma.canonicalTurn.create({
+    data: { ...turn(1001, true), turnId: `${sessionId}:team`, revision: 2 },
+  });
   const confirmed = await Promise.all([
     confirm(),
     confirm({

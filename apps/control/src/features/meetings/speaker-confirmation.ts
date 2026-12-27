@@ -17,10 +17,11 @@ export async function confirmContact(input: ContactSelection) {
     return null;
   }
   const speakerId = `spk_${index}`;
+  const indices = JSON.stringify([index]);
   const record = JSON.stringify({ [index]: clientMemberId });
-  // Check membership and the latest revision of an observed remote voice
-  // in the same statement that merges this key. Parallel edits to other
-  // speakers must not replace one another.
+  // Every current turn using this slot must be an external voice.
+  // An earlier anonymous turn cannot override later team identification.
+  // bool_and returns null for an unseen slot. Merge only this one key.
   const [confirmed] = await prisma.$queryRaw<Array<{ sessionId: string }>>`
    UPDATE meetings m
    SET "speakerMappings" = (COALESCE(m."speakerMappings",'{}'::jsonb) - ${speakerId}::text) || ${record}::jsonb
@@ -30,12 +31,14 @@ export async function confirmContact(input: ContactSelection) {
     AND c.id=m."clientId" AND u.id=${actorId} AND u."orgId"=c."orgId"
     AND p."meetingId"=m.id AND p."userId"=u.id AND p.role IN ('PARTICIPANT','HOST')
     AND cm.id=${clientMemberId} AND cm."clientId"=c.id
-    AND EXISTS (
-      SELECT 1 FROM canonical_turns t
+    AND (
+      SELECT bool_and(COALESCE(
+        t.speaker->>'speakerId'=${speakerId} AND t.speaker->>'type'='EXTERNAL'
+        AND t.speaker->>'userId' IS NULL AND t.speaker->>'isCurrentUser'='false'
+        AND t.speaker->'diarizationIndices'=${indices}::jsonb, false))
+      FROM canonical_turns t
       WHERE t."meetingId"=m.id AND t.channel=1
-       AND t.speaker->>'speakerId'=${speakerId} AND t.speaker->>'type'='EXTERNAL'
-       AND t.speaker->>'userId' IS NULL AND t.speaker->>'isCurrentUser'='false'
-       AND t.speaker->'diarizationIndices'=${JSON.stringify([index])}::jsonb
+       AND (t.speaker->'diarizationIndices' @> ${indices}::jsonb OR t.speaker->>'speakerId'=${speakerId})
        AND NOT EXISTS (SELECT 1 FROM canonical_turns newer WHERE newer."meetingId"=m.id AND newer."turnId"=t."turnId" AND newer.revision>t.revision)
     )
    RETURNING r."sessionId"`;
