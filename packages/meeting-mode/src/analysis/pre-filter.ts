@@ -1,7 +1,8 @@
 import type { Utterance } from "../transcript/utterances/types";
+import { explicitRevision } from "./live/claim-index";
 import { normalizeForComparison } from "./text-utils";
 
-const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.]/gu;
+const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.?+−-]/gu;
 const TRAILING_FULL_STOP = /\.$/;
 
 function normalizeEvidence(text: string): string {
@@ -37,7 +38,10 @@ export interface PreFilterDecision {
 }
 
 export class PreFilter {
-  private readonly sessions = new Map<string, string[]>();
+  private readonly sessions = new Map<
+    string,
+    { owner: string; text: string }[]
+  >();
 
   evaluate(utterance: Utterance): PreFilterDecision {
     const normalized = normalizeEvidence(utterance.text);
@@ -49,16 +53,29 @@ export class PreFilter {
       return { dropped: true, reason: "acknowledgement" };
     }
 
-    const recent = this.sessions.get(utterance.sessionId) ?? [];
-    const key = JSON.stringify([
+    const { speaker } = utterance;
+    const owner = JSON.stringify([
       utterance.channel,
-      utterance.speaker.speakerId,
-      normalized,
+      speaker.type,
+      speaker.userId ?? null,
+      speaker.speakerId,
     ]);
-    if (recent.includes(key)) {
+    let recent = this.sessions.get(utterance.sessionId) ?? [];
+    const correction = explicitRevision(utterance.text);
+    const previous = recent.findLast((row) => row.owner === owner);
+    if (
+      correction
+        ? previous?.text === normalized
+        : recent.some((row) => row.owner === owner && row.text === normalized)
+    ) {
       return { dropped: true, reason: "near_duplicate" };
     }
-    recent.push(key);
+    // An explicit revision changes the meaning of a later repetition. It
+    // doesn't invalidate deduplication for another person or channel.
+    if (correction) {
+      recent = recent.filter((row) => row.owner !== owner);
+    }
+    recent.push({ owner, text: normalized });
     if (recent.length > RECENT_WINDOW_SIZE) {
       recent.shift();
     }

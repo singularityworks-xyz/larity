@@ -494,6 +494,38 @@ describe("single-call live pipeline", () => {
 });
 
 describe("contradiction evidence prefilter", () => {
+  test("a repeated promise after a correction needs a fresh decision, while an immediate echo does not", () => {
+    const filter = new PreFilter();
+    const guarantee = "We guarantee delivery by Thursday.";
+    const correction = "I retract the delivery guarantee.";
+    for (const [i, text] of [
+      guarantee,
+      correction,
+      guarantee,
+      correction,
+    ].entries()) {
+      expect(filter.evaluate(utterance(i, text)).dropped).toBe(false);
+      expect(filter.evaluate(utterance(i + 10, text)).reason).toBe(
+        "near_duplicate"
+      );
+    }
+  });
+
+  test("signed figures and questions have different force, and a different verified person can repeat a phrase", () => {
+    const filter = new PreFilter();
+    for (const [i, text] of [
+      "We guarantee delivery?",
+      "We guarantee delivery.",
+      "The adjustment is -5%",
+      "The adjustment is 5%",
+    ].entries()) {
+      expect(filter.evaluate(utterance(i, text)).dropped).toBe(false);
+    }
+    const peer = utterance(6, "The adjustment is 5%");
+    peer.speaker = { ...peer.speaker, userId: "another-account" };
+    expect(filter.evaluate(peer).dropped).toBe(false);
+  });
+
   test("preserves short corrections, Hindi and substantive acknowledgments", () => {
     const filter = new PreFilter();
     for (const [index, text] of [
