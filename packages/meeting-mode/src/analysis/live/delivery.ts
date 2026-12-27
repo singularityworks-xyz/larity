@@ -1,0 +1,232 @@
+import { personalCategory } from "@larity/contracts/alerts";
+import type { Alert } from "../../alerts/types";
+import { createAlert } from "../../alerts/types";
+import { LIVE_ALERT_MODE } from "../../env";
+import { createMeetingModeLogger } from "../../logger";
+import type { Utterance } from "../../transcript/utterances/types";
+import type {
+  LiveDelivery,
+  PipelineEngineDependencies,
+  Tier4AlertsPublisher,
+} from "../engine-types";
+import { incrementCounter, recordHistogram } from "../metrics";
+import type { SpeakerStateTracker } from "../speaker-state/tracker";
+import type { SpeakerStateAlert } from "../speaker-state/types";
+import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
+import type { Tier4Response } from "../types";
+import type { ClaimReference } from "./claim-index";
+import type { LiveAnalysis } from "./live-analyzer";
+import { type LiveRevisions, replaces } from "./revisions";
+
+const log = createMeetingModeLogger("alert-delivery");
+
+interface DeliveryOptions {
+  getAgendaItems: NonNullable<PipelineEngineDependencies["getAgendaItems"]>;
+  getTopics?: PipelineEngineDependencies["getTopics"];
+  publisher?: Tier4AlertsPublisher;
+  tracker: SpeakerStateTracker;
+}
+
+interface Correction {
+  analysis: LiveAnalysis;
+  candidates: ClaimReference[];
+  deliveries?: LiveDelivery[];
+  prior?: Utterance;
+  revisions: LiveRevisions;
+  signal: AbortSignal;
+  utterance: Utterance;
+}
+
+export class AlertDelivery {
+  readonly publisher?: Tier4AlertsPublisher;
+  private readonly options: Omit<DeliveryOptions, "publisher">;
+
+  constructor({ publisher, ...options }: DeliveryOptions) {
+    this.options = options;
+    this.publisher = LIVE_ALERT_MODE === "shadow" ? undefined : publisher;
+  }
+
+  async retractCorrection({
+    revisions,
+    utterance,
+    prior,
+    analysis,
+    candidates,
+    deliveries = [],
+    signal,
+  }: Correction) {
+    const changed = new Set<string>();
+    const pub = this.publisher;
+    if (
+      !pub?.retract ||
+      signal.aborted ||
+      analysis.incomplete ||
+      deliveries.some((d) => !d.surfaced)
+    ) {
+      return changed;
+    }
+    const failure = (error: unknown) => {
+      revisions.withdrawalFailed(utterance.utteranceId);
+      incrementCounter("pipeline.live_retract_failed_total");
+      log.warn({ err: error }, "Live retraction failed");
+    };
+    if (
+      prior &&
+      analysis.correctedUtteranceId === prior.utteranceId &&
+      replaces(utterance, prior)
+    ) {
+      await revisions.retract(pub, prior).catch(failure);
+      changed.add(prior.utteranceId);
+    }
+    for (const target of analysis.corrections ?? []) {
+      if (!candidates.includes(target)) {
+        continue;
+      }
+      await revisions.correct(pub, utterance.sessionId, target).catch(failure);
+      if (revisions.claims.retired(target.utteranceId, target.claimIndex)) {
+        revisions.noteCorrection(utterance, target);
+        changed.add(target.utteranceId);
+      }
+    }
+    return changed;
+  }
+
+  publishRisks(
+    revisions: LiveRevisions,
+    utterance: Utterance,
+    analysis: LiveAnalysis,
+    queuedAtMs?: number
+  ) {
+    const risks =
+      analysis.responses ?? (analysis.response ? [analysis.response] : []);
+    return Promise.all(
+      risks.map((risk) =>
+        this.publishLiveAlert(revisions, utterance, risk, queuedAtMs)
+      )
+    );
+  }
+
+  private async publishLiveAlert(
+    revisions: LiveRevisions,
+    utterance: Utterance,
+    response: Tier4Response,
+    queuedAtMs?: number
+  ): Promise<LiveDelivery> {
+    const delivery: LiveDelivery = {
+      category: response.alertType,
+      claimIndex: response.claimIndex,
+      surfaced: false,
+    };
+    if (!this.publisher) {
+      return delivery;
+    }
+    const alert = buildAlertFromTier4Response({
+      response,
+      triggerUtteranceId: utterance.utteranceId,
+      speaker: utterance.speaker,
+      topicId: response.clarityTopicId ?? utterance.topicId,
+    });
+    if (!alert) {
+      return delivery;
+    }
+    try {
+      if (
+        !(await revisions.publish(this.publisher, utterance.sessionId, alert))
+      ) {
+        return delivery;
+      }
+      if (queuedAtMs !== undefined) {
+        recordHistogram(
+          "pipeline.utterance_to_alert_ms",
+          Date.now() - queuedAtMs
+        );
+      }
+      if (response.alertType === "missing_clarity" && alert.topicId) {
+        this.options.tracker.recordClarity(utterance.sessionId, alert.topicId);
+      }
+      return { ...delivery, surfaced: true, alertId: alert.id };
+    } catch (error) {
+      delivery.failed = true;
+      incrementCounter("pipeline.live_publish_failed_total");
+      log.warn({ err: error }, "Live alert publication failed");
+      return delivery;
+    }
+  }
+
+  async publishSpeakerAlerts(
+    utterance: Utterance,
+    isMeetingEnd = false
+  ): Promise<number> {
+    const alerts = this.options.tracker.checkAlerts(
+      utterance.sessionId,
+      utterance,
+      this.options.getTopics?.(utterance.sessionId) ?? [],
+      this.options.getAgendaItems(utterance.sessionId),
+      isMeetingEnd
+    );
+
+    if (alerts.length === 0 || !this.publisher) {
+      return 0;
+    }
+
+    const publisher = this.publisher;
+
+    let published = 0;
+    await Promise.all(
+      alerts.map(async (ssAlert) => {
+        try {
+          const alert = speakerStateAlertToAlert(ssAlert, utterance);
+          if (!alert) {
+            return;
+          }
+          await publisher.publish(utterance.sessionId, alert);
+          published += 1;
+        } catch (error) {
+          log.warn(
+            { err: error, utteranceId: utterance.utteranceId },
+            "Speaker state alert publishing failed"
+          );
+        }
+      })
+    );
+    return published;
+  }
+}
+
+export function recordSpeakerAlertLatency(
+  surfaced: boolean,
+  count: number,
+  queuedAtMs?: number
+): void {
+  if (!surfaced && count && queuedAtMs !== undefined) {
+    recordHistogram("pipeline.utterance_to_alert_ms", Date.now() - queuedAtMs);
+  }
+}
+
+function speakerStateAlertToAlert(
+  ssAlert: SpeakerStateAlert,
+  utterance: Utterance
+): Alert | null {
+  const personal = personalCategory(ssAlert.category);
+  const { speaker } = utterance;
+  if (
+    personal &&
+    (!speaker.userId || speaker.type !== "TEAM" || !(speaker.confidence > 0))
+  ) {
+    return null;
+  }
+  return createAlert({
+    category: ssAlert.category,
+    severity: ssAlert.severity,
+    speaker: utterance.speaker,
+    triggerUtteranceId: utterance.utteranceId,
+    topicId: ssAlert.topicId ?? utterance.topicId ?? "",
+    title: ssAlert.message,
+    message: ssAlert.surfaceReason,
+    suggestion: ssAlert.suggestion,
+    routing: personal ? "personal" : "shared",
+    targetUserId: personal ? speaker.userId : undefined,
+    confidence: ssAlert.confidence,
+    triggerTier: 2,
+  });
+}

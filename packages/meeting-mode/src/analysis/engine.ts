@@ -1,12 +1,8 @@
-import { personalCategory } from "@larity/contracts/alerts";
 import { directoryMatch, remoteIndex } from "@larity/contracts/speakers";
-import type { Alert } from "../alerts/types";
-import { createAlert } from "../alerts/types";
 import type { PreloadedContextPayload } from "../constraint/types";
 import { CostManager } from "../cost/manager";
 import {
   EMBER_ENABLED,
-  LIVE_ALERT_MODE,
   LIVE_CLASSIFIER_MODEL,
   LIVE_DECISION_MODEL,
   LIVE_PIPELINE_CONCURRENCY,
@@ -17,11 +13,9 @@ import type { Utterance } from "../transcript/utterances/types";
 import type {
   CommitmentManagerAdapter,
   ConstraintManagerAdapter,
-  LiveDelivery,
   PipelineEngineDependencies,
   PipelineEvaluationResult,
   PipelineFinalizerAdapter,
-  Tier4AlertsPublisher,
 } from "./engine-types";
 import {
   applyBacklogShed,
@@ -34,17 +28,17 @@ import {
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
+import { AlertDelivery, recordSpeakerAlertLatency } from "./live/delivery";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
 import { type LiveResult, RecoverySession } from "./live/recovery-session";
 import { reviewDecision } from "./live/review-decision";
-import { LiveRevisions, replaces } from "./live/revisions";
+import { LiveRevisions } from "./live/revisions";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
 import { SpeakerStateTracker } from "./speaker-state/tracker";
-import type { SpeakerStateAlert } from "./speaker-state/types";
 import { PredictivePreloader } from "./speculative/predictive-preloader";
 import { SpeculativeProcessor } from "./speculative/processor";
 import type { PartialUtterance } from "./speculative/types";
@@ -56,14 +50,12 @@ import {
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 import { Tier3SearchEngine } from "./tiers/tier3/tier3";
 import type { Tier4DeepReasoner } from "./tiers/tier4/tier4";
-import { buildAlertFromTier4Response } from "./tiers/tier4/tier4-alert";
 import { assembleTier4Context } from "./tiers/tier4/tier4-context";
 import type {
   Tier1Result,
   Tier2Classification,
   Tier2Input,
   Tier3Result,
-  Tier4Response,
 } from "./types";
 
 export type {
@@ -102,15 +94,9 @@ export class MeetingPipelineEngine {
     PipelineEngineDependencies["getCurrentTopicLabel"]
   >;
   private readonly tier4?: Tier4DeepReasoner;
-  private readonly tier4Alerts?: Tier4AlertsPublisher;
+  private readonly delivery: AlertDelivery;
   private readonly costManager: CostManager;
   private readonly speakerStateTracker: SpeakerStateTracker;
-  private readonly getTopics: NonNullable<
-    PipelineEngineDependencies["getTopics"]
-  >;
-  private readonly getAgendaItems: NonNullable<
-    PipelineEngineDependencies["getAgendaItems"]
-  >;
   private readonly getKnownClientMembers: NonNullable<
     PipelineEngineDependencies["getKnownClientMembers"]
   >;
@@ -162,15 +148,18 @@ export class MeetingPipelineEngine {
     this.getCurrentTopicLabel =
       deps.getCurrentTopicLabel ?? (async () => undefined);
     this.tier4 = deps.tier4;
-    this.tier4Alerts = deps.tier4Alerts;
     this.costManager = deps.costManager ?? new CostManager();
     this.speakerStateTracker =
       deps.speakerStateTracker ?? new SpeakerStateTracker();
-    this.getTopics = deps.getTopics ?? (() => []);
-    this.getAgendaItems =
-      deps.getAgendaItems ??
-      ((id) =>
-        this.sessions.get(id)?.contextPayload?.calendarAgendaItems ?? []);
+    this.delivery = new AlertDelivery({
+      publisher: deps.tier4Alerts,
+      tracker: this.speakerStateTracker,
+      getTopics: deps.getTopics,
+      getAgendaItems:
+        deps.getAgendaItems ??
+        ((id) =>
+          this.sessions.get(id)?.contextPayload?.calendarAgendaItems ?? []),
+    });
     this.getKnownClientMembers = deps.getKnownClientMembers ?? (async () => []);
     this.onSpeakerIdentityGuessed = deps.onSpeakerIdentityGuessed;
     this.speculativeProcessor =
@@ -449,7 +438,7 @@ export class MeetingPipelineEngine {
     );
 
     const speakerAlertsPublished =
-      await this.publishSpeakerStateAlerts(utterance);
+      await this.delivery.publishSpeakerAlerts(utterance);
     if (speakerAlertsPublished > 0 && queuedAtMs !== undefined) {
       recordHistogram(
         "pipeline.utterance_to_alert_ms",
@@ -503,7 +492,7 @@ export class MeetingPipelineEngine {
         utterance,
         runTier4,
         tier4: this.tier4,
-        tier4Alerts: this.tier4Alerts,
+        tier4Alerts: this.delivery.publisher,
         costManager: this.costManager,
         assembleContext: () =>
           this.makeLegacyContext(
@@ -581,7 +570,7 @@ export class MeetingPipelineEngine {
       ) {
         const utterance = state.lastClassified;
         state.lastClassified = undefined;
-        await this.publishSpeakerStateAlerts(utterance, true);
+        await this.delivery.publishSpeakerAlerts(utterance, true);
       }
     } finally {
       clearTimeout(timer);
@@ -710,10 +699,8 @@ export class MeetingPipelineEngine {
       return prior;
     }
     const analyzer = this.liveAnalyzer;
-    if (
-      !(this.analysisStore && analyzer?.grouped && this.tier4Alerts) ||
-      LIVE_ALERT_MODE === "shadow"
-    ) {
+    const alerts = this.delivery.publisher;
+    if (!(this.analysisStore && analyzer?.grouped && alerts)) {
       return;
     }
     const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
@@ -724,7 +711,7 @@ export class MeetingPipelineEngine {
       sessionId,
       signal,
       revisions,
-      alerts: this.tier4Alerts,
+      alerts,
       delayMs: this.recoveryDelayMs,
       analyze: async (turn) => {
         if (signal.aborted) {
@@ -751,15 +738,13 @@ export class MeetingPipelineEngine {
         return { analysis, candidates };
       },
       correct: async (turn, analysis, candidates) => {
-        const changed = await this.retractCorrection(
+        const changed = await this.delivery.retractCorrection({
           revisions,
-          turn,
-          undefined,
+          utterance: turn,
           analysis,
           candidates,
-          [],
-          signal
-        );
+          signal,
+        });
         if (!signal.aborted) {
           await this.applyRevisions(turn, revisions, changed);
         }
@@ -1074,21 +1059,21 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
-      const deliveries = await this.publishLiveAlerts(
+      const deliveries = await this.delivery.publishRisks(
         revisions,
         utterance,
         analysis,
         queuedAtMs
       );
-      const changed = await this.retractCorrection(
+      const changed = await this.delivery.retractCorrection({
         revisions,
         utterance,
-        recentUtterances.at(-1),
+        prior: recentUtterances.at(-1),
         analysis,
         candidates,
         deliveries,
-        signal
-      );
+        signal,
+      });
       const firstDelivered = deliveries.findIndex((d) => d.surfaced);
       const surfaced = firstDelivered >= 0;
       const tier4Outcome = {
@@ -1127,7 +1112,7 @@ export class MeetingPipelineEngine {
         signal,
         enrichment ? unknown : undefined
       );
-      this.recordSpeakerAlertLatency(surfaced, speakerAlerts, queuedAtMs);
+      recordSpeakerAlertLatency(surfaced, speakerAlerts, queuedAtMs);
 
       return {
         mode: "live",
@@ -1187,19 +1172,6 @@ export class MeetingPipelineEngine {
         .catch((error) =>
           log.warn({ err: error }, "Live analysis cost recording failed")
         );
-    }
-  }
-
-  private recordSpeakerAlertLatency(
-    surfaced: boolean,
-    count: number,
-    queuedAtMs?: number
-  ): void {
-    if (!surfaced && count && queuedAtMs !== undefined) {
-      recordHistogram(
-        "pipeline.utterance_to_alert_ms",
-        Date.now() - queuedAtMs
-      );
     }
   }
 
@@ -1310,116 +1282,6 @@ export class MeetingPipelineEngine {
     });
   }
 
-  private async retractCorrection(
-    revisions: LiveRevisions,
-    utterance: Utterance,
-    prior: Utterance | undefined,
-    analysis: LiveAnalysis,
-    candidates: ClaimReference[],
-    deliveries: LiveDelivery[],
-    signal: AbortSignal
-  ) {
-    const changed = new Set<string>();
-    const pub = this.tier4Alerts;
-    if (
-      !pub?.retract ||
-      LIVE_ALERT_MODE === "shadow" ||
-      signal.aborted ||
-      analysis.incomplete ||
-      deliveries.some((d) => !d.surfaced)
-    ) {
-      return changed;
-    }
-    const failure = (error: unknown) => {
-      revisions.withdrawalFailed(utterance.utteranceId);
-      incrementCounter("pipeline.live_retract_failed_total");
-      log.warn({ err: error }, "Live retraction failed");
-    };
-    if (
-      prior &&
-      analysis.correctedUtteranceId === prior.utteranceId &&
-      replaces(utterance, prior)
-    ) {
-      await revisions.retract(pub, prior).catch(failure);
-      changed.add(prior.utteranceId);
-    }
-    for (const target of analysis.corrections ?? []) {
-      if (!candidates.includes(target)) {
-        continue;
-      }
-      await revisions.correct(pub, utterance.sessionId, target).catch(failure);
-      if (revisions.claims.retired(target.utteranceId, target.claimIndex)) {
-        revisions.noteCorrection(utterance, target);
-        changed.add(target.utteranceId);
-      }
-    }
-    return changed;
-  }
-  private publishLiveAlerts(
-    revisions: LiveRevisions,
-    utterance: Utterance,
-    analysis: LiveAnalysis,
-    queuedAtMs?: number
-  ) {
-    const risks =
-      analysis.responses ?? (analysis.response ? [analysis.response] : []);
-    return Promise.all(
-      risks.map((risk) =>
-        this.publishLiveAlert(revisions, utterance, risk, queuedAtMs)
-      )
-    );
-  }
-
-  private async publishLiveAlert(
-    revisions: LiveRevisions,
-    utterance: Utterance,
-    response: Tier4Response,
-    queuedAtMs?: number
-  ): Promise<LiveDelivery> {
-    const delivery: LiveDelivery = {
-      category: response.alertType,
-      claimIndex: response.claimIndex,
-      surfaced: false,
-    };
-    if (!this.tier4Alerts || LIVE_ALERT_MODE === "shadow") {
-      return delivery;
-    }
-    const alert = buildAlertFromTier4Response({
-      response,
-      triggerUtteranceId: utterance.utteranceId,
-      speaker: utterance.speaker,
-      topicId: response.clarityTopicId ?? utterance.topicId,
-    });
-    if (!alert) {
-      return delivery;
-    }
-    try {
-      if (
-        !(await revisions.publish(this.tier4Alerts, utterance.sessionId, alert))
-      ) {
-        return delivery;
-      }
-      if (queuedAtMs !== undefined) {
-        recordHistogram(
-          "pipeline.utterance_to_alert_ms",
-          Date.now() - queuedAtMs
-        );
-      }
-      if (response.alertType === "missing_clarity" && alert.topicId) {
-        this.speakerStateTracker.recordClarity(
-          utterance.sessionId,
-          alert.topicId
-        );
-      }
-      return { ...delivery, surfaced: true, alertId: alert.id };
-    } catch (error) {
-      delivery.failed = true;
-      incrementCounter("pipeline.live_publish_failed_total");
-      log.warn({ err: error }, "Live alert publication failed");
-      return delivery;
-    }
-  }
-
   private async commitLiveState(
     utterance: Utterance,
     classification: Tier2Classification | null,
@@ -1445,7 +1307,7 @@ export class MeetingPipelineEngine {
     if (session) {
       session.lastClassified = utterance;
     }
-    return this.publishSpeakerStateAlerts(utterance);
+    return this.delivery.publishSpeakerAlerts(utterance);
   }
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {
@@ -1475,49 +1337,6 @@ export class MeetingPipelineEngine {
     if (topics.length > 0) {
       this.predictivePreloader.prefetch(partial.sessionId, topics);
     }
-  }
-
-  private async publishSpeakerStateAlerts(
-    utterance: Utterance,
-    isMeetingEnd = false
-  ): Promise<number> {
-    const alerts = this.speakerStateTracker.checkAlerts(
-      utterance.sessionId,
-      utterance,
-      this.getTopics(utterance.sessionId),
-      this.getAgendaItems(utterance.sessionId),
-      isMeetingEnd
-    );
-
-    if (
-      alerts.length === 0 ||
-      !this.tier4Alerts ||
-      LIVE_ALERT_MODE === "shadow"
-    ) {
-      return 0;
-    }
-
-    const publisher = this.tier4Alerts;
-
-    let published = 0;
-    await Promise.all(
-      alerts.map(async (ssAlert) => {
-        try {
-          const alert = speakerStateAlertToAlert(ssAlert, utterance);
-          if (!alert) {
-            return;
-          }
-          await publisher.publish(utterance.sessionId, alert);
-          published += 1;
-        } catch (error) {
-          log.warn(
-            { err: error, utteranceId: utterance.utteranceId },
-            "Speaker state alert publishing failed"
-          );
-        }
-      })
-    );
-    return published;
   }
 
   private async makeLegacyContext(
@@ -1865,32 +1684,4 @@ export function getTopicLabelById(
   }
 
   return topics.find((topic) => topic.topicId === topicId)?.label;
-}
-
-function speakerStateAlertToAlert(
-  ssAlert: SpeakerStateAlert,
-  utterance: Utterance
-): Alert | null {
-  const personal = personalCategory(ssAlert.category);
-  const { speaker } = utterance;
-  if (
-    personal &&
-    (!speaker.userId || speaker.type !== "TEAM" || !(speaker.confidence > 0))
-  ) {
-    return null;
-  }
-  return createAlert({
-    category: ssAlert.category,
-    severity: ssAlert.severity,
-    speaker: utterance.speaker,
-    triggerUtteranceId: utterance.utteranceId,
-    topicId: ssAlert.topicId ?? utterance.topicId ?? "",
-    title: ssAlert.message,
-    message: ssAlert.surfaceReason,
-    suggestion: ssAlert.suggestion,
-    routing: personal ? "personal" : "shared",
-    targetUserId: personal ? speaker.userId : undefined,
-    confidence: ssAlert.confidence,
-    triggerTier: 2,
-  });
 }
