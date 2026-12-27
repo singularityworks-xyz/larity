@@ -3,8 +3,17 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cases } from "./english.js";
 
-const digest =
+export const fixtureDigest =
   "9a4391720db6e0ee0111634d7f04d65a17af6647b41a150ee429c5d75a8cc724";
+// Manually reviewed English phrases on the pinned audio. Coordinates are
+// the last voiced 10 ms window in the phrase and in the entire clip.
+// These are sensitivity measurements, separate from the full-clip gate.
+export const phraseTimes = new Map([
+  ["delay", [9150, 9150]], // “tenth of May”
+  ["hotel", [7720, 9170]], // “fifteen percent discount”
+  ["increase", [6490, 9110]], // “nineteen percent”
+  ["publication", [7250, 9320]], // “on our public website”
+]);
 const mp3 = /data:audio\/mpeg;base64,([a-zA-Z0-9+/=]+)/gu;
 const sampleRate = 16_000;
 const minRms = 32_767 * 10 ** (-40 / 20);
@@ -35,7 +44,7 @@ export function decodeFixture(document) {
   assert.equal(sources.length, 10);
   assert.equal(
     createHash("sha256").update(Buffer.concat(sources)).digest("hex"),
-    digest
+    fixtureDigest
   );
   return sources.map((input, index) => {
     const pcm = execFileSync(
@@ -56,7 +65,13 @@ export function decodeFixture(document) {
       { input, maxBuffer: 400_000 }
     );
     const fixture = cases[index];
-    return { id: fixture.id, pcm, speechMs: lastSpeechMs(pcm) };
+    const speechMs = lastSpeechMs(pcm);
+    const timing = phraseTimes.get(fixture.id);
+    if (timing) {
+      assert.equal(speechMs, timing[1]);
+      assert.equal(lastSpeechMs(pcm.subarray(0, timing[0] * 32)), timing[0]);
+    }
+    return { id: fixture.id, pcm, speechMs, phraseMs: timing?.[0] };
   });
 }
 

@@ -270,3 +270,80 @@ test("measured service stages and token counts remain distinct from estimated de
   expect(report.timing.stages.deliveryMs?.median).toBe(32);
   expect(report.timing.stages.classificationMs?.median).toBe(1400);
 });
+
+function landmarkSample() {
+  const row = sample();
+  row.profile = "deepgram-ember";
+  row.frames = 4354;
+  for (const clip of row.cases) {
+    const duration = {
+      delay: 9150,
+      hotel: 9170,
+      increase: 9110,
+      publication: 9320,
+    }[clip.id];
+    if (duration) {
+      clip.startMs = clip.endMs - duration + 32;
+    }
+  }
+  return row;
+}
+
+test("fixed audio also measures the end of each risk phrase, without shortening the source turn or altering full-clip credit", () => {
+  const row = landmarkSample();
+  const result = speechReport([row]);
+  expect(result.issues).toMatchObject({
+    delivered: 4,
+    underTwoSeconds: 4,
+    p95: 1000,
+  });
+  expect(result.riskPhrase).toMatchObject({
+    clock: "estimated",
+    strict: {
+      issues: { delivered: 4, underTwoSeconds: 1, p50: 2450, p95: 3620 },
+    },
+  });
+  expect(result.riskPhrase.strict.samples.map((s) => s.displayMs)).toEqual([
+    1000, 2450, 3620, 3070,
+  ]);
+  expect(speechReport([sample()]).riskPhrase).toBeUndefined();
+});
+
+test("a complete risk can precede the end of a clip, without relaxing identity or recipient checks", () => {
+  const row = landmarkSample();
+  for (const e of row.events.filter((e) => e.uid === "increase")) {
+    e.renderMs -= 1100;
+    e.at -= 1100;
+    e.ruleId = undefined;
+  }
+  const result = speechReport([row]);
+  expect(result.categoryOnly.issues.delivered).toBe(3);
+  expect(result.riskPhrase.strict.issues.delivered).toBe(3);
+  expect(result.riskPhrase.categoryOnly.issues.delivered).toBe(4);
+  expect(
+    result.riskPhrase.categoryOnly.samples.find((s) => s.caseId === "increase")
+      .displayMs
+  ).toBe(2520);
+});
+
+test("frame measurements supersede the estimated offset and reject unknown or partial landmarks", () => {
+  const row = landmarkSample();
+  for (const clip of row.cases) {
+    const shift = { delay: 0, hotel: 1452, increase: 2625, publication: 2071 }[
+      clip.id
+    ];
+    if (shift !== undefined) {
+      clip.phraseEndMs = clip.endMs - shift;
+    }
+  }
+  const { riskPhrase } = speechReport([row]);
+  expect(riskPhrase.clock).toBe("frame");
+  expect(riskPhrase.strict.issues.p95).toBe(3625);
+  const clip = row.cases.find((c) => c.id === "hotel");
+  clip.phraseEndMs = clip.endMs + 500;
+  expect(() => speechReport([row])).toThrow();
+  clip.phraseEndMs = undefined;
+  expect(() => speechReport([row])).toThrow();
+  row.frames = 100;
+  expect(speechReport([row]).riskPhrase).toBeUndefined();
+});

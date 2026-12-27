@@ -21,7 +21,12 @@ import { startServer } from "../../../apps/realtime/src/server";
 import { getConnection } from "../../../apps/realtime/src/sessions/session";
 import { openRenderer } from "./browser";
 import { rules } from "./english";
-import { decodeFixture, reviewedPcm, sourceClip } from "./speech-fixture";
+import {
+  decodeFixture,
+  fixtureDigest,
+  reviewedPcm,
+  sourceClip,
+} from "./speech-fixture";
 
 const env = process.env;
 assert.equal(env.LARITY_RELEASE, "fixture");
@@ -50,7 +55,7 @@ const report = {
   embeddingMode: outage ? "outage" : "provider",
   failedEmbeddings: 0,
   channel,
-  digest: meeting ? process.argv[4] : undefined,
+  digest: meeting ? process.argv[4] : fixtureDigest,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   cueEndpoints: env.DEEPGRAM_CUE_ENDPOINTS === "true",
   reference:
@@ -325,8 +330,14 @@ function sendFrame(socket, seq, frameTs, signal, blank) {
     const offset = (seq - c.first) * 1024;
     data = Buffer.alloc(1024);
     clip.pcm.copy(data, 0, offset, offset + 1024);
-    if (offset / 32 < clip.speechMs && offset / 32 + 32 >= clip.speechMs) {
-      c.endMs = now() + clip.speechMs - offset / 32 - 32;
+    const from = offset / 32;
+    const until = from + 32;
+    const sent = now();
+    if (from < clip.speechMs && until >= clip.speechMs) {
+      c.endMs = sent + clip.speechMs - until;
+    }
+    if (from < clip.phraseMs && until >= clip.phraseMs) {
+      c.phraseEndMs = sent + clip.phraseMs - until;
     }
   }
   socket.send(encodeAudio(0, seq, frameTs, channel === 0 ? data : blank));

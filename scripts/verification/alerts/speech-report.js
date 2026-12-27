@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cases, rules } from "./english.js";
-import { sourceClip } from "./speech-fixture.js";
+import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
 import { timedScore } from "./speech-timing.js";
 import { costEstimate } from "./usage.js";
 
@@ -126,6 +126,61 @@ function observation(report, session, strict) {
   return row;
 }
 
+// Keep the whole source interval for attribution even if the deciding
+// words precede the last clause. Never join estimates to observed frames.
+function riskPhrase(reports) {
+  if (
+    !reports.every((r) => r.profile === "deepgram-ember" && r.frames === 4354)
+  ) {
+    return;
+  }
+  const measured = reports.some((r) =>
+    r.cases.some((c) => c.phraseEndMs !== undefined)
+  );
+  const endings = reports.map((r) => {
+    assert(!r.digest || r.digest === fixtureDigest, "Unknown audio fixture");
+    const times = new Map();
+    for (const c of r.cases) {
+      const timing = phraseTimes.get(c.id);
+      if (!timing) {
+        continue;
+      }
+      const estimate = c.endMs - (timing[1] - timing[0]);
+      const at = measured ? c.phraseEndMs : estimate;
+      // Historical captures saved the send time of just the final frame.
+      // Require agreement with the pinned waveform to within one frame.
+      if (!measured) {
+        assert(
+          Math.abs(c.endMs - c.startMs + 32 - timing[1]) <= 32,
+          "Unexpected historical clip length"
+        );
+      }
+      assert(
+        at > c.startMs && at <= c.endMs,
+        "Missing or invalid phrase timestamp"
+      );
+      times.set(c.id, at);
+    }
+    return times;
+  });
+  function summarize(strict) {
+    const rows = reports.map((r, i) => {
+      const row = observation(r, String(i), strict);
+      for (const risk of row.expected) {
+        risk.speechEndMs = endings[i].get(risk.claim);
+      }
+      return row;
+    });
+    const { score, timing } = timedScore(reports, rows);
+    return { issues: score.issues, samples: timing.samples };
+  }
+  return {
+    clock: measured ? "frame" : "estimated",
+    strict: summarize(true),
+    categoryOnly: summarize(false),
+  };
+}
+
 export function speechReport(reports) {
   assert(reports.length);
   const {
@@ -221,6 +276,7 @@ export function speechReport(reports) {
     runs,
     live,
     issues: live.issues,
+    riskPhrase: riskPhrase(reports),
     timing,
     categoryOnly: {
       issues: only.issues,
