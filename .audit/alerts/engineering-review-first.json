@@ -1,0 +1,160 @@
+{
+  "candidate": "86690d7f",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Initial diagnostic, assessed before tuning. Real-time system audio. Silent local channel, anonymous remote voices, no seeded policies, no outside history. Times are positions on the video timeline in milliseconds. Three non-speech intervals replaced with silence, duration preserved. Two Chromium viewers.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 203,
+  "states": {
+    "complete": 185,
+    "recovered": 5,
+    "filtered": 6,
+    "unresolved": 1
+  },
+  "reasons": {
+    "acknowledgement": 6,
+    "retry_limit": 1
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 194,
+  "invoked": 188,
+  "incomplete": 3,
+  "decisionMs": {
+    "median": 1027,
+    "p95": 1813,
+    "max": 2591
+  },
+  "socketEvents": {
+    "META_ERROR": 12
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 12,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 13,
+    "p95": 52,
+    "max": 52
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionRequests": 197,
+    "classifierRequests": 188,
+    "degradedClassifications": 6,
+    "decisionUsd": 0.0342034,
+    "classifierUsd": 0.05683636,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.42237203,
+    "meetingHourUsd": 1.04021132,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 298666,
+      "sourceEndMs": 302886,
+      "receivedMs": [306778, 306778],
+      "displayMs": [306823, 306830],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "Participants are actively clarifying which figure is the numerator. No evidence of withdrawal."
+    },
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 310116,
+      "sourceEndMs": 311976,
+      "receivedMs": [313559, 313559],
+      "displayMs": [313579, 313596],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "A participant is asking a colleague to confirm the denominator. The question is answered."
+    },
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 539266,
+      "sourceEndMs": 547676,
+      "receivedMs": [559859, 559859],
+      "displayMs": [559871, 559871],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "An operational update is underway about delays in the data. Speaker handoff is normal here."
+    },
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 746146,
+      "sourceEndMs": 754846,
+      "receivedMs": [759898, 759899],
+      "displayMs": [759911, 759912],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "An engineer is offering collaboration on the database issue. Responsibility and the next review are discussed."
+    },
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 791916,
+      "sourceEndMs": 800466,
+      "receivedMs": [802401, 802401],
+      "displayMs": [802410, 802410],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "The group is transitioning from a cross-team follow-up to the next metric. Little airtime is not a refusal to engage."
+    },
+    {
+      "category": "client_disengagement",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 1429266,
+      "sourceEndMs": 1432166,
+      "receivedMs": [1434556, 1434556],
+      "displayMs": [1434585, 1434585],
+      "viewers": 2,
+      "verdict": "falsePositive",
+      "assessment": "Closing acknowledgment after the target was confirmed. There is no client concern to resolve."
+    }
+  ],
+  "assessment": {
+    "expected": 2,
+    "hits": 0,
+    "falsePositives": 6,
+    "missed": 2,
+    "ambiguous": 0,
+    "precision": 0,
+    "recall": 0,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": null,
+    "unresolvedSeconds": [432],
+    "classificationTimeouts": 6,
+    "notes": "Both expected follow-ups were present in completed speech. No source established the role of client. All six shared prompts relied on switching speakers or lower response frequency. Each classification timeout generated two viewer notifications. No dropped audio frames were observed. Decision timing excludes transcription, endpointing and delivery."
+  }
+}
