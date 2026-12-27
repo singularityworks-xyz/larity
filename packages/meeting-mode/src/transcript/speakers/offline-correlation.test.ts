@@ -164,6 +164,10 @@ test("an explicit denial blocks later archive attribution until the same full na
   const denial = { ...turn(1000, 1), text: "I'm not Ada Grey." };
   const reintroduction = { ...turn(1000, 6), text: "My name is Ada Grey." };
   expect(correlate([denial, turn(1000)])?.clientMemberId).toBeUndefined();
+  const question = { ...turn(1000, 4), text: "Hi, this is Ada Grey, correct?" };
+  expect(
+    correlate([denial, question, turn(1000)])?.clientMemberId
+  ).toBeUndefined();
   expect(correlate([denial, reintroduction, turn(1000)])?.clientMemberId).toBe(
     "a"
   );

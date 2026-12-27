@@ -93,9 +93,29 @@ const nonName =
   /\b(?:customer|support|technical|sales|company|product|project|team|report|review|engineering|department|meeting|weekly|taking|notes|everyone|here|calling|speaking|sir|your|our|test)\b/iu;
 const space = /\s+/u;
 const apostrophes = /’/gu;
+const openingQuestion = /^[^.!?;:]*\?/u;
+const personalFollowUp = /,[^.!?,;:]*\b(?:me|us)\?$/iu;
+const introducingAnother = /^,\s*(?:my|our|your|their|who|whose|whom)\b/iu;
+const jointName = /^,?\s+and\s+([^,.!?;:\s]+)/iu;
 const possessive = /['’]s$/iu;
 const normalized = (name: string) =>
   name.normalize("NFC").replace(apostrophes, "'").trim().toLowerCase();
+
+// “This is” can introduce a colleague or ask the listener to confirm
+// their identity. Keep a separate personal question like “can you hear me?”
+function ambiguousIntroduction(tail: string, self: boolean) {
+  const question = openingQuestion.exec(tail)?.[0];
+  if (question && !personalFollowUp.test(question)) {
+    return true;
+  }
+  if (self) {
+    return false;
+  }
+  const partner = jointName.exec(tail)?.[1];
+  return (
+    introducingAnother.test(tail) || (!!partner && capitalized.test(partner))
+  );
+}
 
 // Inspect only the beginning of final speech. A token from a greeting,
 // handoff or quoted introduction elsewhere is not evidence of identity.
@@ -103,8 +123,9 @@ export function introduction(text: string) {
   const source = text.trim().normalize("NFC");
   const body = source.replace(greeting, "");
   const asSpeaker = speaking.exec(body)?.[1];
+  const self = intro.exec(body)?.[0];
   const lead =
-    intro.exec(body)?.[0] ??
+    self ??
     (body !== source || asSpeaker ? demonstrative.exec(body)?.[0] : undefined);
   if (!(lead || asSpeaker)) {
     return;
@@ -122,7 +143,8 @@ export function introduction(text: string) {
     !name ||
     name.length > 75 ||
     possessive.test(name) ||
-    nonName.test(name)
+    nonName.test(name) ||
+    ambiguousIntroduction(remaining.slice(name.length), !!self)
   ) {
     return;
   }

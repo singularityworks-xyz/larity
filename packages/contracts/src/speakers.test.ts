@@ -196,3 +196,49 @@ test("ordinary negation does not split a continuing turn", () => {
   expect(startsSpeakerStatement("My name isn't Avery Lane.")).toBe(true);
   expect(startsSpeakerStatement("I'm not Avery Lane?")).toBe(false);
 });
+
+test("asking who is on the call cannot suggest, dispute or restore a name", () => {
+  for (const text of [
+    "Hello, this is Avery Lane, right?",
+    "Hi, this is Avery Lane from procurement?",
+    "Avery Lane speaking, correct?",
+    "Hello, this is Avery Lane, am I right?",
+    "Hi, this is Avery Lane from the US, right?",
+    "Hello, this is Avery Lane, the person who called me, correct?",
+    "Hi. This is Avery Lane, isn't it? Thank you.",
+  ]) {
+    expect(introduction(text)).toBeUndefined();
+    expect(directoryMatch(text, roster)).toBeUndefined();
+    expect(spokenNameEvidence(text, "Avery Lane")).toBeUndefined();
+    expect(spokenNameEvidence(text, "Avery Shah")).toBeUndefined();
+    expect(startsSpeakerStatement(text)).toBeFalse();
+  }
+});
+
+test("introducing other people cannot select the first person as this speaker", () => {
+  for (const text of [
+    "Hi, this is Avery Lane and Jo Anne Lee.",
+    "Hello, this is Avery Lane, our new director.",
+    "Hi, this is Avery Lane, my colleague.",
+    "Hi, this is Avery Lane, who will present today.",
+    "Hi, this is Avery Lane and María D’Angelo speaking.",
+  ]) {
+    expect(introduction(text)).toBeUndefined();
+    expect(directoryMatch(text, roster)).toBeUndefined();
+    expect(spokenNameEvidence(text, "Avery Lane")).toBeUndefined();
+  }
+});
+
+test("clear self-identification survives a follow-up question or introduction of the next topic", () => {
+  for (const text of [
+    "Hello, this is Avery Lane. Can everyone hear me?",
+    "Avery Lane speaking. Who's on the line?",
+    "Hi, this is Avery Lane and I'll present today.",
+    "Hello, I'm Avery Lane, can you hear me?",
+    "Hi, this is Avery Lane, can you hear me?",
+    "My name is Avery Lane, and I lead procurement.",
+  ]) {
+    expect(directoryMatch(text, roster)?.id).toBe("a");
+    expect(spokenNameEvidence(text, "Avery Lane")).toBe("same");
+  }
+});

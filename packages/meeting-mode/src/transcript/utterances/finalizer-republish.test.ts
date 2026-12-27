@@ -337,11 +337,13 @@ test("a denial survives speech merging and late confirmation until a full reintr
     1000,
     identifier.identifySpeakerForFinal(1000, origin + 4000)
   );
-  await say(5, "I have another question.");
-  await say(7, "Hello, this is Avery Shah speaking.");
+  await say(5, "Hello, this is Avery Shah, right?");
+  await say(6.5, "I have another question.");
+  await say(8, "Hello, this is Avery Shah speaking.");
   await finalizer.closeSession(session);
   expect([...latest.values()]).toEqual([
     "Avery Shah",
+    "Unknown speaker",
     "Unknown speaker",
     "Unknown speaker",
     "Unknown speaker",
