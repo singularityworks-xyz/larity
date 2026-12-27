@@ -101,9 +101,68 @@ try {
     displays.filter((d) => d.id === "promise" && d.viewer === "ben").length,
     0
   );
+  await checkSpokenNames(browser);
   console.log(
-    JSON.stringify({ widths: [a.width, b.width], displays, passed: true })
+    JSON.stringify({
+      spokenNames: true,
+      widths: [a.width, b.width],
+      displays,
+      passed: true,
+    })
   );
 } finally {
   await browser.close();
+}
+
+async function checkSpokenNames(renderer) {
+  const remote = {
+    speakerId: "spk_1003",
+    name: "Speaker 4",
+    type: "EXTERNAL",
+    isCurrentUser: false,
+    diarizationIndices: [1003],
+    confidence: 0,
+  };
+  const local = {
+    speakerId: "spk_0",
+    userId: "ada",
+    name: "Ada Hart",
+    isHost: true,
+    isCurrentUser: true,
+    type: "TEAM",
+    diarizationIndices: [0],
+    confidence: 1,
+  };
+  const send = (speaker, id, text) => {
+    for (const viewer of ["ada", "ben"]) {
+      renderer.send({
+        type: "turn",
+        viewer,
+        turn: { sessionId, utteranceId: id, speaker, text, timestamp: 1000 },
+      });
+    }
+  };
+  send(local, "1", "Welcome.");
+  send(remote, "2", "Hi. This is Sam Baker.");
+  const [ada, ben] = await renderer.snapshot();
+  assert(ada.text.includes("YOU") && !ada.text.includes("Ada Hart"));
+  assert(ben.text.includes("Ada Hart") && !ben.text.includes("YOU"));
+  for (const screen of [ada, ben]) {
+    assert(
+      screen.text.includes("Speaker 4") &&
+        screen.text.includes("Possibly Sam Baker")
+    );
+  }
+  send(
+    { ...remote, confidence: 1, name: "Sam Baker" },
+    "2",
+    "Hi. This is Sam Baker."
+  );
+  for (const screen of await renderer.snapshot()) {
+    assert(
+      !(screen.text.includes("Possibly") || screen.text.includes("Speaker 4"))
+    );
+    assert.equal(screen.text.split("Sam Baker").length, 3);
+    assert(!screen.overflow, JSON.stringify(screen.overflowing));
+  }
 }

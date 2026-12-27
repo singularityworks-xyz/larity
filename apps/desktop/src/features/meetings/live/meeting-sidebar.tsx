@@ -6,6 +6,7 @@ import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
+import { participantName } from "./speaker-display";
 import type { LiveCommitment, LiveParticipant } from "./types";
 
 const WHITESPACE_SPLIT = /\s+/;
@@ -162,7 +163,10 @@ export function MeetingSidebar({
       }
       const member = members.find((m) => m.id === clientMemberId);
       if (member) {
-        setOverrides((prev) => ({ ...prev, [deepgramIndex]: member.name }));
+        setOverrides((prev) => ({
+          ...prev,
+          [`spk_${deepgramIndex}`]: member.name,
+        }));
       }
     }).then((fn) => {
       if (isMounted) {
@@ -197,7 +201,7 @@ export function MeetingSidebar({
   }, [notes, storageKey]);
 
   function renderParticipantRow(p: LiveParticipant) {
-    const display = overrides[p.id] ?? p.name;
+    const display = participantName(p, overrides[p.id]);
     const editing = editingId === p.id;
     const initials = display
       .split(WHITESPACE_SPLIT)

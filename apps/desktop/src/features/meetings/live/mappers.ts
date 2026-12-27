@@ -1,3 +1,8 @@
+import {
+  introduction,
+  remoteIndex,
+  speakerLabel,
+} from "@larity/contracts/speakers";
 import type {
   CommitmentStatus,
   LiveCommitment,
@@ -11,6 +16,7 @@ interface BackendSpeaker {
   confidence: number;
   diarizationIndices: number[];
   isCurrentUser: boolean;
+  isHost?: boolean;
   name: string;
   speakerId: string;
   type: "TEAM" | "EXTERNAL";
@@ -111,33 +117,42 @@ function mapSpeakerTypeToSide(
   return "unknown";
 }
 
-function mapSpeakerTypeToTranscriptLabel(
-  type: "TEAM" | "EXTERNAL",
-  isCurrentUser: boolean
-): string {
-  if (isCurrentUser && type === "TEAM") {
-    return "YOU";
+const numbered = /^Speaker \d+$/iu;
+function voiceName(speaker: BackendSpeaker) {
+  const name = speaker.name?.trim();
+  const index = remoteIndex(speaker.speakerId);
+  if (index !== null && (!name || numbered.test(name))) {
+    return speakerLabel(index);
   }
-  if (type === "TEAM") {
-    return "TEAM MEMBER";
+  return name || "Unknown speaker";
+}
+function isViewer(speaker: BackendSpeaker, viewerId?: string) {
+  if (speaker.type !== "TEAM") {
+    return false;
   }
-  return "EXTERNAL";
+  return viewerId ? speaker.userId === viewerId : speaker.isCurrentUser;
 }
 
 export function mapBackendUtteranceToLive(
-  utterance: BackendUtterance
+  utterance: BackendUtterance,
+  viewerId?: string
 ): LiveUtterance {
+  const { speaker } = utterance;
+  const self = isViewer(speaker, viewerId);
+  const index = remoteIndex(speaker.speakerId);
+  const anonymous =
+    speaker.type === "EXTERNAL" &&
+    !speaker.userId &&
+    speaker.confidence === 0 &&
+    index !== null &&
+    speaker.diarizationIndices?.length === 1 &&
+    speaker.diarizationIndices[0] === index;
   return {
     id: utterance.utteranceId,
-    speakerId: utterance.speaker.speakerId,
-    speakerName: mapSpeakerTypeToTranscriptLabel(
-      utterance.speaker.type,
-      utterance.speaker.isCurrentUser
-    ),
-    speakerType: mapSpeakerTypeToSide(
-      utterance.speaker.type,
-      utterance.speaker.isCurrentUser
-    ),
+    speakerId: speaker.speakerId,
+    speakerName: self ? "YOU" : voiceName(speaker),
+    nameHint: anonymous ? introduction(utterance.text)?.hint : undefined,
+    speakerType: mapSpeakerTypeToSide(speaker.type, self),
     confidence: utterance.speaker.confidence,
     text: utterance.text,
     timestamp: utterance.timestamp,
@@ -171,15 +186,16 @@ export function mapBackendCommitmentToLive(
 
 export function mapSpeakerToParticipant(
   speaker: BackendSpeaker,
-  hostUserId?: string
+  viewerId?: string
 ): LiveParticipant {
   return {
     id: speaker.speakerId,
-    name: speaker.name,
+    name: voiceName(speaker),
     type: speaker.type,
     confidence: speaker.confidence,
-    isSelf: speaker.isCurrentUser,
-    isHost: speaker.userId != null && speaker.userId === hostUserId,
+    isSelf: isViewer(speaker, viewerId),
+    isHost:
+      speaker.type === "TEAM" && (speaker.isHost ?? speaker.isCurrentUser),
     isConnected: true,
   };
 }

@@ -12,6 +12,12 @@ import {
   mapSpeakerToParticipant,
 } from "../mappers";
 import {
+  addSuggestion,
+  type IdentityGuess,
+  readSuggestion,
+  withoutConfirmed,
+} from "../speaker-display";
+import {
   pendingOverlapsSttRange,
   upsertLiveUtterance,
 } from "../transcript-state";
@@ -31,12 +37,6 @@ export interface SystemEvent {
   severity: "info" | "warning" | "error";
   source: "deepgram" | "generalcompute" | "gemini" | "meta";
   timestamp: number;
-}
-
-interface IdentityGuess {
-  id: string;
-  index: string;
-  memberId: string;
 }
 
 interface UseMeetingLiveEventsOptions {
@@ -169,6 +169,9 @@ export function useMeetingLiveEvents({
             utteranceId: string;
           };
 
+          if (data.sessionId !== undefined && data.sessionId !== sessionId) {
+            return;
+          }
           if (raw.retracted) {
             setUtterances((previous) =>
               previous.filter((utterance) => utterance.id !== raw.utteranceId)
@@ -177,7 +180,8 @@ export function useMeetingLiveEvents({
           }
 
           const utterance = mapBackendUtteranceToLive(
-            data as unknown as Parameters<typeof mapBackendUtteranceToLive>[0]
+            data as unknown as Parameters<typeof mapBackendUtteranceToLive>[0],
+            userId
           );
           setUtterances((previous) => upsertLiveUtterance(previous, utterance));
           if (
@@ -195,16 +199,17 @@ export function useMeetingLiveEvents({
               )
             );
           }
+          if (!raw.speaker) {
+            return;
+          }
+          const participant = mapSpeakerToParticipant(
+            raw.speaker as unknown as Parameters<
+              typeof mapSpeakerToParticipant
+            >[0],
+            userId
+          );
+          setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
           setParticipants((previous) => {
-            if (!raw.speaker) {
-              return previous;
-            }
-            const participant = mapSpeakerToParticipant(
-              raw.speaker as unknown as Parameters<
-                typeof mapSpeakerToParticipant
-              >[0],
-              userId
-            );
             const index = previous.findIndex(
               (item) => item.id === participant.id
             );
@@ -218,7 +223,7 @@ export function useMeetingLiveEvents({
           if (raw.speaker) {
             emitTo("meeting-overlay", "overlay-data", {
               type: "utterance",
-              payload: { speaker: raw.speaker },
+              payload: { sessionId, speaker: raw.speaker },
             }).catch((error) =>
               console.warn("overlay-data utterance emit failed:", error)
             );
@@ -389,24 +394,14 @@ export function useMeetingLiveEvents({
           }
         },
         speaker_identity_guessed: (data) => {
-          const payload = data.payload as Record<string, unknown>;
-          if (
-            !payload ||
-            typeof payload.deepgramIndex !== "string" ||
-            typeof payload.clientMemberId !== "string"
-          ) {
+          const guess = readSuggestion(data.payload, sessionId);
+          if (!guess) {
             return;
           }
-          const index = payload.deepgramIndex;
-          const memberId = payload.clientMemberId;
-          const id = Date.now().toString() + Math.random();
-          setIdentityGuesses((previous) => [
-            ...previous,
-            { id, index, memberId },
-          ]);
+          setIdentityGuesses((previous) => addSuggestion(previous, guess));
           emitTo("meeting-overlay", "overlay-data", {
             type: "speaker_identity_guessed",
-            payload: { id, index, memberId },
+            payload: data.payload,
           }).catch((error) =>
             console.warn(
               "overlay-data speaker_identity_guessed emit failed:",
@@ -474,7 +469,7 @@ export function useMeetingLiveEvents({
     constraintCount,
     dismissIdentityGuess,
     dismissSystemEvent,
-    identityGuesses,
+    identityGuesses: identityGuesses.filter((g) => g.sessionId === sessionId),
     livePartial,
     participants,
     pendingFinals,

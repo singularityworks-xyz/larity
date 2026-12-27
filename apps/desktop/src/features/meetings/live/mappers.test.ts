@@ -3,6 +3,7 @@ import {
   isBackendTopicState,
   isUtteranceTopicDelta,
   mapBackendUtteranceToLive,
+  mapSpeakerToParticipant,
 } from "./mappers";
 import { upsertLiveUtterance } from "./transcript-state";
 
@@ -92,4 +93,81 @@ describe("utterance topic deltas (P2.1)", () => {
       mapBackendUtteranceToLive(makeBackendUtterance()).topicId
     ).toBeUndefined();
   });
+});
+
+test("the same finalized turn shows a name for a peer and YOU only for the actual speaker", () => {
+  const turn = makeBackendUtterance();
+  const host = {
+    ...turn.speaker,
+    name: "Ari Lee",
+    userId: "host",
+    type: "TEAM" as const,
+    isHost: true,
+    isCurrentUser: true,
+  };
+  expect(
+    mapBackendUtteranceToLive({ ...turn, speaker: host }, "peer")
+  ).toMatchObject({ speakerName: "Ari Lee", speakerType: "team" });
+  expect(
+    mapBackendUtteranceToLive({ ...turn, speaker: host }, "host")
+  ).toMatchObject({ speakerName: "YOU", speakerType: "team_self" });
+  expect(mapSpeakerToParticipant(host, "peer")).toMatchObject({
+    isSelf: false,
+    isHost: true,
+  });
+  const teammate = {
+    ...host,
+    userId: "peer",
+    isHost: false,
+    isCurrentUser: false,
+  };
+  expect(mapSpeakerToParticipant(teammate, "peer")).toMatchObject({
+    isSelf: true,
+    isHost: false,
+  });
+  expect(
+    mapBackendUtteranceToLive({ ...turn, speaker: teammate }, "peer")
+      .speakerName
+  ).toBe("YOU");
+});
+test("speech gives an unconfirmed hint, confirmation replaces it and different remote speakers remain distinct", () => {
+  const raw = makeBackendUtterance();
+  const speaker = {
+    ...raw.speaker,
+    confidence: 0,
+    name: "Speaker 1001",
+    speakerId: "spk_1000",
+    diarizationIndices: [1000],
+  };
+  const intro = {
+    ...raw,
+    text: "Hi. This is Sam Baker. Good morning.",
+    speaker,
+  };
+  const hint = mapBackendUtteranceToLive(intro);
+  expect(hint).toMatchObject({
+    speakerName: "Speaker 1",
+    nameHint: "Sam Baker",
+    confidence: 0,
+  });
+  const other = {
+    ...speaker,
+    speakerId: "spk_1001",
+    name: "Speaker 1002",
+    diarizationIndices: [1001],
+  };
+  const pass = mapBackendUtteranceToLive({
+    ...intro,
+    text: "Sam Baker, back to you.",
+    speaker: other,
+  });
+  expect(pass.speakerName).toBe("Speaker 2");
+  expect(pass.nameHint).toBeUndefined();
+  const identified = mapBackendUtteranceToLive({
+    ...intro,
+    speaker: { ...speaker, confidence: 1, name: "Sam Baker" },
+  });
+  const revised = upsertLiveUtterance([hint], identified);
+  expect(revised[0]?.speakerName).toBe("Sam Baker");
+  expect(revised[0]?.nameHint).toBeUndefined();
 });

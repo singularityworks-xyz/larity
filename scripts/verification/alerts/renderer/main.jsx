@@ -1,5 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { mapBackendUtteranceToLive } from "../../../../apps/desktop/src/features/meetings/live/mappers";
+import { upsertLiveUtterance } from "../../../../apps/desktop/src/features/meetings/live/transcript-state";
+import { TranscriptStream } from "../../../../apps/desktop/src/features/meetings/live/transcript-stream";
 import "./desktop.css";
 import { mapBackendAlertToMeetingAlert } from "../../../../apps/desktop/src/features/meetings/alerts/mapper";
 import { useAlertQueue } from "../../../../apps/desktop/src/features/meetings/alerts/use-alert-queue";
@@ -17,6 +20,7 @@ function Panel({ viewer, root }) {
     disableExpiry: viewer.disableExpiry ?? true,
   });
   const [expandedId, setExpandedId] = useState(null);
+  const [turns, setTurns] = useState([]);
   const [muted, setMuted] = useState(false);
   const [barrier, setBarrier] = useState(null);
   useEffect(() => {
@@ -31,12 +35,29 @@ function Panel({ viewer, root }) {
     return stop;
   }, [viewer, root]);
   useEffect(() => {
-    panels.set(viewer.userId, { queue, viewer, root, setMuted, setBarrier });
+    panels.set(viewer.userId, {
+      queue,
+      viewer,
+      root,
+      setMuted,
+      setBarrier,
+      setTurns,
+    });
     barrier?.complete();
     return () => {
       panels.delete(viewer.userId);
     };
   }, [viewer, root, queue, barrier]);
+  if (turns.length) {
+    return (
+      <TranscriptStream
+        meetingStartedAtMs={0}
+        onConsumedScrollTarget={() => undefined}
+        scrollTargetId={null}
+        utterances={turns}
+      />
+    );
+  }
   return (
     <AlertRegion
       alertsMuted={muted}
@@ -125,6 +146,14 @@ channel.onmessage = async ({ data }) => {
   }
   const { queue, viewer, root, setMuted } = panel;
   switch (packet.type) {
+    case "turn": {
+      const { turn } = packet;
+      if (turn.sessionId === viewer.sessionId) {
+        const incoming = mapBackendUtteranceToLive(turn, viewer.userId);
+        panel.setTurns((prev) => upsertLiveUtterance(prev, incoming));
+      }
+      break;
+    }
     case "toggle":
       root.querySelector("fieldset>button")?.click();
       break;

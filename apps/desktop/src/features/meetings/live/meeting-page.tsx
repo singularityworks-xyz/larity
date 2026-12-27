@@ -1,13 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useAuthSession } from "../../auth/use-session";
-import { AlertGroup } from "../alerts/alert-group";
-import { useAlertQueue } from "../alerts/use-alert-queue";
-import { AmbientStatusBar } from "./ambient-status-bar";
-
-const UNIDENTIFIED_SPEAKER_REGEX = /^Speaker \d+$/i;
-
 import { api } from "../../../lib/api";
 import { WS_URL } from "../../../lib/env";
 import {
@@ -22,7 +15,11 @@ import {
   statsGridClass,
   warningBannerClass,
 } from "../../../lib/ui";
+import { useAuthSession } from "../../auth/use-session";
+import { AlertGroup } from "../alerts/alert-group";
+import { useAlertQueue } from "../alerts/use-alert-queue";
 import { closeOverlayWindow } from "../overlay/window";
+import { AmbientStatusBar } from "./ambient-status-bar";
 import { AudioStreamingClient } from "./capture/audio-streaming";
 import { useAudioCapture } from "./capture/use-audio-capture";
 import { VadManager } from "./capture/vad";
@@ -34,6 +31,7 @@ import { MeetingHeader } from "./meeting-header";
 import { MeetingSidebar } from "./meeting-sidebar";
 import { NameConfigModal } from "./name-config-modal";
 import { useMeetingConnection } from "./session/use-meeting-connection";
+import { unidentifiedReminder } from "./speaker-display";
 import { TopicsTimeline } from "./topics-timeline";
 import { TranscriptStream } from "./transcript-stream";
 import type { LiveTopic, LiveUtterance } from "./types";
@@ -197,7 +195,7 @@ export function MeetingPage() {
   });
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
-  const unidentifiedAlertedRef = useRef<Set<string>>(new Set());
+  const remindedSession = useRef<string | null>(null);
 
   const teamCommitmentCount = useMemo(
     () =>
@@ -338,50 +336,34 @@ export function MeetingPage() {
   }, [sessionId, leaveMeeting]);
 
   useEffect(() => {
-    if (!(sessionId && isHost)) {
+    if (
+      !(sessionId && isHost && members.length) ||
+      remindedSession.current === sessionId
+    ) {
       return;
     }
-
-    const checkInterval = setInterval(() => {
-      const now = Date.now();
-      const elapsedMs = now - meetingStartedAtMs;
-
-      if (elapsedMs < 10 * 60 * 1000) {
-        return;
+    const delay = Math.max(0, meetingStartedAtMs + 600_000 - Date.now());
+    const timer = setTimeout(() => {
+      const alert = unidentifiedReminder({
+        sessionId,
+        isHost,
+        rosterSize: members.length,
+        participants,
+        startedAt: meetingStartedAtMs,
+        now: Date.now(),
+      });
+      if (alert) {
+        remindedSession.current = sessionId;
+        alertQueue.addAlert(alert);
       }
-
-      for (const p of participants) {
-        const isUnidentified =
-          p.type === "EXTERNAL" &&
-          (p.confidence ?? 0) < 0.8 &&
-          UNIDENTIFIED_SPEAKER_REGEX.test(p.name);
-
-        if (isUnidentified && !unidentifiedAlertedRef.current.has(p.id)) {
-          unidentifiedAlertedRef.current.add(p.id);
-          alertQueue.addAlert({
-            id: `unidentified-speaker-${p.id}`,
-            category: "unidentified_speaker",
-            severity: "medium",
-            title: "Identify Speaker",
-            message: `${p.name} hasn't been identified. Click to assign an identity from your client roster.`,
-            speakerName: p.name,
-            speakerType: "EXTERNAL",
-            routing: "personal",
-            isShared: false,
-            timestamp: Date.now(),
-            confidence: 1.0,
-            triggerTier: 1,
-          });
-        }
-      }
-    }, 30_000);
-
-    return () => clearInterval(checkInterval);
+    }, delay);
+    return () => clearTimeout(timer);
   }, [
     sessionId,
-    meetingStartedAtMs,
-    participants,
     isHost,
+    members.length,
+    participants,
+    meetingStartedAtMs,
     alertQueue.addAlert,
   ]);
 
@@ -542,17 +524,12 @@ export function MeetingPage() {
 
         {identityGuesses.length > 0 && (
           <div className="absolute top-4 right-4 z-50 flex w-80 max-w-full flex-col gap-2">
-            {identityGuesses.map((guess) => (
+            {identityGuesses.slice(0, 1).map((guess) => (
               <div
                 className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
                 key={guess.id}
               >
-                <p className="text-fg text-sm">
-                  Map Speaker {guess.index} to Client Member{" "}
-                  {members.find((m) => m.id === guess.memberId)?.name ??
-                    guess.memberId}
-                  ?
-                </p>
+                <p className="text-fg text-sm">{guess.question}</p>
                 {cardErrors[guess.id] && (
                   <p className="text-danger-fg text-xs">
                     {cardErrors[guess.id]}
@@ -577,7 +554,7 @@ export function MeetingPage() {
                   </button>
                   <button
                     className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
-                    disabled={!meetingId}
+                    disabled={!meetingId || confirmSpeakerMapping.isPending}
                     onClick={async () => {
                       if (!meetingId) {
                         return;
@@ -619,6 +596,7 @@ export function MeetingPage() {
         <MeetingSidebar
           clientId={meetingData?.clientId}
           commitments={commitments}
+          key={sessionId}
           meetingStartedAtMs={meetingStartedAtMs}
           onChangeRole={handleRoleChange}
           onEvidenceClick={handleEvidenceClick}

@@ -3,6 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mapBackendAlertToMeetingAlert } from "../alerts/mapper";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { mapSpeakerToParticipant } from "../live/mappers";
+import {
+  addSuggestion,
+  type IdentityGuess,
+  readSuggestion,
+  withoutConfirmed,
+} from "../live/speaker-display";
 import type { LiveParticipant } from "../live/types";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
 
@@ -59,9 +65,7 @@ export function useOverlayData() {
   const [commitmentCount, setCommitmentCount] = useState(0);
   const [isMicActive, setIsMicActive] = useState(false);
   const [alertsMuted, setAlertsMuted] = useState(false);
-  const [identityGuesses, setIdentityGuesses] = useState<
-    Array<{ id: string; index: string; memberId: string }>
-  >([]);
+  const [identityGuesses, setIdentityGuesses] = useState<IdentityGuess[]>([]);
   const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(false);
 
   const alertQueue = useAlertQueue({
@@ -141,17 +145,18 @@ export function useOverlayData() {
         return;
       }
       const raw = payload as { speaker?: Record<string, unknown> };
-      if (!raw.speaker) {
+      if (payload.sessionId !== params.sessionId || !raw.speaker) {
         return;
       }
       const participant = mapSpeakerToParticipant(
         raw.speaker as unknown as Parameters<typeof mapSpeakerToParticipant>[0],
         params.userId
       );
+      setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
       setCurrentSpeaker({ name: participant.name, type: participant.type });
       setParticipants((prev) => {
         if (prev.some((p) => p.id === participant.id)) {
-          return prev;
+          return prev.map((p) => (p.id === participant.id ? participant : p));
         }
         return [...prev, participant];
       });
@@ -182,16 +187,9 @@ export function useOverlayData() {
     function handleSpeakerGuess(
       payload: Record<string, unknown> | undefined
     ): void {
-      if (!payload) {
-        return;
-      }
-      const id =
-        typeof payload.id === "string" ? payload.id : Date.now().toString();
-      const index = typeof payload.index === "string" ? payload.index : null;
-      const memberId =
-        typeof payload.memberId === "string" ? payload.memberId : null;
-      if (index && memberId) {
-        setIdentityGuesses((prev) => [...prev, { id, index, memberId }]);
+      const guess = readSuggestion(payload, params.sessionId);
+      if (guess) {
+        setIdentityGuesses((previous) => addSuggestion(previous, guess));
       }
     }
 

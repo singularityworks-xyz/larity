@@ -29,6 +29,7 @@ export interface LiveUtterance {
   hasMemory?: boolean;
   id: string;
   isCommitment?: boolean;
+  nameHint?: string;
   speakerId: string;
   speakerName: string;
   speakerType: SpeakerSide;
