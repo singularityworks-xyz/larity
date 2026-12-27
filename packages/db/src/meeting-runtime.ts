@@ -382,7 +382,7 @@ export interface SummaryScope extends Scope {
 }
 
 // After sealing, only the unfinished summary of this exact revision can
-// complete an outstanding decision. Never reopen a terminal live result.
+// settle unfinished work. Only exhausted live retries get one extra attempt.
 export async function saveReviewAnalysis(
   scope: SummaryScope,
   turnId: string,
@@ -394,7 +394,8 @@ export async function saveReviewAnalysis(
     !Number.isSafeInteger(expectedAttempt) ||
     expectedAttempt < 0 ||
     !Number.isSafeInteger(checkpoint.attempt) ||
-    checkpoint.attempt <= expectedAttempt
+    checkpoint.attempt <= expectedAttempt ||
+    checkpoint.reason === "retry_limit"
   ) {
     throw new Error("Invalid review checkpoint");
   }
@@ -412,7 +413,9 @@ export async function saveReviewAnalysis(
   FROM active r WHERE t."meetingId"=r."meetingId"
     AND t."turnId"=${turnId} AND t.revision=1
     AND (t.analysis=${snapshot}::jsonb OR (
-      t.analysis->>'state' IN ('pending','deferred')
+      (t.analysis->>'state' IN ('pending','deferred')
+        OR (t.analysis->>'state' = 'unresolved' AND t.analysis->>'reason' = 'retry_limit'
+            AND ${checkpoint.attempt} = ${expectedAttempt + 1}))
       AND (t.analysis->>'attempt')::integer = ${expectedAttempt}
     ))`;
   return changed === 1;

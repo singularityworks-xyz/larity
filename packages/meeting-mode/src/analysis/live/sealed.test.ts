@@ -148,3 +148,41 @@ test("missing or cross-client context, lost ownership, cancellation and provider
   expect(source.checkpoint.state).toBe("unresolved");
   expect(source.checkpoint.outcome?.findings).toBeUndefined();
 });
+
+test("one review-only attempt after the live retry limit, never retries a sealed failure or a budget decision", async () => {
+  const blocked = entry(1, guarantee, "unresolved");
+  blocked.checkpoint.reason = "cost_gate";
+  const exhausted = entry(2, guarantee, "unresolved");
+  exhausted.checkpoint.reason = "retry_limit";
+  exhausted.checkpoint.attempt = 3;
+  const failed = entry(3, "More work.", "unresolved");
+  failed.checkpoint.reason = "retry_limit";
+  failed.checkpoint.attempt = 3;
+  const prompts: string[] = [];
+  const input = {
+    ...options,
+    rows: [blocked, exhausted, failed],
+    analyzer: analyzer([{ risks: [risky] }, { risks: "invalid" }], prompts),
+  };
+  expect(await settleAnalysis({ ...input, payload: null })).toMatchObject({
+    pending: 0,
+    unresolved: 3,
+  });
+  expect(await settleAnalysis(input)).toMatchObject({
+    recovered: 1,
+    pending: 0,
+    unresolved: 2,
+  });
+  expect(exhausted.checkpoint).toMatchObject({
+    state: "recovered",
+    attempt: 4,
+  });
+  expect(exhausted.checkpoint.outcome?.findings?.[0]?.targetUserId).toBe("ada");
+  expect(failed.checkpoint).toMatchObject({
+    state: "unresolved",
+    reason: "sealed_incomplete",
+    attempt: 4,
+  });
+  expect((await settleAnalysis(input)).recovered).toBe(0);
+  expect(prompts).toHaveLength(2);
+});

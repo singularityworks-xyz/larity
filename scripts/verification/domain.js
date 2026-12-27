@@ -159,6 +159,19 @@ try {
     { ...turn, turnId: "pending-review", text: "Synthetic disclosure" },
     true
   );
+  await recordTurn(
+    second,
+    { ...turn, turnId: "retry-review", text: "Delayed synthetic disclosure" },
+    true
+  );
+  strictEqual(
+    await saveTurnAnalysis(second, sessionId, "retry-review", {
+      state: "unresolved",
+      attempt: 3,
+      reason: "retry_limit",
+    }),
+    true
+  );
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);
   const { endedAt, deleteBy } = await runtime();

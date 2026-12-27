@@ -11,7 +11,7 @@ import { createMeetingModeLogger } from "../../logger";
 import { type StoredAnalysis, storedAnalysis } from "./checkpoints";
 import type { LiveAnalyzer } from "./live-analyzer";
 import { LiveDecisionAnalyzer } from "./live-decision";
-import { settleAnalysis } from "./sealed";
+import { needsReview, settleAnalysis } from "./sealed";
 
 const log = createMeetingModeLogger("post-meeting-review");
 const point = z.object({
@@ -80,10 +80,7 @@ export async function settleSealedMeeting(
     for (const record of page) {
       const row = storedAnalysis(record, scope.sessionId);
       rows.push(row);
-      if (
-        row.checkpoint.state === "pending" ||
-        row.checkpoint.state === "deferred"
-      ) {
+      if (needsReview(row)) {
         attempts.set(record.turnId, row.checkpoint.attempt);
       }
     }

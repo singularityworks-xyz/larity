@@ -36,7 +36,9 @@ export async function verifySealed(scope) {
       analyzer: {
         grouped: true,
         analyze: (ctx) => {
-          assert.equal(ctx.triggerUtteranceId, "pending-review");
+          assert(
+            ["pending-review", "retry-review"].includes(ctx.triggerUtteranceId)
+          );
           calls++;
           return Promise.resolve({
             response: null,
@@ -63,9 +65,14 @@ export async function verifySealed(scope) {
   const before = await prisma.meetingRuntime.findUniqueOrThrow({
     where: { meetingId },
   });
-  assert.equal((await verify()).recovered, 1);
+  assert.equal((await verify()).recovered, 2);
   assert.equal((await verify()).recovered, 0);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
+  const retried = await prisma.canonicalTurn.findFirstOrThrow({
+    where: { meetingId, turnId: "retry-review" },
+  });
+  assert.equal(retried.analysis.attempt, 4);
+  assert.equal(retried.analysis.state, "recovered");
   const after = await prisma.meetingRuntime.findUniqueOrThrow({
     where: { meetingId },
   });

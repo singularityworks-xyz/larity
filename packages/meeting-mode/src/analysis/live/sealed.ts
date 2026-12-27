@@ -102,6 +102,16 @@ function unfinished({ checkpoint }: StoredAnalysis) {
   return checkpoint.state === "pending" || checkpoint.state === "deferred";
 }
 
+// The live queue may exhaust its retries during a provider interruption.
+// A failed review writes sealed_incomplete, which is terminal across restarts.
+export function needsReview(row: StoredAnalysis) {
+  return (
+    unfinished(row) ||
+    (row.checkpoint.state === "unresolved" &&
+      row.checkpoint.reason === "retry_limit")
+  );
+}
+
 // No publisher exists here. Even a critical result after the live room closes
 // goes to the authorized review projection. Reconstruct changes in speech order
 // from checkpoints so a restart never needs to mutate the sealed manifest.
@@ -122,7 +132,7 @@ export async function settleAnalysis({
   const history: Utterance[] = [];
   const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
   async function evaluate(row: StoredAnalysis) {
-    if (!context || signal.aborted || !unfinished(row)) {
+    if (!context || signal.aborted || !needsReview(row)) {
       return;
     }
     const turn = row.utterance;
