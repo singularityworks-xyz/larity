@@ -753,3 +753,102 @@ test("a failed delivery cannot hide a sibling or change its ID on replay", async
   };
   expect(await run()).toEqual(await run());
 });
+
+describe("meeting-wide claim revisions", () => {
+  const prior = {
+    ...utterance(
+      0,
+      "We guarantee Friday delivery for Atlas. Give the hotel an 18% discount."
+    ),
+    channel: 0,
+  };
+  const current = {
+    ...utterance(1500, "Correction, I meant an 8% discount for the hotel."),
+    channel: 0,
+  };
+  const fakes = () => {
+    const base = analysis().response;
+    if (!base) {
+      throw new Error("need fixture alert");
+    }
+    const date = {
+      ...base,
+      claimIndex: 0,
+      evidenceId: "current",
+      alertType: "risky_commitment" as const,
+    };
+    const price = {
+      ...base,
+      claimIndex: 1,
+      evidenceId: "constraint:discount",
+      alertType: "policy_violation" as const,
+      routing: "shared" as const,
+      targetUserId: undefined,
+    };
+    return { date, price };
+  };
+  test("correcting the discount retains its sibling and removes stale history", async () => {
+    const { date, price } = fakes();
+    const history: Utterance[] = [];
+    const f = fixture(
+      {
+        analyze: (context) => {
+          if (context.triggerUtteranceId === prior.utteranceId) {
+            return Promise.resolve({
+              ...analysis(),
+              response: date,
+              responses: [date, price],
+            });
+          }
+          const corrections = context.correctionCandidates ?? [];
+          return Promise.resolve({
+            ...analysis(),
+            response: null,
+            responses: [],
+            corrections,
+          });
+        },
+      },
+      history
+    );
+    await f.engine.evaluateUtterance(prior);
+    history.push(prior);
+    await f.engine.evaluateUtterance(current);
+    expect(f.removed.map((a) => a.id)).toEqual(
+      f.alerts.slice(1, 2).map((a) => a.id)
+    );
+    await f.engine.evaluateUtterance({ ...utterance(1510), channel: 0 });
+    expect(f.contexts.at(-1)?.recentUtterances.map((u) => u.text)).toEqual([
+      "We guarantee Friday delivery for Atlas.",
+    ]);
+    expect(prior.text).toContain("18%");
+    f.engine.closeAll();
+  });
+  test("a late correction cannot retract a disclosure, even with other warnings", async () => {
+    const { date, price } = fakes();
+    const f = fixture({
+      analyze: async (context) =>
+        context.triggerUtteranceId === prior.utteranceId
+          ? {
+              ...analysis(),
+              response: date,
+              responses: [
+                date,
+                price,
+                { ...price, alertType: "information_risk" },
+              ],
+            }
+          : {
+              ...analysis(),
+              response: null,
+              responses: [],
+              corrections: context.correctionCandidates,
+            },
+    });
+    await f.engine.evaluateUtterance(prior);
+    await f.engine.evaluateUtterance(current);
+    expect(f.alerts).toHaveLength(3);
+    expect(f.removed.map((a) => a.category)).toEqual(["policy_violation"]);
+    f.engine.closeAll();
+  });
+});

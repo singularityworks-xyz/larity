@@ -383,3 +383,52 @@ describe("independent claim decisions", () => {
     expect(result.responses).toHaveLength(1);
   });
 });
+
+test("only confirms explicit corrections of retrieved claims with a complete validated decision", async () => {
+  const candidate = {
+    utteranceId: "s:0",
+    claimIndex: 1,
+    text: "Give the hotel an 18% discount.",
+  };
+  for (const [body, valid] of [
+    [{ risks: [], corrects: [{ target: 0, confidence: 0.95 }] }, true],
+    [{ risks: [], corrects: [{ target: 1, confidence: 0.95 }] }, false],
+    [{ risks: [], corrects: [{ target: 0, confidence: 0.3 }] }, false],
+    [
+      {
+        risks: [{ kind: "invalid" }],
+        corrects: [{ target: 0, confidence: 1 }],
+      },
+      false,
+    ],
+    [{ risks: [] }, false],
+    [{ risks: [], corrects: [{ target: -1, confidence: 1 }] }, false],
+  ] as const) {
+    const ctx = context();
+    ctx.utterance = "Correction, I meant an 8% discount for the hotel.";
+    ctx.correctionCandidates = [candidate];
+    let asked = false;
+    const analyzer = new LiveDecisionAnalyzer({
+      grouped: true,
+      provider: "meta",
+      invoke: (prompt, _signal, revision) => {
+        asked =
+          revision &&
+          prompt.includes(candidate.text) &&
+          !prompt.includes(candidate.utteranceId);
+        return Promise.resolve({
+          text: JSON.stringify(body),
+          promptTokens: 10,
+          completionTokens: 10,
+        });
+      },
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    expect(asked).toBe(true);
+    expect(result.corrections ?? []).toEqual(valid ? [candidate] : []);
+  }
+});

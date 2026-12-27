@@ -27,7 +27,8 @@ import { type ClaimSpan, claimSpans } from "./claims";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import {
   batchInstructions,
-  batchSchema,
+  batchSchemaFor,
+  correctionInstructions,
   type RiskDecision,
   readBatch,
 } from "./risk-batch";
@@ -248,7 +249,9 @@ Cite the numeric string id of the exact evidence. policy_violation requires an a
 
 function instructions(grouped: boolean, revision: boolean) {
   if (grouped) {
-    return batchInstructions;
+    return revision
+      ? batchInstructions + correctionInstructions
+      : batchInstructions;
   }
   return revision
     ? emberInstructions +
@@ -275,6 +278,13 @@ function emberPrompt(
   }));
   return JSON.stringify({
     history,
+    candidates:
+      spans && context.correctionCandidates?.length
+        ? context.correctionCandidates.map(({ text }, target) => ({
+            target,
+            text,
+          }))
+        : undefined,
     memoryStatus: context.memoryStatus,
     topicSummary: context.topicSummary,
     speakerStates: context.speakerStates,
@@ -295,7 +305,9 @@ function groupedPrompt(
   ember: boolean
 ) {
   const serialized = emberPrompt(context, evidence, spans);
-  return ember ? serialized : `${batchInstructions}\n${serialized}`;
+  return ember
+    ? serialized
+    : `${instructions(true, !!context.correctionCandidates?.length)}\n${serialized}`;
 }
 function singlePrompt(
   context: Tier4Context,
@@ -356,7 +368,7 @@ function buildRisk(
 }
 
 export class LiveDecisionAnalyzer implements LiveAnalyzer {
-  private readonly grouped: boolean;
+  readonly grouped: boolean;
   readonly requiresClassification = true;
   private readonly ember: boolean;
   private readonly invoke: DecisionInvoke;
@@ -399,7 +411,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
                 name: "Decision",
                 strict: true,
                 schema: this.grouped
-                  ? batchSchema
+                  ? batchSchemaFor(revision)
                   : {
                       type: "object",
                       additionalProperties: false,
@@ -453,7 +465,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       : undefined;
     this.invoke =
       options.invoke ??
-      (async (prompt, signal) => {
+      (async (prompt, signal, revision) => {
         if (!ai) {
           throw new Error("GEMINI_API_KEY not configured");
         }
@@ -467,7 +479,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
               : {}),
             responseMimeType: "application/json",
             responseJsonSchema: this.grouped
-              ? batchSchema
+              ? batchSchemaFor(revision)
               : {
                   type: "object",
                   properties: {
@@ -499,6 +511,47 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           completionTokens: result.usageMetadata?.candidatesTokenCount ?? 0,
         };
       });
+  }
+
+  private singleDecision(
+    value: unknown,
+    result: DecisionInvocation,
+    evidence: Evidence[],
+    context: Tier4Context
+  ): LiveAnalysis {
+    const { promptTokens, completionTokens } = result;
+    const decision = decisionSchema.safeParse(value);
+    if (!decision.success) {
+      incrementCounter("pipeline.analysis_schema_errors_total");
+      return {
+        classification: null,
+        response: null,
+        promptTokens,
+        completionTokens,
+        incomplete: true,
+      };
+    }
+    const raw = decision.data;
+    const corrected =
+      this.ember && repair.test(context.utterance)
+        ? resolveEvidence(raw.corrects, evidence)
+        : null;
+    const noRisk = raw.alertType === "none" && raw.evidenceId === null;
+    if (this.ember) {
+      raw.evidenceId = resolveEvidence(raw.evidenceId, evidence);
+    }
+    const response = buildDecisionAlert(context, raw);
+    return {
+      correctedUtteranceId:
+        (response?.shouldSurface || noRisk) &&
+        corrected?.startsWith("utterance:")
+          ? corrected.slice("utterance:".length)
+          : undefined,
+      classification: null,
+      response,
+      promptTokens,
+      completionTokens,
+    };
   }
 
   async analyze(
@@ -535,13 +588,21 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         : singlePrompt(context, evidence, this.ember);
       const result = await Promise.race([
         aborted,
-        this.invoke(prompt, controller.signal, repair.test(context.utterance)),
+        this.invoke(
+          prompt,
+          controller.signal,
+          spans
+            ? !!context.correctionCandidates?.length
+            : repair.test(context.utterance)
+        ),
       ]);
       usage = result;
       const value: unknown = JSON.parse(result.text);
       if (spans) {
-        const batch = readBatch(value, (risk) =>
-          buildRisk(context, evidence, spans, risk)
+        const batch = readBatch(
+          value,
+          (risk) => buildRisk(context, evidence, spans, risk),
+          context.correctionCandidates
         );
         return {
           ...batch,
@@ -550,36 +611,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           completionTokens: result.completionTokens,
         };
       }
-      const decision = decisionSchema.safeParse(value);
-      if (!decision.success) {
-        incrementCounter("pipeline.analysis_schema_errors_total");
-        return {
-          ...empty,
-          promptTokens: result.promptTokens,
-          completionTokens: result.completionTokens,
-        };
-      }
-      const raw = decision.data;
-      const corrected =
-        this.ember && repair.test(context.utterance)
-          ? resolveEvidence(raw.corrects, evidence)
-          : null;
-      const noRisk = raw.alertType === "none" && raw.evidenceId === null;
-      if (this.ember) {
-        raw.evidenceId = resolveEvidence(raw.evidenceId, evidence);
-      }
-      const response = buildDecisionAlert(context, raw);
-      return {
-        correctedUtteranceId:
-          (response?.shouldSurface || noRisk) &&
-          corrected?.startsWith("utterance:")
-            ? corrected.slice("utterance:".length)
-            : undefined,
-        classification: null,
-        response,
-        promptTokens: result.promptTokens,
-        completionTokens: result.completionTokens,
-      };
+      return this.singleDecision(value, result, evidence, context);
     } catch {
       if (!signal.aborted) {
         incrementCounter(

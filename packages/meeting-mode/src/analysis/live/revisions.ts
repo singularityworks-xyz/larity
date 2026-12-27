@@ -2,6 +2,7 @@ import type { Alert } from "../../alerts/types";
 import { repair } from "../../transcript/utterances/endpoint";
 import type { Utterance } from "../../transcript/utterances/types";
 import type { Tier4AlertsPublisher } from "../engine-types";
+import { ClaimIndex, type ClaimReference } from "./claim-index";
 
 const severalClaims = /[.!?;।]\s+\S|\b(?:and|also|plus|but|aur)\b/iu;
 const percentage = /%|\bper\s*cent\b/iu;
@@ -33,58 +34,131 @@ export function replaces(current: Utterance, prior: Utterance) {
   );
 }
 
-type Entry = { alert: Alert; sent: Promise<void> } | null;
+interface Entry {
+  alert: Alert;
+  failed?: boolean;
+  sent: Promise<void>;
+  withdrawal?: Promise<void>;
+}
+
 export class LiveRevisions {
-  private readonly entries = new Map<string, Entry>();
+  readonly claims = new ClaimIndex();
+  private readonly entries = new Map<string, Map<string, Entry>>();
+  private readonly withdrawn = new Set<string>();
   private closed = false;
 
-  private put(id: string, value: Entry) {
-    this.entries.set(id, value);
-    if (this.entries.size > 64) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) {
-        this.entries.delete(oldest);
-      }
-    }
-  }
   superseded(id: string) {
-    return this.entries.get(id) === null;
+    return this.withdrawn.has(id);
   }
+
+  activeText(id: string, original: string) {
+    return this.superseded(id) ? "" : this.claims.activeText(id, original);
+  }
+
   close() {
     this.closed = true;
     this.entries.clear();
+    this.withdrawn.clear();
+    this.claims.close();
+  }
+
+  private suppressed(alert: Alert) {
+    if (this.closed) {
+      return true;
+    }
+    if (alert.category === "information_risk") {
+      return false;
+    }
+    const { triggerUtteranceId: id, claimIndex } = alert;
+    return (
+      this.superseded(id) ||
+      (claimIndex !== undefined && this.claims.retired(id, claimIndex))
+    );
   }
 
   async publish(pub: Tier4AlertsPublisher, sessionId: string, alert: Alert) {
-    const id = alert.triggerUtteranceId;
-    if (
-      this.closed ||
-      (this.superseded(id) && alert.category !== "information_risk")
-    ) {
+    if (this.suppressed(alert)) {
       return false;
     }
-    const sent = Promise.resolve().then(() => pub.publish(sessionId, alert));
-    this.put(id, { alert, sent });
-    await sent;
-    return !this.superseded(id);
+    const id = alert.triggerUtteranceId;
+    const group = this.entries.get(id) ?? new Map<string, Entry>();
+    this.entries.set(id, group);
+    const existing = group.get(alert.id);
+    if (existing && !existing.failed) {
+      await existing.sent;
+      return false;
+    }
+    // Register in the same tick so a faster correction can wait for every route.
+    const sent = Promise.resolve().then(() =>
+      this.closed ? undefined : pub.publish(sessionId, alert)
+    );
+    const entry: Entry = { alert, sent };
+    group.set(alert.id, entry);
+    try {
+      await sent;
+    } catch (error) {
+      entry.failed = true;
+      throw error;
+    }
+    return !this.suppressed(alert);
+  }
+
+  private withdraw(
+    pub: Tier4AlertsPublisher,
+    sessionId: string,
+    id: string,
+    index?: number
+  ) {
+    const pending: Promise<void>[] = [];
+    for (const entry of this.entries.get(id)?.values() ?? []) {
+      if (
+        entry.alert.category === "information_risk" ||
+        (index !== undefined && entry.alert.claimIndex !== index)
+      ) {
+        continue;
+      }
+      // A failed publish may have reached one of several recipients.
+      entry.withdrawal ??= Promise.allSettled([entry.sent])
+        .then(async () => {
+          if (!this.closed) {
+            await pub.retract?.(sessionId, entry.alert);
+          }
+        })
+        .catch((error) => {
+          entry.withdrawal = undefined;
+          throw error;
+        });
+      pending.push(entry.withdrawal);
+    }
+    return Promise.all(pending);
+  }
+
+  async correct(
+    pub: Tier4AlertsPublisher,
+    sessionId: string,
+    target: ClaimReference
+  ) {
+    if (this.closed || !pub.retract) {
+      return false;
+    }
+    const changed = this.claims.retire(target);
+    if (changed || this.claims.retired(target.utteranceId, target.claimIndex)) {
+      await this.withdraw(
+        pub,
+        sessionId,
+        target.utteranceId,
+        target.claimIndex
+      );
+    }
+    return changed;
   }
 
   async retract(pub: Tier4AlertsPublisher, prior: Utterance) {
+    if (this.closed || !pub.retract) {
+      return;
+    }
     const id = prior.utteranceId;
-    const entry = this.entries.get(id);
-    if (this.closed || !pub.retract || entry === null) {
-      return;
-    }
-    if (entry && entry.alert.category === "information_risk") {
-      return;
-    }
-    this.put(id, null);
-    if (!entry) {
-      return;
-    }
-    await Promise.allSettled([entry.sent]);
-    if (!this.closed) {
-      await pub.retract(prior.sessionId, entry.alert);
-    }
+    this.withdrawn.add(id);
+    await this.withdraw(pub, prior.sessionId, id);
   }
 }

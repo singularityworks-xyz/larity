@@ -5,6 +5,7 @@ import type {
   SpeakerIdentity,
   Utterance,
 } from "../transcript/utterances/types";
+import type { ClaimReference } from "./live/claim-index";
 import type { SpeakerStateSummary } from "./speaker-state/types";
 
 export const tier2IntentSchema = z.enum([
@@ -161,6 +162,7 @@ export interface Tier4CommitmentMatch {
 }
 
 export interface Tier4Context {
+  correctionCandidates?: ClaimReference[];
   matchedCommitments: Tier4CommitmentMatch[];
   matchedHistoricalItems: Tier4HistoricalMatch[];
   memoryStatus?: Tier3Result["memoryStatus"];

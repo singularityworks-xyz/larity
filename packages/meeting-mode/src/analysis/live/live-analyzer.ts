@@ -22,6 +22,7 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier2ClassificationSchema, tier4ResponseSchema } from "../types";
+import type { ClaimReference } from "./claim-index";
 
 const log = createMeetingModeLogger("live-analyzer");
 
@@ -35,6 +36,7 @@ export interface LiveAnalysis {
   classification: Tier2Classification | null;
   completionTokens: number;
   correctedUtteranceId?: string;
+  corrections?: ClaimReference[];
   incomplete?: boolean;
   promptTokens: number;
   response: Tier4Response | null;
@@ -47,6 +49,7 @@ export interface LiveAnalyzer {
     input: Tier2Input,
     signal: AbortSignal
   ): Promise<LiveAnalysis>;
+  readonly grouped?: boolean;
   readonly requiresClassification?: boolean;
 }
 

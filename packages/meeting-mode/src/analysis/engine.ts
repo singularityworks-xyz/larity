@@ -30,6 +30,7 @@ import {
   tier4PassesStructuralOverride,
 } from "./evaluation-gates";
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
+import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
@@ -510,6 +511,81 @@ export class MeetingPipelineEngine {
     return controller;
   }
 
+  private captureHistory(utterance: Utterance) {
+    const { sessionId } = utterance;
+    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
+    this.revisions.set(sessionId, revisions);
+    const candidates =
+      this.liveAnalyzer?.grouped === false
+        ? []
+        : revisions.claims.candidates(utterance);
+    if (this.liveAnalyzer?.grouped !== false) {
+      revisions.claims.remember(utterance);
+    }
+    // Capture history before inference; a slow request must not see later speech.
+    const recentUtterances = this.finalizer
+      .getRecentUtterancesChronological(sessionId, {
+        excludeUtteranceId: utterance.utteranceId,
+        limit: 48,
+      })
+      .filter(
+        (u) =>
+          u.utteranceId !== utterance.utteranceId &&
+          !revisions.superseded(u.utteranceId) &&
+          u.timestamp <= utterance.timestamp
+      )
+      .map((u) => {
+        const text = revisions.activeText(u.utteranceId, u.text);
+        return {
+          ...u,
+          text,
+          speaker: { ...u.speaker },
+          embedding: text === u.text ? u.embedding : undefined,
+        };
+      })
+      .filter((u) => u.text);
+
+    return { revisions, candidates, recentUtterances };
+  }
+
+  private async commitRevisions(
+    utterance: Utterance,
+    revisions: LiveRevisions,
+    changed: Iterable<string>,
+    classification: Tier2Classification | null,
+    signal: AbortSignal,
+    fallback?: Tier2Classification
+  ) {
+    const { sessionId } = utterance;
+    for (const id of changed) {
+      const revision = revisions.claims.revision(id, utterance);
+      if (!revision) {
+        continue;
+      }
+      await Promise.all([
+        this.commitmentManager.reviseUtterance?.(sessionId, revision),
+        this.constraintManager.reviseUtterance?.(sessionId, revision),
+      ]);
+    }
+    const text = revisions.activeText(utterance.utteranceId, utterance.text);
+    const partial = text !== utterance.text;
+    return !text || signal.aborted
+      ? 0
+      : await this.commitLiveState(
+          partial ? { ...utterance, text, embedding: undefined } : utterance,
+          partial && classification
+            ? {
+                ...classification,
+                extractedData: {},
+                topicDelta: undefined,
+                identityGuess: undefined,
+              }
+            : classification,
+          signal,
+          fallback
+        );
+  }
+
   private async evaluateLiveUtterance(
     utterance: Utterance,
     queuedAtMs?: number
@@ -534,21 +610,8 @@ export class MeetingPipelineEngine {
       return emptyResult();
     }
 
-    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
-    this.revisions.set(sessionId, revisions);
-    // Capture history before inference; a slow request must not see later speech.
-    const recentUtterances = this.finalizer
-      .getRecentUtterancesChronological(sessionId, {
-        excludeUtteranceId: utterance.utteranceId,
-        limit: 48,
-      })
-      .filter(
-        (u) =>
-          u.utteranceId !== utterance.utteranceId &&
-          !revisions.superseded(u.utteranceId) &&
-          u.timestamp <= utterance.timestamp
-      )
-      .map((u) => ({ ...u, speaker: { ...u.speaker } }));
+    const { revisions, candidates, recentUtterances } =
+      this.captureHistory(utterance);
     const commit = this.liveCommitOrder.begin(sessionId);
     try {
       const retrievalStart = PERF.now();
@@ -617,12 +680,25 @@ export class MeetingPipelineEngine {
           .filter(
             (c) =>
               c.utteranceId !== utterance.utteranceId &&
-              !revisions.superseded(c.utteranceId) &&
+              c.status !== "superseded" &&
+              c.status !== "contradicted" &&
+              revisions.activeText(c.utteranceId, c.statement) ===
+                c.statement &&
               c.timestamp <= utterance.timestamp
           ),
-        allConstraints: this.constraintManager.getAll(sessionId),
+        allConstraints: this.constraintManager
+          .getAll(sessionId)
+          .filter(
+            (c) =>
+              !c.utteranceId ||
+              c.source === "preloaded" ||
+              revisions.activeText(c.utteranceId, c.value) === c.value
+          ),
         speakerStates: this.speakerStateTracker.getSummaries(sessionId),
       });
+      if (candidates.length) {
+        context.correctionCandidates = candidates;
+      }
       const analysisStart = PERF.now();
       const decision =
         runAnalysis && this.liveAnalyzer
@@ -648,20 +724,20 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
-      await this.retractCorrection(
-        revisions,
-        utterance,
-        recentUtterances.at(-1),
-        analysis
-      );
-      if (signal.aborted) {
-        return emptyResult();
-      }
       const deliveries = await this.publishLiveAlerts(
         revisions,
         utterance,
         analysis,
         queuedAtMs
+      );
+      const changed = await this.retractCorrection(
+        revisions,
+        utterance,
+        recentUtterances.at(-1),
+        analysis,
+        candidates,
+        deliveries,
+        signal
       );
       const firstDelivered = deliveries.findIndex((d) => d.surfaced);
       const surfaced = firstDelivered >= 0;
@@ -675,8 +751,10 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
-      const speakerAlerts = await this.commitLiveState(
+      const speakerAlerts = await this.commitRevisions(
         utterance,
+        revisions,
+        changed,
         classification,
         signal,
         enrichment ? unknown : undefined
@@ -810,18 +888,44 @@ export class MeetingPipelineEngine {
     revisions: LiveRevisions,
     utterance: Utterance,
     prior: Utterance | undefined,
-    analysis: LiveAnalysis
+    analysis: LiveAnalysis,
+    candidates: ClaimReference[],
+    deliveries: LiveDelivery[],
+    signal: AbortSignal
   ) {
+    const changed = new Set<string>();
+    const pub = this.tier4Alerts;
+    if (
+      !pub?.retract ||
+      LIVE_ALERT_MODE === "shadow" ||
+      signal.aborted ||
+      analysis.incomplete ||
+      deliveries.some((d) => !d.surfaced)
+    ) {
+      return changed;
+    }
+    const failure = (error: unknown) => {
+      incrementCounter("pipeline.live_retract_failed_total");
+      log.warn({ err: error }, "Live retraction failed");
+    };
     if (
       prior &&
-      this.tier4Alerts &&
       analysis.correctedUtteranceId === prior.utteranceId &&
       replaces(utterance, prior)
     ) {
-      await revisions
-        .retract(this.tier4Alerts, prior)
-        .catch((error) => log.warn({ err: error }, "Live retraction failed"));
+      await revisions.retract(pub, prior).catch(failure);
+      changed.add(prior.utteranceId);
     }
+    for (const target of analysis.corrections ?? []) {
+      if (!candidates.includes(target)) {
+        continue;
+      }
+      await revisions.correct(pub, utterance.sessionId, target).catch(failure);
+      if (revisions.claims.retired(target.utteranceId, target.claimIndex)) {
+        changed.add(target.utteranceId);
+      }
+    }
+    return changed;
   }
   private publishLiveAlerts(
     revisions: LiveRevisions,
@@ -1049,6 +1153,10 @@ export class MeetingPipelineEngine {
     }
     this.sessionControllers.clear();
     this.hydrationTasks.clear();
+    for (const revision of this.revisions.values()) {
+      revision.close();
+    }
+    this.revisions.clear();
     this.liveScheduler.closeAll();
     this.liveCommitOrder.closeAll();
     this.preFilter.closeAll();

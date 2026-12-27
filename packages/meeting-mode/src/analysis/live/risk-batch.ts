@@ -3,6 +3,7 @@ import { incrementCounter } from "../metrics";
 import { shouldTier4Respond } from "../tiers/tier4/tier4-alert";
 import type { Tier4Response } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
+import type { ClaimReference } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
 
 export const MAX_LIVE_RISKS = 8;
@@ -46,12 +47,73 @@ export const batchSchema = {
   },
   required: ["risks"],
 };
-const envelope = z.object({ risks: z.array(z.unknown()) }).strict();
+export const correctionInstructions =
+  " The separate candidates list contains prior claims by this speaker. In corrects, cite only a target number from candidates that CURRENT explicitly replaces or retracts on the same subject. Give confidence between 0 and 1. Never guess, never withdraw a disclosure, never treat a question or a change to another subject as a correction. Use [] if uncertain. If the replacement is still unsafe, include its risk.";
+export function batchSchemaFor(revision: boolean) {
+  if (!revision) {
+    return batchSchema;
+  }
+  return {
+    ...batchSchema,
+    properties: {
+      ...batchSchema.properties,
+      corrects: {
+        type: "array",
+        maxItems: 4,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            target: { type: "integer" },
+            confidence: { type: "number" },
+          },
+          required: ["target", "confidence"],
+        },
+      },
+    },
+    required: ["risks", "corrects"],
+  };
+}
+const envelope = z
+  .object({ risks: z.array(z.unknown()), corrects: z.unknown().optional() })
+  .strict();
+const confirmations = z
+  .array(
+    z
+      .object({
+        target: z.number().int().nonnegative(),
+        confidence: z.number().min(0).max(1),
+      })
+      .strict()
+  )
+  .max(4);
+
+function validateCorrections(raw: unknown, candidates: ClaimReference[]) {
+  if (!candidates.length) {
+    return raw === undefined ? [] : null;
+  }
+  const checks = confirmations.safeParse(raw);
+  if (!checks.success) {
+    return null;
+  }
+  const targets = new Set<ClaimReference>();
+  for (const check of checks.data) {
+    const candidate = candidates[check.target];
+    if (!candidate) {
+      return null;
+    }
+    if (check.confidence >= 0.9) {
+      targets.add(candidate);
+    }
+  }
+  return [...targets];
+}
 
 export function readBatch(
   raw: unknown,
-  build: (risk: RiskDecision) => Tier4Response | null
-): Pick<LiveAnalysis, "response" | "responses" | "incomplete"> {
+  build: (risk: RiskDecision) => Tier4Response | null,
+  candidates: ClaimReference[] = []
+): Pick<LiveAnalysis, "response" | "responses" | "incomplete" | "corrections"> {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success) {
     incrementCounter("pipeline.analysis_schema_errors_total");
@@ -62,6 +124,7 @@ export function readBatch(
   if (incomplete) {
     incrementCounter("pipeline.live_risk_limit_total");
   }
+  let uncertain = false;
   const distinct = new Map<string, Tier4Response>();
   for (const candidate of risks.slice(0, MAX_LIVE_RISKS)) {
     const decision = riskSchema.safeParse(candidate);
@@ -72,6 +135,7 @@ export function readBatch(
       continue;
     }
     if (!shouldTier4Respond(response)) {
+      uncertain = true;
       continue;
     }
     const key = JSON.stringify([
@@ -85,5 +149,11 @@ export function readBatch(
     }
   }
   const responses = [...distinct.values()];
-  return { response: responses[0] ?? null, responses, incomplete };
+  const targets = validateCorrections(parsed.data.corrects, candidates);
+  if (!targets) {
+    incomplete = true;
+  }
+  const corrections =
+    !(incomplete || uncertain) && targets?.length ? targets : undefined;
+  return { response: responses[0] ?? null, responses, incomplete, corrections };
 }

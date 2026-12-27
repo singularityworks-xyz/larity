@@ -102,3 +102,16 @@ export interface CommitmentLedgerEvent {
   timestamp: number;
   type: "insert" | "status_change";
 }
+
+// Retain the raw transcript separately. This projection is used only for
+// subsequent reasoning and extraction in the same meeting.
+export interface ClaimRevision {
+  channel: number;
+  duration: number;
+  original: string;
+  remaining: string;
+  replacement: string;
+  replacementId: string;
+  startOffset: number;
+  utteranceId: string;
+}

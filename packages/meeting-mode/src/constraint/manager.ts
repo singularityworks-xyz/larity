@@ -1,5 +1,6 @@
 import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
+import type { ClaimRevision } from "../commitment/types";
 import { LEDGER_SNAPSHOT_DEBOUNCE_MS } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { Utterance } from "../transcript/utterances/types";
@@ -138,6 +139,21 @@ export class ConstraintManager {
     return { inserted, skipped };
   }
 
+  async reviseUtterance(
+    sessionId: string,
+    { utteranceId, remaining }: ClaimRevision
+  ) {
+    const candidates = extractStructuralConstraintsFromUtterance({
+      text: remaining,
+      utteranceId,
+    });
+    await this.ledgers
+      .get(sessionId)
+      ?.reviseUtterance(utteranceId, remaining, (type) =>
+        candidates.some((c) => c.type === type)
+      );
+  }
+
   getAll(sessionId: string): Constraint[] {
     const ledger = this.ledgers.get(sessionId);
     if (!ledger) {
@@ -269,7 +285,8 @@ function buildPreloadedConstraintInputs(
 }
 
 function extractStructuralConstraintsFromUtterance(
-  utterance: Utterance
+  utterance: Pick<Utterance, "text" | "utteranceId" | "topicId"> &
+    Partial<Pick<Utterance, "speaker">>
 ): ConstraintInsertInput[] {
   const text = utterance.text;
   const candidates: ConstraintInsertInput[] = [];

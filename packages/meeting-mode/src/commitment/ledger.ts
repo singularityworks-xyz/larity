@@ -7,6 +7,7 @@ import { ledgerChannel } from "../events/channels";
 import { createMeetingModeLogger } from "../logger";
 import { packEmbeddingToBase64, unpackEmbeddingFromBase64 } from "./encoding";
 import type {
+  ClaimRevision,
   Commitment,
   CommitmentCrossSpeakerSearchOptions,
   CommitmentInsertInput,
@@ -43,6 +44,7 @@ interface SnapshotCommitment extends Omit<Commitment, "embedding"> {
 
 interface LedgerSnapshot {
   commitments: SnapshotCommitment[];
+  revisions?: ClaimRevision[];
   savedAt: number;
   sessionId: string;
   version: number;
@@ -58,6 +60,7 @@ export interface CommitmentLedgerOptions {
 export class CommitmentLedger {
   private readonly redis: Redis;
   private readonly sessionId: string;
+  private readonly revisions = new Map<string, ClaimRevision>();
   private readonly snapshotKey: string;
   private readonly updatesChannel: string;
   private readonly index: CommitmentVectorIndex;
@@ -112,6 +115,41 @@ export class CommitmentLedger {
     await this.persistSnapshotAfterMutation();
 
     return commitment;
+  }
+
+  getRevisions(): ClaimRevision[] {
+    return [...this.revisions.values()];
+  }
+
+  async reviseUtterance(revision: ClaimRevision) {
+    const { utteranceId, remaining } = revision;
+    this.revisions.set(utteranceId, revision);
+    for (const commitment of this.commitments.values()) {
+      if (
+        commitment.utteranceId !== utteranceId ||
+        commitment.status === "superseded"
+      ) {
+        continue;
+      }
+      const vectorId = this.commitmentToVectorId.get(commitment.id);
+      if (vectorId !== undefined) {
+        this.index.remove?.(vectorId);
+        this.commitmentToVectorId.delete(commitment.id);
+        this.vectorToCommitmentId.delete(vectorId);
+      }
+      commitment.embedding = [];
+      commitment.extractedData = undefined;
+      if (remaining) {
+        commitment.statement = remaining;
+        commitment.normalizedStatement =
+          normalizeCommitmentStatement(remaining);
+        commitment.type = "general";
+      } else {
+        commitment.status = "superseded";
+      }
+      await this.publishLedgerEvent("status_change", commitment);
+    }
+    await this.persistSnapshotAfterMutation();
   }
 
   async updateStatus(
@@ -236,12 +274,20 @@ export class CommitmentLedger {
 
     const snapshot = parsed as Partial<LedgerSnapshot>;
 
-    if (!Array.isArray(snapshot.commitments)) {
+    if (
+      snapshot.sessionId !== this.sessionId ||
+      !Array.isArray(snapshot.commitments)
+    ) {
       return { loaded: 0, skipped: 0 };
     }
 
     this.clearInMemoryState();
 
+    if (Array.isArray(snapshot.revisions)) {
+      for (const revision of snapshot.revisions) {
+        this.revisions.set(revision.utteranceId, revision);
+      }
+    }
     let loaded = 0;
     let skipped = 0;
 
@@ -277,7 +323,7 @@ export class CommitmentLedger {
 
   async flushPendingSnapshot(): Promise<void> {
     this.cancelSnapshotFlush();
-    if (this.commitments.size === 0) {
+    if (this.commitments.size === 0 && this.revisions.size === 0) {
       return;
     }
     await this.flushSnapshotNow();
@@ -329,7 +375,7 @@ export class CommitmentLedger {
   }
 
   private async flushSnapshotNow(): Promise<void> {
-    if (this.commitments.size === 0) {
+    if (this.commitments.size === 0 && this.revisions.size === 0) {
       return;
     }
 
@@ -337,6 +383,7 @@ export class CommitmentLedger {
       version: SNAPSHOT_VERSION,
       sessionId: this.sessionId,
       savedAt: this.now(),
+      revisions: this.getRevisions(),
       commitments: this.getAll().map((commitment) => ({
         ...stripEmbedding(commitment),
         embeddingBase64: commitment.embedding.length
@@ -377,6 +424,7 @@ export class CommitmentLedger {
   private clearInMemoryState(): void {
     this.cancelSnapshotFlush();
     this.index.clear();
+    this.revisions.clear();
     this.commitments.clear();
     this.commitmentToVectorId.clear();
     this.vectorToCommitmentId.clear();

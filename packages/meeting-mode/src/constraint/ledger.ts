@@ -107,6 +107,28 @@ export class ConstraintLedger {
     return constraint;
   }
 
+  async reviseUtterance(
+    utteranceId: string,
+    remaining: string,
+    keep: (type: ConstraintType) => boolean
+  ) {
+    let changed = false;
+    for (const c of [...this.constraints.values()]) {
+      if (c.source !== "meeting" || c.utteranceId !== utteranceId) {
+        continue;
+      }
+      changed = true;
+      this.constraints.delete(c.id);
+      this.indexByNormalizedValue.delete(constraintIndexKey(c.type, c.value));
+      if (remaining && keep(c.type) && !this.findByValue(remaining, c.type)) {
+        this.addToIndex({ ...c, value: remaining });
+      }
+    }
+    if (changed) {
+      await this.persistSnapshotAfterMutation();
+    }
+  }
+
   getAll(): Constraint[] {
     return [...this.constraints.values()].sort((left, right) =>
       left.value.localeCompare(right.value)
@@ -218,10 +240,6 @@ export class ConstraintLedger {
   }
 
   private async flushSnapshotNow(): Promise<void> {
-    if (this.constraints.size === 0) {
-      return;
-    }
-
     const snapshot: ConstraintLedgerSnapshot = {
       version: SNAPSHOT_VERSION,
       sessionId: this.sessionId,

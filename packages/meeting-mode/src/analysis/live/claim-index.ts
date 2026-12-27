@@ -1,0 +1,212 @@
+import type { ClaimRevision } from "../../commitment/types";
+import type { Utterance } from "../../transcript/utterances/types";
+import { claimSpans } from "./claims";
+
+export interface ClaimReference {
+  claimIndex: number;
+  text: string;
+  utteranceId: string;
+}
+
+interface RecordEntry extends ClaimReference {
+  at: number;
+  channel: number;
+  duration: number;
+  owner: string;
+  retired: boolean;
+  startOffset: number;
+}
+
+const revisionCue =
+  /\b(?:correction|I (?:meant|mean|retract|withdraw|take back|misspoke)|let me (?:correct|clarify|rephrase)|to (?:correct|clarify|revise)|instead of|no[, ]+wait|rather than|not (?:a |an )?(?:guarantee|promise|commitment)|(?:I|we) (?:can no longer|cannot|can't) (?:promise|guarantee|commit)|(?:change|revise|replace|correct|amend|retract|withdraw) (?:the|my|our|that|what)|(?:make|change) that|sorry[,]? (?:it's|that|make|we|\d)|actually[, ]|mera matlab)\b|मेरा मतलब/iu;
+const question = /\?\s*$/u;
+const words = /[\p{L}\p{M}\p{N}]+/gu;
+const stop = new Set(
+  "a an i we give take to the this in be for by our as of that and with on you it is are will or change my meant from what was correction actually sorry would previous earlier mentioned about regarding correct not instead".split(
+    " "
+  )
+);
+const dimensions: [string, RegExp][] = [
+  ["percent", /%|\bper\s*cent\b/iu],
+  ["currency", /[$₹£€]|\b(?:usd|inr|gbp|eur|dollars?|rupees?)\b/iu],
+  [
+    "date",
+    /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|today|yesterday|week|month)\b/iu,
+  ],
+  [
+    "quantity",
+    /\b\d+\s+(?:units?|items?|licenses?|seats?|copies|boxes|people|devices?|tickets?)\b/iu,
+  ],
+];
+
+export function explicitRevision(text: string) {
+  return revisionCue.test(text) && !question.test(text);
+}
+
+function owner(turn: Utterance) {
+  const { userId, speakerId, confidence, type } = turn.speaker;
+  const id = userId || (type === "EXTERNAL" ? speakerId : undefined);
+  if (!id || confidence <= 0 || turn.channel === undefined) {
+    return;
+  }
+  return JSON.stringify([turn.sessionId, turn.channel, type, id]);
+}
+
+function tokens(text: string) {
+  const keys = new Set<string>();
+  for (const word of text.toLowerCase().match(words) ?? []) {
+    if (!stop.has(word)) {
+      keys.add(word);
+    }
+  }
+  for (const [key, pattern] of dimensions) {
+    if (pattern.test(text)) {
+      keys.add(`#${key}`);
+    }
+  }
+  return keys;
+}
+
+function uniqueBest(scores: Map<RecordEntry, number>) {
+  let best: RecordEntry | undefined;
+  let highest = 0;
+  for (const [claim, score] of scores) {
+    if (score > highest) {
+      best = claim;
+      highest = score;
+    } else if (score === highest) {
+      best = undefined;
+    }
+  }
+  return best;
+}
+
+// A meeting owns its own index. Do not retain Utterances or their embeddings.
+// Lookup only narrows the candidate set; it cannot authorize a withdrawal.
+export class ClaimIndex {
+  private readonly turns = new Map<string, RecordEntry[]>();
+  private readonly terms = new Map<string, Set<RecordEntry>>();
+
+  remember(turn: Utterance) {
+    const identity = owner(turn);
+    if (
+      !identity ||
+      turn.channel === undefined ||
+      this.turns.has(turn.utteranceId)
+    ) {
+      return;
+    }
+    const { channel, duration, startOffset } = turn;
+    const entries = claimSpans(turn.text).map(({ text, index }) => ({
+      owner: identity,
+      at: turn.timestamp,
+      channel,
+      duration,
+      startOffset,
+      utteranceId: turn.utteranceId,
+      claimIndex: index,
+      text,
+      retired: false,
+    }));
+    this.turns.set(turn.utteranceId, entries);
+
+    for (const entry of entries) {
+      for (const key of tokens(entry.text)) {
+        const set = this.terms.get(key) ?? new Set<RecordEntry>();
+        set.add(entry);
+        this.terms.set(key, set);
+      }
+    }
+  }
+  candidates(turn: Utterance): ClaimReference[] {
+    const identity = owner(turn);
+    if (!(identity && explicitRevision(turn.text))) {
+      return [];
+    }
+    const result = new Set<RecordEntry>();
+    for (const span of claimSpans(turn.text)) {
+      const scores = this.scores(span.text, identity, turn.timestamp);
+      const best = uniqueBest(scores);
+      if (best) {
+        result.add(best);
+      }
+      if (result.size >= 4) {
+        break;
+      }
+    }
+    return Array.from(result, ({ utteranceId, claimIndex, text }) => ({
+      utteranceId,
+      claimIndex,
+      text,
+    }));
+  }
+  private scores(text: string, identity: string, at: number) {
+    const scores = new Map<RecordEntry, number>();
+    for (const key of tokens(text)) {
+      const index = this.terms.get(key);
+      if (!index) {
+        continue;
+      }
+      for (const entry of index) {
+        if (entry.retired || entry.at >= at || entry.owner !== identity) {
+          continue;
+        }
+        scores.set(
+          entry,
+          (scores.get(entry) ?? 0) + (key.startsWith("#") ? 2 : 1)
+        );
+      }
+    }
+    return scores;
+  }
+  retire(target: ClaimReference) {
+    const entry = this.turns.get(target.utteranceId)?.[target.claimIndex];
+    if (!entry || entry.retired || entry.text !== target.text) {
+      return false;
+    }
+    entry.retired = true;
+    for (const term of tokens(entry.text)) {
+      const set = this.terms.get(term);
+      set?.delete(entry);
+      if (!set?.size) {
+        this.terms.delete(term);
+      }
+    }
+    return true;
+  }
+  revision(id: string, turn: Utterance): ClaimRevision | undefined {
+    const entries = this.turns.get(id);
+    const first = entries?.[0];
+    if (!(entries && first)) {
+      return;
+    }
+    const { channel, duration, startOffset } = first;
+    return {
+      utteranceId: id,
+      original: entries.map((e) => e.text).join(" "),
+      remaining: this.activeText(id, ""),
+      replacementId: turn.utteranceId,
+      replacement: turn.text,
+      channel,
+      duration,
+      startOffset,
+    };
+  }
+  activeText(id: string, original: string) {
+    const entries = this.turns.get(id);
+    if (!entries?.some((e) => e.retired)) {
+      return original;
+    }
+    return entries
+      .filter((e) => !e.retired)
+      .map((e) => e.text)
+      .join(" ");
+  }
+  retired(id: string, claimIndex: number) {
+    return this.turns.get(id)?.[claimIndex]?.retired ?? false;
+  }
+  close() {
+    this.turns.clear();
+    this.terms.clear();
+  }
+}

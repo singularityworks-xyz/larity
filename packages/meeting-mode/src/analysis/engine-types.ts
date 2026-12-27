@@ -1,5 +1,5 @@
 import type { Alert } from "../alerts/types";
-import type { Commitment } from "../commitment/types";
+import type { ClaimRevision, Commitment } from "../commitment/types";
 import type { Constraint, PreloadedContextPayload } from "../constraint/types";
 import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
@@ -52,6 +52,7 @@ export interface ConstraintManagerAdapter {
   ): Promise<void>;
   getAll(sessionId: string): Constraint[];
   processUtterance(utterance: Utterance): Promise<unknown>;
+  reviseUtterance?(sessionId: string, revision: ClaimRevision): Promise<void>;
 }
 
 export interface CommitmentManagerAdapter {
@@ -83,6 +84,7 @@ export interface CommitmentManagerAdapter {
   ): Promise<unknown>;
   getAll(sessionId: string): Commitment[];
   hydrateSession(sessionId: string): Promise<unknown>;
+  reviseUtterance?(sessionId: string, revision: ClaimRevision): Promise<void>;
   search(
     sessionId: string,
     embedding: number[],
