@@ -1,0 +1,225 @@
+{
+  "method": "Compare the production Ember classifier against the existing optional Clef and Gemini extraction adapter. Ten fixed synthetic English inputs cover the six intents and selected details and risks. Five interleaved pairs with order alternating per round. Limits 3000 ms. Measure end to end per call, no success credit for degraded or missing details. Exclude one unreported warm up. Existing local 100 meeting simulated-provider and single paid meeting concurrent.",
+  "host": "16 CPUs, load 1.11 1.07 1.11. A separate public meeting replay overlapped this comparison.",
+  "revision": "86690d7f",
+  "costNote": "Known list-price token estimates in USD. No charge assumed for unanswered requests in these subtotals. Billing for those, cache discounts, network and infrastructure is unknown.",
+  "sources": [
+    "https://dev.meta.ai/docs/pricing-rate-limits",
+    "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite"
+  ],
+  "ember": {
+    "total": {
+      "n": 50,
+      "intent": 50,
+      "passed": 50,
+      "degraded": 0,
+      "attempted": 50,
+      "knownUsd": 0.0144816,
+      "clefResponses": 0,
+      "geminiResponses": 0,
+      "medianOfTrialMediansMs": 1424,
+      "trialMedianRangeMs": [1356, 1515],
+      "perCallMedianMs": 1484.5,
+      "perCallP95Ms": 2402,
+      "perCallRangeMs": [793, 2969],
+      "labelsOnly": 0
+    },
+    "trials": [
+      {
+        "n": 10,
+        "intent": 10,
+        "passed": 10,
+        "degraded": 0,
+        "attempted": 10,
+        "latencyMs": {
+          "median": 1424,
+          "p95": 2187,
+          "max": 2187
+        },
+        "knownUsd": 0.0028709800000000004,
+        "clefResponses": 0,
+        "geminiResponses": 0
+      },
+      {
+        "n": 10,
+        "intent": 10,
+        "passed": 10,
+        "degraded": 0,
+        "attempted": 10,
+        "latencyMs": {
+          "median": 1515,
+          "p95": 2408,
+          "max": 2408
+        },
+        "knownUsd": 0.0028692300000000004,
+        "clefResponses": 0,
+        "geminiResponses": 0
+      },
+      {
+        "n": 10,
+        "intent": 10,
+        "passed": 10,
+        "degraded": 0,
+        "attempted": 10,
+        "latencyMs": {
+          "median": 1503,
+          "p95": 2339,
+          "max": 2339
+        },
+        "knownUsd": 0.00300573,
+        "clefResponses": 0,
+        "geminiResponses": 0
+      },
+      {
+        "n": 10,
+        "intent": 10,
+        "passed": 10,
+        "degraded": 0,
+        "attempted": 10,
+        "latencyMs": {
+          "median": 1361,
+          "p95": 2246,
+          "max": 2246
+        },
+        "knownUsd": 0.0028909300000000003,
+        "clefResponses": 0,
+        "geminiResponses": 0
+      },
+      {
+        "n": 10,
+        "intent": 10,
+        "passed": 10,
+        "degraded": 0,
+        "attempted": 10,
+        "latencyMs": {
+          "median": 1356,
+          "p95": 2969,
+          "max": 2969
+        },
+        "knownUsd": 0.0028447299999999993,
+        "clefResponses": 0,
+        "geminiResponses": 0
+      }
+    ],
+    "perCasePasses": {
+      "decision": 5,
+      "delivery": 5,
+      "filler": 5,
+      "general": 5,
+      "guarantee": 5,
+      "pressure": 5,
+      "price": 5,
+      "question": 5,
+      "revision": 5,
+      "scope": 5
+    }
+  },
+  "clef-with-gemini": {
+    "total": {
+      "n": 50,
+      "intent": 17,
+      "passed": 17,
+      "degraded": 33,
+      "attempted": 100,
+      "knownUsd": 0.02081194,
+      "clefResponses": 50,
+      "geminiResponses": 17,
+      "medianOfTrialMediansMs": 3002,
+      "trialMedianRangeMs": [1143, 3009],
+      "perCallMedianMs": 3001.5,
+      "perCallP95Ms": 3014,
+      "perCallRangeMs": [193, 3014],
+      "labelsOnly": 14
+    },
+    "trials": [
+      {
+        "n": 10,
+        "intent": 1,
+        "passed": 1,
+        "degraded": 9,
+        "attempted": 20,
+        "latencyMs": {
+          "median": 3002,
+          "p95": 3014,
+          "max": 3014
+        },
+        "knownUsd": 0.001733948,
+        "clefResponses": 10,
+        "geminiResponses": 1
+      },
+      {
+        "n": 10,
+        "intent": 2,
+        "passed": 2,
+        "degraded": 8,
+        "attempted": 20,
+        "latencyMs": {
+          "median": 3004,
+          "p95": 3014,
+          "max": 3014
+        },
+        "knownUsd": 0.002894148,
+        "clefResponses": 10,
+        "geminiResponses": 2
+      },
+      {
+        "n": 10,
+        "intent": 3,
+        "passed": 3,
+        "degraded": 7,
+        "attempted": 20,
+        "latencyMs": {
+          "median": 3009,
+          "p95": 3014,
+          "max": 3014
+        },
+        "knownUsd": 0.003791548,
+        "clefResponses": 10,
+        "geminiResponses": 3
+      },
+      {
+        "n": 10,
+        "intent": 2,
+        "passed": 2,
+        "degraded": 8,
+        "attempted": 20,
+        "latencyMs": {
+          "median": 1143,
+          "p95": 3014,
+          "max": 3014
+        },
+        "knownUsd": 0.002876648,
+        "clefResponses": 10,
+        "geminiResponses": 2
+      },
+      {
+        "n": 10,
+        "intent": 9,
+        "passed": 9,
+        "degraded": 1,
+        "attempted": 20,
+        "latencyMs": {
+          "median": 1295,
+          "p95": 1846,
+          "max": 1846
+        },
+        "knownUsd": 0.009515647999999998,
+        "clefResponses": 10,
+        "geminiResponses": 9
+      }
+    ],
+    "perCasePasses": {
+      "decision": 1,
+      "delivery": 1,
+      "filler": 2,
+      "general": 2,
+      "guarantee": 2,
+      "pressure": 2,
+      "price": 2,
+      "question": 2,
+      "revision": 1,
+      "scope": 2
+    }
+  }
+}
