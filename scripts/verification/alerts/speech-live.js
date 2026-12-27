@@ -1,0 +1,349 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { encodeAudio } from "@larity/contracts/audio";
+import { prisma } from "@larity/db";
+import { connectRedis, redis } from "@larity/db/redis";
+import { subscribeLocalEvents } from "@larity/stt/local-events";
+import { sleep } from "bun";
+import { getMetricsSnapshot, startMeetingModeService } from "meeting-mode";
+import { meetingSessionService } from "../../../apps/control/src/features/meetings/sessions/meeting-session.service";
+import {
+  closeRecording,
+  transcriptLease,
+} from "../../../apps/realtime/src/audio/registry";
+import { handleSttChannel } from "../../../apps/realtime/src/events/redis/stt-forwarding";
+import {
+  startSubscriber,
+  subscribeSession,
+} from "../../../apps/realtime/src/events/redis/subscriber";
+import { startServer } from "../../../apps/realtime/src/server";
+import { openRenderer } from "./browser";
+import { rules } from "./english";
+import { decodeFixture, sourceClip } from "./speech-fixture";
+
+const env = process.env;
+assert.equal(env.LARITY_RELEASE, "fixture");
+assert.equal(env.LIVE_AI_PROVIDER, "meta");
+assert.equal(env.REALTIME_PORT, "0");
+assert.equal(env.SPECULATIVE_ENABLED, "false");
+assert(["grouped", "baseline"].includes(env.LIVE_ALERT_MODE));
+for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
+  assert.equal(new URL(env[key]).hostname, "127.0.0.1");
+}
+assert.equal(new URL(env.DATABASE_URL).password, "fixture");
+for (const key of ["DEEPGRAM_API_KEY", "META_API_KEY", "GEMINI_API_KEY"]) {
+  assert(env[key], `Missing ${key}`);
+}
+const clips = decodeFixture(readFileSync(process.argv[2], "utf8"));
+const report = {
+  mode: env.LIVE_ALERT_MODE,
+  profile: "deepgram-ember",
+  reference:
+    "last active 10 ms audio window at -40 dBFS to double animation frame",
+  acks: [0, 0],
+  stt: [],
+  traces: [],
+  events: [],
+  faults: [],
+  cases: [],
+};
+let origin = performance.now();
+const now = () => Math.round(performance.now() - origin);
+let browser, server, probe;
+const sockets = [];
+const participants = new Map();
+
+async function setup() {
+  await connectRedis();
+  await startSubscriber();
+  startMeetingModeService(transcriptLease);
+  subscribeLocalEvents((channel, message) => {
+    if (channel.startsWith("meeting.stt.")) {
+      handleSttChannel(channel, message);
+    }
+  });
+  server = await startServer();
+  const org = await prisma.org.create({
+    data: { slug: crypto.randomUUID(), name: "Synthetic only" },
+  });
+  const client = await prisma.client.create({
+    data: { orgId: org.id, name: "Synthetic Project", slug: "project" },
+  });
+  for (const label of ["speaker", "teammate"]) {
+    const id = crypto.randomUUID();
+    await prisma.user.create({
+      data: { orgId: org.id, name: label, id, email: `${id}@example.invalid` },
+    });
+    participants.set(label, id);
+  }
+  for (const { name, description, severity, id } of rules) {
+    const keywords = {
+      discount: ["discount", "percent", "finance"],
+      legal: ["public", "legal", "catalogue", "draft"],
+      support: ["guarantee", "support", "implementation"],
+    }[id];
+    await prisma.policyGuardrail.create({
+      data: {
+        orgId: org.id,
+        name,
+        description,
+        keywords,
+        severity,
+        ruleType: "INTERNAL",
+        clientId: id === "legal" ? client.id : null,
+      },
+    });
+  }
+  const session = await meetingSessionService.startAdhoc(
+    { clientId: client.id, title: "Synthetic promotions" },
+    participants.get("speaker")
+  );
+  const { sessionId } = session;
+  const peer = await meetingSessionService.join(
+    sessionId,
+    participants.get("teammate")
+  );
+  browser = await openRenderer(
+    [...participants.values()].map((userId) => ({
+      sessionId,
+      userId,
+      disableExpiry: false,
+    }))
+  );
+  probe = redis.duplicate();
+  probe.on("message", (_ch, raw) => {
+    const d = JSON.parse(raw);
+    report.traces.push({
+      at: now(),
+      uid: d.utteranceId,
+      dropped: d.dropped,
+      invoked: d.tier4?.invoked,
+      surfaced: d.tier4?.surfaced,
+      incomplete: d.tier4?.incomplete,
+      ms: d.latencyMs,
+    });
+  });
+  await probe.subscribe(`meeting.pipeline.${sessionId}`);
+  const host = await connect(session, "speaker");
+  await connect(peer, "teammate");
+  await subscribeSession(sessionId);
+  return { host, sessionId };
+}
+
+async function connect(session, viewer) {
+  const url = new URL(session.websocketUrl);
+  url.hostname = "127.0.0.1";
+  url.port = String(server.server.port);
+  url.protocol = "ws:";
+  const ws = new WebSocket(url);
+  sockets.push(ws);
+  ws.onmessage = (e) => receive(JSON.parse(e.data), viewer, session.sessionId);
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error("WebSocket upgrade timeout")),
+      10_000
+    );
+    ws.onopen = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    ws.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("WebSocket upgrade failed"));
+    };
+  });
+  return ws;
+}
+
+function receive(d, viewer, sessionId) {
+  const at = now();
+  if (d.type === "audio_recorded") {
+    report.acks[d.channel] = d.nextSequence;
+  } else if (d.type === "stt_final" && viewer === "speaker") {
+    report.stt.push({
+      at,
+      text: d.transcript,
+      ch: d.channel,
+      offset: d.start,
+      duration: d.duration,
+    });
+  } else if (d.type === "alert" || d.type === "alert_retracted") {
+    const userId = participants.get(viewer);
+    browser.event(userId, d);
+    report.events.push({
+      at,
+      viewer,
+      type: d.type,
+      id: d.id,
+      uid: d.triggerUtteranceId,
+      category: d.category,
+      claimIndex: d.claimIndex,
+      severity: d.severity,
+      rule: d.guardrail?.name,
+      routing: d.routing,
+      recovered: d.recovered,
+      wrongSession: d.sessionId !== undefined && d.sessionId !== sessionId,
+      wrongRecipient: d.targetUserId !== undefined && d.targetUserId !== userId,
+    });
+  } else if (d.type?.includes("error") || d.code) {
+    report.faults.push({ at, viewer, type: d.type, code: d.code });
+  }
+}
+
+function schedule() {
+  let count = 47;
+  for (const clip of clips) {
+    const first = count;
+    const last = first + Math.ceil(clip.pcm.length / 1024);
+    report.cases.push({ id: clip.id, first, last });
+    count = last + 140;
+  }
+  return count;
+}
+
+async function play(socket) {
+  const count = schedule();
+  const blank = Buffer.alloc(1024);
+  const signal = (type) =>
+    socket.send(
+      JSON.stringify({ type, clientSendTs: Date.now(), clientTs: Date.now() })
+    );
+  signal("audio_stream_start");
+  origin = performance.now();
+  const base = Date.now();
+  const lag = [];
+  for (let seq = 0; seq < count; seq++) {
+    const at = seq * 32;
+    if (now() < at) {
+      await sleep(at - now());
+    }
+    lag.push(now() - at);
+    assert.equal(socket.readyState, WebSocket.OPEN);
+    const index = report.cases.findIndex((c) => seq >= c.first && seq < c.last);
+    const c = report.cases[index];
+    const clip = clips[index];
+    if (c && seq === c.first) {
+      c.startMs = now();
+      signal("vad_speaking");
+    }
+    let data = blank;
+    if (c) {
+      const offset = (seq - c.first) * 1024;
+      data = Buffer.alloc(1024);
+      clip.pcm.copy(data, 0, offset, offset + 1024);
+      if (offset / 32 < clip.speechMs && offset / 32 + 32 >= clip.speechMs) {
+        c.endMs = now() + clip.speechMs - offset / 32 - 32;
+      }
+    }
+    socket.send(encodeAudio(0, seq, base + at, data));
+    socket.send(encodeAudio(1, seq, base + at, blank));
+    if (c && seq === c.last - 1) {
+      c.lastFrameMs = now();
+      signal("vad_silence");
+    }
+  }
+  report.lagMs = Math.max(...lag);
+  report.sentMs = now();
+  report.frames = count;
+  socket.send(
+    JSON.stringify({
+      type: "audio_end",
+      complete: true,
+      nextSequence: [count, count],
+    })
+  );
+  for (let i = 0; i < 100 && report.acks.some((n) => n !== count); i++) {
+    await sleep(30);
+  }
+  report.drainMs = now() - report.sentMs;
+  return base;
+}
+
+async function finalize(sessionId, base) {
+  await closeRecording(sessionId);
+  await sleep(400);
+  await browser.snapshot();
+  for (const event of report.events) {
+    const rendered = browser.events.find(
+      (row) =>
+        row.viewer === participants.get(event.viewer) && row.id === event.id
+    );
+    if (rendered && event.type === "alert") {
+      event.renderMs = Math.round(rendered.at - base);
+    }
+  }
+  const runtime = await prisma.meetingRuntime.findUniqueOrThrow({
+    where: { sessionId },
+    select: {
+      state: true,
+      manifest: true,
+      turns: {
+        orderBy: [{ offsetSamples: "asc" }, { revision: "asc" }],
+        select: {
+          turnId: true,
+          revision: true,
+          analysis: true,
+          text: true,
+          channel: true,
+          offsetSamples: true,
+          lengthSamples: true,
+          speaker: true,
+        },
+      },
+    },
+  });
+  report.state = runtime.state;
+  report.finalSamples = runtime.manifest.finalSamples;
+  report.turns = runtime.turns.map((t) => ({
+    uid: t.turnId,
+    revision: t.revision,
+    text: t.text,
+    ch: t.channel,
+    startMs: Number(t.offsetSamples) / 16,
+    durationMs: t.lengthSamples / 16,
+    speaker: t.speaker.type,
+    verified: t.speaker.userId === participants.get("speaker"),
+    state: t.analysis?.state,
+    attempt: t.analysis?.attempt,
+    reason: t.analysis?.reason,
+  }));
+  report.counters = getMetricsSnapshot().counters;
+  const durable =
+    report.state === "SEALED" &&
+    report.acks.every((n) => n === report.frames) &&
+    report.finalSamples.every((n) => n === report.frames * 512);
+  const recorded = report.cases.every(
+    (c) =>
+      Number.isFinite(c.endMs) &&
+      report.turns.some(
+        (t) => t.ch === 0 && t.text.trim() && sourceClip(report.cases, t) === c
+      )
+  );
+  report.integrity = {
+    durable,
+    recorded,
+    isolated: !report.events.some((e) => e.wrongSession || e.wrongRecipient),
+  };
+}
+
+async function run() {
+  const { host, sessionId } = await setup();
+  const base = await play(host);
+  await finalize(sessionId, base);
+  console.log(`LARITY_AUDIO ${JSON.stringify(report)}`);
+  return Object.values(report.integrity).every(Boolean);
+}
+
+let code = 1;
+try {
+  code = (await run()) ? 0 : 1;
+} finally {
+  for (const socket of sockets) {
+    socket.close(1000);
+  }
+  probe?.disconnect();
+  server?.stop();
+  await browser?.close();
+  await prisma.$disconnect();
+}
+process.exit(code);
