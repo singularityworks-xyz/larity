@@ -2,6 +2,7 @@ import {
   DEEPGRAM_DIARIZE_MIC,
   DEEPGRAM_ENDPOINTING_MS,
   DEEPGRAM_NO_DELAY,
+  DEEPGRAM_STREAM_LANGUAGE,
   DEEPGRAM_UTTERANCE_END_MS,
 } from "../../env";
 import { DEFAULT_DG_CONFIG } from "../types";
@@ -18,9 +19,13 @@ export function shouldSendKeepAlive(
   );
 }
 
-export function streamingOptions(channel: number) {
+export function streamingOptions(
+  channel: number,
+  language: "en" | "multi" = DEEPGRAM_STREAM_LANGUAGE
+) {
   return {
     ...DEFAULT_DG_CONFIG,
+    language,
     endpointing: DEEPGRAM_ENDPOINTING_MS,
     utterance_end_ms: DEEPGRAM_UTTERANCE_END_MS,
     ...(DEEPGRAM_NO_DELAY ? { no_delay: "true" } : {}),

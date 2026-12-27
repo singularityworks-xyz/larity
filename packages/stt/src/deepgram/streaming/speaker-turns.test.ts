@@ -35,3 +35,12 @@ test("single-speaker smart formatting stays intact", () => {
     )[0]?.text
   ).toBe("₹5,000");
 });
+
+test("the English-only verification profile changes language on both streams and leaves diarization intact", () => {
+  for (const channel of [0, 1]) {
+    expect(streamingOptions(channel, "en")).toEqual({
+      ...streamingOptions(channel, "multi"),
+      language: "en",
+    });
+  }
+});

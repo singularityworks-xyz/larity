@@ -38,6 +38,7 @@ const clips = decodeFixture(readFileSync(process.argv[2], "utf8"));
 const report = {
   mode: env.LIVE_ALERT_MODE,
   profile: "deepgram-ember",
+  language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   reference:
     "last active 10 ms audio window at -40 dBFS to double animation frame",
   acks: [0, 0],
@@ -52,6 +53,7 @@ const now = () => Math.round(performance.now() - origin);
 let browser, server, probe;
 const sockets = [];
 const participants = new Map();
+const ruleIds = new Map();
 
 async function setup() {
   await connectRedis();
@@ -82,7 +84,7 @@ async function setup() {
       legal: ["public", "legal", "catalogue", "draft"],
       support: ["guarantee", "support", "implementation"],
     }[id];
-    await prisma.policyGuardrail.create({
+    const guardrail = await prisma.policyGuardrail.create({
       data: {
         orgId: org.id,
         name,
@@ -93,6 +95,7 @@ async function setup() {
         clientId: id === "legal" ? client.id : null,
       },
     });
+    ruleIds.set(guardrail.id, id);
   }
   const session = await meetingSessionService.startAdhoc(
     { clientId: client.id, title: "Synthetic promotions" },
@@ -180,6 +183,11 @@ function receive(d, viewer, sessionId) {
       claimIndex: d.claimIndex,
       severity: d.severity,
       rule: d.guardrail?.name,
+      ruleId: d.guardrail
+        ? (ruleIds.get(d.guardrail.id) ?? "unknown")
+        : undefined,
+      scope: d.guardrail?.scope,
+      configured: d.guardrail?.severity,
       routing: d.routing,
       recovered: d.recovered,
       wrongSession: d.sessionId !== undefined && d.sessionId !== sessionId,
