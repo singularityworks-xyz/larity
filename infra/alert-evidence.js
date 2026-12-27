@@ -43,10 +43,11 @@ function label(duration, expected) {
   assert(expected.speechEndMs <= duration);
 }
 
-function verifyAudience(row, duration) {
+function verifyAudience(row, duration, viewers) {
   const audiences = new Map();
   for (const expected of row.expected) {
     label(duration, expected);
+    assert(viewers.has(expected.recipient), "Unknown expected recipient");
     const key = JSON.stringify([
       expected.category,
       expected.claim,
@@ -54,8 +55,12 @@ function verifyAudience(row, duration) {
     ]);
     const audience = audiences.get(key) ?? {
       personal: personalCategory(expected.category),
+      speechEndMs: expected.speechEndMs,
+      critical: expected.critical,
       recipients: new Set(),
     };
+    assert.equal(audience.speechEndMs, expected.speechEndMs);
+    assert.equal(audience.critical, expected.critical);
     assert(
       !audience.recipients.has(expected.recipient),
       "Duplicate expectation"
@@ -66,12 +71,74 @@ function verifyAudience(row, duration) {
   for (const { personal, recipients } of audiences.values()) {
     assert(recipients.has("speaker"));
     if (!personal) {
-      assert(recipients.size > 1, "Missing teammate expectation");
+      assert.equal(
+        recipients.size,
+        viewers.size,
+        "Incomplete team expectation"
+      );
     }
   }
 }
+function verifyDeliveries(samples, viewers) {
+  const delivered = new Set();
+  const warnings = new Map();
+  for (const { renders } of samples) {
+    for (const render of renders) {
+      assert(Object.hasOwn(alertPriority, render.category), "Unknown category");
+      assert(viewers.has(render.recipient), "Unauthorized recipient");
+      assert(typeof render.id === "string" && render.id.length);
+      const identity = JSON.stringify([
+        render.category,
+        render.claim,
+        render.ruleId,
+      ]);
+      if (warnings.has(render.id)) {
+        assert.equal(
+          warnings.get(render.id),
+          identity,
+          "Inconsistent alert across recipients"
+        );
+      }
+      warnings.set(render.id, identity);
+      if (personalCategory(render.category)) {
+        assert.equal(
+          render.recipient,
+          "speaker",
+          "Private alert reached another viewer"
+        );
+      }
+      const receipt = JSON.stringify([render.id, render.recipient]);
+      assert(!delivered.has(receipt), "Repeated display in the same room");
+      delivered.add(receipt);
+    }
+  }
+  // A correction can refer to a different sample in this meeting. Consume
+  // each recipient's receipt once, even if the samples arrive out of order.
+  for (const { withdrawals } of samples) {
+    for (const removal of withdrawals) {
+      if (removal.session !== undefined) {
+        assert.equal(removal.session, samples[0].session);
+      }
+      const receipt = JSON.stringify([removal.id, removal.recipient]);
+      assert(delivered.delete(receipt), "Missing or already withdrawn display");
+    }
+  }
+}
+
 function sessionSamples(room, commonStart, commonEnd) {
-  const { session, startMs, endMs, samples } = room;
+  const { session, startMs, endMs, samples, authorizedViewers } = room;
+  assert(Array.isArray(authorizedViewers));
+  const viewers = new Set(authorizedViewers);
+  assert(
+    viewers.size >= 2 &&
+      viewers.has("speaker") &&
+      viewers.size === authorizedViewers.length
+  );
+  assert(
+    authorizedViewers.every(
+      (id) => typeof id === "string" && id.trim().length > 0
+    )
+  );
   assert(typeof session === "string" && session.length);
   assert(
     Number.isSafeInteger(startMs) &&
@@ -90,7 +157,7 @@ function sessionSamples(room, commonStart, commonEnd) {
         Array.isArray(row.renders) &&
         Array.isArray(row.withdrawals)
     );
-    verifyAudience(row, endMs - startMs);
+    verifyAudience(row, endMs - startMs, viewers);
     for (const expected of row.expected) {
       const time = startMs + expected.speechEndMs;
       assert(
@@ -102,6 +169,7 @@ function sessionSamples(room, commonStart, commonEnd) {
     }
   }
   assert(early && late, "Missing first or last ten-minute data");
+  verifyDeliveries(samples, viewers);
   assert(scoreLive(samples).eligible, "Meeting missed a live release target");
   return samples;
 }

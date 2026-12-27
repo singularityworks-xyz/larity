@@ -194,3 +194,110 @@ test("an hour of overlap must cover the claimed duration and all scored speech",
   extended.realMeetingHours = 200;
   expect(() => admit(extended)).toThrow();
 });
+
+function proofWithExtraSamples() {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  // Enough independent cases to keep an extra render above the 98% precision bar.
+  for (let n = 1; n < 4; n++) {
+    const copy = structuredClone(room.samples[0]);
+    copy.id = `sample-${n}`;
+    for (const event of [
+      ...copy.renders,
+      ...copy.expectedWithdrawals,
+      ...copy.withdrawals,
+    ]) {
+      event.id += `-${n}`;
+    }
+    room.samples.push(copy);
+  }
+  expect(admit(report)).toContain("capacity=5");
+  return report;
+}
+
+test("one private message to a teammate fails admission despite high aggregate precision", () => {
+  const report = proofWithExtraSamples();
+  const room = report.languages.en.rooms[0];
+  room.samples[0].renders.push({
+    id: "unexpected",
+    session: room.session,
+    category: "tone_warning",
+    claim: "extra",
+    recipient: "teammate",
+    renderedMs: 40_000,
+  });
+  expect(() => admit(report)).toThrow();
+});
+
+test("withdrawal evidence must refer to an alert the same recipient saw", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  for (const edit of [row.expectedWithdrawals[0], row.withdrawals[0]]) {
+    edit.id = "never-delivered";
+  }
+  expect(() => admit(report)).toThrow();
+});
+
+test("a repeated trace cannot count the same displayed alert twice in a meeting", () => {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  room.samples.push({
+    ...structuredClone(room.samples[0]),
+    id: "other-sample",
+  });
+  expect(() => admit(report)).toThrow();
+});
+
+test("declared viewers cannot be silently omitted or swapped from the signed audience", () => {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  room.authorizedViewers = ["speaker", "teammate", "observer"];
+  expect(() => admit(report)).toThrow();
+  room.authorizedViewers = ["speaker", "observer"];
+  expect(() => admit(report)).toThrow();
+});
+
+test("an authorization error with no matching expected claim still blocks release", () => {
+  const report = proofWithExtraSamples();
+  const room = report.languages.en.rooms[0];
+  room.samples[0].renders.push({
+    id: "unknown",
+    session: room.session,
+    category: "policy_violation",
+    claim: "unexpected",
+    recipient: "unauthorized",
+    renderedMs: 40_000,
+  });
+  expect(() => admit(report)).toThrow();
+});
+
+test("an additional authorized teammate receives all shared warnings and corrections", () => {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  room.authorizedViewers = ["speaker", "teammate", "observer"];
+  const row = room.samples[0];
+  for (const observations of [
+    row.expected,
+    row.renders,
+    row.expectedWithdrawals,
+    row.withdrawals,
+  ]) {
+    for (const item of observations.filter((e) => e.recipient === "teammate")) {
+      observations.push({ ...item, recipient: "observer" });
+    }
+  }
+  expect(admit(report)).toContain("capacity=5");
+});
+test("audience members must refer to the same warning and source timestamp", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.expected[1].speechEndMs += 1;
+  expect(() => admit(report)).toThrow();
+  row.expected[1].speechEndMs -= 1;
+  const teammate = row.renders.findLast((r) => r.recipient === "teammate");
+  teammate.id = row.renders[0].id;
+  row.renders[1].id = "different-id";
+  row.withdrawals[1].id = "different-id";
+  row.expectedWithdrawals[1].id = "different-id";
+  expect(() => admit(report)).toThrow();
+});

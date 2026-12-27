@@ -37,6 +37,7 @@ function syntheticRoom(n) {
   ];
   return {
     session,
+    authorizedViewers: ["speaker", "teammate"],
     startMs: 100,
     endMs: 3_600_100,
     samples: [
