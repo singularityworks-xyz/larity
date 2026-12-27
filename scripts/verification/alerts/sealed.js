@@ -105,7 +105,9 @@ export async function verifySealed(scope) {
   const before = await prisma.meetingRuntime.findUniqueOrThrow({
     where: { meetingId },
   });
-  assert.equal((await verify()).recovered, 2);
+  const result = await verify();
+  assert.equal(result.recovered, 2);
+  assert.equal(result.unresolved, 1);
   assert.equal((await verify()).recovered, 0);
   assert.equal(calls, 2);
   const retried = await prisma.canonicalTurn.findFirstOrThrow({
@@ -121,6 +123,8 @@ export async function verifySealed(scope) {
   const row = await prisma.canonicalTurn.findFirstOrThrow({
     where: { meetingId, turnId: "pending-review" },
   });
+  assert.equal(row.analysis.signals.s1.delivered, true);
+  assert.equal(row.analysis.signals.s2.delivered, false);
   assert.equal(row.analysis.outcome.findings[0].category, "information_risk");
   await prisma.meetingStage.updateMany({
     where: { meetingId, revision, stage: "SUMMARY" },

@@ -418,6 +418,43 @@ export interface TurnCheckpoint {
   state: "deferred" | "filtered" | "complete" | "recovered" | "unresolved";
 }
 
+// Decisions and speaker signals settle independently on the same turn.
+// The update keeps the current signal map even when a decision arrives late.
+const preserveSignals = Prisma.sql`CASE WHEN t.analysis ? 'signals'
+  THEN jsonb_build_object('signals',t.analysis->'signals') ELSE '{}'::jsonb END`;
+
+export async function saveSpeakerSignal(
+  lease: Lease,
+  sessionId: string,
+  turnId: string,
+  id: string,
+  signal: {
+    category: string;
+    key: string;
+    targetUserId?: string;
+    delivered: boolean;
+  }
+) {
+  if (!(id && signal.key.startsWith(`${sessionId}:${signal.category}:`))) {
+    return false;
+  }
+  const value = JSON.stringify(signal);
+  const pending = JSON.stringify({ ...signal, delivered: false });
+  // Require a pending entry for this exact audience before acknowledging.
+  // Retrying a write can never undo an earlier receipt.
+  const changed = await prisma.$executeRaw`WITH current_owner AS (
+    SELECT r."meetingId" FROM meeting_runtimes r WHERE ${owned(lease)}
+      AND r."sessionId"=${sessionId} AND r.state IN ('LIVE','DRAINING') FOR SHARE
+  )
+  UPDATE canonical_turns t SET analysis=jsonb_set(t.analysis,'{signals}',
+    COALESCE(t.analysis->'signals','{}'::jsonb) || jsonb_build_object(${id}::text,${value}::jsonb))
+  FROM current_owner r WHERE t."meetingId"=r."meetingId"
+    AND t."turnId"=${turnId} AND t.revision=1 AND t.analysis IS NOT NULL
+    AND ((NOT ${signal.delivered} AND t.analysis->'signals'->${id}::text IS NULL)
+      OR t.analysis->'signals'->${id}::text IN (${pending}::jsonb,${value}::jsonb))`;
+  return changed === 1;
+}
+
 export interface SummaryScope extends Scope {
   clientId: string;
   revision: number;
@@ -466,7 +503,7 @@ export async function saveReviewAnalysis(
       AND r.revision=${scope.revision} AND s.stage='SUMMARY'
       AND s.result IS NULL AND s."finishedAt" IS NULL FOR SHARE OF r,s
   )
-  UPDATE canonical_turns t SET analysis=${snapshot}::jsonb
+  UPDATE canonical_turns t SET analysis=(${snapshot}::jsonb - 'signals') || ${preserveSignals}
   FROM active r WHERE t."meetingId"=r."meetingId"
     AND t."turnId"=${turnId} AND t.revision=1
     AND (
@@ -475,7 +512,7 @@ export async function saveReviewAnalysis(
         AND t.analysis->>'reviewClaim'=${reviewClaim ?? null}
         AND (t.analysis->>'reviewFrom')::integer=${expectedAttempt}
         AND (t.analysis->>'attempt')::integer=${checkpoint.attempt})
-      OR (NOT ${finishing} AND (t.analysis=${snapshot}::jsonb OR (
+      OR (NOT ${finishing} AND ((t.analysis - 'signals')=(${snapshot}::jsonb - 'signals') OR (
         (t.analysis->>'state' IN ('pending','deferred')
           OR (t.analysis->>'state' = 'unresolved' AND t.analysis->>'reason' = 'retry_limit'
               AND ${checkpoint.attempt} = ${expectedAttempt + 1}))
@@ -548,10 +585,10 @@ export async function saveTurnAnalysis(
     SELECT r."meetingId" FROM meeting_runtimes r WHERE ${owned(lease)}
       AND r."sessionId"=${sessionId} AND r.state IN ('LIVE','DRAINING') FOR SHARE
   )
-  UPDATE canonical_turns t SET analysis=${snapshot}::jsonb
+  UPDATE canonical_turns t SET analysis=(${snapshot}::jsonb - 'signals') || ${preserveSignals}
   FROM current_owner r WHERE t."meetingId"=r."meetingId"
     AND t."turnId"=${turnId} AND t.revision=1
-    AND (t.analysis=${snapshot}::jsonb OR (
+    AND ((t.analysis - 'signals')=(${snapshot}::jsonb - 'signals') OR (
       t.analysis->>'state' IN ('pending','deferred')
       AND ((t.analysis->>'attempt')::integer < ${checkpoint.attempt}
         OR (${settleReservation} AND t.analysis->>'state'='deferred'

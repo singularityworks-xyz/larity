@@ -186,7 +186,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       ) {
         const utterance = state.lastClassified;
         state.lastClassified = undefined;
-        await this.delivery.publishSpeakerAlerts(utterance, true);
+        await this.delivery.publishSpeakerAlerts(utterance, true, {
+          signal: this.sessionControllers.get(sessionId)?.signal,
+          saveSignal: this.recoveries.get(sessionId)?.saveSignal,
+        });
       }
     } finally {
       clearTimeout(timer);
@@ -314,6 +317,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     const signal = this.getSessionController(sessionId).signal;
     const recovery = new RecoverySession({
       store: this.analysisStore(sessionId),
+      restoreSignal: (key) =>
+        this.speakerStateTracker.restoreAlert(sessionId, key),
       sessionId,
       signal,
       revisions,
@@ -744,7 +749,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     if (session) {
       session.lastClassified = utterance;
     }
-    return this.delivery.publishSpeakerAlerts(utterance);
+    return this.delivery.publishSpeakerAlerts(utterance, false, {
+      signal,
+      saveSignal: this.recoveries.get(utterance.sessionId)?.saveSignal,
+    });
   }
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {

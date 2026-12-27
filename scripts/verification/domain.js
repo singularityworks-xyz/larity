@@ -199,6 +199,47 @@ try {
     }),
     true
   );
+  const signal = {
+    key: `${sessionId}:undiscussed_agenda:meeting_end`,
+    category: "undiscussed_agenda",
+    delivered: false,
+  };
+  const forTurn = { ...utterance, utteranceId: "pending-review" };
+  const ack = { ...signal, delivered: true };
+  strictEqual(await journal.saveSignal(forTurn, "s1", ack), false);
+  strictEqual(
+    await analysisStore(first, sessionId).saveSignal(forTurn, "s1", signal),
+    false
+  );
+  strictEqual(
+    await journal.saveSignal({ ...forTurn, sessionId: "other" }, "s1", signal),
+    false
+  );
+  strictEqual(await journal.saveSignal(forTurn, "s1", signal), true);
+  strictEqual(await journal.saveSignal(forTurn, "s1", signal), true);
+  strictEqual(
+    await journal.saveSignal(forTurn, "s1", { ...ack, targetUserId: "other" }),
+    false
+  );
+  const settled = await Promise.all([
+    journal.saveSignal(forTurn, "s1", ack),
+    journal.saveSignal(forTurn, "s2", {
+      ...signal,
+      category: "missing_clarity",
+      key: `${sessionId}:missing_clarity:topic`,
+    }),
+    saveTurnAnalysis(second, sessionId, forTurn.utteranceId, delayed),
+  ]);
+  deepStrictEqual(settled, [true, true, true]);
+  strictEqual(
+    await saveTurnAnalysis(second, sessionId, forTurn.utteranceId, delayed),
+    true
+  );
+  strictEqual(await journal.saveSignal(forTurn, "s1", ack), true);
+  strictEqual(await journal.saveSignal(forTurn, "s1", signal), false);
+  console.log(
+    "Verified independent speaker receipts, concurrent writes and ownership"
+  );
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);
   const { endedAt, deleteBy } = await runtime();

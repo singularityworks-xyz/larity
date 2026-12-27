@@ -5,6 +5,7 @@ import {
   type Finding,
   missingDelivery,
   type Outcome,
+  type SpeakerSignal,
   sameDeliveryAudience,
 } from "./checkpoints";
 
@@ -41,7 +42,11 @@ function owner(row: ReviewRow) {
   }
 }
 
-function visible(row: ReviewRow, finding: Finding, userId: string) {
+function visible(
+  row: ReviewRow,
+  finding: Finding | SpeakerSignal,
+  userId: string
+) {
   if (!personalCategory(finding.category)) {
     return finding.targetUserId === undefined;
   }
@@ -68,11 +73,14 @@ export function reviewFindings(rows: ReviewRow[], userId: string) {
       incomplete = true;
       continue;
     }
-    const { state, outcome } = result.data;
+    const { state, outcome, signals } = result.data;
     if (
       state === "pending" ||
       state === "deferred" ||
       state === "unresolved" ||
+      Object.values(signals ?? {}).some(
+        (item) => !item.delivered && visible(row, item, userId)
+      ) ||
       outcome?.withdrawalPending ||
       missingDelivery(outcome)
     ) {

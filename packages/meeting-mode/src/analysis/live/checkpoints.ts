@@ -2,6 +2,7 @@ import { personalCategory } from "@larity/contracts/alerts";
 import {
   type Lease,
   readTurnAnalysis,
+  saveSpeakerSignal,
   saveTurnAnalysis,
 } from "@larity/db/meeting-runtime";
 import { z } from "zod";
@@ -21,6 +22,18 @@ const correction = z.object({
   utteranceId: z.string().min(1),
   claimIndex: address,
 });
+const speakerSignal = z.object({
+  key: z.string().min(1),
+  category: z.enum([
+    "tone_warning",
+    "client_disengagement",
+    "missing_clarity",
+    "undiscussed_agenda",
+  ]),
+  targetUserId: z.string().min(1).optional(),
+  delivered: z.boolean(),
+});
+export type SpeakerSignal = z.infer<typeof speakerSignal>;
 export const checkpointSchema = z.object({
   version: z.literal(1),
   state: z.enum([
@@ -32,6 +45,7 @@ export const checkpointSchema = z.object({
     "unresolved",
   ]),
   attempt: address,
+  signals: z.record(z.string().min(1), speakerSignal).optional(),
   reason: z.string().optional(),
   outcome: z
     .object({
@@ -59,6 +73,11 @@ export interface StoredAnalysis {
 export interface AnalysisStore {
   load: (pendingOnly?: boolean) => Promise<StoredAnalysis[]>;
   save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
+  saveSignal?: (
+    turn: Utterance,
+    id: string,
+    signal: SpeakerSignal
+  ) => Promise<boolean>;
 }
 
 export function deliveryReceipt(alert: Alert): Receipt | undefined {
@@ -146,6 +165,12 @@ const identity = z.object({
 // the generation of a later connection for the same session.
 export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
   return {
+    saveSignal: (turn, id, signal) => {
+      if (turn.sessionId !== sessionId) {
+        return Promise.resolve(false);
+      }
+      return saveSpeakerSignal(lease, sessionId, turn.utteranceId, id, signal);
+    },
     save: (turn, checkpoint) => {
       const { state, attempt, reason, outcome } = checkpoint;
       if (turn.sessionId !== sessionId || state === "pending") {

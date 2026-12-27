@@ -41,6 +41,7 @@ interface Options {
     candidates: ClaimReference[]
   ) => Promise<void>;
   delayMs?: number;
+  restoreSignal?: (key: string) => void;
   revisions: LiveRevisions;
   sessionId: string;
   signal: AbortSignal;
@@ -89,6 +90,10 @@ export class RecoverySession {
   private restored?: Promise<void>;
   readonly history: Utterance[] = [];
 
+  get saveSignal() {
+    return this.options.store.saveSignal;
+  }
+
   constructor(options: Options) {
     this.options = options;
     this.lane = new LiveRecovery({
@@ -130,6 +135,9 @@ export class RecoverySession {
         throw new Error("Unexpected transcript session");
       }
       this.options.revisions.restore(row);
+      for (const item of Object.values(row.checkpoint.signals ?? {})) {
+        this.options.restoreSignal?.(item.key);
+      }
     }
     this.history.push(...rows.slice(-48).map((r) => r.utterance));
     for (const { utterance, checkpoint } of rows) {

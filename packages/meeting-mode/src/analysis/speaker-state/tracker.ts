@@ -15,6 +15,8 @@ import type {
 } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 
+type TrackedAlert = SpeakerStateAlert & { key: string };
+
 export class SpeakerStateTracker {
   private readonly sessions = new Map<string, Map<string, SpeakerState>>();
   private readonly config: SpeakerStateTrackerConfig;
@@ -93,8 +95,8 @@ export class SpeakerStateTracker {
     topics: TopicState[],
     agendaItems: string[],
     isMeetingEnd: boolean
-  ): SpeakerStateAlert[] {
-    const alerts: SpeakerStateAlert[] = [];
+  ): TrackedAlert[] {
+    const alerts: TrackedAlert[] = [];
     const sessionStates = this.sessions.get(sessionId);
     if (!sessionStates) {
       return alerts;
@@ -117,13 +119,13 @@ export class SpeakerStateTracker {
   private collectSpeakerAlerts(
     sessionId: string,
     state: SpeakerState,
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[]
   ): void {
     const toneResult = analyzeToneTrajectory(state, this.config);
     if (toneResult.alert) {
       const dedupeKey = `${sessionId}:tone_warning:${state.speakerId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(toneResult.alert);
+        alerts.push({ ...toneResult.alert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
     }
@@ -132,9 +134,15 @@ export class SpeakerStateTracker {
     if (engagementResult.alert) {
       const dedupeKey = `${sessionId}:client_disengagement:${state.speakerId}:${engagementResult.level}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(engagementResult.alert);
+        alerts.push({ ...engagementResult.alert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
+    }
+  }
+
+  restoreAlert(sessionId: string, key: string) {
+    if (key.startsWith(`${sessionId}:`)) {
+      this.firedAlerts.add(key);
     }
   }
 
@@ -146,7 +154,7 @@ export class SpeakerStateTracker {
     sessionId: string,
     topics: TopicState[],
     utterance: Utterance,
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[]
   ): void {
     // Topics are stored in creation order. A renamed or revisited topic can
     // be anywhere in that list. Track the last known assignment in turn order.
@@ -189,7 +197,7 @@ export class SpeakerStateTracker {
     if (clarityAlert) {
       const dedupeKey = `${sessionId}:missing_clarity:${prevTopic.topicId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(clarityAlert);
+        alerts.push({ ...clarityAlert, key: dedupeKey });
         this.recordClarity(sessionId, prevTopic.topicId);
       }
     }
@@ -199,7 +207,7 @@ export class SpeakerStateTracker {
     sessionId: string,
     topics: TopicState[],
     agendaItems: string[],
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[]
   ): void {
     if (agendaItems.length === 0) {
       return;
@@ -214,7 +222,7 @@ export class SpeakerStateTracker {
     if (agendaAlert) {
       const dedupeKey = `${sessionId}:undiscussed_agenda:meeting_end`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(agendaAlert);
+        alerts.push({ ...agendaAlert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
     }

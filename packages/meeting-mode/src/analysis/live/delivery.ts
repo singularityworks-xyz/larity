@@ -13,6 +13,7 @@ import type { SpeakerStateTracker } from "../speaker-state/tracker";
 import type { SpeakerStateAlert } from "../speaker-state/types";
 import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
 import type { Tier4Response } from "../types";
+import type { AnalysisStore, SpeakerSignal } from "./checkpoints";
 import type { ClaimReference } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
 import { type LiveRevisions, replaces } from "./revisions";
@@ -24,6 +25,22 @@ interface DeliveryOptions {
   getTopics?: PipelineEngineDependencies["getTopics"];
   publisher?: Tier4AlertsPublisher;
   tracker: SpeakerStateTracker;
+}
+
+interface SpeakerDelivery {
+  saveSignal?: AnalysisStore["saveSignal"];
+  signal?: AbortSignal;
+}
+
+async function withRetry<T>(send: () => Promise<T>, signal?: AbortSignal) {
+  try {
+    return await send();
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+    return await send();
+  }
 }
 
 interface Correction {
@@ -154,8 +171,12 @@ export class AlertDelivery {
 
   async publishSpeakerAlerts(
     utterance: Utterance,
-    isMeetingEnd = false
+    isMeetingEnd = false,
+    { signal, saveSignal }: SpeakerDelivery = {}
   ): Promise<number> {
+    if (signal?.aborted) {
+      return 0;
+    }
     const alerts = this.options.tracker.checkAlerts(
       utterance.sessionId,
       utterance,
@@ -178,9 +199,44 @@ export class AlertDelivery {
           if (!alert) {
             return;
           }
-          await publisher.publish(utterance.sessionId, alert);
+          const notice: SpeakerSignal = {
+            key: ssAlert.key,
+            category: ssAlert.category,
+            delivered: false,
+            targetUserId: alert.targetUserId,
+          };
+          // A speaker notice may be produced after the paid decision has
+          // settled. Record it independently before the first publish.
+          if (
+            saveSignal &&
+            !(await withRetry(
+              () => saveSignal(utterance, alert.id, notice),
+              signal
+            ))
+          ) {
+            incrementCounter("pipeline.speaker_signal_fenced_total");
+            return;
+          }
+          if (signal?.aborted) {
+            return;
+          }
+          await withRetry(
+            () => publisher.publish(utterance.sessionId, alert),
+            signal
+          );
           published += 1;
+          if (
+            saveSignal &&
+            !(await withRetry(
+              () =>
+                saveSignal(utterance, alert.id, { ...notice, delivered: true }),
+              signal
+            ))
+          ) {
+            incrementCounter("pipeline.speaker_signal_fenced_total");
+          }
         } catch (error) {
+          incrementCounter("pipeline.speaker_signal_failed_total");
           log.warn(
             { err: error, utteranceId: utterance.utteranceId },
             "Speaker state alert publishing failed"

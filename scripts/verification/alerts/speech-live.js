@@ -484,7 +484,18 @@ async function finalize(sessionId, base) {
   const uniquePackets = new Set(
     report.events.map((e) => JSON.stringify([e.viewer, e.type, e.id]))
   );
+  report.unconfirmedSignals = runtime.turns.reduce(
+    (sum, t) =>
+      sum +
+      Object.values(t.analysis?.signals ?? {}).filter((x) => !x.delivered)
+        .length,
+    0
+  );
   report.integrity = {
+    speakerSignals:
+      report.unconfirmedSignals === 0 &&
+      !report.counters["pipeline.speaker_signal_failed_total"] &&
+      !report.counters["pipeline.speaker_signal_fenced_total"],
     receipts:
       env.LIVE_ALERT_MODE !== "grouped" ||
       (receipts === uniquePackets.size &&

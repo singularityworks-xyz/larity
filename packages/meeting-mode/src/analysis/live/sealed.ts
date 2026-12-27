@@ -161,7 +161,7 @@ export async function settleAnalysis({
     if (!(await save(row.utterance, next))) {
       throw new Error("Summary ownership changed");
     }
-    row.checkpoint = next;
+    row.checkpoint = { ...next, signals: row.checkpoint.signals };
   }
 
   async function evaluate(row: StoredAnalysis) {
@@ -258,7 +258,11 @@ export async function settleAnalysis({
   return {
     ...usage,
     pending: rows.filter(unfinished).length,
-    unresolved: rows.filter((r) => r.checkpoint.state === "unresolved").length,
+    unresolved: rows.filter(
+      ({ checkpoint }) =>
+        checkpoint.state === "unresolved" ||
+        Object.values(checkpoint.signals ?? {}).some((s) => !s.delivered)
+    ).length,
     revisions: Array.from(edits.values()),
   };
 }
