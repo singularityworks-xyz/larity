@@ -53,3 +53,19 @@ export function reportsDifferentPeriods(prior: string, current: string) {
     !repudiation.test(current)
   );
 }
+
+const sharedUnderstanding =
+  /^(?:(?:that|this|it)(?: is|['’]s)|(?:your|their|our|the|that|this|[\p{L}-]+['’]s) (?:reasoning|explanation|interpretation|reading|take) (?:is|matches)) (?:my ){1,2}(?:understanding|interpretation|reading|take)(?: (?:too|as well|also|exactly))?[.!]?$/iu;
+const contraryPosition =
+  /\b(?:no|not|disagree\w*|reject\w*|disput\w*|oppose\w*|incorrect|wrong|false|different|incompatible|\w+n['’]t)\b/iu;
+
+// A short restatement of agreement has no independent change of terms.
+// Keep the model's judgment if a prior commitment or denial is at stake.
+export function confirmsUnderstanding(prior: string, current: string) {
+  return (
+    sharedUnderstanding.test(current.trim()) &&
+    !repudiation.test(prior) &&
+    !activeAgreement.test(prior) &&
+    !contraryPosition.test(prior)
+  );
+}

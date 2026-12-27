@@ -969,6 +969,47 @@ describe("effective periods in raw contradiction evidence", () => {
       }
     }
   });
+  test("a statement of shared understanding does not reverse an earlier factual explanation", async () => {
+    const prior =
+      "We report both conversion and retention as quarterly metrics.";
+    for (const current of [
+      "That is my understanding too.",
+      "That's my reading as well.",
+      "Their explanation matches my understanding.",
+      "Alex’s reasoning is my my understanding as well.",
+    ]) {
+      for (const external of [true, false]) {
+        const result = await evaluate(prior, current, external);
+        expect(result.responses).toEqual([]);
+        expect(result.incomplete).not.toBe(true);
+      }
+    }
+  });
+
+  test("a change of position or a concrete condition still receives review", async () => {
+    for (const [prior, current] of [
+      ["I reject that interpretation.", "That is my understanding too."],
+      ["That was never my understanding.", "That’s my understanding."],
+      ["Only a fixed fee was acceptable.", "That is not my understanding."],
+      ["We agreed to the lower fee.", "That is my understanding too."],
+      [
+        "We need access in August.",
+        "My understanding is we can wait until October.",
+      ],
+      [
+        "We deliver in July.",
+        "That is my understanding only if we ship in September.",
+      ],
+      [
+        "We can only offer a fixed rate.",
+        "That is my understanding, but I need a variable rate.",
+      ],
+    ] as const) {
+      expect((await evaluate(prior, current)).response?.alertType).toBe(
+        "client_backtrack"
+      );
+    }
+  });
   test("a new statement can still violate an active agreement or deny a prior fact", async () => {
     for (const [old, current] of [
       [

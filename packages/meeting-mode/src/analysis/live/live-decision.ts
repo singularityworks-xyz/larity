@@ -25,7 +25,12 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
-import { type ClaimSpan, claimSpans, reportsDifferentPeriods } from "./claims";
+import {
+  type ClaimSpan,
+  claimSpans,
+  confirmsUnderstanding,
+  reportsDifferentPeriods,
+} from "./claims";
 import { DecisionRequests } from "./decision-requests";
 import { recentEvidence } from "./evidence";
 import { type FollowUp, followUpCandidate } from "./follow-up";
@@ -398,6 +403,33 @@ function singlePrompt(
       ].join("\n\n");
 }
 
+function compatibleStatements(
+  kind: Tier4AlertKind,
+  source: Evidence,
+  claim: string,
+  utterance: string
+) {
+  if (
+    !(
+      source.id.startsWith("utterance:") &&
+      (kind === "client_backtrack" ||
+        kind === "self_contradiction" ||
+        kind === "team_inconsistency")
+    )
+  ) {
+    return false;
+  }
+  if (reportsDifferentPeriods(source.text, claim)) {
+    incrementCounter("pipeline.live_historical_comparisons_total");
+    return true;
+  }
+  if (confirmsUnderstanding(source.text, utterance)) {
+    incrementCounter("pipeline.live_agreements_total");
+    return true;
+  }
+  return false;
+}
+
 function buildRisk(
   context: Tier4Context,
   evidence: Evidence[],
@@ -475,13 +507,8 @@ function buildRisk(
   );
   if (
     response &&
-    source.id.startsWith("utterance:") &&
-    (kind === "client_backtrack" ||
-      kind === "self_contradiction" ||
-      kind === "team_inconsistency") &&
-    reportsDifferentPeriods(source.text, span.text)
+    compatibleStatements(kind, source, span.text, context.utterance)
   ) {
-    incrementCounter("pipeline.live_historical_comparisons_total");
     return { ...response, shouldSurface: false };
   }
   return response
