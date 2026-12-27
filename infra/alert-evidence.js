@@ -161,6 +161,14 @@ function verifyAudience(row, turns, viewers, interval) {
   return audiences;
 }
 
+// Audio sample offsets and display clocks can round a millisecond apart.
+// The labeled risk may end earlier. Its timestamp still starts the latency clock.
+function afterFinal(time, turn) {
+  return (
+    Number.isFinite(time) && time >= turn.startMs && time + 1 >= turn.endMs
+  );
+}
+
 function displays(row, turns, viewers, warnings, duration, audiences) {
   for (const render of row.renders) {
     const turn = turns.get(render.turnId);
@@ -174,10 +182,8 @@ function displays(row, turns, viewers, warnings, duration, audiences) {
     );
     assert(nonblank(render.id));
     assert(
-      Number.isFinite(render.renderedMs) &&
-        render.renderedMs >= turn.startMs &&
-        render.renderedMs <= duration,
-      "Display outside meeting"
+      afterFinal(render.renderedMs, turn) && render.renderedMs <= duration,
+      "Display before final trigger or outside meeting"
     );
     const key = identity(render, turn, viewers);
     const audience = audiences.get(key);
@@ -244,7 +250,7 @@ function corrections(row, turns, warnings, interval) {
     const warning = warnings.get(removal.id);
     const time = removal.withdrawnMs;
     assert(
-      Number.isFinite(time) &&
+      afterFinal(time, turns.get(label.turnId)) &&
         time >= label.speechEndMs &&
         time >= warning.active.get(removal.recipient) &&
         time <= interval.duration,

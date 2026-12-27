@@ -777,3 +777,43 @@ test("a malformed category cannot disguise a private display as a shared event",
   expect(scoreLive(samples).eligible).toBe(true);
   expect(() => admit(report)).toThrow();
 });
+
+test("a display cannot precede its final trigger turn even when the risk phrase ended earlier", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.turns[0].endMs = 5100;
+  expect(row.expected[0].speechEndMs).toBe(3000);
+  expect(row.renders[0].renderedMs).toBe(4400);
+  expect(() => admit(report)).toThrow();
+});
+
+test("a withdrawal cannot precede its final correction turn", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.turns.at(-1).endMs = 10_000;
+  expect(row.expectedWithdrawals[0].speechEndMs).toBe(9000);
+  expect(row.withdrawals[0].withdrawnMs).toBe(9400);
+  expect(() => admit(report)).toThrow();
+});
+
+test("allow source rounding and concurrent speech on another turn without moving the cue clock", () => {
+  const report = simulatedProofForTests();
+  const { samples } = report.languages.en.rooms[0];
+  const row = samples[0];
+  row.turns[0].endMs = 4400.5;
+  row.turns.at(-1).endMs = 9400.5;
+  row.turns.push({
+    id: "other",
+    speakerId: "teammate",
+    channel: 1,
+    startMs: 2000,
+    endMs: 10_000,
+    state: "complete",
+  });
+  row.evaluations++;
+  row.accounted++;
+  expect(admit(report)).toContain("capacity=5");
+  expect(scoreLive(samples).issues.p95).toBe(1400);
+  row.renders[0].renderedMs = 5000;
+  expect(() => admit(report)).toThrow();
+});
