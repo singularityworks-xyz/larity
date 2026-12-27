@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { incrementCounter } from "../metrics";
-import { shouldTier4Respond } from "../tiers/tier4/tier4-alert";
+import {
+  getCategoryThreshold,
+  shouldTier4Respond,
+} from "../tiers/tier4/tier4-alert";
 import type { ReviewedRisk, Tier4Response } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import type { ClaimReference } from "./claim-index";
@@ -132,7 +135,15 @@ export function distinctRisks(valid: Tier4Response[]) {
       response.evidenceId,
     ]);
     const prior = distinct.get(key);
-    if (!prior || response.confidence > prior.confidence) {
+    // Continuation pages can classify the same rule twice. Prefer the
+    // narrower audience before comparing model confidence.
+    const preferred =
+      prior?.guardrail &&
+      response.guardrail &&
+      prior.routing !== response.routing
+        ? response.routing === "personal"
+        : !prior || response.confidence > prior.confidence;
+    if (preferred) {
       distinct.set(key, response);
     }
   }
@@ -147,6 +158,26 @@ export function distinctRisks(valid: Tier4Response[]) {
           other.alertType === response.alertType
       )
   );
+}
+
+function privateRuleCitations(
+  decisions: ReturnType<typeof riskSchema.safeParse>[]
+) {
+  const citations = new Set<string>();
+  for (const item of decisions) {
+    if (!item.success) {
+      continue;
+    }
+    const { claim, ref, kind, confidence } = item.data;
+    if (
+      ref > 0 &&
+      (kind === "risky_commitment" || kind === "tone_warning") &&
+      confidence >= getCategoryThreshold(kind)
+    ) {
+      citations.add(`${claim}:${ref}`);
+    }
+  }
+  return citations;
 }
 
 export function readBatch(
@@ -170,8 +201,11 @@ export function readBatch(
   let uncertain = false;
   const reviewed: ReviewedRisk[] = [];
   const valid: Tier4Response[] = [];
-  for (const candidate of risks.slice(0, MAX_LIVE_RISKS)) {
-    const decision = riskSchema.safeParse(candidate);
+  const decisions = risks
+    .slice(0, MAX_LIVE_RISKS)
+    .map((candidate) => riskSchema.safeParse(candidate));
+  const privateRefs = privateRuleCitations(decisions);
+  for (const decision of decisions) {
     const response = decision.success ? build(decision.data) : null;
     if (!(decision.success && response)) {
       incrementCounter("pipeline.live_invalid_candidate_total");
@@ -182,6 +216,15 @@ export function readBatch(
     reviewed.push({ claim, kind, ref });
     if (!shouldTier4Respond(response)) {
       uncertain = true;
+      continue;
+    }
+    // An absent private recipient rejects the private response above.
+    // A generic duplicate must not fall back to sharing that exact claim.
+    if (
+      response.guardrail &&
+      response.routing !== "personal" &&
+      privateRefs.has(`${claim}:${ref}`)
+    ) {
       continue;
     }
     valid.push(response);

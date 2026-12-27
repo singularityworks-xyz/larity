@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Tier4Context } from "../types";
 import { buildDecisionAlert, LiveDecisionAnalyzer } from "./live-decision";
 import { reviewDecision } from "./review-decision";
+import { distinctRisks } from "./risk-batch";
 
 function context(): Tier4Context {
   const speaker = {
@@ -600,6 +601,41 @@ describe("automatic guardrail categories", () => {
       alertType: "policy_violation",
       routing: "shared",
     });
+  });
+  test("a duplicate policy label cannot widen a private rule, even without a recipient", async () => {
+    const terms = {
+      text: "We guarantee delivery tomorrow. Give the hotel an 18% discount.",
+      description: "Firm delivery dates require prior approval.",
+    };
+    const generic = { ...custom, confidence: 0.99 };
+    const privateRisk = { ...builtIn, ref: 1 };
+    const genericPage = await evaluate(
+      [generic, { ...privateRisk, confidence: 0.1 }],
+      false,
+      terms
+    );
+    const privatePage = await evaluate([privateRisk], false, terms);
+    expect(genericPage.response?.routing).toBe("shared");
+    const acrossPages = distinctRisks([
+      ...(genericPage.responses ?? []),
+      ...(privatePage.responses ?? []),
+    ]);
+    expect(acrossPages.map((r) => r.routing)).toEqual(["personal"]);
+    for (const risks of [
+      [generic, privateRisk],
+      [privateRisk, generic],
+    ]) {
+      const result = await evaluate([...risks, discount], false, terms);
+      expect(result.responses?.map((r) => r.routing)).toEqual([
+        "personal",
+        "shared",
+      ]);
+      const anonymous = await evaluate([...risks, discount], true, terms);
+      expect(anonymous.incomplete).toBe(true);
+      expect(anonymous.responses?.map((r) => r.guardrail?.id)).toEqual([
+        "price",
+      ]);
+    }
   });
   test("never publishes the private rule to teammates if identity is unavailable", async () => {
     expect(
