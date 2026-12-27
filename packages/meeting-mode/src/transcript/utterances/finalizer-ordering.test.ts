@@ -192,3 +192,60 @@ test("only a contiguous same-channel speaker can extend a price correction", () 
   expect(endpointWindow("This is complete, but", 4)).toBeGreaterThan(0);
   expect(endpointWindow(turn.text, 3)).toBeGreaterThan(0);
 });
+
+test("a standalone repair cue waits for its corrected value across provider finals", async () => {
+  const texts: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  f.onUtterancePublished((turn) => {
+    texts.push(turn.text);
+    return Promise.resolve();
+  });
+  const now = Date.now() - 6000;
+  await f.process(makeFinal(0, "Take 18% off.", now));
+  await f.process({ ...makeFinal(0, "Sorry.", now + 1000), start: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await f.process({ ...makeFinal(0, "I meant 8%.", now + 2000), start: 2 });
+  await f.closeSession("test-session");
+  expect(texts).toEqual(["Take 18% off. Sorry. I meant 8%."]);
+});
+
+test("a repair without its value can continue only on the same voice and channel", () => {
+  const turn = {
+    channel: 0,
+    sessionId: "test-session",
+    confidenceScore: 1,
+    duration: 1,
+    mergedCount: 1,
+    speaker: createUnidentifiedSpeaker(0),
+    startOffset: 0,
+    text: "Ship on Thursday. Sorry, I meant.",
+    timestamp: 10,
+    utteranceId: "a",
+    wordCount: 6,
+  };
+  const partial = {
+    ...makeFinal(0, "Friday", 1100),
+    isFinal: false,
+    start: 1.1,
+  };
+  expect(continuesPending(turn, partial)).toBe(true);
+  expect(continuesPending(turn, { ...partial, channel: 1 })).toBe(false);
+  expect(continuesPending(turn, { ...partial, diarizationIndex: 1 })).toBe(
+    false
+  );
+  expect(continuesPending(turn, { ...partial, start: 4 })).toBe(false);
+  expect(endpointWindow(turn.text, 6)).toBeGreaterThan(0);
+  expect(endpointWindow("Correction.", 1)).toBeGreaterThan(0);
+  expect(endpointWindow("I meant Friday.", 3)).toBe(0);
+  expect(endpointWindow("Sorry, I meant 8%.", 4)).toBe(0);
+  expect(endpointWindow("I'm sorry.", 2)).toBe(0);
+});

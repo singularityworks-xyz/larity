@@ -8,16 +8,19 @@ const promiseFragment =
 const amount = /(?:%|\bper\s*cent\b|[$₹€£]\s*\d)/iu;
 export const repair =
   /^(?:sorry\b|actually\b|correction\b|i mean(?:t)?\b|no[, ]+wait\b|mera matlab\b|मेरा मतलब)/iu;
+// A provider can finalize the cue separately from the corrected value.
+const unfinishedRepair =
+  /(?:^|[.,;:!।]\s+)(?:sorry(?:,? i mean(?:t)?)?|actually|correction|i mean(?:t)?|no[, ]+wait|mera matlab|मेरा मतलब)[.!।]?$/iu;
 const terminal = /[.!?।]$/u;
 export const maxWindowMs = 8000;
 
 export function endpointWindow(text: string, words: number) {
   const raw = text.trim();
+  if (unfinishedRepair.test(raw) || openClause.test(raw)) {
+    return 1600;
+  }
   if (repair.test(raw) && terminal.test(raw)) {
     return 0;
-  }
-  if (openClause.test(raw)) {
-    return 1600;
   }
   if (words <= 12 && amount.test(raw)) {
     return 1350;
@@ -42,6 +45,7 @@ export function continuesPending(turn: Utterance, result: SttResult) {
   }
   return (
     repair.test(result.transcript.trim()) ||
+    unfinishedRepair.test(turn.text) ||
     openClause.test(turn.text.replace(terminal, ""))
   );
 }
