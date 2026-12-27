@@ -200,6 +200,7 @@ class ManualSocket {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onopen: (() => void) | null = null;
   readyState = ManualSocket.CONNECTING;
+  bufferedAmount = 0;
   readonly sent: unknown[] = [];
   readonly url: string;
 
@@ -549,4 +550,50 @@ test("an interrupted host gets eight quick retry opportunities while the server 
   expect(waits.every((d) => d >= 1000)).toBe(true);
   expect(retrySchedule("participant", true)[4]).toBeGreaterThanOrEqual(16_000);
   expect(retrySchedule("host", false)[4]).toBeGreaterThanOrEqual(16_000);
+});
+
+test("a reconnect receipt prunes already stored replay while a congested socket cannot send", async () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({ wsBaseUrl: "ws://localhost:9001" });
+  client.connect("one");
+  try {
+    const first = manualSockets[0];
+    first?.open();
+    for (const tag of [0, 1]) {
+      for (let i = 0; i < 128; i++) {
+        client.handleRawAudioFrame(frameAt(i, tag), "one");
+      }
+    }
+    first?.onclose?.({ code: 1006 });
+    client.handleRawAudioFrame(frameAt(128, 0), "one");
+    client.connect("one");
+    const second = manualSockets[1];
+    if (!second) {
+      throw new Error("Missing reconnected socket");
+    }
+    second.bufferedAmount = 100_000;
+    second.open();
+    expect(second.sent).toHaveLength(0);
+    confirm(second, 128, 0);
+    confirm(second, 128, 1);
+    // An out-of-bounds cursor cannot drop newly captured, unsent audio.
+    confirm(second, 129, 0);
+    second.bufferedAmount = 0;
+    const drain = client.drain(100);
+    const replay = second.sent.filter(
+      (f): f is Uint8Array => f instanceof Uint8Array
+    );
+    confirm(second, 129, 0);
+    expect(await drain).toBe(true);
+    expect(replay).toHaveLength(1);
+    const saved = replay[0];
+    if (!saved) {
+      throw new Error("Expected one new audio packet");
+    }
+    expect(
+      new DataView(saved.buffer, saved.byteOffset).getUint32(9, true)
+    ).toBe(128);
+  } finally {
+    client.disconnect();
+  }
 });

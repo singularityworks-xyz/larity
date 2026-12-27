@@ -7,6 +7,7 @@ import {
 
 interface Frame {
   data: Uint8Array;
+  transmitted?: boolean;
   ts: number;
 }
 
@@ -69,6 +70,7 @@ export class RecordingBuffer {
     if (frame.data.byteLength !== frameBytes + headerBytes) {
       return;
     }
+    frame.transmitted = true;
     this.sent.push(frame);
     if (this.sent.length <= this.limit) {
       return;
@@ -88,14 +90,20 @@ export class RecordingBuffer {
     if (next >= this.evicted[channel]) {
       this.evicted[channel] = 0;
     }
+    // On reconnect the durable cursor can arrive before the socket drains.
+    // A cumulative receipt can clear old sends, never a fresh pending frame.
+    this.dropRecorded(this.sent, channel, next);
+    this.dropRecorded(this.pending, channel, next);
+  }
+  private dropRecorded(queue: Frame[], channel: Channel, next: number) {
     let kept = 0;
-    for (const frame of this.sent) {
-      const packet = decodeAudio(frame.data);
+    for (const frame of queue) {
+      const packet = frame.transmitted ? decodeAudio(frame.data) : undefined;
       if (packet?.channel === channel && packet.sequence < next) {
         continue;
       }
-      this.sent[kept++] = frame;
+      queue[kept++] = frame;
     }
-    this.sent.length = kept;
+    queue.length = kept;
   }
 }
