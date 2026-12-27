@@ -58,6 +58,7 @@ export function readSpeakerMappings(raw: unknown, members: readonly Member[]) {
     const index = numericIndex.test(key) ? Number(key) : remoteIndex(key);
     if (
       index === null ||
+      index === 1999 ||
       (String(index) !== key && Object.hasOwn(raw, String(index)))
     ) {
       continue;

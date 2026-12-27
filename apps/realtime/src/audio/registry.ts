@@ -4,6 +4,7 @@ import {
   drainMeeting,
   type Lease,
   renewOwnership,
+  reservedRemoteSpeakers,
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 import { createS3Client, getS3Config } from "@larity/infra/s3";
@@ -173,6 +174,12 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
     active.set(id, item);
     if (recovery || lease.generation > 2) {
       try {
+        if (!recovery && recording.state !== "DRAINING") {
+          sessionManager.reserveRemoteSpeakers(
+            id,
+            await reservedRemoteSpeakers(lease, id)
+          );
+        }
         await resumeLiveAnalysis(id);
       } catch (error) {
         lost(id, item, error);

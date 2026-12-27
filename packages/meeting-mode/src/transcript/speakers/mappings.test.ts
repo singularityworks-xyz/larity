@@ -7,6 +7,23 @@ const members = [
   { id: "m2", name: "Kai Reyes" },
 ];
 
+test("the fallback system speaker never binds to one person, even during teammate activity", () => {
+  const id = new SpeakerIdentifier("s");
+  const now = Date.now();
+  id.registerTeamMember("member", "Taylor", "participant");
+  id.processVadSignal({
+    sessionId: "s",
+    userId: "member",
+    role: "participant",
+    type: "vad_speaking",
+    clientSendTs: now,
+    serverReceiveTs: now,
+  });
+  id.processSttPartial(1999, now);
+  expect(id.identifySpeakerForFinal(1999, now).userId).toBeUndefined();
+  expect(id.getSpeakerMapping(1999)).toBeUndefined();
+});
+
 test("legacy UI keys and numeric confirmations restore a real remote speaker without implying team access", () => {
   const map = readSpeakerMappings({ spk_1003: "m1", "1001": "m2" }, members);
   expect(map.size).toBe(2);

@@ -6,6 +6,7 @@ export const WS_AUDIO_TAG_SYS = 1;
 export interface DualChannelSession {
   close: () => Promise<void>;
   preconnect: () => void;
+  reserveRemoteSpeakers: (count: number) => void;
   sendAudio: (audioBuffer: Buffer, sequence?: number) => void;
   setAudioStreamStart: (serverAudioStartTs: number) => void;
 }
@@ -17,6 +18,7 @@ export function createDualChannelSession(
   const sys = new DeepgramConnection(sessionId, WS_AUDIO_TAG_SYS);
 
   return {
+    reserveRemoteSpeakers: (count: number) => sys.reserveSpeakers(count),
     preconnect(): void {
       mic.preconnect();
       sys.preconnect();

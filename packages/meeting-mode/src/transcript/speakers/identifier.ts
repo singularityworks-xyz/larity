@@ -110,6 +110,9 @@ export class SpeakerIdentifier {
   }
 
   changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
+    if (speakerId === "spk_1999") {
+      return;
+    }
     const mapping = this.speakerMappings.get(speakerId);
     if (mapping) {
       if (mapping.clientMemberId && role === "TEAM") {
@@ -169,6 +172,9 @@ export class SpeakerIdentifier {
 
   hydrate(mappings: Map<number, SpeakerMapping>): void {
     for (const [index, mapping] of mappings) {
+      if (index === 1999) {
+        continue;
+      }
       const speakerId = mapping.speaker.speakerId;
       this.indexToSpeakerId.set(index, speakerId);
       this.speakerMappings.set(speakerId, mapping);
@@ -275,6 +281,9 @@ export class SpeakerIdentifier {
     diarizationIndex: number,
     utteranceTimestamp: number
   ): SpeakerIdentity {
+    if (diarizationIndex === 1999) {
+      return createUnidentifiedSpeaker(1999);
+    }
     const existingSpeakerId = this.indexToSpeakerId.get(diarizationIndex);
     if (existingSpeakerId) {
       const mapping = this.speakerMappings.get(existingSpeakerId);
@@ -362,6 +371,9 @@ export class SpeakerIdentifier {
     utteranceTimestamp: number,
     options: { useConfirmation: boolean }
   ): string | undefined {
+    if (diarizationIndex === 1999) {
+      return;
+    }
     let speakingMembers = this.getActiveMembersAt(utteranceTimestamp);
 
     speakingMembers = speakingMembers.filter((userId) => {

@@ -107,6 +107,34 @@ async function acquire(
   });
 }
 
+// Only used on takeover. Reserve earlier labels even if the speaker was
+// never named, or the mapping predates the current sidebar format.
+export async function reservedRemoteSpeakers(
+  lease: Lease,
+  sessionId: string
+): Promise<number> {
+  const [row] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COALESCE((
+      SELECT max(slot::int)-999 FROM (
+        SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(t.speaker->'diarizationIndices')='array'
+          THEN t.speaker->'diarizationIndices' ELSE '[]'::jsonb END) AS slot
+        FROM canonical_turns t WHERE t."meetingId"=r."meetingId" AND t.channel=1
+        UNION ALL
+        SELECT regexp_replace(key, '^spk_', '') FROM jsonb_object_keys(
+          CASE WHEN jsonb_typeof(m."speakerMappings")='object'
+          THEN m."speakerMappings" ELSE '{}'::jsonb END) AS key
+      ) slots WHERE slot ~ '^1[0-9]{3}$' AND slot <> '1999'
+    ),0)::int AS count
+    FROM meeting_runtimes r JOIN meetings m ON m.id=r."meetingId"
+    WHERE ${owned(lease)} AND r."sessionId"=${sessionId} AND r.state='LIVE'`;
+  if (!row) {
+    throw new Error(
+      "Cannot restore speakers without the current meeting lease"
+    );
+  }
+  return row.count;
+}
+
 export async function renewOwnership(lease: Lease) {
   const [row] = await prisma.$queryRaw<
     { state: "LIVE" | "DRAINING" }[]

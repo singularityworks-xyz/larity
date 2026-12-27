@@ -7,6 +7,7 @@ const log = createSttLogger("session-manager");
 interface SessionConnection {
   close(): void | Promise<void>;
   preconnect?(): void;
+  reserveRemoteSpeakers?(count: number): void;
   sendAudio(audioBuffer: Buffer, sequence?: number): void;
   setAudioStreamStart(serverAudioStartTs: number): void;
 }
@@ -45,6 +46,14 @@ export class SessionManager {
     );
 
     return true;
+  }
+
+  reserveRemoteSpeakers(sessionId: string, count: number) {
+    const connection = this.connections.get(sessionId);
+    if (!connection?.reserveRemoteSpeakers) {
+      throw new Error("Cannot reserve remote speakers");
+    }
+    connection.reserveRemoteSpeakers(count);
   }
 
   connectSession(sessionId: string): void {

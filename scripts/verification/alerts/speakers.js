@@ -4,6 +4,7 @@ import {
   claimMeeting,
   drainMeeting,
   recordSegment,
+  reservedRemoteSpeakers,
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 import { confirmContact } from "../../../apps/control/src/features/meetings/speaker-confirmation";
@@ -105,6 +106,17 @@ export async function verifySpeakers(client) {
   assert(confirmed.every((r) => r?.sessionId === sessionId));
   assert.equal((await confirm({ index: "1000" }))?.sessionId, sessionId);
   const mappings = await currentMappings(sessionId);
+  assert.equal(await reservedRemoteSpeakers(lease, sessionId), 3);
+  await assert.rejects(
+    reservedRemoteSpeakers({ ...lease, orgId: "wrong" }, sessionId)
+  );
+  await assert.rejects(
+    reservedRemoteSpeakers(
+      { ...lease, generation: lease.generation + 1 },
+      sessionId
+    )
+  );
+  await assert.rejects(reservedRemoteSpeakers(lease, "other"));
   assert.equal(mappings.size, 2);
   assert.equal(mappings.get(1000)?.speaker.name, "Alice Jones");
   assert.equal(mappings.get(1001)?.speaker.name, "Sasha Ryan");

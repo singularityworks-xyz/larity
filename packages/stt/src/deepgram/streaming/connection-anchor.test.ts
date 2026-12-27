@@ -255,4 +255,62 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     expect(speechTs).toBeGreaterThan(Date.now() - 10_000);
     expect(speechTs).toBeLessThan(Date.now() + 10_000);
   });
+
+  test("a replacement owner starts after locally reserved speakers and never wraps at 1999", async () => {
+    const conn = new DeepgramConnection("test-session", 1);
+    conn.reserveSpeakers(998);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    for (const raw of [0, 1, 2, 0]) {
+      socket.emit("message", {
+        ...finalResult(0),
+        channel: {
+          alternatives: [
+            {
+              transcript: "hello",
+              words: [{ word: "hello", speaker: raw, start: 0, end: 0.25 }],
+            },
+          ],
+        },
+      });
+    }
+    await tick(5);
+    expect(published.map((p) => p.result.diarizationIndex)).toEqual([
+      1998, 1999, 1999, 1998,
+    ]);
+  });
+  test("a new provider stream cannot reuse a named voice number", async () => {
+    const conn = new DeepgramConnection("test-session", 1);
+    const say = (raw: number) => ({
+      ...finalResult(0),
+      channel: {
+        alternatives: [
+          {
+            transcript: "hello",
+            words: [{ word: "hello", speaker: raw, start: 0, end: 0.25 }],
+          },
+        ],
+      },
+    });
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const first = createdSockets[0] as ManualLiveSocket;
+    first.emit("open");
+    first.emit("message", say(0));
+    first.emit("message", say(3));
+    first.emit("close", { code: 1006 });
+    await tick(260);
+    const second = createdSockets[1] as ManualLiveSocket;
+    second.emit("open");
+    second.emit("message", { ...say(0), is_final: false });
+    second.emit("message", say(0));
+    second.emit("message", say(999));
+    second.emit("message", say(10_000));
+    await tick(5);
+    expect(published.map((p) => p.result.diarizationIndex)).toEqual([
+      1000, 1003, 1004, 1004, 1999, 1999,
+    ]);
+  });
 });

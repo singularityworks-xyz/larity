@@ -124,6 +124,20 @@ export class DeepgramConnection {
   private connectionGeneration = 0;
 
   private cue?: CueEndpoint;
+  private speakerBase = 0;
+  private nextSpeaker = 0;
+
+  reserveSpeakers(count: number) {
+    if (
+      this.hasOpened ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > 999
+    ) {
+      throw new Error("Invalid initial diarization offset");
+    }
+    this.nextSpeaker = Math.max(this.nextSpeaker, count);
+  }
 
   constructor(
     sessionId: string,
@@ -240,6 +254,9 @@ export class DeepgramConnection {
         this.anchorRebased = true;
       }
       this.hasOpened = true;
+      // A reconnect gives the provider a new clustering space. Even a
+      // partial on this socket must never adopt a previous speaker's name.
+      this.speakerBase = this.nextSpeaker;
       this.genAnchorMs = 0;
       this.samples = new SampleClock();
       if (this.cue) {
@@ -555,10 +572,7 @@ export class DeepgramConnection {
     const turns = speakerTurns(alternative, start, duration);
     const deliveries: Promise<void>[] = [];
     for (const [i, turn] of turns.entries()) {
-      const diarizationIndex =
-        turn.speaker < 0
-          ? this.logicalChannel * 1000 + 999
-          : this.logicalChannel * 1000 + turn.speaker;
+      const diarizationIndex = this.voiceIndex(turn.speaker);
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
       }
@@ -673,8 +687,17 @@ export class DeepgramConnection {
    * (1000-1999) speaker indices.
    */
   private computeDiarizationIndex(alternative: TranscriptAlternative): number {
-    const raw = alternative.words?.[0]?.speaker ?? -1;
-    return this.logicalChannel * 1000 + (raw >= 0 ? raw : 999);
+    return this.voiceIndex(alternative.words?.[0]?.speaker ?? -1);
+  }
+
+  private voiceIndex(raw: number) {
+    const index = this.speakerBase + raw;
+    const channel = this.logicalChannel * 1000;
+    if (!Number.isInteger(raw) || raw < 0 || index >= 999) {
+      return channel + 999;
+    }
+    this.nextSpeaker = Math.max(this.nextSpeaker, index + 1);
+    return channel + index;
   }
 
   private async reconnect(): Promise<void> {
