@@ -1,9 +1,12 @@
-import { remoteIndex } from "@larity/contracts/speakers";
+import { remoteIndex, speakerRoleChange } from "@larity/contracts/speakers";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { TTL } from "@larity/db/redis/ttl";
 import type { SessionEndEvent, SttResult } from "@larity/stt";
-import { subscribeLocalEvents } from "@larity/stt/local-events";
+import {
+  publishLocalEvent,
+  subscribeLocalEvents,
+} from "@larity/stt/local-events";
 import type Redis from "ioredis";
 import { z } from "zod";
 import type { MeetingPipelineEngine } from "../analysis/engine";
@@ -23,6 +26,7 @@ import {
   PARTICIPANT_JOIN,
   participantRoleChangeChannel,
   SESSION_END,
+  speakerChannel,
 } from "./channels";
 
 const log = createMeetingModeLogger("subscriber");
@@ -373,11 +377,23 @@ async function handleParticipantRoleChange(channel: string, message: string) {
         return;
       }
       change.apply();
-      await finalizer.processRetroactiveRoleChange(
+      const speakers = change.mappings.map((m) => m.speaker);
+      // An idle speaker may no longer have a turn in the recent buffer.
+      // Keep the roster independent of whether a transcript is republished.
+      const notice = speakerRoleChange.safeParse({
+        type: "participant_role_changed",
         sessionId,
-        speakerId,
-        change.mappings.map((m) => m.speaker)
-      );
+        previousId: speakerId,
+        speakers,
+      });
+      await Promise.all([
+        finalizer.processRetroactiveRoleChange(sessionId, speakerId, speakers),
+        notice.success &&
+          publishLocalEvent(
+            speakerChannel(sessionId),
+            JSON.stringify(notice.data)
+          ),
+      ]);
     })
     .catch((error) =>
       log.error(

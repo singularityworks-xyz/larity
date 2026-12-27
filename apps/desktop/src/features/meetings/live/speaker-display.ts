@@ -1,5 +1,10 @@
-import { remoteIndex, speakerLabel } from "@larity/contracts/speakers";
+import {
+  remoteIndex,
+  speakerLabel,
+  speakerRoleChange,
+} from "@larity/contracts/speakers";
 import type { MeetingAlert } from "../alerts/types";
+import { mapSpeakerToParticipant } from "./mappers";
 import type { LiveParticipant } from "./types";
 
 export interface IdentityGuess {
@@ -93,4 +98,59 @@ export function unidentifiedReminder(input: {
     confidence: 1,
     triggerTier: 1,
   };
+}
+
+export function readRoleChange(
+  data: unknown,
+  sessionId: string,
+  viewerId?: string
+) {
+  const result = speakerRoleChange.safeParse(data);
+  if (!result.success || result.data.sessionId !== sessionId) {
+    return null;
+  }
+  const { previousId, speakers } = result.data;
+  const participants = speakers.map((s) =>
+    mapSpeakerToParticipant(s, viewerId)
+  );
+  return {
+    previousId,
+    participants,
+    roster: (previous: LiveParticipant[]) =>
+      participants.reduce(
+        (rows, p) => updateSpeakerRoster(rows, p, previousId),
+        previous
+      ),
+    guesses: (previous: IdentityGuess[]) =>
+      participants.reduce(withoutConfirmed, previous),
+  };
+}
+
+export function updateSpeakerRoster(
+  previous: LiveParticipant[],
+  participant: LiveParticipant,
+  priorId?: string
+) {
+  const index = previous.findIndex((p) => p.id === participant.id);
+  // Detaching a teammate can split their slots across several external rows.
+  // The first correction retires the old identity. Later slots stay distinct.
+  const retired =
+    priorId && priorId !== participant.id && participant.type === "EXTERNAL"
+      ? previous.findIndex(
+          (p) =>
+            p.id === priorId && p.type === "TEAM" && p.remoteVoice && !p.isHost
+        )
+      : -1;
+  const updated = [...previous];
+  if (index >= 0) {
+    updated[index] = participant;
+    if (retired >= 0) {
+      updated.splice(retired, 1);
+    }
+  } else if (retired >= 0) {
+    updated[retired] = participant;
+  } else {
+    updated.push(participant);
+  }
+  return updated;
 }

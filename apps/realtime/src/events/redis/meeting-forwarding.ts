@@ -1,4 +1,5 @@
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { speakerRoleChange } from "@larity/contracts/speakers";
 import { broadcast } from "../../sessions/session";
 import {
   deliverGrouped,
@@ -35,6 +36,20 @@ export function handleBroadcastSessionChannel(
   channel: string,
   message: string
 ): boolean {
+  if (channel.startsWith("meeting.speaker.")) {
+    try {
+      const update = speakerRoleChange.safeParse(JSON.parse(message));
+      if (
+        update.success &&
+        channel === `meeting.speaker.${update.data.sessionId}`
+      ) {
+        broadcast(update.data.sessionId, message);
+      }
+    } catch {
+      return true;
+    }
+    return true;
+  }
   const isBroadcastChannel = [
     "meeting.utterance.",
     "meeting.topic.",

@@ -170,7 +170,7 @@ export function MeetingSidebar({
       if (member) {
         setOverrides((prev) => ({
           ...prev,
-          [`spk_${deepgramIndex}`]: member.name,
+          [`EXTERNAL:spk_${deepgramIndex}`]: member.name,
         }));
       }
     }).then((fn) => {
@@ -206,8 +206,10 @@ export function MeetingSidebar({
   }, [notes, storageKey]);
 
   function renderParticipantRow(p: LiveParticipant) {
-    const display = participantName(p, overrides[p.id]);
-    const editing = editingId === p.id;
+    // A corrected team voice must not inherit an external contact's local label.
+    const nameKey = `${p.type}:${p.id}`;
+    const display = participantName(p, overrides[nameKey]);
+    const editing = editingId === nameKey;
     const initials = display
       .split(WHITESPACE_SPLIT)
       .filter(Boolean)
@@ -246,7 +248,7 @@ export function MeetingSidebar({
               members={members}
               onComplete={() => setEditingId(null)}
               onLocalOverride={(name) =>
-                setOverrides((prev) => ({ ...prev, [p.id]: name }))
+                setOverrides((prev) => ({ ...prev, [nameKey]: name }))
               }
               sessionId={sessionId}
             />
@@ -260,7 +262,7 @@ export function MeetingSidebar({
               onChange={(event) =>
                 setOverrides((previous) => ({
                   ...previous,
-                  [p.id]: event.target.value,
+                  [nameKey]: event.target.value,
                 }))
               }
               onKeyDown={(event) => {
@@ -291,32 +293,11 @@ export function MeetingSidebar({
           )}
 
           <div className="flex items-center gap-1.5 pt-0.5">
-            <select
-              aria-label={`Change role for ${display}`}
-              className={cx(
-                "bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em]",
-                "cursor-pointer border-none p-0 hover:text-fg focus:border-none focus:outline-none focus:ring-0"
-              )}
-              onChange={(e) => {
-                const nextRole = e.target.value as "TEAM" | "EXTERNAL";
-                onChangeRole?.(p.id, nextRole);
-              }}
-              value={p.type}
-            >
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="TEAM"
-              >
-                Team
-              </option>
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="EXTERNAL"
-              >
-                External
-              </option>
-            </select>
-            <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
+            <SpeakerRole
+              display={display}
+              onChangeRole={onChangeRole}
+              participant={p}
+            />
 
             <span
               aria-label={p.isConnected ? "Connected" : "Disconnected"}
@@ -335,7 +316,7 @@ export function MeetingSidebar({
                 "border border-border bg-bg-elevated",
                 "font-medium text-[10px] text-fg-subtle transition-colors duration-100 hover:border-border-strong hover:bg-bg-overlay hover:text-fg"
               )}
-              onClick={() => setEditingId(p.id)}
+              onClick={() => setEditingId(nameKey)}
               type="button"
             >
               <UserCheck size={10} strokeWidth={1.5} />
@@ -347,7 +328,7 @@ export function MeetingSidebar({
         <button
           aria-label={`Edit name for ${display}`}
           className="shrink-0 opacity-0 transition-opacity duration-100 group-hover:opacity-100"
-          onClick={() => setEditingId(p.id)}
+          onClick={() => setEditingId(nameKey)}
           type="button"
         >
           <Pencil className="h-3 w-3 text-fg-subtle" strokeWidth={1.5} />
@@ -540,6 +521,50 @@ export function MeetingSidebar({
         </div>
       </CollapsibleSection>
     </aside>
+  );
+}
+
+function SpeakerRole({
+  participant: p,
+  display,
+  onChangeRole,
+}: {
+  participant: LiveParticipant;
+  display: string;
+  onChangeRole: MeetingSidebarProps["onChangeRole"];
+}) {
+  if (!(onChangeRole && p.remoteVoice) || p.isSelf || p.isHost) {
+    return null;
+  }
+  return (
+    <>
+      <select
+        aria-label={`Change role for ${display}`}
+        className={cx(
+          "bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em]",
+          "cursor-pointer border-none p-0 hover:text-fg focus:border-none focus:outline-none focus:ring-0"
+        )}
+        onChange={(e) => {
+          const nextRole = e.target.value as "TEAM" | "EXTERNAL";
+          onChangeRole(p.id, nextRole);
+        }}
+        value={p.type}
+      >
+        <option
+          className="bg-bg-elevated font-sans text-fg uppercase"
+          value="TEAM"
+        >
+          Team
+        </option>
+        <option
+          className="bg-bg-elevated font-sans text-fg uppercase"
+          value="EXTERNAL"
+        >
+          External
+        </option>
+      </select>
+      <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
+    </>
   );
 }
 

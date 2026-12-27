@@ -788,6 +788,7 @@ function detectIncomingMessageType(
   if (
     dataType === "participant_joined" ||
     dataType === "participant_left" ||
+    dataType === "participant_role_changed" ||
     dataType === "participant_list"
   ) {
     return "participant_event";

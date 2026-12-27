@@ -1,4 +1,8 @@
-import { remoteIndex, speakerLabel } from "@larity/contracts/speakers";
+import {
+  remoteIndex,
+  speakerIdentity,
+  speakerLabel,
+} from "@larity/contracts/speakers";
 import { prisma } from "@larity/db/client";
 import { z } from "zod";
 import {
@@ -23,16 +27,7 @@ const storedMapping = z.object({
   source: z
     .enum(["partial_provisional", "final_confirmed", "retroactive_vad"])
     .optional(),
-  speaker: z.object({
-    confidence,
-    diarizationIndices: z.array(z.int().nonnegative()),
-    isCurrentUser: z.boolean(),
-    isHost: z.boolean().optional(),
-    name: z.string().min(1),
-    speakerId: z.string().min(1),
-    userId: z.string().min(1).optional(),
-    type: z.enum(["TEAM", "EXTERNAL"]),
-  }),
+  speaker: speakerIdentity,
 });
 
 function memberMapping(index: number, member: Member): SpeakerMapping {

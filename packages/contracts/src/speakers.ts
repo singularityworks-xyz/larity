@@ -1,16 +1,43 @@
-export type SpeakerType = "TEAM" | "EXTERNAL";
+import { z } from "zod";
 
-export interface SpeakerIdentity {
-  confidence: number;
-  diarizationIndices: number[];
-  isCurrentUser: boolean;
-  isHost?: boolean;
-  name: string;
-  nameDisputed?: boolean;
-  speakerId: string;
-  type: SpeakerType;
-  userId?: string;
-}
+export const speakerIdentity = z.object({
+  confidence: z.number().min(0).max(1),
+  diarizationIndices: z.array(z.int().nonnegative()),
+  isCurrentUser: z.boolean(),
+  isHost: z.boolean().optional(),
+  name: z.string().min(1),
+  nameDisputed: z.boolean().optional(),
+  speakerId: z.string().min(1),
+  type: z.enum(["TEAM", "EXTERNAL"]),
+  userId: z.string().min(1).optional(),
+});
+
+export type SpeakerIdentity = z.infer<typeof speakerIdentity>;
+export type SpeakerType = SpeakerIdentity["type"];
+
+// A manual assignment can split one remote teammate into distinct voices.
+// Never send roster or account metadata from the host's control message.
+export const speakerRoleChange = z.strictObject({
+  type: z.literal("participant_role_changed"),
+  sessionId: z.string().min(1),
+  previousId: z.string().min(1),
+  speakers: z
+    .array(
+      speakerIdentity
+        .strict()
+        .refine(
+          (s) =>
+            !(s.isCurrentUser || s.isHost) &&
+            s.diarizationIndices.length > 0 &&
+            s.diarizationIndices.every(
+              (index) => index >= 1000 && index < 1999
+            ) &&
+            !(s.type === "EXTERNAL" && s.userId)
+        )
+    )
+    .min(1)
+    .max(999),
+});
 
 const remote = /^(?:spk_)?(1\d{3})$/u;
 

@@ -14,7 +14,9 @@ import {
 import {
   addSuggestion,
   type IdentityGuess,
+  readRoleChange,
   readSuggestion,
+  updateSpeakerRoster,
   withoutConfirmed,
 } from "../speaker-display";
 import {
@@ -164,6 +166,7 @@ export function useMeetingLiveEvents({
           const raw = data as unknown as {
             duration?: number;
             retracted?: boolean;
+            revision?: number;
             speaker?: Record<string, unknown>;
             startOffset?: number;
             utteranceId: string;
@@ -209,25 +212,20 @@ export function useMeetingLiveEvents({
             userId
           );
           setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
-          setParticipants((previous) => {
-            const index = previous.findIndex(
-              (item) => item.id === participant.id
-            );
-            if (index >= 0) {
-              const updated = [...previous];
-              updated[index] = participant;
-              return updated;
-            }
-            return [...previous, participant];
-          });
-          if (raw.speaker) {
-            emitTo("meeting-overlay", "overlay-data", {
-              type: "utterance",
-              payload: { sessionId, speaker: raw.speaker },
-            }).catch((error) =>
-              console.warn("overlay-data utterance emit failed:", error)
-            );
-          }
+          setParticipants((previous) =>
+            updateSpeakerRoster(previous, participant)
+          );
+          emitTo("meeting-overlay", "overlay-data", {
+            type: "utterance",
+            payload: {
+              sessionId,
+              speaker: raw.speaker,
+              revised: (raw.revision ?? 1) > 1,
+              utteranceId: raw.utteranceId,
+            },
+          }).catch((error) =>
+            console.warn("overlay-data utterance emit failed:", error)
+          );
         },
         topic: (data) => {
           if (isUtteranceTopicDelta(data)) {
@@ -373,8 +371,16 @@ export function useMeetingLiveEvents({
           }
         },
         participant_event: (data) => {
-          const participantData: Record<string, unknown> = {};
-          if (
+          let participantData: Record<string, unknown> = {};
+          if (data.type === "participant_role_changed") {
+            const change = readRoleChange(data, sessionId, userId);
+            if (!change) {
+              return;
+            }
+            setParticipants(change.roster);
+            setIdentityGuesses(change.guesses);
+            participantData = data;
+          } else if (
             data.type === "participant_list" &&
             Array.isArray(data.participants)
           ) {

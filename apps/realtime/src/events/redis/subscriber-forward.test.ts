@@ -119,6 +119,34 @@ describe("verbatim Redis forwarding (P5.1)", () => {
     );
     expect(socket.sent).toEqual([message]);
   });
+
+  test("a role update only reaches the room named in both the payload and the channel", () => {
+    const own = connectUser("s1", "u1");
+    const other = connectUser("s2", "u2");
+    const update = {
+      type: "participant_role_changed",
+      sessionId: "s1",
+      previousId: "spk_1",
+      speakers: [
+        {
+          speakerId: "spk_1002",
+          type: "EXTERNAL",
+          name: "Speaker 3",
+          isCurrentUser: false,
+          confidence: 1,
+          diarizationIndices: [1002],
+        },
+      ],
+    };
+    const raw = JSON.stringify(update);
+    for (const match of ["meeting.speaker.s2", "meeting.speaker.s1.extra"]) {
+      handleBroadcastSessionChannel(match, raw);
+    }
+    handleBroadcastSessionChannel("meeting.speaker.s1", "not-json");
+    expect(handleBroadcastSessionChannel("meeting.speaker.s1", raw)).toBe(true);
+    expect(own.sent).toEqual([raw]);
+    expect(other.sent).toEqual([]);
+  });
 });
 
 test("misrouted private events, mismatched sessions and forged targets never reach a socket", async () => {

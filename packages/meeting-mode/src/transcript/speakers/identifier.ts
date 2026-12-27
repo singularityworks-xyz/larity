@@ -210,6 +210,11 @@ export class SpeakerIdentifier {
     ) {
       return [];
     }
+    // A repeated role is not a new contact confirmation. A name withheld
+    // after conflicting speech must stay hidden on the roster.
+    if (role === "EXTERNAL" && mapping.clientMemberId) {
+      return [];
+    }
     if (role === "EXTERNAL" && mapping.speaker.userId) {
       // A teammate can span several voice numbers. Removing the account
       // must not turn them into one shared, confirmable client identity.

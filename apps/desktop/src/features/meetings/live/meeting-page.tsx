@@ -592,7 +592,7 @@ export function MeetingPage() {
           commitments={commitments}
           key={sessionId}
           meetingStartedAtMs={meetingStartedAtMs}
-          onChangeRole={handleRoleChange}
+          onChangeRole={isHost ? handleRoleChange : undefined}
           onEvidenceClick={handleEvidenceClick}
           participants={participants}
           pendingAgenda={state.pendingAgenda}

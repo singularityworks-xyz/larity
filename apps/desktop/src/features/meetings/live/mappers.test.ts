@@ -193,3 +193,39 @@ test("an external role permits an introduction hint and a disputed name suppress
     mapBackendUtteranceToLive({ ...intro, speaker: disputed }).nameHint
   ).toBeUndefined();
 });
+
+test("only real remote voices are eligible for a manual role change, including VAD teammates with a local speaker ID", () => {
+  const remote = {
+    ...makeBackendUtterance().speaker,
+    speakerId: "spk_1",
+    userId: "peer",
+    type: "TEAM" as const,
+    diarizationIndices: [1000, 1001],
+  };
+  expect(mapSpeakerToParticipant(remote, "host").remoteVoice).toBe(true);
+  expect(
+    mapSpeakerToParticipant(
+      {
+        ...remote,
+        type: "EXTERNAL",
+        speakerId: "spk_1002",
+        userId: undefined,
+        diarizationIndices: [1002],
+      },
+      "host"
+    ).remoteVoice
+  ).toBe(true);
+  for (const patch of [
+    { isCurrentUser: true },
+    { isHost: true },
+    { diarizationIndices: [] },
+    { diarizationIndices: [0] },
+    { diarizationIndices: [999] },
+    { diarizationIndices: [1999] },
+    { diarizationIndices: [1000, 1999] },
+  ]) {
+    expect(
+      mapSpeakerToParticipant({ ...remote, ...patch }, "host").remoteVoice
+    ).toBe(false);
+  }
+});

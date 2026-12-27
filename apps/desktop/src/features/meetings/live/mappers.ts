@@ -181,6 +181,14 @@ export function mapSpeakerToParticipant(
     isHost:
       speaker.type === "TEAM" && (speaker.isHost ?? speaker.isCurrentUser),
     isConnected: true,
+    // VAD can assign a teammate a local speaker ID for a remote voice.
+    remoteVoice:
+      !(speaker.isHost || speaker.isCurrentUser) &&
+      Array.isArray(speaker.diarizationIndices) &&
+      speaker.diarizationIndices.length > 0 &&
+      speaker.diarizationIndices.every(
+        (index) => Number.isInteger(index) && index >= 1000 && index < 1999
+      ),
   };
 }
 

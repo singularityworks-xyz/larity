@@ -6,7 +6,9 @@ import { mapSpeakerToParticipant } from "../live/mappers";
 import {
   addSuggestion,
   type IdentityGuess,
+  readRoleChange,
   readSuggestion,
+  updateSpeakerRoster,
   withoutConfirmed,
 } from "../live/speaker-display";
 import type { LiveParticipant } from "../live/types";
@@ -138,6 +140,8 @@ export function useOverlayData() {
       }
     }
 
+    let currentTurnId: string | undefined;
+    let currentVoice: string | undefined;
     function handleUtterance(
       payload: Record<string, unknown> | undefined
     ): void {
@@ -153,22 +157,41 @@ export function useOverlayData() {
         params.userId
       );
       setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
-      setCurrentSpeaker({ name: participant.name, type: participant.type });
-      setParticipants((prev) => {
-        if (prev.some((p) => p.id === participant.id)) {
-          return prev.map((p) => (p.id === participant.id ? participant : p));
-        }
-        return [...prev, participant];
-      });
+      const turnId = extractStringField(payload, "utteranceId") ?? undefined;
+      if (!(payload.revised && currentTurnId) || turnId === currentTurnId) {
+        setCurrentSpeaker({ name: participant.name, type: participant.type });
+        currentTurnId = turnId;
+        currentVoice = participant.id;
+      }
+      setParticipants((prev) => updateSpeakerRoster(prev, participant));
     }
 
-    function handleParticipantEvent(
-      payload: Record<string, unknown> | undefined
-    ): void {
-      if (!payload) {
+    function handleRoleChange(data: Record<string, unknown>) {
+      const change = readRoleChange(data, params.sessionId, params.userId);
+      if (!change) {
         return;
       }
-      const data = payload as Record<string, unknown>;
+      setParticipants(change.roster);
+      setIdentityGuesses(change.guesses);
+      if (currentVoice !== change.previousId) {
+        return;
+      }
+      const unique =
+        change.participants.length === 1 ? change.participants[0] : undefined;
+      currentVoice = unique?.id;
+      setCurrentSpeaker(
+        unique ? { name: unique.name, type: unique.type } : null
+      );
+    }
+
+    function handleParticipantEvent(data: Record<string, unknown> | undefined) {
+      if (!data) {
+        return;
+      }
+      if (data.type === "participant_role_changed") {
+        handleRoleChange(data);
+        return;
+      }
       if (
         data.type === "participant_list" &&
         Array.isArray(data.participants)

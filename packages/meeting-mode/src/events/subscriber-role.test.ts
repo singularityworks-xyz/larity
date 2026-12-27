@@ -1,5 +1,8 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { publishLocalEvent } from "@larity/stt/local-events";
+import {
+  publishLocalEvent,
+  subscribeLocalEvents,
+} from "@larity/stt/local-events";
 import { SpeakerManager } from "../transcript/speakers/manager";
 import type { UtteranceFinalizer } from "../transcript/utterances/finalizer";
 import { startSubscriber, stopSubscriber } from "./subscriber";
@@ -85,6 +88,25 @@ test("denied or failed host writes leave the contact and live transcript untouch
   expect(id.identifySpeakerForFinal(1001, 100).name).toBe("Contact Name");
 });
 
+test("a redundant external role command cannot restore a disputed contact name", async () => {
+  const { save, relabel } = await fixture();
+  save.mockResolvedValueOnce(true);
+  const notices: string[] = [];
+  const stop = subscribeLocalEvents((channel, message) => {
+    if (channel === "meeting.speaker.room") {
+      notices.push(message);
+    }
+  });
+  try {
+    await send({ ...event, role: "EXTERNAL" });
+    expect(notices).toHaveLength(0);
+    expect(save).not.toHaveBeenCalled();
+    expect(relabel).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
 test("only a committed update can change the live voice or the transcript", async () => {
   const { id, save, relabel } = await fixture();
   const started = Promise.withResolvers<void>();
@@ -118,6 +140,42 @@ test("a late result cannot relabel a replaced session", async () => {
     manager.getIdentifierIfExists("room")?.getSpeakerMapping(1001)
   ).toBeUndefined();
   expect(relabel).not.toHaveBeenCalled();
+});
+
+test("a committed role change updates an idle roster even when no turn can be republished", async () => {
+  const { save } = await fixture();
+  const events: unknown[] = [];
+  const unsubscribe = subscribeLocalEvents((channel, raw) => {
+    if (channel === "meeting.speaker.room") {
+      events.push(JSON.parse(raw));
+    }
+  });
+  try {
+    await send();
+    expect(events).toHaveLength(0);
+    save.mockResolvedValueOnce(true);
+    await send();
+    expect(events).toEqual([
+      {
+        type: "participant_role_changed",
+        sessionId: "room",
+        previousId: "spk_1001",
+        speakers: [
+          expect.objectContaining({
+            speakerId: "spk_1001",
+            type: "TEAM",
+            name: "Speaker 2",
+          }),
+        ],
+      },
+    ]);
+    const encoded = JSON.stringify(events);
+    expect(encoded).not.toContain("actorId");
+    expect(encoded).not.toContain("clientMemberId");
+    expect(encoded).not.toContain("Contact Name");
+  } finally {
+    unsubscribe();
+  }
 });
 
 test("rapid controls commit in arrival order without applying an earlier role over a later one", async () => {
