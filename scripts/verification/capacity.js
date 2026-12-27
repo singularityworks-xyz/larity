@@ -10,12 +10,14 @@ import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
 import { sleep } from "bun";
+import { AlertPublisher } from "meeting-mode";
 import { closeRecording } from "../../apps/realtime/src/audio/registry";
 import {
   startSubscriber,
   subscribeSession,
 } from "../../apps/realtime/src/events/redis/subscriber";
 import { startServer } from "../../apps/realtime/src/server";
+import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
 
 const meetings = Number(process.env.MAX_CONNECTIONS);
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
@@ -67,6 +69,8 @@ async function reserve() {
     ordinal: rooms.size,
     meetingId: meeting.id,
     shared: new Array(people).fill(0),
+    publisher: new AlertPublisher({ redis, sessionId: id }),
+    pending: new Map(),
     users,
     sockets: [],
     acks: [0, 0],
@@ -150,23 +154,36 @@ async function connect(room, index, url) {
       }
       room.acks[data.channel] = data.nextSequence;
     }
-    if (
-      data.type === "shared" &&
-      (data.id !== room.id || data.serial !== room.shared[index]++)
-    ) {
-      failures++;
+    if (data.type !== "alert") {
+      return;
     }
-    if (data.type === "probe") {
+    if (data.sessionId !== room.id) {
+      failures++;
+      return;
+    }
+    if (data.routing === "shared") {
       if (
-        data.userId !== userId ||
-        data.id !== room.id ||
-        data.serial !== room.received++
+        data.id !== `shared:${room.id}:${room.shared[index]++}` ||
+        data.targetUserId
       ) {
         failures++;
       }
-      latencies[Math.min(10_001, Math.ceil(performance.now() - data.at))]++;
-      deliveries++;
+      return;
     }
+    const at = room.pending.get(data.id);
+    if (
+      data.routing !== "personal" ||
+      data.targetUserId !== userId ||
+      data.speaker.userId !== userId ||
+      data.id !== `personal:${room.id}:${room.received++}` ||
+      at === undefined
+    ) {
+      failures++;
+      return;
+    }
+    room.pending.delete(data.id);
+    latencies[Math.min(10_001, Math.ceil(performance.now() - at))]++;
+    deliveries++;
   };
   room.sockets[index] = ws;
   peers.push(ws);
@@ -225,27 +242,37 @@ async function run() {
   const { rounds, elapsed } = await stream(active);
   await verify(active, rounds, elapsed);
 }
+function warning(room, serial, targetUserId) {
+  const routing = targetUserId ? "personal" : "shared";
+  const userId = targetUserId ?? room.users[0];
+  return createAlert({
+    id: `${routing}:${room.id}:${serial}`,
+    triggerUtteranceId: `${room.id}:${serial}`,
+    category: targetUserId ? "self_contradiction" : "policy_violation",
+    routing,
+    targetUserId,
+    speaker: {
+      type: "TEAM",
+      userId,
+      speakerId: userId,
+      isCurrentUser: true,
+      confidence: 1,
+      diarizationIndices: [0],
+      name: "Fixture",
+    },
+    title: "Capacity check",
+    message: "Synthetic warning",
+    severity: "high",
+    confidence: 1,
+  });
+}
 async function notify(room, round) {
-  const send = [
-    redis.publish(
-      redisKeys.meetingAlertShared(room.id),
-      JSON.stringify({ type: "shared", serial: round, id: room.id })
-    ),
-  ];
+  const send = [room.publisher.publish(warning(room, round))];
   for (let i = 0; i < (round === 0 ? people : 1); i++) {
     const userId = room.users[room.sent % people];
-    send.push(
-      redis.publish(
-        redisKeys.meetingAlertPersonal(room.id, userId),
-        JSON.stringify({
-          type: "probe",
-          id: room.id,
-          userId,
-          serial: room.sent++,
-          at: performance.now(),
-        })
-      )
-    );
+    const alert = warning(room, room.sent++, userId);
+    room.pending.set(alert.id, performance.now());
+    send.push(room.publisher.publish(alert));
   }
   await Promise.all(send);
 }
