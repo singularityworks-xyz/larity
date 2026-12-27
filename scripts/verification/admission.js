@@ -14,6 +14,7 @@ import {
   groupedFixtureEnv,
   simulatedProofForTests,
 } from "./alerts/admission-fixture";
+import { verifyHostSeat } from "./alerts/host";
 import { fixtureEnv, passingFixture } from "./readiness-fixture";
 
 const url = new URL(process.env.DATABASE_URL);
@@ -80,10 +81,15 @@ const policy = async (capacity, release = "fixture") =>
 await policy(5, "previous");
 await assert.rejects(checkAdmission(), MeetingCapacityError);
 await policy(5);
+await verifyHostSeat(client, host);
 const scopes = await Promise.all(
   Array.from({ length: 12 }, async () => {
     const meeting = await prisma.meeting.create({
-      data: { title: "capacity", clientId: client.id },
+      data: {
+        title: "capacity",
+        clientId: client.id,
+        participants: { create: { userId: host.id, role: "HOST" } },
+      },
     });
     return { meetingId: meeting.id, orgId: org.id };
   })

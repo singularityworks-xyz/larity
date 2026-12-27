@@ -94,7 +94,8 @@ export const MeetingParticipantService = {
     const roleChange = data.role && data.role !== target.role;
     if (
       roleChange &&
-      ((data.role === "HOST" && !target.userId) ||
+      ((data.role === "HOST" &&
+        (!target.userId || target.role === "OBSERVER")) ||
         (access.liveSession &&
           (data.role === "HOST" || target.role === "HOST")))
     ) {
@@ -112,7 +113,10 @@ export const MeetingParticipantService = {
           )
         : undefined;
     const updated = await prisma.meetingParticipant.update({
-      where,
+      where:
+        data.role === "HOST"
+          ? { ...where, user: { orgId: access.orgId } }
+          : where,
       data,
       include: { user: profile },
     });

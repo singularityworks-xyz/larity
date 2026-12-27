@@ -95,7 +95,11 @@ await prisma.user.create({
 });
 const create = async () => {
   const meeting = await prisma.meeting.create({
-    data: { title: "owner", clientId: client.id },
+    data: {
+      title: "owner",
+      clientId: client.id,
+      participants: { create: { userId: "h", role: "HOST" } },
+    },
   });
   const scope = { meetingId: meeting.id, orgId: org.id };
   const id = crypto.randomUUID();
@@ -148,8 +152,9 @@ strictEqual(acks.length, 0);
 item.recording.finish([2, 1]);
 deepStrictEqual(await item.recording.flush(), [1024, 512]);
 deepStrictEqual(acks.map((a) => a.nextSequence).sort(), [1, 2]);
-strictEqual(await requestDrain(meetingId, "mismatch"), false);
-strictEqual(await requestDrain(meetingId, id), true);
+strictEqual(await requestDrain(meetingId, id, "peer"), false);
+strictEqual(await requestDrain(meetingId, "mismatch", "h"), false);
+strictEqual(await requestDrain(meetingId, id, "h"), true);
 await Promise.all([closeRecording(id), closeRecording(id)]);
 strictEqual(await admitHost(id, scope), false);
 strictEqual(await validateSession(id, "h", "host", ticket), null);
@@ -175,7 +180,32 @@ await dispatchDue();
 strictEqual(await transcribeQueue.getWaitingCount(), 1);
 strictEqual(await audioCleanupQueue.getWaitingCount(), 1);
 const abandoned = await create();
-await requestDrain(abandoned.scope.meetingId, abandoned.id);
+const { meetingSessionService } = await import(
+  "../../apps/control/src/features/meetings/sessions/meeting-session.service"
+);
+const sessionId = abandoned.id;
+const startedAt = Date.now();
+await redis.hset(
+  redisKeys.meetingSession(sessionId),
+  meetingSessionService.serializeSession({
+    sessionId,
+    meetingId: abandoned.scope.meetingId,
+    userId: "h",
+    status: "initializing",
+    startedAt,
+    lastActivityAt: startedAt,
+    utteranceCount: 0,
+  })
+);
+await meetingSessionService.end({ sessionId }, "h");
+strictEqual(
+  (await meetingSessionService.getStatus(sessionId, "h")).status,
+  "ending"
+);
+strictEqual(
+  (await meetingSessionService.end({ sessionId }, "h")).success,
+  true
+);
 await recover();
 strictEqual(
   (
@@ -282,7 +312,7 @@ const { createS3Client, PutObjectCommand, ListObjectsV2Command } = await import(
 const expired = await create();
 const oldId = expired.scope.meetingId;
 await prisma.$executeRaw`UPDATE meeting_runtimes SET state='DRAINING',"endedAt"=statement_timestamp()-interval '176 minutes',"deleteBy"=statement_timestamp()+interval '4 minutes' WHERE "meetingId"=${oldId}`;
-await requestDrain(oldId, expired.id);
+await requestDrain(oldId, expired.id, "h");
 const storage = createS3Client();
 const Bucket = "verification";
 const prefix = `${org.id}/${oldId}`;

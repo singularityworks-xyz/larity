@@ -43,6 +43,14 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
     assert.equal(await MeetingService.getProcessingStatus(meetingId, id), null);
     assert.equal(await MeetingInsightsService.getInsights(meetingId, id), null);
   };
+  const status = (id) => meetingSessionService.getStatus(sessionId, id);
+  const configure = (id) =>
+    meetingSessionService.updateConfig(sessionId, id, {
+      allowNameCustomization: false,
+    });
+  await configure(host.id);
+  assert.equal((await status(host.id)).sessionId, sessionId);
+  assert.equal(await status(outsider), null);
   const key = redisKeys.sessionParticipants(sessionId);
   assert.equal((await join(host.id)).role, "host");
   const [owner] = await roster.findByMeeting(meetingId, host.id);
@@ -60,6 +68,16 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
   // Two requests may start with the same empty roster. Only one row may survive.
   const concurrent = await Promise.all([join(peer), join(peer)]);
   assert(concurrent.every((result) => result.role === "participant"));
+  assert.equal((await status(peer)).meetingId, meetingId);
+  assert.equal(
+    (await meetingSessionService.getByMeetingId(meetingId, peer)).sessionId,
+    sessionId
+  );
+  await assert.rejects(configure(peer), { code: "UNAUTHORIZED" });
+  await assert.rejects(meetingSessionService.end({ sessionId }, peer), {
+    code: "UNAUTHORIZED",
+  });
+  assert.equal((await join(peer)).allowNameCustomization, false);
   const members = await roster.findByMeeting(meetingId, peer);
   assert.equal(members.length, 2);
   const attendee = members.find((p) => p.userId === peer);
@@ -77,6 +95,7 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
   await roster.update(attendee.id, { role: "OBSERVER" }, host.id);
   assert.equal(await redis.sismember(key, peer), 0);
   await denied(peer);
+  assert.equal(await status(peer), null);
   assert.equal((await read(peer)).content, content);
   await roster.remove(attendee.id, host.id);
   await checkPrivate(peer);

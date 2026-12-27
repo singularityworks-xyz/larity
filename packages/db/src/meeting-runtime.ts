@@ -42,7 +42,17 @@ export async function checkAdmission(db: Prisma.TransactionClient = prisma) {
   }
 }
 
-// Called by the authenticated control service after checking the host's membership.
+// Preloading can race with a removal, role edit or organization transfer.
+// Lock the existing grant and its organization until the transition commits.
+function hostSeat(meetingId: string, hostId: string) {
+  return Prisma.sql`SELECT p.id,c."orgId" FROM meeting_participants p
+ JOIN meetings m ON m.id=p."meetingId"
+ JOIN clients c ON c.id=m."clientId"
+ JOIN users u ON u.id=p."userId" AND u."orgId"=c."orgId"
+ WHERE m.id=${meetingId} AND p."userId"=${hostId} AND p.role='HOST'
+ FOR UPDATE OF p FOR SHARE OF m,c,u`;
+}
+
 export function reserveMeeting(
   scope: Scope,
   hostId: string,
@@ -60,10 +70,18 @@ async function acquire(
 ): Promise<Lease | null> {
   const sessionId = reservation?.sessionId;
   return await prisma.$transaction(async (tx) => {
+    let seat: string | undefined;
     if (reservation) {
       // The operator changes admission under the same transaction lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731013,1)`;
       await checkAdmission(tx);
+      const [member] = await tx.$queryRaw<
+        { id: string; orgId: string }[]
+      >`${hostSeat(scope.meetingId, reservation.hostId)}`;
+      if (!member || member.orgId !== scope.orgId) {
+        return null;
+      }
+      seat = member.id;
     }
     await tx.$executeRaw`INSERT INTO meeting_runtimes ("meetingId","sessionId")
    SELECT m.id,${sessionId ?? null} FROM meetings m JOIN clients c ON c.id=m."clientId"
@@ -79,17 +97,10 @@ async function acquire(
     if (!row) {
       return null;
     }
-    if (reservation) {
-      const { hostId: userId } = reservation;
-      await tx.meetingParticipant.upsert({
-        where: { meetingId_userId: { meetingId: scope.meetingId, userId } },
-        create: {
-          meetingId: scope.meetingId,
-          userId,
-          role: "HOST",
-          attendedAt: new Date(),
-        },
-        update: { role: "HOST", attendedAt: new Date() },
+    if (seat) {
+      await tx.meetingParticipant.update({
+        where: { id: seat, role: "HOST" },
+        data: { attendedAt: new Date() },
       });
     }
     if (row.generation === 1) {
@@ -153,10 +164,14 @@ export function drainMeeting(lease: Lease) {
   return startDrain(lease.meetingId, owned(lease));
 }
 
-export function requestDrain(meetingId: string, sessionId: string) {
+export function requestDrain(
+  meetingId: string,
+  sessionId: string,
+  hostId: string
+) {
   return startDrain(
     meetingId,
-    Prisma.sql`r."meetingId"=${meetingId} AND r."sessionId"=${sessionId}`
+    Prisma.sql`r."meetingId"=${meetingId} AND r."sessionId"=${sessionId} AND EXISTS(${hostSeat(meetingId, hostId)})`
   );
 }
 

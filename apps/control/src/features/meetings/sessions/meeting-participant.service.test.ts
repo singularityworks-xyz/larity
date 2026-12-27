@@ -222,3 +222,25 @@ test("a missing or mismatched session hash cannot authorize deleting another ses
     }),
   });
 });
+
+test("a manager can assign a legacy schedule but cannot promote an observer to host", async () => {
+  const scheduled = {
+    ...meetingFor("admin"),
+    runtime: { sessionId: "s", state: "CREATED" },
+  };
+  prisma.meeting.findUnique.mockResolvedValueOnce(scheduled);
+  target.mockResolvedValueOnce({
+    id: "participant",
+    meetingId: "meeting",
+    userId: "observer",
+    role: "OBSERVER",
+  });
+  expect(
+    await service.update("participant", { role: "HOST" }, "admin")
+  ).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  prisma.meeting.findUnique.mockResolvedValueOnce(scheduled);
+  expect(
+    await service.create({ ...internal, role: "HOST" }, "admin")
+  ).toMatchObject({ id: "joined" });
+});

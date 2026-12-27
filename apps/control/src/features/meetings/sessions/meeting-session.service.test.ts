@@ -26,7 +26,21 @@ const cleanup = {
   $queryRaw: mock(async () => [{ id: "meeting-2" }]),
   meeting: { deleteMany: mock(async () => ({ count: 1 })) },
 };
+const live = {
+  sessionId: "session-1",
+  meetingId: "meeting-1",
+  state: "LIVE",
+  meeting: {
+    client: { orgId: "org-1" },
+    participants: [
+      { userId: "host-1", role: "HOST", user: { orgId: "org-1" } },
+      { userId: "peer", role: "PARTICIPANT", user: { orgId: "org-1" } },
+      { userId: "spectator", role: "OBSERVER", user: { orgId: "org-1" } },
+    ],
+  },
+};
 const prisma = {
+  meetingRuntime: { findUnique: mock(async () => live as typeof live | null) },
   $transaction: async <T>(
     fn: (
       tx: typeof cleanup & { meetingParticipant: typeof membership }
@@ -45,6 +59,13 @@ const prisma = {
     findUnique: mock(async () => ({ id: "client-1", orgId: "org-1" })),
   },
   meeting: {
+    findMany: mock(async () => [
+      {
+        ...meetingRecord,
+        runtime: { sessionId: "session-1" },
+        participants: [{ userId: "host-1", user: { name: "Host" } }],
+      },
+    ]),
     create: mock(async () => ({ id: "meeting-2" })),
     deleteMany: mock(async () => ({ count: 1 })),
     findUnique: mock(async () => meetingRecord),
@@ -60,6 +81,7 @@ const prisma = {
 };
 
 const redis = {
+  eval: mock(async () => 1),
   del: mock(() => {
     operations.push("redis.del");
     return Promise.resolve(1);
@@ -74,6 +96,7 @@ const redis = {
     return Promise.resolve(1);
   }),
   sadd: mock(async () => 1),
+  scard: mock(async () => 1),
   set: mock(async () => "OK" as string | null),
 };
 
@@ -85,7 +108,7 @@ class MeetingCapacityError extends Error {}
 const checkAdmission = mock(async () => undefined);
 const reserveMeeting = mock(() => {
   operations.push("claim");
-  return Promise.resolve({ generation: 1 });
+  return Promise.resolve({ generation: 1 } as { generation: number } | null);
 });
 const requestDrain = mock(() => {
   operations.push("drain");
@@ -108,16 +131,20 @@ beforeEach(() => {
   operations.length = 0;
   prisma.client.findUnique.mockClear();
   prisma.meeting.create.mockClear();
-  prisma.meeting.findUnique.mockClear();
+  prisma.meeting.findUnique.mockReset().mockResolvedValue(meetingRecord);
   prisma.meeting.update.mockClear();
   prisma.meetingParticipant.create.mockClear();
   prisma.meetingParticipant.update.mockClear();
   prisma.user.findUnique.mockReset().mockResolvedValue({ orgId: "org-1" });
+  prisma.meetingRuntime.findUnique.mockReset().mockResolvedValue(live);
+  redis.eval.mockReset().mockResolvedValue(1);
+  reserveMeeting.mockClear();
+  requestDrain.mockClear();
   redis.del.mockClear();
   redis.expire.mockClear();
   redis.get.mockClear();
   redis.hget.mockReset().mockResolvedValue("true");
-  redis.hgetall.mockClear();
+  redis.hgetall.mockReset().mockResolvedValue({});
   redis.hset.mockClear();
   redis.sadd.mockClear();
   redis.set.mockClear();
@@ -205,6 +232,8 @@ describe("meeting session side effects", () => {
       meetingId: "meeting-1",
       userId: "host-1",
       startedAt: "42",
+      sessionId: "reserved",
+      status: "initializing",
     });
     const result = await meetingSessionService.start(
       { meetingId: "meeting-1" },
@@ -221,6 +250,7 @@ describe("meeting session side effects", () => {
 
   test("requests durable drain without racing the owner to mark the meeting ended", async () => {
     redis.hgetall.mockResolvedValue({
+      sessionId: "session-1",
       meetingId: "meeting-1",
       status: "active",
       userId: "host-1",
@@ -232,12 +262,21 @@ describe("meeting session side effects", () => {
     );
 
     expect(result).toEqual({ success: true, meetingId: "meeting-1" });
-    expect(redis.hset).toHaveBeenCalledWith(
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.any(String),
+      1,
       redisKeys.meetingSession("session-1"),
-      "status",
-      "ending"
+      "session-1",
+      "meeting-1",
+      "host-1",
+      expect.any(String),
+      "user_ended"
     );
-    expect(requestDrain).toHaveBeenCalledWith("meeting-1", "session-1");
+    expect(requestDrain).toHaveBeenCalledWith(
+      "meeting-1",
+      "session-1",
+      "host-1"
+    );
     expect(prisma.meeting.update).not.toHaveBeenCalled();
     expect(operations[0]).toBe("drain");
   });
@@ -247,12 +286,13 @@ describe("meeting session side effects", () => {
       meetingSessionService.start({ meetingId: "meeting-1" }, "peer")
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     redis.hgetall.mockResolvedValue({
+      sessionId: "session-1",
       meetingId: "meeting-1",
       userId: "host-1",
       status: "active",
     });
     await expect(
-      meetingSessionService.end({ sessionId: "s" }, "peer")
+      meetingSessionService.end({ sessionId: "session-1" }, "peer")
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(operations).toEqual([]);
   });
@@ -273,6 +313,7 @@ describe("meeting session side effects", () => {
 
   test("rejects a participant from another organization before recording membership", async () => {
     redis.hgetall.mockResolvedValue({
+      sessionId: "session-1",
       meetingId: "meeting-1",
       status: "active",
       userId: "host-1",
@@ -295,6 +336,7 @@ describe("meeting session side effects", () => {
 
 function sessionJoin(userId: string, role?: string) {
   redis.hgetall.mockResolvedValue({
+    sessionId: "s",
     meetingId: "meeting-1",
     status: "active",
     userId: "host-1",
@@ -390,4 +432,216 @@ test("two first joins racing may confirm an existing active participant, never c
     code: "UNAUTHORIZED",
   });
   expect(redis.set).toHaveBeenCalledTimes(1);
+});
+
+const cached = {
+  sessionId: "session-1",
+  meetingId: "meeting-1",
+  userId: "host-1",
+  status: "active",
+  startedAt: "1000",
+};
+test("an unowned meeting must be explicitly assigned a host before the start path runs", async () => {
+  prisma.meeting.findUnique.mockResolvedValueOnce({
+    ...meetingRecord,
+    participants: [],
+  });
+  await expect(
+    meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  expect(preloadContext).not.toHaveBeenCalled();
+  expect(reserveMeeting).not.toHaveBeenCalled();
+});
+test("a declined reservation discards only the prepared session, config and context", async () => {
+  reserveMeeting.mockResolvedValueOnce(null);
+  await expect(
+    meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+  ).rejects.toMatchObject({ code: "SESSION_EXISTS" });
+  const key = redis.hset.mock.calls[0]?.[0];
+  const id = String(key).split(":").at(-1) ?? "";
+  expect(redis.del).toHaveBeenCalledWith(
+    key,
+    redisKeys.sessionConfig(id),
+    redisKeys.meetingContext(id)
+  );
+  expect(redis.sadd).not.toHaveBeenCalled();
+  expect(redis.set).not.toHaveBeenCalled();
+});
+test("the cached host cannot operate after removal, role loss, transfer or runtime reassignment", async () => {
+  redis.hgetall.mockResolvedValue(cached);
+  for (const runtime of [
+    null,
+    { ...live, sessionId: "other" },
+    { ...live, meeting: { ...live.meeting, participants: [] } },
+    ...[
+      { role: "OBSERVER" },
+      { role: "PARTICIPANT" },
+      { role: "HOST", user: { orgId: "elsewhere" } },
+    ].map((change) => ({
+      ...live,
+      meeting: {
+        ...live.meeting,
+        participants: [
+          { userId: "host-1", user: { orgId: "org-1" }, ...change },
+        ],
+      },
+    })),
+  ]) {
+    prisma.meetingRuntime.findUnique.mockResolvedValue(runtime);
+    await expect(
+      meetingSessionService.end({ sessionId: "session-1" }, "host-1")
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      meetingSessionService.updateConfig("session-1", "host-1", {
+        allowNameCustomization: false,
+      })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  }
+  expect(requestDrain).not.toHaveBeenCalled();
+  expect(redis.eval).not.toHaveBeenCalled();
+  expect(redis.hset).not.toHaveBeenCalled();
+});
+test("a refused durable drain never edits cached state or reports success", async () => {
+  redis.hgetall.mockResolvedValue(cached);
+  requestDrain.mockResolvedValueOnce(false);
+  await expect(
+    meetingSessionService.end({ sessionId: "session-1" }, "host-1")
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  expect(redis.hset).not.toHaveBeenCalled();
+  expect(redis.eval).not.toHaveBeenCalled();
+});
+test("status is visible only to a current live viewer and bound to both IDs", async () => {
+  redis.hgetall.mockResolvedValue(cached);
+  for (const actor of ["host-1", "peer"]) {
+    expect(
+      await meetingSessionService.getStatus("session-1", actor)
+    ).toMatchObject({ meetingId: "meeting-1" });
+  }
+  for (const actor of ["other", "spectator"]) {
+    expect(
+      await meetingSessionService.getStatus("session-1", actor)
+    ).toBeNull();
+  }
+  redis.get.mockResolvedValueOnce("session-1");
+  expect(
+    await meetingSessionService.getByMeetingId("other-meeting", "peer")
+  ).toBeNull();
+  redis.hgetall.mockResolvedValueOnce({ ...cached, sessionId: "other" });
+  expect(await meetingSessionService.getStatus("session-1", "peer")).toBeNull();
+});
+
+test("a live current host controls the matching config, refusing a replaced or expired hash", async () => {
+  redis.hgetall.mockResolvedValue(cached);
+  const config = { allowNameCustomization: false };
+  await meetingSessionService.updateConfig("session-1", "host-1", config);
+  expect(redis.eval).toHaveBeenCalledWith(
+    expect.any(String),
+    2,
+    redisKeys.meetingSession("session-1"),
+    redisKeys.sessionConfig("session-1"),
+    "session-1",
+    "meeting-1",
+    "host-1",
+    "false"
+  );
+  redis.eval.mockResolvedValueOnce(0);
+  await expect(
+    meetingSessionService.updateConfig("session-1", "host-1", config)
+  ).rejects.toMatchObject({ code: "SESSION_NOT_FOUND" });
+  redis.hgetall.mockResolvedValue({ ...cached, sessionId: "other" });
+  await expect(
+    meetingSessionService.updateConfig("session-1", "host-1", config)
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  expect(redis.eval).toHaveBeenCalledTimes(2);
+});
+test("the authorized owner can retry ending but cannot change a draining session", async () => {
+  redis.hgetall.mockResolvedValue({ ...cached, status: "ending" });
+  prisma.meetingRuntime.findUnique.mockResolvedValue({
+    ...live,
+    state: "DRAINING",
+  });
+  expect(
+    await meetingSessionService.end({ sessionId: "session-1" }, "host-1")
+  ).toMatchObject({ success: true });
+  await expect(
+    meetingSessionService.updateConfig("session-1", "host-1", {
+      allowNameCustomization: false,
+    })
+  ).rejects.toMatchObject({ code: "SESSION_ENDING" });
+  expect(
+    await meetingSessionService.isValidSession("session-1", "host-1", "host")
+  ).toBe(false);
+  expect(redis.eval).not.toHaveBeenCalled();
+  expect(requestDrain).not.toHaveBeenCalled();
+});
+test("Redis host and participant roles must match current viewer rights", async () => {
+  redis.hgetall.mockResolvedValue(cached);
+  expect(
+    await meetingSessionService.isValidSession("session-1", "host-1", "host")
+  ).toBe(true);
+  expect(
+    await meetingSessionService.isValidSession(
+      "session-1",
+      "peer",
+      "participant"
+    )
+  ).toBe(true);
+  expect(
+    await meetingSessionService.isValidSession(
+      "session-1",
+      "spectator",
+      "participant"
+    )
+  ).toBe(false);
+  expect(
+    await meetingSessionService.isValidSession("session-1", "peer", "host")
+  ).toBe(false);
+  redis.hgetall.mockResolvedValue({ ...cached, userId: "peer" });
+  expect(
+    await meetingSessionService.isValidSession("session-1", "peer", "host")
+  ).toBe(false);
+});
+test("organization discovery skips stale mappings, removed hosts and unrelated hashes", async () => {
+  redis.get.mockResolvedValueOnce("other");
+  expect(await meetingSessionService.getActiveForOrg("new")).toEqual([]);
+  for (const row of [
+    ["session-1", "meeting-2", "host-1", "active"],
+    ["session-1", "meeting-1", "removed", "active"],
+    ["session-1", "meeting-1", "host-1", "ending"],
+  ]) {
+    redis.get.mockResolvedValueOnce("session-1");
+    redis.hmget.mockResolvedValueOnce(row);
+    expect(await meetingSessionService.getActiveForOrg("new")).toEqual([]);
+  }
+  redis.get.mockResolvedValueOnce("session-1");
+  redis.hmget.mockResolvedValueOnce([
+    "session-1",
+    "meeting-1",
+    "host-1",
+    "active",
+  ]);
+  expect(await meetingSessionService.getActiveForOrg("new")).toMatchObject([
+    { sessionId: "session-1", hostUserId: "host-1" },
+  ]);
+});
+
+test("failed publication or a lost database acknowledgement preserve the winning host's recovery state", async () => {
+  reserveMeeting.mockRejectedValueOnce(new Error("unknown commit outcome"));
+  await expect(
+    meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+  ).rejects.toThrow("unknown commit outcome");
+  expect(redis.del).not.toHaveBeenCalled();
+  redis.set.mockRejectedValueOnce(new Error("failed publish"));
+  await expect(
+    meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+  ).rejects.toThrow("failed publish");
+  expect(redis.del).not.toHaveBeenCalled();
+});
+test("a rejected context preload discards the prepared keys before attempting reservation", async () => {
+  preloadContext.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(
+    meetingSessionService.start({ meetingId: "meeting-1" }, "host-1")
+  ).rejects.toMatchObject({ code: "CONTEXT_PRELOAD_FAILED" });
+  expect(redis.del).toHaveBeenCalledTimes(1);
+  expect(reserveMeeting).not.toHaveBeenCalled();
 });

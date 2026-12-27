@@ -304,11 +304,11 @@ export function createMeetingSessionRoutes(
 
     .get(
       "/:id/status",
-      async ({ params, set }) => {
+      async ({ params, user, set }) => {
         try {
           const { id } = sessionIdSchema.parse(params);
 
-          const status = await service.getStatus(id);
+          const status = await service.getStatus(id, user?.id);
 
           if (!status) {
             set.status = 404;
@@ -344,11 +344,11 @@ export function createMeetingSessionRoutes(
 
     .get(
       "/by-meeting/:meetingId",
-      async ({ params, set }) => {
+      async ({ params, user, set }) => {
         try {
           const meetingId = params.meetingId;
 
-          const status = await service.getByMeetingId(meetingId);
+          const status = await service.getByMeetingId(meetingId, user?.id);
 
           if (!status) {
             set.status = 404;

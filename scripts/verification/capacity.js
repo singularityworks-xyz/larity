@@ -63,7 +63,12 @@ async function reserve() {
     data: {
       title: "capacity",
       clientId: client.id,
-      participants: { create: users.slice(1).map((userId) => ({ userId })) },
+      participants: {
+        create: users.map((userId, index) => ({
+          userId,
+          role: index ? "PARTICIPANT" : "HOST",
+        })),
+      },
     },
   });
   assert(

@@ -26,6 +26,7 @@ import { registerAttendee } from "./session-membership";
 import {
   getSessionStatus,
   isValidSession,
+  requireSessionHost,
   updateSessionActivity,
 } from "./session-status.service";
 
@@ -39,6 +40,16 @@ function admissionFailure(error: unknown): never {
   throw error;
 }
 
+// Do not recreate an expired hash or mutate a replacement session.
+const currentHostHash = `
+local row=redis.call("HMGET",KEYS[1],"sessionId","meetingId","userId","status")
+if row[1]~=ARGV[1] or row[2]~=ARGV[2] or row[3]~=ARGV[3] then return 0 end
+`;
+function liveStatus(status: string | null | undefined) {
+  return (
+    status === "initializing" || status === "active" || status === "paused"
+  );
+}
 const REALTIME_WS_URL = process.env.REALTIME_WS_URL || "ws://localhost:3001";
 
 interface SessionData {
@@ -111,7 +122,10 @@ export const meetingSessionService = {
         id: true,
         clientId: true,
         status: true,
-        participants: { where: { role: "HOST" }, select: { userId: true } },
+        participants: {
+          where: { role: "HOST" },
+          select: { userId: true, role: true },
+        },
         runtime: { select: { state: true, sessionId: true, owner: true } },
         title: true,
         agenda: true,
@@ -141,8 +155,9 @@ export const meetingSessionService = {
     if (
       !user?.orgId ||
       user.orgId !== meeting.client?.orgId ||
-      (meeting.participants.length &&
-        !meeting.participants.some((p) => p.userId === _userId))
+      !meeting.participants.some(
+        (p) => p.userId === _userId && p.role === "HOST"
+      )
     ) {
       throw new MeetingSessionError(
         "Only an eligible host can start this meeting",
@@ -158,7 +173,14 @@ export const meetingSessionService = {
     ) {
       const sessionId = meeting.runtime.sessionId;
       const prior = await redis.hgetall(redisKeys.meetingSession(sessionId));
-      if (prior.userId !== _userId || prior.meetingId !== meetingId) {
+      if (
+        prior.sessionId !== sessionId ||
+        prior.userId !== _userId ||
+        prior.meetingId !== meetingId ||
+        prior.status !== "initializing" ||
+        !Number.isSafeInteger(Number(prior.startedAt)) ||
+        Number(prior.startedAt) <= 0
+      ) {
         throw new MeetingSessionError(
           "Reservation belongs to another host",
           "UNAUTHORIZED"
@@ -189,6 +211,9 @@ export const meetingSessionService = {
       );
     }
 
+    const sessionKey = redisKeys.meetingSession(sessionId);
+    const configKey = redisKeys.sessionConfig(sessionId);
+    let reserving = false;
     try {
       await preloadContext({
         sessionId,
@@ -198,54 +223,56 @@ export const meetingSessionService = {
         orgId: meeting.client.orgId,
         orgSettings: meeting.client.org?.settings,
         agenda: meeting.agenda,
+      }).catch((error: unknown) => {
+        throw new MeetingSessionError(
+          error instanceof Error
+            ? error.message
+            : "Failed to preload session context",
+          "CONTEXT_PRELOAD_FAILED"
+        );
       });
-    } catch (error) {
-      throw new MeetingSessionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to preload session context",
-        "CONTEXT_PRELOAD_FAILED"
+
+      const sessionData: SessionData = {
+        sessionId,
+        meetingId,
+        userId: _userId,
+        status: "initializing",
+        startedAt: now,
+        lastActivityAt: now,
+        utteranceCount: 0,
+        metadata: metadata as Record<string, string> | undefined,
+      };
+
+      await redis.hset(sessionKey, this.serializeSession(sessionData));
+      await redis.expire(sessionKey, SESSION_TTL);
+
+      await redis.hset(configKey, "allowNameCustomization", "true");
+      await redis.expire(configKey, SESSION_TTL);
+
+      reserving = true;
+      const started = await reserveMeeting(
+        { meetingId, orgId: meeting.client.orgId },
+        _userId,
+        sessionId
       );
-    }
-
-    const sessionData: SessionData = {
-      sessionId,
-      meetingId,
-      userId: _userId,
-      status: "initializing",
-      startedAt: now,
-      lastActivityAt: now,
-      utteranceCount: 0,
-      metadata: metadata as Record<string, string> | undefined,
-    };
-
-    const sessionKey = redisKeys.meetingSession(sessionId);
-    await redis.hset(sessionKey, this.serializeSession(sessionData));
-    await redis.expire(sessionKey, SESSION_TTL);
-
-    const configKey = redisKeys.sessionConfig(sessionId);
-    await redis.hset(configKey, "allowNameCustomization", "true");
-    await redis.expire(configKey, SESSION_TTL);
-
-    const started = await reserveMeeting(
-      { meetingId, orgId: meeting.client.orgId },
-      _userId,
-      sessionId
-    ).catch(async (error: unknown) => {
-      if (error instanceof MeetingCapacityError) {
+      reserving = false;
+      if (!started) {
+        throw new MeetingSessionError(
+          "Meeting already started",
+          "SESSION_EXISTS"
+        );
+      }
+    } catch (error) {
+      // Losing the database response can mean a committed reservation.
+      // Keep its expiring keys so the assigned host can retry publication.
+      if (!reserving || error instanceof MeetingCapacityError) {
         await redis
           .del(sessionKey, configKey, redisKeys.meetingContext(sessionId))
           .catch(() => undefined);
       }
       return admissionFailure(error);
-    });
-    if (!started) {
-      throw new MeetingSessionError(
-        "Meeting already started",
-        "SESSION_EXISTS"
-      );
     }
-
+    // After reservation the winning host must be able to repair publication.
     return await advertise(meetingId, sessionId, _userId, now);
   },
 
@@ -320,36 +347,31 @@ export const meetingSessionService = {
   ): Promise<{ success: boolean; meetingId: string }> {
     const { sessionId, reason } = input;
 
-    const sessionKey = redisKeys.meetingSession(sessionId);
-    const sessionData = await redis.hgetall(sessionKey);
-
-    if (!sessionData || Object.keys(sessionData).length === 0) {
-      throw new MeetingSessionError("Session not found", "SESSION_NOT_FOUND");
+    const { meetingId, state, status } = await requireSessionHost(
+      sessionId,
+      _userId
+    );
+    if (state === "DRAINING" && status === "ending") {
+      return { success: true, meetingId };
     }
-
-    const { meetingId, status } = sessionData;
-
-    if (!meetingId) {
+    if (!(await requestDrain(meetingId, sessionId, _userId))) {
       throw new MeetingSessionError(
-        "Session data corrupted",
-        "SESSION_CORRUPTED"
-      );
-    }
-
-    if (sessionData.userId !== _userId) {
-      throw new MeetingSessionError(
-        "Only the host can end the meeting",
+        "Session no longer belongs to this host",
         "UNAUTHORIZED"
       );
     }
-    if (status === "ending") {
-      return { success: true, meetingId };
-    }
-    await requestDrain(meetingId, sessionId);
-    await redis.hset(sessionKey, "status", "ending");
-    await redis.hset(sessionKey, "endedAt", Date.now().toString());
-    await redis.hset(sessionKey, "endReason", reason || "user_ended");
-
+    await redis.eval(
+      `${currentHostHash}
+      redis.call("HSET",KEYS[1],"status","ending","endedAt",ARGV[4],"endReason",ARGV[5])
+      return 1`,
+      1,
+      redisKeys.meetingSession(sessionId),
+      sessionId,
+      meetingId,
+      _userId,
+      Date.now().toString(),
+      reason || "user_ended"
+    );
     return { success: true, meetingId };
   },
 
@@ -388,6 +410,13 @@ export const meetingSessionService = {
       );
     }
 
+    if (
+      sessionData.sessionId !== sessionId ||
+      !sessionData.userId ||
+      !liveStatus(sessionData.status)
+    ) {
+      throw new MeetingSessionError("Invalid session identity", "UNAUTHORIZED");
+    }
     const isHost = sessionData.userId === userId;
     const responseRole = isHost ? "host" : "participant";
     await registerAttendee(sessionId, meetingId, userId, isHost);
@@ -425,8 +454,10 @@ export const meetingSessionService = {
     const meetings = await prisma.meeting.findMany({
       where: {
         status: "LIVE",
+        runtime: { state: "LIVE" },
         client: {
           orgId: user.orgId,
+          org: { users: { some: { id: userId } } },
         },
       },
       select: {
@@ -434,6 +465,7 @@ export const meetingSessionService = {
         title: true,
         clientId: true,
         startedAt: true,
+        runtime: { select: { sessionId: true } },
         client: {
           select: {
             name: true,
@@ -442,11 +474,8 @@ export const meetingSessionService = {
         participants: {
           where: {
             role: "HOST",
+            user: { orgId: user.orgId },
           },
-          orderBy: {
-            attendedAt: "asc",
-          },
-          take: 1,
           select: {
             userId: true,
             user: {
@@ -467,20 +496,36 @@ export const meetingSessionService = {
         const sessionId = await redis.get(
           redisKeys.meetingToSession(meeting.id)
         );
-        if (!sessionId) {
+        if (!sessionId || meeting.runtime?.sessionId !== sessionId) {
           return null;
         }
 
-        const participantCount = await redis.scard(
-          redisKeys.sessionParticipants(sessionId)
+        const [sid, mid, hostId, status] = await redis.hmget(
+          redisKeys.meetingSession(sessionId),
+          "sessionId",
+          "meetingId",
+          "userId",
+          "status"
         );
-
-        const configData = await redis.hget(
-          redisKeys.sessionConfig(sessionId),
-          "allowNameCustomization"
+        const host = meeting.participants.find(
+          (p) => p.userId && p.userId === hostId
         );
+        if (
+          !host ||
+          sid !== sessionId ||
+          mid !== meeting.id ||
+          !liveStatus(status)
+        ) {
+          return null;
+        }
 
-        const host = meeting.participants[0];
+        const [participantCount, configData] = await Promise.all([
+          redis.scard(redisKeys.sessionParticipants(sessionId)),
+          redis.hget(
+            redisKeys.sessionConfig(sessionId),
+            "allowNameCustomization"
+          ),
+        ]);
 
         return {
           sessionId,
@@ -488,8 +533,8 @@ export const meetingSessionService = {
           title: meeting.title,
           clientId: meeting.clientId,
           clientName: meeting.client.name,
-          hostUserId: host?.userId ?? null,
-          hostName: host?.user?.name ?? null,
+          hostUserId: host.userId,
+          hostName: host.user?.name ?? null,
           startedAt: meeting.startedAt ? meeting.startedAt.getTime() : null,
           participantCount: participantCount + 1,
           allowNameCustomization: configData !== "false",
@@ -507,36 +552,44 @@ export const meetingSessionService = {
     userId: string,
     config: { allowNameCustomization: boolean }
   ): Promise<void> {
-    const sessionKey = redisKeys.meetingSession(sessionId);
-    const sessionData = await redis.hgetall(sessionKey);
-
-    if (!sessionData || Object.keys(sessionData).length === 0) {
-      throw new MeetingSessionError("Session not found", "SESSION_NOT_FOUND");
+    const { meetingId, state, status } = await requireSessionHost(
+      sessionId,
+      userId
+    );
+    if (state !== "LIVE" || status === "ending") {
+      throw new MeetingSessionError("Session is ending", "SESSION_ENDING");
     }
-
-    if (sessionData.userId !== userId) {
-      throw new MeetingSessionError(
-        "Only the host can update session config",
-        "UNAUTHORIZED"
-      );
-    }
-
-    const configKey = redisKeys.sessionConfig(sessionId);
-    await redis.hset(
-      configKey,
-      "allowNameCustomization",
+    const updated = await redis.eval(
+      `${currentHostHash}
+      if row[4]~="active" and row[4]~="initializing" and row[4]~="paused" then return 0 end
+      local ttl=redis.call("PTTL",KEYS[1])
+      if ttl<=0 then return 0 end
+      redis.call("HSET",KEYS[2],"allowNameCustomization",ARGV[4])
+      redis.call("PEXPIRE",KEYS[2],ttl)
+      return 1`,
+      2,
+      redisKeys.meetingSession(sessionId),
+      redisKeys.sessionConfig(sessionId),
+      sessionId,
+      meetingId,
+      userId,
       config.allowNameCustomization ? "true" : "false"
     );
+    if (updated !== 1) {
+      throw new MeetingSessionError("Session not found", "SESSION_NOT_FOUND");
+    }
   },
 
   async getByMeetingId(
-    meetingId: string
+    meetingId: string,
+    userId: string | undefined
   ): Promise<SessionStatusResponse | null> {
     const sessionId = await redis.get(redisKeys.meetingToSession(meetingId));
     if (!sessionId) {
       return null;
     }
-    return this.getStatus(sessionId);
+    const result = await this.getStatus(sessionId, userId);
+    return result?.meetingId === meetingId ? result : null;
   },
 
   serializeSession(data: SessionData): Record<string, string> {

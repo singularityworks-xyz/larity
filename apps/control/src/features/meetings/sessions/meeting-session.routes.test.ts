@@ -119,3 +119,20 @@ describe("meeting session routes", () => {
     expect(start).toHaveBeenCalledWith({ meetingId }, "user-1");
   });
 });
+test("status endpoints forward the authenticated actor to the scoped service", async () => {
+  getSession.mockResolvedValue({
+    session: { id: "session" },
+    user: { id: "viewer" },
+  });
+  for (const path of [`${meetingId}/status`, `by-meeting/${meetingId}`]) {
+    const response = await app.handle(
+      new Request(`http://localhost/meeting-session/${path}`)
+    );
+    expect(response.status).toBe(404);
+  }
+  expect(serviceMethods.getStatus).toHaveBeenCalledWith(meetingId, "viewer");
+  expect(serviceMethods.getByMeetingId).toHaveBeenCalledWith(
+    meetingId,
+    "viewer"
+  );
+});
