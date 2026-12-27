@@ -75,3 +75,87 @@ test("a failed bulk lookup rejects every affected room and the next burst retrie
   fail = false;
   expect(await read("a")).toEqual([]);
 });
+
+test("staggered rooms coalesce while reads are occupied and see grants at dispatch after a failed read", async () => {
+  const first = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  const reads: string[][] = [];
+  let revoked = false;
+  const read = batchRosters(async (ids) => {
+    reads.push(ids);
+    const permitted = !revoked;
+    if (reads.length === 1) {
+      await first.promise;
+    }
+    if (reads.length === 2) {
+      await failed.promise;
+    }
+    return ids
+      .filter((id) => id !== "member" || permitted)
+      .map((sessionId) => ({
+        sessionId,
+        orgId: sessionId,
+        roles: { viewer: "PARTICIPANT" as const },
+      }));
+  });
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const ids = Array.from({ length: 98 }, (_, i) => String(i));
+  const requests = [read("member")];
+  await tick();
+  requests.push(read("blocked"));
+  await tick();
+  requests.push(...ids.map(read));
+  await tick();
+  requests.push(read("member"));
+  const initial = reads.length;
+  const completed = Promise.allSettled(requests);
+  revoked = true;
+  failed.reject(new Error("temporary database outage"));
+  await tick();
+  const dispatched = reads.length;
+  first.resolve();
+  const results = await completed;
+  expect(initial).toBe(2);
+  expect(dispatched).toBe(3);
+  expect(reads[2]).toEqual([...ids, "member"]);
+  expect(results[0]).toEqual({
+    status: "fulfilled",
+    value: [{ orgId: "member", role: "PARTICIPANT", userId: "viewer" }],
+  });
+  expect(results[1]?.status).toBe("rejected");
+  expect(results.at(-1)).toEqual({ status: "fulfilled", value: [] });
+  expect(await read("restored")).toHaveLength(1);
+});
+
+test("two wedged queries cannot block unrelated room access indefinitely", async () => {
+  const blocked = Promise.withResolvers<void>();
+  const read = batchRosters(async (ids) => {
+    if (!ids.includes("healthy")) {
+      await blocked.promise;
+    }
+    return ids.map((sessionId) => ({
+      sessionId,
+      orgId: "org",
+      roles: { viewer: "HOST" as const },
+    }));
+  });
+  const first = read("slow");
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const second = read("stuck");
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const fresh = read("healthy");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      fresh,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), 250);
+      }),
+    ]);
+    expect(result).toEqual([{ orgId: "org", role: "HOST", userId: "viewer" }]);
+  } finally {
+    clearTimeout(timer);
+    blocked.resolve();
+    await Promise.all([first, second, fresh]);
+  }
+});

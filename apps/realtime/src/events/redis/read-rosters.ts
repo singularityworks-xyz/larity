@@ -29,6 +29,10 @@ export const readRosters: ReadRosters = (
 // Redis delivers warnings from many meetings together. Batch only until
 // dispatch so no later alert receives an earlier authorization decision.
 export function batchRosters(load: ReadRosters = readRosters): ReadAudience {
+  // Recording bursts can occupy eight connections in the ten-slot pool.
+  // Keep one pending batch across event-loop turns while both reads are busy.
+  let running = 0;
+  let resume: (() => void) | undefined;
   let pending:
     | { ids: Set<string>; result: Promise<Map<string, Roster>> }
     | undefined;
@@ -36,18 +40,39 @@ export function batchRosters(load: ReadRosters = readRosters): ReadAudience {
     if (!pending) {
       const ids = new Set<string>();
       const queued = performance.now();
-      const result = new Promise<void>((resolve) => setImmediate(resolve)).then(
-        async () => {
-          pending = undefined;
-          const start = performance.now();
-          recordHistogram("realtime.roster_wait_ms", start - queued);
-          incrementCounter("realtime.roster_sessions_total", ids.size);
-          incrementCounter("realtime.roster_queries_total");
-          const rows = await load([...ids], true);
-          recordHistogram("realtime.roster_sql_ms", performance.now() - start);
-          return new Map(rows.map((row) => [row.sessionId, row]));
+      const ready = new Promise<void>((resolve) => {
+        if (running < 2) {
+          setImmediate(resolve);
+          return;
         }
-      );
+        // Never let two stuck queries monopolize authorization. Spend at most
+        // 50 ms of the existing 500 ms deadline collecting a waiting batch.
+        const timer = setTimeout(() => {
+          resume = undefined;
+          resolve();
+        }, 50);
+        resume = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+      const result = ready.then(async () => {
+        pending = undefined;
+        running++;
+        const start = performance.now();
+        recordHistogram("realtime.roster_wait_ms", start - queued);
+        incrementCounter("realtime.roster_sessions_total", ids.size);
+        incrementCounter("realtime.roster_queries_total");
+        try {
+          const rows = await load([...ids], true);
+          return new Map(rows.map((row) => [row.sessionId, row]));
+        } finally {
+          recordHistogram("realtime.roster_sql_ms", performance.now() - start);
+          running--;
+          resume?.();
+          resume = undefined;
+        }
+      });
       pending = { ids, result };
     }
     pending.ids.add(id);
