@@ -2,6 +2,7 @@ import { spokenNameEvidence } from "@larity/contracts/speakers";
 import { createMeetingModeLogger } from "../../logger";
 import { isEcho } from "../echo";
 import type { Utterance } from "../utterances/types";
+import { beforeIntroduction } from "./contact-names";
 import type {
   SessionSpeakerStatePayload,
   SessionStateSpeakerMapping,
@@ -510,6 +511,16 @@ export function processOfflineCorrelation(options: {
     (a, b) => a.startOffset - b.startOffset
   );
 
+  const earlier = beforeIntroduction(liveUtterances, (index) => {
+    const mapping = sessionState.speakerMappings[index];
+    return mapping?.clientMemberId ? mapping.speaker.name : undefined;
+  });
+  const eligible = liveUtterances.map((turn) =>
+    earlier.has(turn)
+      ? { ...turn, speaker: { ...turn.speaker, nameDisputed: true } }
+      : turn
+  );
+
   log.info(
     {
       segmentCount: batchSegments.length,
@@ -567,7 +578,7 @@ export function processOfflineCorrelation(options: {
       vadIntervals,
       teamMemberMap,
       userToNameMap,
-      liveUtterances,
+      eligible,
       connectionStartTime,
       connectionStartTimeSec,
       effectiveHostName,

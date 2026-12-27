@@ -111,3 +111,20 @@ test("conflicting self introductions cannot transfer an earlier contact into sav
     correlate([{ ...live, text: "Alex Chen, over to you." }])?.clientMemberId
   ).toBe("a");
 });
+
+test("an introduction on the same index later in a long meeting does not backfill earlier anonymous speech", () => {
+  const introduction = { ...turn(1000, 650), text: "My name is Ada Grey." };
+  expect(correlate([turn(1000), introduction])?.clientMemberId).toBeUndefined();
+  const active = turn(1000);
+  active.speaker = { ...active.speaker, name: "Ada Grey", confidence: 1 };
+  expect(correlate([active, introduction])?.clientMemberId).toBe("a");
+  expect(correlate([turn(1001), introduction])?.clientMemberId).toBe("b");
+});
+
+test("a repeated self-introduction keeps the earlier verified starting point", () => {
+  const intro = { ...turn(1000, 2), text: "Hello. My name is Ada Grey." };
+  expect(
+    correlate([intro, turn(1000), { ...intro, startOffset: 20 }])
+      ?.clientMemberId
+  ).toBe("a");
+});
