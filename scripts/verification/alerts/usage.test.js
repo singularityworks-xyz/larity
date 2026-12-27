@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { CostManager } from "../../../packages/meeting-mode/src/cost/manager";
 import { costEstimate, providerPreflight } from "./usage.js";
 
 test("estimate both speech streams and split measured model tokens, without estimating the unmetered tail", () => {
@@ -98,4 +99,29 @@ test("count transport retries, provider pauses and unknown charges without doubl
   });
   expect(legacy.decisionRequests).toBe(3);
   expect(legacy.decisionUnmeteredFailures).toBeNull();
+});
+
+test("a late usage acknowledgement cannot recreate closed meeting or track caches", async () => {
+  const delayed = Promise.withResolvers();
+  const session = "test-reconnect";
+  let first = true;
+  const costs = new CostManager({
+    get: async () => null,
+    eval: (_script, _size, key, _owner, amount) => {
+      if (first && key === `meeting:cost:${session}`) {
+        first = false;
+        return delayed.promise;
+      }
+      return Promise.resolve(amount);
+    },
+  });
+  const pending = costs.recordCost(session, 1e6, 0, "gemini-3.1-flash-lite", {
+    trackAs: "analysis",
+  });
+  expect(first).toBe(false);
+  await costs.closeSession(session);
+  delayed.resolve("0.25");
+  expect(await pending).toBe(0.25);
+  expect(await costs.getSessionCost(session)).toBe(0);
+  expect(await costs.getTrackedCost(session, "analysis")).toBe(0);
 });

@@ -54,6 +54,15 @@ strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
     1
   );
   await replacement.closeSession(id);
+
+  // A meeting can return to the original worker after a reconnect.
+  await usage.primeSessionCost(id);
+  strictEqual(
+    await usage.recordCost(id, 1e6, 0, "gemini-3.1-flash-lite"),
+    1.25
+  );
+  await usage.closeSession(id);
+  strictEqual(await new CostManager(redis).getSessionCost(id), 1.25);
   const ledger = new CommitmentLedger(redis, id);
   await ledger.insert({
     statement: "Tomorrow",
