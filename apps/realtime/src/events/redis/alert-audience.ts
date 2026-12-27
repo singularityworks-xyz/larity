@@ -30,9 +30,53 @@ interface Room {
   running?: Batch;
   stalled?: boolean;
   untracked?: boolean;
+  voiceRevisions?: ReadonlyMap<number, symbol>;
   waiting?: Batch;
 }
 const rooms = new WeakMap<SessionEntry, Room>();
+
+// A roster SELECT may have taken its snapshot before a host changed a voice.
+// Mark only the edited slots. Snapshots are shared until the next manual edit.
+export function invalidateSpeakerGrants(
+  sessionId: string,
+  speakers: SpeakerIdentity[]
+) {
+  const session = getSession(sessionId);
+  const room = session && rooms.get(session);
+  if (!room) {
+    return;
+  }
+  const next = new Map(room.voiceRevisions);
+  for (const speaker of speakers) {
+    for (const index of speaker.diarizationIndices) {
+      next.set(index, Symbol("speaker assignment"));
+    }
+  }
+  room.voiceRevisions = next;
+}
+
+function voiceCheck(session: SessionEntry, source?: SpeakerIdentity) {
+  const before = rooms.get(session)?.voiceRevisions;
+  return (targets: SessionConnection[]) => {
+    if (!source) {
+      return targets;
+    }
+    const current = rooms.get(session)?.voiceRevisions;
+    if (before === current) {
+      return targets;
+    }
+    const slots = source.diarizationIndices;
+    if (
+      Array.isArray(slots) &&
+      slots.length &&
+      slots.every((index) => before?.get(index) === current?.get(index))
+    ) {
+      return targets;
+    }
+    incrementCounter("realtime.alert_voice_changed_total");
+    return [];
+  };
+}
 
 async function readBatch(room: Room, sessionId: string, load: ReadAudience) {
   if (room.stalled) {
@@ -196,8 +240,9 @@ export async function forwardAlert(
   if (!targets.length) {
     return;
   }
+  const active = voiceCheck(session, source);
   const { allowed } = await eligible(session, sessionId, targets, load, source);
-  for (const connection of allowed) {
+  for (const connection of active(allowed)) {
     if (getConnection(sessionId, connection.userId) === connection) {
       sendSocketMessage(connection.socket, message, "other");
     }
@@ -276,6 +321,7 @@ export async function deliverGrouped(
     incrementCounter("realtime.alert_no_viewer_total");
     throw new Error("No active alert viewer");
   }
+  const active = voiceCheck(session, source);
   const { allowed, dropped, grants } = await eligible(
     session,
     sessionId,
@@ -290,12 +336,13 @@ export async function deliverGrouped(
   for (const target of [...allowed, ...dropped]) {
     missing.add(target.userId);
   }
-  const first = await offer(allowed, message, timeoutMs, missing);
+  const first = await offer(active(allowed), message, timeoutMs, missing);
   let accepted = first.accepted;
   if (first.retry.length) {
     const fresh = await eligible(session, sessionId, first.retry, load, source);
-    accepted += (await offer(fresh.allowed, message, timeoutMs, missing))
-      .accepted;
+    accepted += (
+      await offer(active(fresh.allowed), message, timeoutMs, missing)
+    ).accepted;
   }
   group?.settle();
   if (!accepted || missing.size) {

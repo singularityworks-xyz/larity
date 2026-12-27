@@ -4,6 +4,7 @@ import { broadcast } from "../../sessions/session";
 import {
   deliverGrouped,
   forwardAlert,
+  invalidateSpeakerGrants,
   type ReadAudience,
 } from "./alert-audience";
 
@@ -43,6 +44,7 @@ export function handleBroadcastSessionChannel(
         update.success &&
         channel === `meeting.speaker.${update.data.sessionId}`
       ) {
+        invalidateSpeakerGrants(update.data.sessionId, update.data.speakers);
         broadcast(update.data.sessionId, message);
       }
     } catch {

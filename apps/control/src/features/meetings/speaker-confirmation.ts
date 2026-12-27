@@ -31,6 +31,12 @@ export async function confirmContact(input: ContactSelection) {
     AND c.id=m."clientId" AND u.id=${actorId} AND u."orgId"=c."orgId"
     AND p."meetingId"=m.id AND p."userId"=u.id AND p.role IN ('PARTICIPANT','HOST')
     AND cm.id=${clientMemberId} AND cm."clientId"=c.id
+    -- An idle speaker's latest role can be newer than every saved turn.
+    -- Prefer the numeric slot, as on rehydration, over the legacy speaker ID.
+    AND COALESCE(
+      m."speakerMappings"->${String(index)}::text,
+      m."speakerMappings"->${speakerId}::text
+    )->'speaker'->>'type' IS DISTINCT FROM 'TEAM'
     AND (
       SELECT bool_and(COALESCE(
         t.speaker->>'speakerId'=${speakerId} AND t.speaker->>'type'='EXTERNAL'

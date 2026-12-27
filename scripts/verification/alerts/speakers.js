@@ -88,6 +88,36 @@ async function verifyRoleChange(
   );
   assert.equal(changed.get(1000)?.speaker.name, "Alice Jones");
 
+  // Idle voices can age out of the recent transcript before a host edit.
+  // The canonical turns here are still external, just as a stale dialog saw.
+  const staleContact = {
+    actorId: actor.actorId,
+    clientMemberId: mappings.get(1001).clientMemberId,
+    meetingOrSession: sessionId,
+    index: "spk_1001",
+  };
+  assert.equal(await confirmContact(staleContact), null);
+  await prisma.meeting.update({
+    where: { id: meetingId },
+    data: {
+      speakerMappings: {
+        1000: mappings.get(1000).clientMemberId,
+        spk_1001: changed.get(1001),
+      },
+    },
+  });
+  assert.equal(
+    await confirmContact({
+      ...staleContact,
+      meetingOrSession: meetingId,
+      index: "1001",
+    }),
+    null
+  );
+  assert.equal(
+    (await currentMappings(sessionId)).get(1001)?.speaker.type,
+    "TEAM"
+  );
   const restored = new SpeakerIdentifier(sessionId);
   restored.hydrate(changed);
   const restore = restored.prepareRoleChange("spk_1001", "EXTERNAL");
@@ -99,6 +129,12 @@ async function verifyRoleChange(
   assert.equal(speaker.userId, undefined);
   assert.notEqual(speaker.name, previous.name);
   assert.equal(after.get(1000)?.speaker.name, "Alice Jones");
+  // The new numeric assignment supersedes the stale legacy TEAM key.
+  assert.equal((await confirmContact(staleContact))?.sessionId, sessionId);
+  assert.equal(
+    (await currentMappings(sessionId)).get(1001)?.clientMemberId,
+    staleContact.clientMemberId
+  );
   return team;
 }
 

@@ -8,7 +8,11 @@ import {
 } from "../../sessions/session";
 import type { RealtimeSocket } from "../../transport/types";
 import type { ReadAudience } from "./alert-audience";
-import { handleAlertChannel, publishGroupedAlert } from "./meeting-forwarding";
+import {
+  handleAlertChannel,
+  handleBroadcastSessionChannel,
+  publishGroupedAlert,
+} from "./meeting-forwarding";
 
 const channel = "meeting.alert.room.shared";
 const message = JSON.stringify({
@@ -326,4 +330,79 @@ test("a personal warning cannot outlive either a contact assignment or a new tea
     },
   ]);
   expect(viewer.events).toHaveLength(1);
+});
+
+function detachDuringRead(index = 1000) {
+  handleBroadcastSessionChannel(
+    "meeting.speaker.room",
+    JSON.stringify({
+      type: "participant_role_changed",
+      sessionId: "room",
+      previousId: priorSpeaker.speakerId,
+      speakers: [
+        {
+          ...priorSpeaker,
+          type: "EXTERNAL",
+          userId: undefined,
+          speakerId: `spk_${index}`,
+          name: "Speaker",
+          diarizationIndices: [index],
+        },
+      ],
+    })
+  );
+}
+test("a role change during the membership lookup fences stale personal sends on both paths", async () => {
+  const other = connect("peer");
+  const pending = () => {
+    const before = [peer];
+    detachDuringRead();
+    return Promise.resolve(before);
+  };
+  await handleAlertChannel(peerRoute, privateWarning, pending);
+  await expect(
+    publishGroupedAlert(peerRoute, privateWarning, pending, 10)
+  ).rejects.toThrow();
+  expect(other.events.filter((p) => p.type === "alert")).toHaveLength(0);
+});
+test("a role change during reauthorization cancels the private retry", async () => {
+  const other = connect("peer", false);
+  let reads = 0;
+  const pending = () => {
+    if (++reads === 2) {
+      detachDuringRead();
+    }
+    return Promise.resolve([peer]);
+  };
+  await expect(
+    publishGroupedAlert(peerRoute, privateWarning, pending, 10)
+  ).rejects.toThrow();
+  expect(reads).toBe(2);
+  expect(other.events.filter((p) => p.type === "alert")).toHaveLength(1);
+});
+test("an unrelated voice correction does not stop private delivery or a withdrawal", async () => {
+  const other = connect("peer");
+  const elsewhere = () => {
+    detachDuringRead(1001);
+    return Promise.resolve([peer]);
+  };
+  expect(
+    await publishGroupedAlert(peerRoute, privateWarning, elsewhere, 10)
+  ).toBe(1);
+  expect(
+    await publishGroupedAlert(
+      peerRoute,
+      removal,
+      () => {
+        detachDuringRead();
+        return Promise.resolve([peer]);
+      },
+      10
+    )
+  ).toBe(1);
+  expect(
+    other.events
+      .filter((p) => p.type === "alert_retracted" || p.type === "alert")
+      .map((p) => p.type)
+  ).toEqual(["alert", "alert_retracted"]);
 });
