@@ -172,3 +172,95 @@ test("an explicit denial blocks later archive attribution until the same full na
       ?.clientMemberId
   ).toBe("a");
 });
+
+function teammate(userId: string, startOffset = 10, duration = 2): Utterance {
+  const active = turn(1002, startOffset, duration);
+  active.speaker = {
+    ...active.speaker,
+    type: "TEAM",
+    confidence: 1,
+    name: "Stale display name",
+    userId,
+  };
+  return active;
+}
+
+function archiveTeam(liveUtterances: Utterance[], activeIds: string[] = []) {
+  return processOfflineCorrelation({
+    batchSegments: [
+      {
+        id: "batch",
+        timestamp: 10,
+        duration: 2,
+        text: "Thanks for the report.",
+        speaker: "Speaker 0",
+        channel: 1,
+      },
+    ],
+    liveUtterances,
+    connectionStartTime: 0,
+    hostName: "Host",
+    clientName: "Acme",
+    sessionState: {
+      speakerMappings: {},
+      teamMembers: [
+        { userId: "h", name: "Host", role: "host" },
+        { userId: "u", name: "Current", role: "participant" },
+        { userId: "v", name: "Other", role: "participant" },
+      ],
+      vadHistory: activeIds.flatMap((userId) => [
+        { userId, type: "vad_speaking" as const, adjustedTs: 10_000 },
+        { userId, type: "vad_silence" as const, adjustedTs: 12_000 },
+      ]),
+    },
+  })[0];
+}
+
+test("saved teammate speech takes its name and role from the current roster", () => {
+  expect(archiveTeam([teammate("u")])).toMatchObject({
+    speaker: "Current",
+    speakerType: "TEAM",
+  });
+  expect(archiveTeam([teammate("h")])?.speakerType).toBe("EXTERNAL");
+  expect(archiveTeam([], ["removed"])?.speakerType).toBe("EXTERNAL");
+});
+
+test("repeating a nearby teammate phrase cannot claim disputed or mixed speech", () => {
+  const disputed = turn(1003);
+  disputed.speaker.nameDisputed = true;
+  for (const live of [
+    [teammate("u", 8), disputed],
+    [teammate("u", 11.95), disputed],
+    [teammate("u"), teammate("v")],
+    [teammate("u", 11.95)],
+  ]) {
+    expect(archiveTeam(live)?.speakerType).toBe("EXTERNAL");
+  }
+});
+
+test("a prior unrelated external turn cannot suppress a current participant's VAD", () => {
+  expect(archiveTeam([turn(1000, 8)], ["u"])).toMatchObject({
+    speaker: "Current",
+    speakerType: "TEAM",
+  });
+});
+
+test("conflicting live and VAD identities cannot fall back to the first text match", () => {
+  for (const active of [["v"], ["u", "v"]]) {
+    expect(archiveTeam([teammate("u")], active)?.speakerType).toBe("EXTERNAL");
+  }
+});
+
+test("teammate fallback counts distinct audio time and requires the correct channel", () => {
+  expect(
+    archiveTeam([teammate("u", 10, 1), teammate("u", 11, 0.5)])?.speaker
+  ).toBe("Current");
+  for (const live of [
+    [teammate("u", 10, 1), teammate("u", 10, 1)],
+    [{ ...teammate("u"), channel: 0 }],
+    [{ ...teammate("u"), channel: undefined }],
+    [{ ...teammate("u"), text: "Completely different words." }],
+  ]) {
+    expect(archiveTeam(live)?.speakerType).toBe("EXTERNAL");
+  }
+});

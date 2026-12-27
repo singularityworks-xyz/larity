@@ -15,9 +15,6 @@ const NON_WORD_REGEX = /[^\p{L}\p{M}\p{N}\s]/gu;
 const WHITESPACE_SPLIT_REGEX = /\s+/;
 const DIGIT_REGEX = /\d+/;
 
-const RECONCILIATION_WINDOW_SECONDS = 3.0;
-const TIMESTAMP_MS_THRESHOLD = 1_000_000_000_000;
-
 const MAX_UNCLOSED_VAD_INTERVAL_MS = 10_000;
 
 const MIN_VAD_INTERVAL_DURATION_MS = 1000;
@@ -215,176 +212,108 @@ export function translateBatchSpeakerName(
   };
 }
 
-function correlateVAD(
-  segment: BatchUtteranceSegment,
-  segmentStartMs: number,
-  segmentEndMs: number,
-  segmentDurationMs: number,
+function activeParticipants(
+  startMs: number,
+  durationMs: number,
   vadIntervals: VadInterval[],
-  teamMemberMap: Map<string, SessionStateTeamMember>,
-  userToNameMap: Map<string, string>
-): { name: string | null; isAmbiguous: boolean; userId: string | null } {
-  const candidates: Array<{ userId: string; overlap: number }> = [];
-
+  members: Map<string, SessionStateTeamMember>
+): string[] {
+  const coverage = new Map<string, number>();
   for (const interval of vadIntervals) {
-    const role = interval.role ?? teamMemberMap.get(interval.userId)?.role;
-    if (!isChannelRoleMatchOffline(segment.channel, role)) {
+    const { userId } = interval;
+    if (
+      members.get(userId)?.role !== "participant" ||
+      interval.role === "host"
+    ) {
       continue;
     }
-
     const overlap = getOverlapDuration(
-      segmentStartMs,
-      segmentEndMs,
+      startMs,
+      startMs + durationMs,
       interval.startTs,
       interval.endTs
     );
     if (overlap > 0) {
-      const existing = candidates.find((c) => c.userId === interval.userId);
-      if (existing) {
-        existing.overlap += overlap;
-      } else {
-        candidates.push({ userId: interval.userId, overlap });
-      }
+      coverage.set(userId, (coverage.get(userId) ?? 0) + overlap);
     }
   }
-
-  const passingCandidates = candidates.filter(
-    (c) => c.overlap >= 0.6 * segmentDurationMs
-  );
-
-  if (passingCandidates.length === 1) {
-    // biome-ignore lint/style/noNonNullAssertion: guaranteed by length === 1 check
-    const userId = passingCandidates[0]!.userId;
-    const name = userToNameMap.get(userId) || userId;
-    return { name, isAmbiguous: false, userId };
-  }
-
-  if (passingCandidates.length > 1) {
-    return { name: null, isAmbiguous: true, userId: null };
-  }
-
-  return { name: null, isAmbiguous: false, userId: null };
+  return [...coverage]
+    .filter(([, overlap]) => overlap >= 0.6 * durationMs)
+    .map(([userId]) => userId);
 }
 
-function textualFallback(
+// The batch recognizer restarts numbering with each chunk. Use canonical
+// audio offsets and count each instant once, even for overlapping live turns.
+function alignedTurns(
   segment: BatchUtteranceSegment,
-  liveUtterances: Utterance[],
-  connectionStartTimeSec: number
-): Utterance | null {
-  const candidates = liveUtterances.filter((lu) => {
-    if (lu.channel !== undefined && lu.channel !== segment.channel) {
-      return false;
+  live: Utterance[]
+): { turns: Utterance[]; substantial: boolean } {
+  const turns: Utterance[] = [];
+  const end = segment.timestamp + segment.duration;
+  let covered = 0;
+  let last = segment.timestamp;
+  for (const turn of live) {
+    if (turn.startOffset >= end) {
+      break;
     }
-    const luTimeSec =
-      lu.timestamp > TIMESTAMP_MS_THRESHOLD
-        ? lu.timestamp / 1000
-        : lu.timestamp;
-    const luRelativeSec = lu.startOffset ?? luTimeSec - connectionStartTimeSec;
-    return (
-      Math.abs(segment.timestamp - luRelativeSec) <=
-      RECONCILIATION_WINDOW_SECONDS
-    );
-  });
-
-  let bestMatch: Utterance | null = null;
-  let bestSim = 0.0;
-
-  for (const lu of candidates) {
-    const sim = calculateTextSimilarity(segment.text, lu.text);
-    if (sim > bestSim) {
-      bestSim = sim;
-      bestMatch = lu;
+    const stop = Math.min(end, turn.startOffset + turn.duration);
+    if (
+      turn.channel !== segment.channel ||
+      stop <= segment.timestamp ||
+      turn.duration <= 0
+    ) {
+      continue;
     }
+    turns.push(turn);
+    covered += Math.max(0, stop - Math.max(last, turn.startOffset));
+    last = Math.max(stop, last);
   }
-
-  const threshold = segment.channel === 1 ? 0.3 : 0.7;
-  if (bestMatch && bestSim >= threshold) {
-    return bestMatch;
-  }
-
-  return null;
+  return { turns, substantial: covered >= 0.75 * segment.duration };
 }
 
-function checkVadCorrelation(
+function alignedParticipant(
   segment: BatchUtteranceSegment,
-  segmentStartMs: number,
-  segmentEndMs: number,
-  segmentDurationMs: number,
-  vadIntervals: VadInterval[],
-  teamMemberMap: Map<string, SessionStateTeamMember>,
-  userToNameMap: Map<string, string>,
-  liveUtterances: Utterance[],
-  connectionStartTimeSec: number
-): {
-  name: string | null;
-  type: "TEAM" | "EXTERNAL" | null;
-  isAmbiguous: boolean;
-} {
-  const vadResult = correlateVAD(
-    segment,
-    segmentStartMs,
-    segmentEndMs,
-    segmentDurationMs,
-    vadIntervals,
-    teamMemberMap,
-    userToNameMap
-  );
-
-  if (vadResult.name) {
-    let correlatedSpeakerType: "TEAM" | "EXTERNAL" = "TEAM";
-    let isAmbiguous = false;
-
-    const matchedLiveUtt = liveUtterances.find((lu) => {
-      if (lu.channel !== undefined && lu.channel !== segment.channel) {
-        return false;
-      }
-      const luTimeSec =
-        lu.timestamp > TIMESTAMP_MS_THRESHOLD
-          ? lu.timestamp / 1000
-          : lu.timestamp;
-      const luRelativeSec =
-        lu.startOffset ?? luTimeSec - connectionStartTimeSec;
-      return (
-        Math.abs(segment.timestamp - luRelativeSec) <=
-        RECONCILIATION_WINDOW_SECONDS
-      );
-    });
-
-    if (matchedLiveUtt?.speaker?.type === "EXTERNAL") {
-      isAmbiguous = true;
-      correlatedSpeakerType = "EXTERNAL";
-    }
-
-    return { name: vadResult.name, type: correlatedSpeakerType, isAmbiguous };
+  live: ReturnType<typeof alignedTurns>,
+  active: string[],
+  members: Map<string, SessionStateTeamMember>
+): string | undefined {
+  if (active.length > 1) {
+    return;
   }
-
-  return { name: null, type: null, isAmbiguous: vadResult.isAmbiguous };
+  let userId = active[0];
+  for (const { speaker } of live.turns) {
+    if (
+      speaker.type !== "TEAM" ||
+      speaker.nameDisputed ||
+      !speaker.userId ||
+      (userId && speaker.userId !== userId)
+    ) {
+      return;
+    }
+    userId = speaker.userId;
+  }
+  const member = userId ? members.get(userId) : undefined;
+  if (member?.role !== "participant") {
+    return;
+  }
+  if (
+    active.length === 1 ||
+    (live.substantial &&
+      live.turns.some(
+        (turn) => calculateTextSimilarity(segment.text, turn.text) >= 0.3
+      ))
+  ) {
+    return member.name;
+  }
 }
 
-// The batch recognizer restarts its speaker numbering for every chunk.
-// A confirmed contact can only carry across by time on the same audio track.
-// Count each instant once even when the live provider returned overlapping turns.
 function alignedContact(
   segment: BatchUtteranceSegment,
   turns: Utterance[],
   mappings: Record<string, SessionStateSpeakerMapping>
 ): SessionStateSpeakerMapping | undefined {
-  if (segment.channel !== 1 || !(segment.duration > 0)) {
-    return;
-  }
-  const end = segment.timestamp + segment.duration;
-  let covered = 0;
-  let last = segment.timestamp;
   let match: SessionStateSpeakerMapping | undefined;
-  for (const turn of turns) {
-    if (turn.startOffset >= end) {
-      break;
-    }
-    const stop = Math.min(end, turn.startOffset + turn.duration);
-    if (turn.channel !== 1 || stop <= segment.timestamp || turn.duration <= 0) {
-      continue;
-    }
-    const { speaker } = turn;
+  for (const { speaker, text } of turns) {
     const index = speaker.diarizationIndices?.[0];
     const current = index === undefined ? undefined : mappings[index];
     if (
@@ -392,7 +321,7 @@ function alignedContact(
       speaker.type !== "EXTERNAL" ||
       speaker.userId ||
       speaker.nameDisputed ||
-      spokenNameEvidence(turn.text, current.speaker.name) === "different" ||
+      spokenNameEvidence(text, current.speaker.name) === "different" ||
       spokenNameEvidence(segment.text, current.speaker.name) === "different" ||
       speaker.diarizationIndices.length !== 1 ||
       speaker.speakerId !== current.speaker.speakerId ||
@@ -401,28 +330,33 @@ function alignedContact(
       return;
     }
     match = current;
-    covered += Math.max(0, stop - Math.max(last, turn.startOffset));
-    last = Math.max(stop, last);
   }
-  return covered >= 0.75 * segment.duration ? match : undefined;
+  return match;
 }
 
 function correlateSingleSegment(
   segment: BatchUtteranceSegment,
   vadIntervals: VadInterval[],
-  teamMemberMap: Map<string, SessionStateTeamMember>,
-  userToNameMap: Map<string, string>,
+  members: Map<string, SessionStateTeamMember>,
   liveUtterances: Utterance[],
   connectionStartTime: number,
-  connectionStartTimeSec: number,
   effectiveHostName: string,
   speakerMappings: Record<string, SessionStateSpeakerMapping>,
   clientName?: string
 ): { name: string; type: "TEAM" | "EXTERNAL"; clientMemberId?: string } {
-  if (segment.channel === 1 && segment.unresolvedSpeaker) {
+  if (segment.channel === 0) {
+    return { name: effectiveHostName, type: "TEAM" };
+  }
+  if (
+    segment.channel !== 1 ||
+    segment.unresolvedSpeaker ||
+    !(segment.duration > 0)
+  ) {
     return { name: "Unknown speaker", type: "EXTERNAL" };
   }
-  const contact = alignedContact(segment, liveUtterances, speakerMappings);
+  const live = alignedTurns(segment, liveUtterances);
+  const contact =
+    live.substantial && alignedContact(segment, live.turns, speakerMappings);
   if (contact) {
     return {
       name: contact.speaker.name,
@@ -430,66 +364,21 @@ function correlateSingleSegment(
       clientMemberId: contact.clientMemberId,
     };
   }
-
-  const segmentStartMs = connectionStartTime + segment.timestamp * 1000;
-  const segmentEndMs = segmentStartMs + segment.duration * 1000;
-  const segmentDurationMs = segment.duration * 1000;
-
-  let correlatedSpeakerName: string | null = null;
-  let correlatedSpeakerType: "TEAM" | "EXTERNAL" | null = null;
-  let isAmbiguous = false;
-
-  if (segmentDurationMs > 0) {
-    const vadCheck = checkVadCorrelation(
-      segment,
-      segmentStartMs,
-      segmentEndMs,
-      segmentDurationMs,
-      vadIntervals,
-      teamMemberMap,
-      userToNameMap,
-      liveUtterances,
-      connectionStartTimeSec
-    );
-    correlatedSpeakerName = vadCheck.isAmbiguous ? null : vadCheck.name;
-    correlatedSpeakerType = vadCheck.type;
-    isAmbiguous = vadCheck.isAmbiguous;
+  const active = activeParticipants(
+    connectionStartTime + segment.timestamp * 1000,
+    segment.duration * 1000,
+    vadIntervals,
+    members
+  );
+  const participant = alignedParticipant(segment, live, active, members);
+  if (participant) {
+    return { name: participant, type: "TEAM" };
   }
-
-  if (!correlatedSpeakerName || isAmbiguous) {
-    const fallbackMatch = textualFallback(
-      segment,
-      liveUtterances,
-      connectionStartTimeSec
-    );
-    if (
-      fallbackMatch?.speaker.type === "TEAM" &&
-      fallbackMatch.speaker.userId &&
-      teamMemberMap.has(fallbackMatch.speaker.userId)
-    ) {
-      correlatedSpeakerName = fallbackMatch.speaker.name;
-      correlatedSpeakerType = fallbackMatch.speaker.type;
-    }
-  }
-
-  if (!correlatedSpeakerName) {
-    if (segment.channel === 0) {
-      correlatedSpeakerName = effectiveHostName;
-      correlatedSpeakerType = "TEAM";
-    } else {
-      const translated = translateBatchSpeakerName(
-        segment.speaker,
-        segment.channel,
-        clientName
-      );
-      correlatedSpeakerName = translated.name;
-      correlatedSpeakerType = translated.type;
-    }
-  }
-
-  const finalType =
-    correlatedSpeakerType ?? (segment.channel === 0 ? "TEAM" : "EXTERNAL");
-  return { name: correlatedSpeakerName, type: finalType };
+  return translateBatchSpeakerName(
+    segment.speaker,
+    segment.channel,
+    clientName
+  );
 }
 
 // Rebuild dispute windows for older transcripts and for speech outside the
@@ -575,13 +464,6 @@ export function processOfflineCorrelation(options: {
     sessionState.teamMembers.map((m: SessionStateTeamMember) => [m.userId, m])
   );
 
-  const userToNameMap = new Map<string, string>();
-  for (const member of sessionState.teamMembers) {
-    userToNameMap.set(member.userId, member.name);
-  }
-
-  const connectionStartTimeSec = connectionStartTime / 1000;
-
   const hostMembers = sessionState.teamMembers.filter(
     (m: SessionStateTeamMember) => m.role === "host"
   );
@@ -617,10 +499,8 @@ export function processOfflineCorrelation(options: {
       segment,
       vadIntervals,
       teamMemberMap,
-      userToNameMap,
       eligible,
       connectionStartTime,
-      connectionStartTimeSec,
       effectiveHostName,
       sessionState.speakerMappings,
       clientName
