@@ -23,19 +23,26 @@ export const meetingParticipantParamsSchema = z.object({
 export const createMeetingParticipantBaseSchema = z.object({
   meetingId: z.uuid("Invalid meeting ID"),
   userId: betterAuthId.optional(),
-  externalName: z.string().max(255).optional(),
+  externalName: z.string().trim().min(1).max(255).optional(),
   externalEmail: z.email().optional(),
   role: MeetingParticipantRole.default("PARTICIPANT"),
 });
 
+function validInvite(data: {
+  userId?: string;
+  externalName?: string;
+  externalEmail?: string;
+}) {
+  return data.userId
+    ? !(data.externalName || data.externalEmail)
+    : !!data.externalName;
+}
+const inviteMessage = "Provide an internal user or a named external guest.";
 export const createMeetingParticipantSchema =
-  createMeetingParticipantBaseSchema.refine(
-    (data) => data.userId || (data.externalName && data.externalEmail),
-    {
-      message:
-        "Either userId or both externalName and externalEmail are required",
-    }
-  );
+  createMeetingParticipantBaseSchema.refine(validInvite, inviteMessage);
+export const inviteMeetingParticipantSchema = createMeetingParticipantBaseSchema
+  .omit({ meetingId: true })
+  .refine(validInvite, inviteMessage);
 
 export const updateMeetingParticipantSchema = z.object({
   role: MeetingParticipantRole.optional(),

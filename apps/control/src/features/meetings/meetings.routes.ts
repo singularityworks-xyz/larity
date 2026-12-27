@@ -28,17 +28,26 @@ import {
 } from "./review/transcript.validator";
 import { MeetingParticipantService } from "./sessions/meeting-participant.service";
 import {
-  createMeetingParticipantBaseSchema,
+  inviteMeetingParticipantSchema,
   meetingParticipantIdSchema,
   updateMeetingParticipantSchema,
 } from "./sessions/meeting-participant.validator";
+
+function missing(set: { status?: number | string }, label = "Meeting") {
+  set.status = 404;
+  return { success: false, error: `${label} not found` };
+}
 
 export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   .use(requireAuth)
   .get(
     "/",
-    async ({ query }) => {
+    async ({ query, user, set }) => {
+      if (!user?.id) {
+        return missing(set);
+      }
       const meetings = await MeetingService.findAll(
+        user.id,
         query as unknown as MeetingQueryInput
       );
       return { success: true, data: meetings };
@@ -47,8 +56,8 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const meeting = await MeetingService.findById(params.id);
+    async ({ params, set, user }) => {
+      const meeting = await MeetingService.findById(params.id, user?.id);
       if (!meeting) {
         set.status = 404;
         return { success: false, error: "Meeting not found" };
@@ -94,13 +103,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, set, user }) => {
+      if (!user?.id) {
+        return missing(set);
+      }
       try {
-        const meeting = await MeetingService.create(body);
+        const meeting = await MeetingService.create(body, user.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid client reference" };
         }
@@ -128,9 +140,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        await MeetingService.delete(params.id);
+        if (!(await MeetingService.delete(params.id, user?.id))) {
+          return missing(set);
+        }
         return { success: true, message: "Meeting deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -145,9 +159,9 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/start",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        const meeting = await MeetingService.startMeeting(params.id);
+        const meeting = await MeetingService.startMeeting(params.id, user?.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string; message?: string };
@@ -213,22 +227,32 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/participants",
-    async ({ params }) => {
+    async ({ params, user, set }) => {
       const participants = await MeetingParticipantService.findByMeeting(
-        params.id
+        params.id,
+        user?.id
       );
+      if (!participants) {
+        return missing(set);
+      }
       return { success: true, data: participants };
     },
     { params: meetingIdSchema }
   )
   .post(
     "/:id/participants",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const participant = await MeetingParticipantService.create({
-          meetingId: params.id,
-          ...body,
-        });
+        const participant = await MeetingParticipantService.create(
+          {
+            ...body,
+            meetingId: params.id,
+          },
+          user?.id
+        );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -236,7 +260,7 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
           set.status = 409;
           return { success: false, error: "User is already a participant" };
         }
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid meeting or user reference" };
         }
@@ -245,17 +269,21 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
     },
     {
       params: meetingIdSchema,
-      body: createMeetingParticipantBaseSchema.omit({ meetingId: true }),
+      body: inviteMeetingParticipantSchema,
     }
   )
   .patch(
     "/participants/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
         const participant = await MeetingParticipantService.update(
           params.id,
-          body
+          body,
+          user?.id
         );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -270,11 +298,15 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/participants/:id/attended",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
         const participant = await MeetingParticipantService.markAttended(
-          params.id
+          params.id,
+          user?.id
         );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -289,9 +321,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/participants/:id",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        await MeetingParticipantService.remove(params.id);
+        if (!(await MeetingParticipantService.remove(params.id, user?.id))) {
+          return missing(set, "Participant");
+        }
         return { success: true, message: "Participant removed" };
       } catch (e: unknown) {
         const err = e as { code?: string };

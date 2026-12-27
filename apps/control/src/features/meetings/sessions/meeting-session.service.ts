@@ -21,6 +21,7 @@ import type {
 
 import { SESSION_TTL } from "./session-constants";
 import { preloadContext } from "./session-context";
+import { registerAttendee } from "./session-membership";
 import {
   getSessionStatus,
   isValidSession,
@@ -388,50 +389,9 @@ export const meetingSessionService = {
       );
     }
 
-    const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
-      include: { client: { select: { orgId: true } } },
-    });
-
-    if (!meeting) {
-      throw new MeetingSessionError("Meeting not found", "MEETING_NOT_FOUND");
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { orgId: true },
-    });
-
-    if (!user?.orgId || user.orgId !== meeting.client?.orgId) {
-      throw new MeetingSessionError(
-        "Unauthorized to join this meeting",
-        "UNAUTHORIZED"
-      );
-    }
-
     const isHost = sessionData.userId === userId;
-    const resolvedRole = isHost ? "HOST" : "PARTICIPANT";
     const responseRole = isHost ? "host" : "participant";
-
-    await prisma.meetingParticipant.upsert({
-      where: {
-        meetingId_userId: {
-          meetingId,
-          userId,
-        },
-      },
-      update: {
-        role: resolvedRole,
-        attendedAt: new Date(),
-      },
-      create: {
-        meetingId,
-        userId,
-        role: resolvedRole,
-        attendedAt: new Date(),
-      },
-    });
-
+    await registerAttendee(sessionId, meetingId, userId, isHost);
     const participantsKey = redisKeys.sessionParticipants(sessionId);
     await redis.sadd(participantsKey, userId);
     await redis.expire(participantsKey, SESSION_TTL);

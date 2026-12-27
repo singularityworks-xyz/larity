@@ -7,7 +7,7 @@ const meetingRecord = {
   clientId: "client-1",
   status: "SCHEDULED",
   runtime: null as { owner: string; sessionId: string; state: string } | null,
-  participants: [{ userId: "host-1" }],
+  participants: [{ id: "m-host", userId: "host-1", role: "HOST" }],
   title: "Planning",
   agenda: "Milestones",
   client: {
@@ -32,7 +32,8 @@ const prisma = {
     }),
   },
   meetingParticipant: {
-    upsert: mock(async () => ({})),
+    upsert: mock(async () => ({ role: "PARTICIPANT" })),
+    update: mock(async () => ({})),
   },
   user: {
     findUnique: mock(async () => ({ orgId: "org-1" })),
@@ -89,11 +90,12 @@ beforeEach(() => {
   prisma.meeting.findUnique.mockClear();
   prisma.meeting.update.mockClear();
   prisma.meetingParticipant.upsert.mockClear();
+  prisma.meetingParticipant.update.mockClear();
   prisma.user.findUnique.mockReset().mockResolvedValue({ orgId: "org-1" });
   redis.del.mockClear();
   redis.expire.mockClear();
   redis.get.mockClear();
-  redis.hget.mockClear();
+  redis.hget.mockReset().mockResolvedValue("true");
   redis.hgetall.mockClear();
   redis.hset.mockClear();
   redis.sadd.mockClear();
@@ -259,4 +261,63 @@ describe("meeting session side effects", () => {
     expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
     expect(redis.sadd).not.toHaveBeenCalled();
   });
+});
+
+function sessionJoin(userId: string, role?: string) {
+  redis.hgetall.mockResolvedValue({
+    meetingId: "meeting-1",
+    status: "active",
+    userId: "host-1",
+  });
+  prisma.meeting.findUnique.mockResolvedValue({
+    ...meetingRecord,
+    status: "LIVE",
+    runtime: { owner: "worker-1", sessionId: "s", state: "LIVE" },
+    participants: role ? [{ id: "membership", userId, role }] : [],
+  });
+  return meetingSessionService.join("s", userId);
+}
+
+test("joining does not promote a meeting observer or recreate a removed host", async () => {
+  for (const [userId, role] of [
+    ["peer", "OBSERVER"],
+    ["host-1", "PARTICIPANT"],
+    ["host-1", undefined],
+  ] as const) {
+    await expect(sessionJoin(userId, role)).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+  }
+  expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
+  expect(redis.sadd).not.toHaveBeenCalled();
+  expect(redis.set).not.toHaveBeenCalled();
+});
+test("revocation blocks autojoin until a manager explicitly invites the teammate again", async () => {
+  redis.hget.mockImplementation(async (_key?: string, field?: string) =>
+    field === "removed:peer" ? "1" : "true"
+  );
+  await expect(sessionJoin("peer")).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+  });
+  expect(redis.set).not.toHaveBeenCalled();
+  expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
+  expect((await sessionJoin("peer", "PARTICIPANT")).role).toBe("participant");
+  expect(prisma.meetingParticipant.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        id: "membership",
+        role: "PARTICIPANT",
+        userId: "peer",
+      }),
+      data: { attendedAt: expect.any(Date) },
+    })
+  );
+});
+test("new teammates, current participants and the current host can join without changing roles", async () => {
+  expect((await sessionJoin("new")).role).toBe("participant");
+  expect((await sessionJoin("peer", "PARTICIPANT")).role).toBe("participant");
+  expect((await sessionJoin("host-1", "HOST")).role).toBe("host");
+  expect(prisma.meetingParticipant.upsert).toHaveBeenCalledTimes(1);
+  expect(prisma.meetingParticipant.update).toHaveBeenCalledTimes(2);
+  expect(redis.set).toHaveBeenCalledTimes(3);
 });

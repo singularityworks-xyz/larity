@@ -13,6 +13,7 @@ import type {
   MeetingQueryInput,
   UpdateMeetingInput,
 } from "./meeting.validator";
+import { meetingAccess } from "./meeting-access";
 import { confirmContact } from "./speaker-confirmation";
 
 export class NotFoundError extends Error {
@@ -47,18 +48,29 @@ function hasValidTranscript(
 }
 
 export const MeetingService = {
-  create(data: CreateMeetingInput) {
+  create(data: CreateMeetingInput, actorId: string) {
+    const { clientId, ...fields } = data;
     return prisma.meeting.create({
-      data,
+      data: {
+        ...fields,
+        client: {
+          connect: { id: clientId, org: { users: { some: { id: actorId } } } },
+        },
+        participants: { create: { userId: actorId, role: "HOST" } },
+      },
       include: {
         client: { select: { id: true, name: true, slug: true } },
       },
     });
   },
 
-  findById(id: string) {
+  async findById(id: string, actorId: string | undefined) {
+    const access = await meetingAccess(id, actorId);
+    if (!access) {
+      return null;
+    }
     return prisma.meeting.findUnique({
-      where: { id },
+      where: access.scope,
       include: {
         client: { select: { id: true, name: true, slug: true } },
         participants: {
@@ -89,10 +101,11 @@ export const MeetingService = {
     });
   },
 
-  findAll(query?: MeetingQueryInput) {
+  findAll(actorId: string, query?: MeetingQueryInput) {
     return prisma.meeting.findMany({
       where: {
         clientId: query?.clientId,
+        client: { org: { users: { some: { id: actorId } } } },
         status: query?.status as
           | "SCHEDULED"
           | "LIVE"
@@ -132,15 +145,21 @@ export const MeetingService = {
     });
   },
 
-  delete(id: string) {
-    return prisma.meeting.delete({
-      where: { id },
-    });
+  async delete(id: string, actorId: string | undefined) {
+    const access = await meetingAccess(id, actorId);
+    if (!access?.canManage) {
+      return null;
+    }
+    return prisma.meeting.delete({ where: access.scope });
   },
 
-  async startMeeting(id: string) {
+  async startMeeting(id: string, actorId: string | undefined) {
+    const access = await meetingAccess(id, actorId);
+    if (!access?.canManage) {
+      throw new Error("Meeting not found");
+    }
     const meeting = await prisma.meeting.findUnique({
-      where: { id },
+      where: access.scope,
       select: { status: true },
     });
 
@@ -155,7 +174,7 @@ export const MeetingService = {
     }
 
     return prisma.meeting.update({
-      where: { id },
+      where: access.scope,
       data: {
         status: "LIVE",
         startedAt: new Date(),
