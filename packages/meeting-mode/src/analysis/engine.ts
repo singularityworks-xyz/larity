@@ -1069,8 +1069,8 @@ export class MeetingPipelineEngine {
       const analysisMs = PERF.now() - analysisStart;
       if (runAnalysis) {
         recordHistogram("pipeline.analysis_ms", analysisMs);
+        this.recordDecisionCost(sessionId, analysis);
       }
-      this.recordDecisionCost(sessionId, analysis);
       if (signal.aborted) {
         return emptyResult();
       }

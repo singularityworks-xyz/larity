@@ -278,6 +278,10 @@ describe("single-call live pipeline", () => {
     f.costManager._seedCost("live-test", 2.01);
     await f.engine.evaluateUtterance(utterance(0));
     expect(invoke).not.toHaveBeenCalled();
+    const requests = () =>
+      getMetricsSnapshot().counters["pipeline.live_decision_requests_total"] ??
+      0;
+    expect(requests()).toBe(0);
     f.costManager._seedCost("live-test", 0);
     const low = analysis();
     if (low.response) {
@@ -285,6 +289,7 @@ describe("single-call live pipeline", () => {
     }
     invoke.mockImplementation(async () => low);
     await f.engine.evaluateUtterance(utterance(1));
+    expect(requests()).toBe(1);
     expect(f.alerts).toHaveLength(0);
   });
 });
