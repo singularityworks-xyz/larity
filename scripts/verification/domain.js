@@ -13,6 +13,7 @@ import {
 } from "@larity/db/meeting-runtime";
 
 import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/checkpoints";
+import { verifyHistoryProbe } from "./alerts/memory";
 import { verifyReview } from "./alerts/review";
 import { verifySealed } from "./alerts/sealed";
 
@@ -26,6 +27,7 @@ try {
   const client = await prisma.client.create({
     data: { slug: "fixture", name: "Client", orgId: org.id },
   });
+  await verifyHistoryProbe(client);
   const meeting = await prisma.meeting.create({
     data: { title: "Fixture", clientId: client.id },
   });

@@ -108,6 +108,7 @@ function fixture(
   analysisStore?: AnalysisStore,
   liveCostPolicy: "legacy" | "meter" = "legacy"
 ) {
+  const ledger: Commitment[] = [];
   const alerts: Alert[] = [];
   const removed: Alert[] = [];
   const commits: string[] = [];
@@ -165,7 +166,7 @@ function fixture(
         persisted.push(input);
         return Promise.resolve(null);
       },
-      getAll: () => [] as Commitment[],
+      getAll: () => ledger,
       hydrateSession: hydrate,
       search: () => [],
     },
@@ -198,6 +199,7 @@ function fixture(
   });
   return {
     engine,
+    ledger,
     alerts,
     removed,
     commits,
@@ -1528,4 +1530,61 @@ test("resuming a validated withdrawal retries delivery even while the decision p
   expect(receipt?.outcome?.corrections).toHaveLength(1);
   expect(receipt?.outcome?.findings?.[0]?.id).toBe("sibling");
   f.engine.closeAll();
+});
+
+test("grouped empty-context decisions can start without stalling on an unneeded embedding", async () => {
+  resetMetrics();
+  const f = fixture({
+    grouped: true,
+    analyze: () => Promise.resolve(emptyDecision()),
+  });
+  const turn = utterance(23);
+  turn.embedding = undefined;
+  turn.embeddingPromise = deferred<number[]>().promise;
+  await f.engine.evaluateUtterance(turn);
+  expect(f.contexts).toHaveLength(1);
+  const counters = getMetricsSnapshot().counters;
+  expect(counters["pipeline.embedding_not_needed_total"]).toBe(1);
+  expect(counters["pipeline.embedding_deadline_total"] ?? 0).toBe(0);
+  f.engine.closeAll();
+});
+
+test("an older or altered commitment keeps semantic retrieval even for a new client", async () => {
+  const original = utterance(1, "Atlas delivery is due in June.");
+  const makeTurn = () => ({
+    ...utterance(90, "Atlas now arrives in July."),
+    embedding: undefined,
+    embeddingPromise: deferred<number[]>().promise,
+  });
+  for (const history of [
+    [],
+    [{ ...original, text: "Atlas delivery is still tentative." }],
+    [original],
+  ]) {
+    resetMetrics();
+    const f = fixture(
+      { grouped: true, analyze: () => Promise.resolve(emptyDecision()) },
+      history
+    );
+    f.ledger.push({
+      id: "due",
+      utteranceId: original.utteranceId,
+      statement: original.text,
+      normalizedStatement: original.text,
+      timestamp: original.timestamp,
+      speaker: original.speaker,
+      type: "timeline",
+      status: "confirmed",
+      relatedCommitments: [],
+      topicId: "delivery",
+      embedding: [1, 0],
+    });
+    await f.engine.evaluateUtterance(makeTurn());
+    const visible = history[0] === original;
+    expect(f.tier3.evaluate).toHaveBeenCalledTimes(visible ? 0 : 1);
+    expect(
+      getMetricsSnapshot().counters["pipeline.embedding_deadline_total"] ?? 0
+    ).toBe(visible ? 0 : 1);
+    f.engine.closeAll();
+  }
 });

@@ -44,3 +44,61 @@ describe("organization evidence retrieval", () => {
     ).toBe("Approved budget: USD 4000");
   });
 });
+
+describe("empty memory fast path", () => {
+  test("a bounded preload alone cannot establish that semantic evidence is absent", async () => {
+    const probe = mock(() => Promise.resolve([{ available: true }]));
+    const search = new Tier3SearchEngine({ probeMemory: probe });
+    expect(await search.canSkipMemory(payload)).toBe(false);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(
+      await new Tier3SearchEngine({
+        probeMemory: () => Promise.resolve([]),
+      }).canSkipMemory(payload)
+    ).toBe(false);
+    expect(
+      await new Tier3SearchEngine({
+        probeMemory: () => Promise.reject(new Error("offline")),
+      }).canSkipMemory(payload)
+    ).toBe(false);
+  });
+
+  test("skip a vector only when historical rows are absent and every policy fits", async () => {
+    const probe = mock(() => Promise.resolve([{ available: false }]));
+    const search = new Tier3SearchEngine({ probeMemory: probe });
+    expect(await search.canSkipMemory(null)).toBe(true);
+    expect(await search.canSkipMemory(payload)).toBe(true);
+    const policy = {
+      id: "rule",
+      name: "Limit",
+      clientId: null,
+      ruleType: "CUSTOM",
+      description: "Limit discounts",
+      pattern: null,
+      keywords: [],
+      severity: "BLOCK",
+    };
+    expect(
+      await search.canSkipMemory({
+        ...payload,
+        activePolicyGuardrails: [policy],
+      })
+    ).toBe(true);
+    expect(
+      await search.canSkipMemory({
+        ...payload,
+        activePolicyGuardrails: Array.from({ length: 25 }, (_, i) => ({
+          ...policy,
+          id: String(i),
+        })),
+      })
+    ).toBe(false);
+    expect(
+      await search.canSkipMemory({
+        ...payload,
+        priorCommitments: [{ id: "one", content: "March", createdAt: 2 }],
+      })
+    ).toBe(false);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+});

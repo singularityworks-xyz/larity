@@ -3,6 +3,7 @@ import type { PreloadedContextPayload } from "../../../constraint/types";
 import { createMeetingModeLogger } from "../../../logger";
 import { cosineSimilarity } from "../../../topic/similarity";
 import type { Utterance } from "../../../transcript/utterances/types";
+import { selectGuardrails } from "../../live/guardrails";
 import { incrementCounter } from "../../metrics";
 import type { Tier3Result } from "../../types";
 
@@ -24,17 +25,61 @@ export type OrganizationMemoryQuery = (
   ...values: unknown[]
 ) => Promise<Tier3Result["memoryMatches"]>;
 
+type MemoryProbe = (clientId: string) => Promise<{ available: boolean }[]>;
+
+// Preloads are bounded by date and row count. Check the full client scope
+// instead of assuming empty preloads imply empty searchable history.
+const probeMemory: MemoryProbe = (clientId) => prisma.$queryRaw<
+  { available: boolean }[]
+>`
+  SELECT EXISTS (SELECT 1 FROM decisions
+   WHERE "clientId"=${clientId} AND status='ACTIVE' AND embedding IS NOT NULL)
+   OR EXISTS (SELECT 1 FROM important_points
+   WHERE "clientId"=${clientId} AND embedding IS NOT NULL)
+   AS available
+`;
+
 export class Tier3SearchEngine {
   private readonly MEMORY_THRESHOLD = 0.7;
   private readonly LEDGER_THRESHOLD = 0.8;
 
   private readonly queryMemory: OrganizationMemoryQuery;
 
-  constructor(options: { queryMemory?: OrganizationMemoryQuery } = {}) {
+  private readonly probeMemory: MemoryProbe;
+
+  constructor(
+    options: {
+      queryMemory?: OrganizationMemoryQuery;
+      probeMemory?: MemoryProbe;
+    } = {}
+  ) {
+    this.probeMemory = options.probeMemory ?? probeMemory;
     this.queryMemory =
       options.queryMemory ??
       ((strings, ...values) =>
         prisma.$queryRaw<Tier3Result["memoryMatches"]>(strings, ...values));
+  }
+
+  async canSkipMemory(payload: PreloadedContextPayload | null, text = "") {
+    if (!payload) {
+      return true;
+    }
+    if (
+      payload.openDecisions.length ||
+      payload.knownConstraints.length ||
+      payload.priorCommitments.length ||
+      payload.activePolicyGuardrails.length > 24 ||
+      selectGuardrails(payload, text, [], 24).omitted
+    ) {
+      return false;
+    }
+    try {
+      const rows = await this.probeMemory(payload.clientId);
+      return rows.length === 1 && rows[0]?.available === false;
+    } catch {
+      incrementCounter("pipeline.memory_probe_errors_total");
+      return false;
+    }
   }
 
   async evaluate(

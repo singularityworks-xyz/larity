@@ -774,6 +774,34 @@ export class MeetingPipelineEngine {
     }
   }
 
+  private async noAdditionalEvidence(
+    turn: Utterance,
+    recent: Utterance[],
+    hydrated: Promise<void>,
+    signal: AbortSignal
+  ) {
+    await hydrated;
+    if (signal.aborted) {
+      return false;
+    }
+    const session = this.sessions.get(turn.sessionId);
+    if (!session?.hydrated) {
+      return false;
+    }
+    const ledger = this.commitmentManager.getAll(turn.sessionId);
+    if (ledger.length) {
+      // A commitment outside the exact visible context still needs search.
+      if (recent.reduce((n, u) => n + u.text.length, 0) > 4800) {
+        return false;
+      }
+      const visible = new Map(recent.map((u) => [u.utteranceId, u.text]));
+      if (ledger.some((c) => visible.get(c.utteranceId) !== c.statement)) {
+        return false;
+      }
+    }
+    return this.tier3.canSkipMemory(session.contextPayload, turn.text);
+  }
+
   private async prepareLive(
     utterance: Utterance,
     signal: AbortSignal,
@@ -783,9 +811,21 @@ export class MeetingPipelineEngine {
   ) {
     const { sessionId } = utterance;
     const retrievalStart = PERF.now();
-    const [, , topicLabel] = await Promise.all([
-      this.ensureSessionHydrated(sessionId),
-      this.ensureUtteranceEmbedding(utterance, 150),
+    const hydrated = this.ensureSessionHydrated(sessionId);
+    const proof =
+      this.liveAnalyzer?.grouped &&
+      utterance.embeddingPromise &&
+      !utterance.embedding?.length
+        ? this.noAdditionalEvidence(
+            utterance,
+            recentUtterances,
+            hydrated,
+            signal
+          )
+        : undefined;
+    const [, skipped, topicLabel] = await Promise.all([
+      hydrated,
+      this.ensureUtteranceEmbedding(utterance, 150, proof),
       this.getCurrentTopicLabel(sessionId, utterance.topicId),
     ]);
     if (signal.aborted) {
@@ -794,14 +834,24 @@ export class MeetingPipelineEngine {
     const payload = this.sessions.get(sessionId)?.contextPayload ?? null;
     const tier1 = this.tier1.detect(utterance);
     const [tier3, sessionCost] = await Promise.all([
-      this.tier3.evaluate(
-        utterance,
-        payload,
-        this.commitmentManager,
-        recentUtterances
-          .flatMap((u) => (u.embedding ? [u.embedding] : []))
-          .slice(-10)
-      ),
+      skipped
+        ? {
+            forceTier4: false,
+            memoryMatches: [],
+            ledgerMatches: [],
+            noveltyScore: 0,
+            memoryStatus: payload
+              ? ("ok" as const)
+              : ("not_configured" as const),
+          }
+        : this.tier3.evaluate(
+            utterance,
+            payload,
+            this.commitmentManager,
+            recentUtterances
+              .flatMap((u) => (u.embedding ? [u.embedding] : []))
+              .slice(-10)
+          ),
       this.costManager.getSessionCost(sessionId),
     ]);
     const retrievalMs = PERF.now() - retrievalStart;
@@ -1727,8 +1777,9 @@ export class MeetingPipelineEngine {
 
   private async ensureUtteranceEmbedding(
     utterance: Utterance,
-    budgetMs?: number
-  ): Promise<void> {
+    budgetMs?: number,
+    proof?: Promise<boolean>
+  ): Promise<true | undefined> {
     if (utterance.embedding && utterance.embedding.length > 0) {
       return;
     }
@@ -1738,9 +1789,18 @@ export class MeetingPipelineEngine {
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const pending = utterance.embeddingPromise;
       const resolved = budgetMs
         ? await Promise.race([
-            utterance.embeddingPromise,
+            pending,
+            ...(proof
+              ? [
+                  proof.then(
+                    (skip) => (skip ? null : pending),
+                    () => pending
+                  ),
+                ]
+              : []),
             new Promise<undefined>((resolve) => {
               timer = setTimeout(() => {
                 incrementCounter("pipeline.embedding_deadline_total");
@@ -1748,7 +1808,11 @@ export class MeetingPipelineEngine {
               }, budgetMs);
             }),
           ])
-        : await utterance.embeddingPromise;
+        : await pending;
+      if (resolved === null) {
+        incrementCounter("pipeline.embedding_not_needed_total");
+        return true;
+      }
       if (resolved && resolved.length > 0) {
         utterance.embedding = resolved;
       }
