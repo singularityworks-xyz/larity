@@ -60,6 +60,20 @@ The ten-clip report includes `timing` for strict matches and `categoryOnly.timin
 
 If the embedding provider is unavailable, set `REPLAY_EMBEDDING_OUTAGE=1` in both replay commands to exercise a failed vector lookup without calling the embedding API. The disposable harness counts rejected embeddings and verifies the injected fault. Keep these runs separate. Deepgram and Ember still receive audio and text respectively and can incur charges. Signed production evidence requires `languages.en.embeddingMode` set to `provider`.
 
+The pinned ten-clip fixture also reports `riskPhrase`. This uses the end of the deciding words in [four reviewed clips](../.audit/alerts/claim-times.json). Later words can still qualify the risk. New runs time the audio frame containing the phrase. Older captures estimate that time from the waveform and the recorded clip end. Attribution still uses the whole source interval. These cues were reviewed after listening to this fixture and cannot qualify as independent evidence.
+
+In [five matched outage pairs](../.audit/alerts/complex-speech-outage.json), grouped delivery reached both Chromium viewers when required. It scored 35/35 intended displays and 20/20 distinct risks, including 15 critical risks. The older build scored 5/20 with exact rule checks and 18/20 when only category and audience had to match. It omitted custom rule IDs. One warning preceded the end of its clip and one was absent. The grouped build had no extra warnings on these repeats. Only two categories were exercised.
+
+| Measurement | Earlier build, category and audience | Grouped build, exact rule and audience |
+| --- | ---: | ---: |
+| Full clip, median / p95 | 1,981 / 3,432 ms | 1,941 / 2,505 ms |
+| Full clip, under 2 s | 9 / 20 | 12 / 20 |
+| Earlier phrase, median / p95 | 3,279 / 4,416 ms | 3,801 / 4,393 ms |
+| Earlier phrase, under 2 s | 0 / 20 | 2 / 20 |
+| Median known cost per meeting-hour | $1.074 | $0.961 |
+
+The clip-end improvement does not hold for median phrase latency. The grouped run already spent a median 2,244 ms waiting for final text on the hotel order and 2,839 ms on publication. The revised discount spent 1,365 ms between the first final and analysis while the speaker could still correct the amount. Maintain both clocks and test any faster endpoint against explicit changes, reversals and missed speech. The 10.5% lower estimated hourly rate reflects cheaper English transcription. Known decision and classifier token charges increased from $0.0252 to $0.0280 across the five measured runs in each arm. The combined replay subtotal including both warmups was $0.4696. Actual invoices and charges for requests without token receipts remain unknown.
+
 For a longer meeting, freeze expected claims, controls, time windows and recipients before testing. Supply approved mono 16 kHz signed little-endian PCM and its SHA-256 digest. The harness plays it in real time on the remote channel, sends silence on the microphone, opens two viewers and does not seed sales policies. Run both commands with identical inputs. Afterward, inspect the source of each alert and the speech around each missed claim privately. Time proximity alone cannot establish a match.
 
 ```sh

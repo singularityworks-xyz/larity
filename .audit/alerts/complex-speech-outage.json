@@ -1,0 +1,1162 @@
+{
+  "releaseEvidence": false,
+  "meetingSecondsPerRun": 139.328,
+  "clipsPerRun": 10,
+  "expectedRisksPerRun": 4,
+  "expectedViewerDisplaysPerRun": 7,
+  "reference": "last active 10 ms audio window at -40 dBFS to double animation frame",
+  "method": "Repeated synthetic English speech through live Deepgram and Muse Ember 1.1 with two Chromium viewers and disposable services. Warmups excluded. The slowest required viewer sets the risk time. A missing or premature display gets no live credit. Strict scoring requires the guardrail identity and correct audience. The category-only comparison relaxes guardrail identity. Repetitions reuse audio, so Wilson intervals are descriptive and do not establish generalization. A warmup in each arm preceded five matched pairs, alternating the first arm in each pair. The first measured pair started with the candidate. Both use 180 ms Deepgram endpointing with no delay and a 3,000 ms classifier deadline. The grouped English arm also enables quiet cue endpoints and display receipts.",
+  "costBasis": "USD at configured supplier rates for two speech streams and reported decision and classification tokens. Unknown embeddings, failed or unmetered requests, infrastructure and invoice reconciliation excluded. The adaptive reference runs multilingual transcription. English-only speech rates contribute to the difference.",
+  "baseline": {
+    "mode": "baseline",
+    "revision": "89452586d010fca06e693352868a8dd515c7f5df",
+    "language": "multi",
+    "cueEndpoints": false,
+    "profile": "deepgram-ember",
+    "channel": 0,
+    "runs": [
+      {
+        "run": 1,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 10,
+        "failedEmbeddings": 19,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 3,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00167321,
+        "classifierUsd": 0.00378756,
+        "knownUsd": 0.04168605,
+        "knownUsdPerHour": 1.07709707,
+        "decisionRetries": null,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 2,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 9,
+        "failedEmbeddings": 19,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 5,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00184828,
+        "classifierUsd": 0.0029043,
+        "knownUsd": 0.04097786,
+        "knownUsdPerHour": 1.05879863,
+        "decisionRetries": null,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 3,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 12,
+        "failedEmbeddings": 19,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 7,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00187992,
+        "classifierUsd": 0.00213724,
+        "knownUsd": 0.04024244,
+        "knownUsdPerHour": 1.03979662,
+        "decisionRetries": null,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 4,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 5,
+        "failedEmbeddings": 19,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 4,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00191373,
+        "classifierUsd": 0.00343245,
+        "knownUsd": 0.04157146,
+        "knownUsdPerHour": 1.07413625,
+        "decisionRetries": null,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 5,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 14,
+        "replayLagMs": 47,
+        "failedEmbeddings": 19,
+        "decisionRequests": 14,
+        "classifierRequests": 14,
+        "degraded": 3,
+        "transcriptionUsd": 0.03622528,
+        "decisionUsd": 0.00174055,
+        "classifierUsd": 0.00389123,
+        "knownUsd": 0.04185706,
+        "knownUsdPerHour": 1.08151568,
+        "decisionRetries": null,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      }
+    ],
+    "strictRisks": {
+      "expected": 20,
+      "delivered": 5,
+      "underTwoSeconds": 0,
+      "p50": 3022,
+      "p95": 3432,
+      "rendered": 19,
+      "critical": 15,
+      "correctCritical": 0,
+      "precision": 0.2631578947368421,
+      "recall": 0.25,
+      "criticalRecall": 0,
+      "recallWilson95": [0.1119, 0.4687],
+      "precisionWilson95": [0.1181, 0.4879]
+    },
+    "strictDisplays": {
+      "correct": 5,
+      "expected": 35,
+      "critical": 30,
+      "correctCritical": 0,
+      "rendered": 33,
+      "early": 0,
+      "late": 5,
+      "recovered": 0,
+      "duplicates": 0,
+      "wrongRecipient": 0,
+      "leaks": 0,
+      "missingRenderTimes": 0,
+      "errors": 44,
+      "unaccounted": 0,
+      "wrongWithdrawals": 0,
+      "missedWithdrawals": 0,
+      "unknownCharges": 5,
+      "precision": 0.15151515151515152,
+      "recall": 0.14285714285714285
+    },
+    "categoryOnlyRisks": {
+      "expected": 20,
+      "delivered": 18,
+      "underTwoSeconds": 9,
+      "p50": 1981,
+      "p95": 3432
+    },
+    "categoryOnlyStages": {
+      "displayMs": {
+        "median": 1981,
+        "p95": 3432,
+        "max": 3432
+      },
+      "speechToFinalMs": {
+        "median": 794,
+        "p95": 851,
+        "max": 851
+      },
+      "estimatedWaitMs": {
+        "median": 16,
+        "p95": 672,
+        "max": 672
+      },
+      "retrievalMs": {
+        "median": 1,
+        "p95": 2,
+        "max": 2
+      },
+      "decisionMs": {
+        "median": 1328,
+        "p95": 1994,
+        "max": 1994
+      },
+      "estimatedDispatchMs": {
+        "median": 1,
+        "p95": 3,
+        "max": 3
+      },
+      "socketToDisplayMs": {
+        "median": 14,
+        "p95": 43,
+        "max": 43
+      },
+      "traceAfterSocketMs": {
+        "median": 1231,
+        "p95": 2058,
+        "max": 2058
+      }
+    },
+    "categoryOnlySamples": [
+      {
+        "run": 1,
+        "caseId": "delay",
+        "displayMs": 2941,
+        "speechToFinalMs": 762,
+        "estimatedWaitMs": 667,
+        "retrievalMs": 1,
+        "decisionMs": 1470,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 38,
+        "traceAfterSocketMs": 1091
+      },
+      {
+        "run": 1,
+        "caseId": "hotel",
+        "displayMs": 2226,
+        "speechToFinalMs": 810,
+        "estimatedWaitMs": 15,
+        "retrievalMs": 1,
+        "decisionMs": 1382,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 17,
+        "traceAfterSocketMs": 1619
+      },
+      {
+        "run": 1,
+        "caseId": "increase",
+        "displayMs": 573,
+        "speechToFinalMs": -1747,
+        "estimatedWaitMs": 657,
+        "retrievalMs": 1,
+        "decisionMs": 1650,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 11,
+        "traceAfterSocketMs": 588
+      },
+      {
+        "run": 1,
+        "caseId": "publication",
+        "displayMs": 1981,
+        "speechToFinalMs": 794,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1161,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 8,
+        "traceAfterSocketMs": 1786
+      },
+      {
+        "run": 2,
+        "caseId": "delay",
+        "displayMs": 3022,
+        "speechToFinalMs": 833,
+        "estimatedWaitMs": 667,
+        "retrievalMs": 1,
+        "decisionMs": 1477,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 43,
+        "traceAfterSocketMs": 1526
+      },
+      {
+        "run": 2,
+        "caseId": "hotel",
+        "displayMs": 2859,
+        "speechToFinalMs": 835,
+        "estimatedWaitMs": 9,
+        "retrievalMs": 1,
+        "decisionMs": 1994,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 18,
+        "traceAfterSocketMs": 1007
+      },
+      {
+        "run": 2,
+        "caseId": "increase",
+        "displayMs": 258,
+        "speechToFinalMs": -1739,
+        "estimatedWaitMs": 659,
+        "retrievalMs": 1,
+        "decisionMs": 1328,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 8,
+        "traceAfterSocketMs": 687
+      },
+      {
+        "run": 2,
+        "caseId": "publication",
+        "displayMs": 2346,
+        "speechToFinalMs": 818,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1502,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 8,
+        "traceAfterSocketMs": 467
+      },
+      {
+        "run": 3,
+        "caseId": "delay",
+        "displayMs": 3432,
+        "speechToFinalMs": 781,
+        "estimatedWaitMs": 660,
+        "retrievalMs": 1,
+        "decisionMs": 1949,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 39,
+        "traceAfterSocketMs": 1053
+      },
+      {
+        "run": 3,
+        "caseId": "hotel",
+        "displayMs": 2102,
+        "speechToFinalMs": 799,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1270,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 14,
+        "traceAfterSocketMs": 1731
+      },
+      {
+        "run": 3,
+        "caseId": "publication",
+        "displayMs": 1707,
+        "speechToFinalMs": 782,
+        "estimatedWaitMs": 45,
+        "retrievalMs": 1,
+        "decisionMs": 858,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 21,
+        "traceAfterSocketMs": 1427
+      },
+      {
+        "run": 4,
+        "caseId": "delay",
+        "displayMs": 3136,
+        "speechToFinalMs": 820,
+        "estimatedWaitMs": 672,
+        "retrievalMs": 1,
+        "decisionMs": 1608,
+        "estimatedDispatchMs": -2,
+        "socketToDisplayMs": 37,
+        "traceAfterSocketMs": 1231
+      },
+      {
+        "run": 4,
+        "caseId": "hotel",
+        "displayMs": 1829,
+        "speechToFinalMs": 851,
+        "estimatedWaitMs": 10,
+        "retrievalMs": 1,
+        "decisionMs": 949,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 2042
+      },
+      {
+        "run": 4,
+        "caseId": "publication",
+        "displayMs": 1683,
+        "speechToFinalMs": 838,
+        "estimatedWaitMs": 8,
+        "retrievalMs": 1,
+        "decisionMs": 827,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 9,
+        "traceAfterSocketMs": 2058
+      },
+      {
+        "run": 5,
+        "caseId": "delay",
+        "displayMs": 2740,
+        "speechToFinalMs": 788,
+        "estimatedWaitMs": 670,
+        "retrievalMs": 2,
+        "decisionMs": 1237,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 42,
+        "traceAfterSocketMs": 951
+      },
+      {
+        "run": 5,
+        "caseId": "hotel",
+        "displayMs": 1772,
+        "speechToFinalMs": 806,
+        "estimatedWaitMs": 12,
+        "retrievalMs": 1,
+        "decisionMs": 946,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 7,
+        "traceAfterSocketMs": 1929
+      },
+      {
+        "run": 5,
+        "caseId": "increase",
+        "displayMs": 551,
+        "speechToFinalMs": -1719,
+        "estimatedWaitMs": 666,
+        "retrievalMs": 1,
+        "decisionMs": 1589,
+        "estimatedDispatchMs": 0,
+        "socketToDisplayMs": 14,
+        "traceAfterSocketMs": 1017
+      },
+      {
+        "run": 5,
+        "caseId": "publication",
+        "displayMs": 1726,
+        "speechToFinalMs": 789,
+        "estimatedWaitMs": 8,
+        "retrievalMs": 1,
+        "decisionMs": 915,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 11,
+        "traceAfterSocketMs": 1794
+      }
+    ],
+    "knownUsdPerHour": {
+      "median": 1.07413625,
+      "min": 1.03979662,
+      "max": 1.08151568
+    },
+    "embeddingMode": "outage",
+    "strictByCategory": {
+      "self_contradiction": {
+        "recallStats": {
+          "hits": 5,
+          "total": 5,
+          "rate": 1,
+          "interval95": [0.565508505247919, 1]
+        },
+        "precisionStats": {
+          "hits": 5,
+          "total": 5,
+          "rate": 1,
+          "interval95": [0.565508505247919, 1]
+        },
+        "criticalStats": {
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "interval95": null
+        },
+        "p50": 3022,
+        "p95": 3432,
+        "underTwoSeconds": 0,
+        "recovered": 0,
+        "duplicates": 0,
+        "late": 5
+      },
+      "policy_violation": {
+        "recallStats": {
+          "hits": 0,
+          "total": 30,
+          "rate": 0,
+          "interval95": [0, 0.11351709139047801]
+        },
+        "precisionStats": {
+          "hits": 0,
+          "total": 28,
+          "rate": 0,
+          "interval95": [0, 0.12064720365810762]
+        },
+        "criticalStats": {
+          "hits": 0,
+          "total": 30,
+          "rate": 0,
+          "interval95": [0, 0.11351709139047801]
+        },
+        "p50": null,
+        "p95": null,
+        "underTwoSeconds": 0,
+        "recovered": 0,
+        "duplicates": 0,
+        "late": 0
+      }
+    },
+    "measuredCost": {
+      "transcriptionUsd": 0.1811264,
+      "decisionUsd": 0.00905569,
+      "classifierUsd": 0.01615278,
+      "allKnownUsd": 0.20633487,
+      "unknownUsd": null,
+      "degradedClassifications": 22,
+      "classificationRequests": 70
+    }
+  },
+  "candidate": {
+    "mode": "grouped",
+    "revision": "52786790988f3110e50b60b8d43e21933bebfe8e",
+    "language": "en",
+    "cueEndpoints": true,
+    "profile": "deepgram-ember",
+    "channel": 0,
+    "runs": [
+      {
+        "run": 1,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 16,
+        "replayLagMs": 42,
+        "failedEmbeddings": 19,
+        "decisionRequests": 17,
+        "classifierRequests": 16,
+        "degraded": 5,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00217924,
+        "classifierUsd": 0.0036533,
+        "knownUsd": 0.03741355,
+        "knownUsdPerHour": 0.96670297,
+        "decisionRetries": 0,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 2,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 87,
+        "failedEmbeddings": 19,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 4,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00176603,
+        "classifierUsd": 0.00391727,
+        "knownUsd": 0.03726431,
+        "knownUsdPerHour": 0.96284686,
+        "decisionRetries": 0,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 3,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 6,
+        "failedEmbeddings": 19,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 4,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00180635,
+        "classifierUsd": 0.00365008,
+        "knownUsd": 0.03703744,
+        "knownUsdPerHour": 0.95698493,
+        "decisionRetries": 0,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 4,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 38,
+        "failedEmbeddings": 19,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 4,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00180558,
+        "classifierUsd": 0.0035903,
+        "knownUsd": 0.03697689,
+        "knownUsdPerHour": 0.95542042,
+        "decisionRetries": 0,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      },
+      {
+        "run": 5,
+        "integrity": {
+          "speakerSignals": true,
+          "receipts": true,
+          "durable": true,
+          "recorded": true,
+          "isolated": true
+        },
+        "finalTurns": 15,
+        "replayLagMs": 6,
+        "failedEmbeddings": 19,
+        "decisionRequests": 15,
+        "classifierRequests": 15,
+        "degraded": 4,
+        "transcriptionUsd": 0.03158101,
+        "decisionUsd": 0.00180502,
+        "classifierUsd": 0.00380226,
+        "knownUsd": 0.03718829,
+        "knownUsdPerHour": 0.96088264,
+        "decisionRetries": 0,
+        "unmeteredClassifierRequests": null,
+        "completeAudioIntegrity": true
+      }
+    ],
+    "strictRisks": {
+      "expected": 20,
+      "delivered": 20,
+      "underTwoSeconds": 12,
+      "p50": 1941,
+      "p95": 2505,
+      "rendered": 20,
+      "critical": 15,
+      "correctCritical": 15,
+      "precision": 1,
+      "recall": 1,
+      "criticalRecall": 1,
+      "recallWilson95": [0.8389, 1],
+      "precisionWilson95": [0.8389, 1]
+    },
+    "strictDisplays": {
+      "correct": 35,
+      "expected": 35,
+      "critical": 30,
+      "correctCritical": 30,
+      "rendered": 35,
+      "early": 0,
+      "late": 13,
+      "recovered": 0,
+      "duplicates": 0,
+      "wrongRecipient": 0,
+      "leaks": 0,
+      "missingRenderTimes": 0,
+      "errors": 42,
+      "unaccounted": 0,
+      "wrongWithdrawals": 0,
+      "missedWithdrawals": 0,
+      "unknownCharges": 5,
+      "precision": 1,
+      "recall": 1
+    },
+    "categoryOnlyRisks": {
+      "expected": 20,
+      "delivered": 20,
+      "underTwoSeconds": 12,
+      "p50": 1941,
+      "p95": 2505
+    },
+    "categoryOnlyStages": {
+      "displayMs": {
+        "median": 1941,
+        "p95": 2505,
+        "max": 2629
+      },
+      "queueMs": {
+        "median": 0,
+        "p95": 1,
+        "max": 1
+      },
+      "classificationMs": {
+        "median": 2524,
+        "p95": 3002,
+        "max": 3002
+      },
+      "deliveryMs": {
+        "median": 5,
+        "p95": 9,
+        "max": 9
+      },
+      "speechToFinalMs": {
+        "median": 765,
+        "p95": 860,
+        "max": 886
+      },
+      "estimatedWaitMs": {
+        "median": 16,
+        "p95": 1367,
+        "max": 1368
+      },
+      "retrievalMs": {
+        "median": 1,
+        "p95": 2,
+        "max": 2
+      },
+      "decisionMs": {
+        "median": 1337,
+        "p95": 1956,
+        "max": 2059
+      },
+      "estimatedDispatchMs": {
+        "median": 4,
+        "p95": 6,
+        "max": 6
+      },
+      "socketToDisplayMs": {
+        "median": 17,
+        "p95": 41,
+        "max": 64
+      },
+      "traceAfterSocketMs": {
+        "median": 1163,
+        "p95": 1747,
+        "max": 1775
+      }
+    },
+    "categoryOnlySamples": [
+      {
+        "run": 1,
+        "caseId": "delay",
+        "displayMs": 2160,
+        "queueMs": 0,
+        "classificationMs": 2632,
+        "deliveryMs": 9,
+        "decisionInputTokens": 777,
+        "decisionOutputTokens": 153,
+        "speechToFinalMs": 745,
+        "estimatedWaitMs": 18,
+        "retrievalMs": 1,
+        "decisionMs": 1326,
+        "estimatedDispatchMs": 6,
+        "socketToDisplayMs": 64,
+        "traceAfterSocketMs": 1303
+      },
+      {
+        "run": 1,
+        "caseId": "hotel",
+        "displayMs": 2177,
+        "queueMs": 0,
+        "classificationMs": 2181,
+        "deliveryMs": 3,
+        "decisionInputTokens": 998,
+        "decisionOutputTokens": 299,
+        "speechToFinalMs": 803,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 2,
+        "decisionMs": 1337,
+        "estimatedDispatchMs": 2,
+        "socketToDisplayMs": 17,
+        "traceAfterSocketMs": 844
+      },
+      {
+        "run": 1,
+        "caseId": "increase",
+        "displayMs": 1441,
+        "queueMs": 0,
+        "classificationMs": 3001,
+        "deliveryMs": 4,
+        "decisionInputTokens": 1247,
+        "decisionOutputTokens": 227,
+        "speechToFinalMs": -1777,
+        "estimatedWaitMs": 1365,
+        "retrievalMs": 1,
+        "decisionMs": 1837,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 12,
+        "traceAfterSocketMs": 1163
+      },
+      {
+        "run": 1,
+        "caseId": "publication",
+        "displayMs": 1731,
+        "queueMs": 0,
+        "classificationMs": 2346,
+        "deliveryMs": 4,
+        "decisionInputTokens": 1382,
+        "decisionOutputTokens": 158,
+        "speechToFinalMs": 764,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 919,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 27,
+        "traceAfterSocketMs": 1426
+      },
+      {
+        "run": 2,
+        "caseId": "delay",
+        "displayMs": 2505,
+        "queueMs": 1,
+        "classificationMs": 2133,
+        "deliveryMs": 7,
+        "decisionInputTokens": 757,
+        "decisionOutputTokens": 144,
+        "speechToFinalMs": 737,
+        "estimatedWaitMs": 17,
+        "retrievalMs": 2,
+        "decisionMs": 1708,
+        "estimatedDispatchMs": 5,
+        "socketToDisplayMs": 36,
+        "traceAfterSocketMs": 425
+      },
+      {
+        "run": 2,
+        "caseId": "hotel",
+        "displayMs": 1941,
+        "queueMs": 0,
+        "classificationMs": 2696,
+        "deliveryMs": 5,
+        "decisionInputTokens": 978,
+        "decisionOutputTokens": 219,
+        "speechToFinalMs": 794,
+        "estimatedWaitMs": 15,
+        "retrievalMs": 1,
+        "decisionMs": 1107,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 20,
+        "traceAfterSocketMs": 1587
+      },
+      {
+        "run": 2,
+        "caseId": "increase",
+        "displayMs": 1674,
+        "queueMs": 0,
+        "classificationMs": 2394,
+        "deliveryMs": 5,
+        "decisionInputTokens": 1226,
+        "decisionOutputTokens": 378,
+        "speechToFinalMs": -1552,
+        "estimatedWaitMs": 1359,
+        "retrievalMs": 1,
+        "decisionMs": 1846,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 546
+      },
+      {
+        "run": 2,
+        "caseId": "publication",
+        "displayMs": 1798,
+        "queueMs": 0,
+        "classificationMs": 2784,
+        "deliveryMs": 4,
+        "decisionInputTokens": 1385,
+        "decisionOutputTokens": 125,
+        "speechToFinalMs": 765,
+        "estimatedWaitMs": 9,
+        "retrievalMs": 1,
+        "decisionMs": 1007,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 12,
+        "traceAfterSocketMs": 1775
+      },
+      {
+        "run": 3,
+        "caseId": "delay",
+        "displayMs": 2051,
+        "queueMs": 0,
+        "classificationMs": 3002,
+        "deliveryMs": 6,
+        "decisionInputTokens": 757,
+        "decisionOutputTokens": 103,
+        "speechToFinalMs": 746,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1252,
+        "estimatedDispatchMs": 5,
+        "socketToDisplayMs": 31,
+        "traceAfterSocketMs": 1747
+      },
+      {
+        "run": 3,
+        "caseId": "hotel",
+        "displayMs": 1993,
+        "queueMs": 0,
+        "classificationMs": 2875,
+        "deliveryMs": 6,
+        "decisionInputTokens": 978,
+        "decisionOutputTokens": 215,
+        "speechToFinalMs": 781,
+        "estimatedWaitMs": 8,
+        "retrievalMs": 1,
+        "decisionMs": 1182,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 17,
+        "traceAfterSocketMs": 1690
+      },
+      {
+        "run": 3,
+        "caseId": "increase",
+        "displayMs": 1403,
+        "queueMs": 0,
+        "classificationMs": 3002,
+        "deliveryMs": 3,
+        "decisionInputTokens": 1227,
+        "decisionOutputTokens": 344,
+        "speechToFinalMs": -1805,
+        "estimatedWaitMs": 1358,
+        "retrievalMs": 1,
+        "decisionMs": 1836,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 10,
+        "traceAfterSocketMs": 1165
+      },
+      {
+        "run": 3,
+        "caseId": "publication",
+        "displayMs": 2447,
+        "queueMs": 0,
+        "classificationMs": 2365,
+        "deliveryMs": 3,
+        "decisionInputTokens": 1386,
+        "decisionOutputTokens": 222,
+        "speechToFinalMs": 774,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 2,
+        "decisionMs": 1646,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 8,
+        "traceAfterSocketMs": 720
+      },
+      {
+        "run": 4,
+        "caseId": "delay",
+        "displayMs": 1932,
+        "queueMs": 1,
+        "classificationMs": 2230,
+        "deliveryMs": 6,
+        "decisionInputTokens": 756,
+        "decisionOutputTokens": 130,
+        "speechToFinalMs": 843,
+        "estimatedWaitMs": 19,
+        "retrievalMs": 1,
+        "decisionMs": 1030,
+        "estimatedDispatchMs": 5,
+        "socketToDisplayMs": 34,
+        "traceAfterSocketMs": 1199
+      },
+      {
+        "run": 4,
+        "caseId": "hotel",
+        "displayMs": 1970,
+        "queueMs": 0,
+        "classificationMs": 2532,
+        "deliveryMs": 4,
+        "decisionInputTokens": 977,
+        "decisionOutputTokens": 225,
+        "speechToFinalMs": 793,
+        "estimatedWaitMs": 8,
+        "retrievalMs": 2,
+        "decisionMs": 1145,
+        "estimatedDispatchMs": 3,
+        "socketToDisplayMs": 19,
+        "traceAfterSocketMs": 1386
+      },
+      {
+        "run": 4,
+        "caseId": "increase",
+        "displayMs": 1550,
+        "queueMs": 1,
+        "classificationMs": 2177,
+        "deliveryMs": 4,
+        "decisionInputTokens": 1226,
+        "decisionOutputTokens": 283,
+        "speechToFinalMs": -1793,
+        "estimatedWaitMs": 1367,
+        "retrievalMs": 1,
+        "decisionMs": 1956,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 15,
+        "traceAfterSocketMs": 219
+      },
+      {
+        "run": 4,
+        "caseId": "publication",
+        "displayMs": 2174,
+        "queueMs": 0,
+        "classificationMs": 2821,
+        "deliveryMs": 6,
+        "decisionInputTokens": 1385,
+        "decisionOutputTokens": 221,
+        "speechToFinalMs": 769,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1371,
+        "estimatedDispatchMs": 6,
+        "socketToDisplayMs": 11,
+        "traceAfterSocketMs": 1448
+      },
+      {
+        "run": 5,
+        "caseId": "delay",
+        "displayMs": 1837,
+        "queueMs": 0,
+        "classificationMs": 1580,
+        "deliveryMs": 9,
+        "decisionInputTokens": 757,
+        "decisionOutputTokens": 150,
+        "speechToFinalMs": 860,
+        "estimatedWaitMs": 10,
+        "retrievalMs": 1,
+        "decisionMs": 919,
+        "estimatedDispatchMs": 6,
+        "socketToDisplayMs": 41,
+        "traceAfterSocketMs": 657
+      },
+      {
+        "run": 5,
+        "caseId": "hotel",
+        "displayMs": 2629,
+        "queueMs": 0,
+        "classificationMs": 2143,
+        "deliveryMs": 7,
+        "decisionInputTokens": 978,
+        "decisionOutputTokens": 267,
+        "speechToFinalMs": 886,
+        "estimatedWaitMs": 17,
+        "retrievalMs": 2,
+        "decisionMs": 1695,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 25,
+        "traceAfterSocketMs": 447
+      },
+      {
+        "run": 5,
+        "caseId": "increase",
+        "displayMs": 1715,
+        "queueMs": 0,
+        "classificationMs": 3001,
+        "deliveryMs": 4,
+        "decisionInputTokens": 1228,
+        "decisionOutputTokens": 390,
+        "speechToFinalMs": -1730,
+        "estimatedWaitMs": 1368,
+        "retrievalMs": 1,
+        "decisionMs": 2059,
+        "estimatedDispatchMs": 1,
+        "socketToDisplayMs": 16,
+        "traceAfterSocketMs": 942
+      },
+      {
+        "run": 5,
+        "caseId": "publication",
+        "displayMs": 2323,
+        "queueMs": 0,
+        "classificationMs": 2524,
+        "deliveryMs": 5,
+        "decisionInputTokens": 1388,
+        "decisionOutputTokens": 149,
+        "speechToFinalMs": 852,
+        "estimatedWaitMs": 16,
+        "retrievalMs": 1,
+        "decisionMs": 1431,
+        "estimatedDispatchMs": 4,
+        "socketToDisplayMs": 19,
+        "traceAfterSocketMs": 1091
+      }
+    ],
+    "knownUsdPerHour": {
+      "median": 0.96088264,
+      "min": 0.95542042,
+      "max": 0.96670297
+    },
+    "embeddingMode": "outage",
+    "strictByCategory": {
+      "self_contradiction": {
+        "recallStats": {
+          "hits": 5,
+          "total": 5,
+          "rate": 1,
+          "interval95": [0.565508505247919, 1]
+        },
+        "precisionStats": {
+          "hits": 5,
+          "total": 5,
+          "rate": 1,
+          "interval95": [0.565508505247919, 1]
+        },
+        "criticalStats": {
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "interval95": null
+        },
+        "p50": 2051,
+        "p95": 2505,
+        "underTwoSeconds": 0.4,
+        "recovered": 0,
+        "duplicates": 0,
+        "late": 3
+      },
+      "policy_violation": {
+        "recallStats": {
+          "hits": 30,
+          "total": 30,
+          "rate": 1,
+          "interval95": [0.886482908609522, 1]
+        },
+        "precisionStats": {
+          "hits": 30,
+          "total": 30,
+          "rate": 1,
+          "interval95": [0.886482908609522, 1]
+        },
+        "criticalStats": {
+          "hits": 30,
+          "total": 30,
+          "rate": 1,
+          "interval95": [0.886482908609522, 1]
+        },
+        "p50": 1941,
+        "p95": 2629,
+        "underTwoSeconds": 0.6666666666666666,
+        "recovered": 0,
+        "duplicates": 0,
+        "late": 10
+      }
+    },
+    "measuredCost": {
+      "transcriptionUsd": 0.15790505,
+      "decisionUsd": 0.00936222,
+      "classifierUsd": 0.01861321,
+      "allKnownUsd": 0.18588048,
+      "unknownUsd": null,
+      "degradedClassifications": 21,
+      "classificationRequests": 76
+    }
+  },
+  "medianKnownCostChangePct": -10.544,
+  "limitations": "Embedding failures injected in both arms. These runs measure degraded operation. Healthy semantic retrieval and steady-state production capacity require separate evidence. The earlier system published the warning without the configured rule ID. One baseline increase was 67 ms early on both screens and another was missing. Raw clock sensitivity is in claim-times.json. Protocol, prompt, admission and language differ together. This experiment does not isolate causation or measure all twelve alert categories.",
+  "totalTest": {
+    "warmups": 2,
+    "measuredRuns": 10,
+    "knownUsdWithWarmups": 0.46957797,
+    "knownUsdMeasured": 0.39221535,
+    "billedUsd": null
+  }
+}
