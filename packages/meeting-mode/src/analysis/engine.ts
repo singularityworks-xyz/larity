@@ -4,7 +4,6 @@ import { CostManager } from "../cost/manager";
 import {
   EMBER_ENABLED,
   LIVE_CLASSIFIER_MODEL,
-  LIVE_DECISION_MODEL,
   LIVE_PIPELINE_CONCURRENCY,
 } from "../env";
 import { createMeetingModeLogger } from "../logger";
@@ -29,6 +28,7 @@ import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
 import { AlertDelivery, recordSpeakerAlertLatency } from "./live/delivery";
+import { LiveEnrichment } from "./live/enrichment";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
@@ -36,6 +36,7 @@ import { LiveEvaluationScheduler } from "./live/live-scheduler";
 import { type LiveResult, RecoverySession } from "./live/recovery-session";
 import { reviewDecision } from "./live/review-decision";
 import { LiveRevisions } from "./live/revisions";
+import { recordDecisionCost } from "./live/usage";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
 import { SpeakerStateTracker } from "./speaker-state/tracker";
@@ -107,10 +108,8 @@ export class MeetingPipelineEngine {
   private readonly evaluationChains = new Map<string, Promise<unknown>>();
   private readonly evaluationDepth = new Map<string, number>();
   private readonly liveAnalyzer?: LiveAnalyzer;
-  private readonly liveTier2Enricher?: PipelineEngineDependencies["liveTier2Enricher"];
-  private readonly onLiveTier2Degraded?: PipelineEngineDependencies["onLiveTier2Degraded"];
+  private readonly enrichment: LiveEnrichment;
   private readonly liveScheduler: LiveEvaluationScheduler;
-  private readonly enrichmentScheduler: LiveEvaluationScheduler;
   private readonly meterOnly: boolean;
   private readonly analysisStore?: PipelineEngineDependencies["analysisStore"];
   private readonly recoveryDelayMs?: number;
@@ -128,8 +127,6 @@ export class MeetingPipelineEngine {
     this.liveAnalyzer = deps.offlineLegacyMode
       ? undefined
       : (deps.liveAnalyzer ?? new LiveDecisionAnalyzer());
-    this.liveTier2Enricher = deps.liveTier2Enricher;
-    this.onLiveTier2Degraded = deps.onLiveTier2Degraded;
     this.analysisStore = deps.analysisStore;
     this.meterOnly =
       deps.liveCostPolicy === "meter" && !!this.liveAnalyzer?.grouped;
@@ -137,9 +134,6 @@ export class MeetingPipelineEngine {
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
       deps.analysisStore && this.liveAnalyzer?.grouped ? 2 : 16
-    );
-    this.enrichmentScheduler = new LiveEvaluationScheduler(
-      deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY
     );
     this.finalizer = deps.finalizer;
     this.constraintManager = deps.constraintManager;
@@ -149,6 +143,13 @@ export class MeetingPipelineEngine {
       deps.getCurrentTopicLabel ?? (async () => undefined);
     this.tier4 = deps.tier4;
     this.costManager = deps.costManager ?? new CostManager();
+    this.enrichment = new LiveEnrichment({
+      concurrency: deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
+      costs: this.costManager,
+      classifier: this.tier2,
+      enricher: deps.liveTier2Enricher,
+      onDegraded: deps.onLiveTier2Degraded,
+    });
     this.speakerStateTracker =
       deps.speakerStateTracker ?? new SpeakerStateTracker();
     this.delivery = new AlertDelivery({
@@ -556,7 +557,7 @@ export class MeetingPipelineEngine {
             incrementCounter("pipeline.drain_timeout_total");
             this.sessionControllers.get(sessionId)?.abort();
             this.liveScheduler.closeSession(sessionId);
-            this.enrichmentScheduler.closeSession(sessionId);
+            this.enrichment.scheduler.closeSession(sessionId);
             this.recoveries.get(sessionId)?.close();
             this.recoveries.delete(sessionId);
             resolve();
@@ -579,7 +580,7 @@ export class MeetingPipelineEngine {
 
   async waitForIdle(sessionId: string): Promise<void> {
     await this.liveScheduler.waitForIdle(sessionId);
-    await this.enrichmentScheduler.waitForIdle(sessionId);
+    await this.enrichment.scheduler.waitForIdle(sessionId);
     await this.evaluationChains.get(sessionId);
     await this.recoveries.get(sessionId)?.idle();
   }
@@ -733,7 +734,7 @@ export class MeetingPipelineEngine {
           prepared.context,
           prepared.input,
           signal,
-          (request) => this.recordDecisionCost(sessionId, request)
+          (request) => recordDecisionCost(this.costManager, sessionId, request)
         );
         return { analysis, candidates };
       },
@@ -1044,17 +1045,15 @@ export class MeetingPipelineEngine {
               promptTokens: 0,
               completionTokens: 0,
             };
-      const enrichment = this.startLiveEnrichment(
-        runAnalysis,
-        input,
-        sessionId,
-        signal
-      );
+      const enrichment =
+        runAnalysis && this.liveAnalyzer?.requiresClassification
+          ? this.enrichment.start(input, sessionId, signal)
+          : undefined;
       const analysis: LiveAnalysis = await decision;
       const analysisMs = PERF.now() - analysisStart;
       if (runAnalysis) {
         recordHistogram("pipeline.analysis_ms", analysisMs);
-        this.recordDecisionCost(sessionId, analysis);
+        recordDecisionCost(this.costManager, sessionId, analysis);
       }
       if (signal.aborted) {
         return emptyResult();
@@ -1136,150 +1135,6 @@ export class MeetingPipelineEngine {
     } finally {
       commit.release();
     }
-  }
-
-  private recordDecisionCost(sessionId: string, analysis: LiveAnalysis) {
-    incrementCounter("pipeline.live_decision_requests_total");
-    if (analysis.incomplete) {
-      incrementCounter("pipeline.live_decision_incomplete_total");
-    }
-    if (analysis.promptTokens || analysis.completionTokens) {
-      incrementCounter(
-        "pipeline.live_decision_input_tokens_total",
-        analysis.promptTokens
-      );
-      incrementCounter(
-        "pipeline.live_decision_output_tokens_total",
-        analysis.completionTokens
-      );
-      if (!EMBER_ENABLED) {
-        incrementCounter(
-          "pipeline.tier4_gemini_input_tokens_total",
-          analysis.promptTokens
-        );
-        incrementCounter(
-          "pipeline.tier4_gemini_output_tokens_total",
-          analysis.completionTokens
-        );
-      }
-      this.costManager
-        .recordCost(
-          sessionId,
-          analysis.promptTokens,
-          analysis.completionTokens,
-          LIVE_DECISION_MODEL
-        )
-        .catch((error) =>
-          log.warn({ err: error }, "Live analysis cost recording failed")
-        );
-    }
-  }
-
-  private startLiveEnrichment(
-    run: boolean,
-    input: Tier2Input,
-    sessionId: string,
-    signal: AbortSignal
-  ): Promise<Tier2Classification | null> | undefined {
-    if (!(run && this.liveAnalyzer?.requiresClassification)) {
-      return;
-    }
-    const { promise, resolve } =
-      Promise.withResolvers<Tier2Classification | null>();
-    const degraded = () => {
-      if (!signal.aborted) {
-        incrementCounter("pipeline.live_enrichment_unavailable_total");
-        this.onLiveTier2Degraded?.(sessionId).catch((error) =>
-          log.warn({ err: error }, "Enrichment warning publication failed")
-        );
-      }
-      resolve(null);
-    };
-    const accepted = this.enrichmentScheduler.enqueue(
-      sessionId,
-      async () => {
-        try {
-          resolve(
-            signal.aborted
-              ? null
-              : await this.classifyLive(input, sessionId, signal)
-          );
-        } catch (error) {
-          log.warn({ err: error }, "Live classification failed");
-          degraded();
-        }
-      },
-      { onDeferred: degraded }
-    );
-    if (!accepted) {
-      degraded();
-    }
-    return promise;
-  }
-
-  private classifyLive(
-    input: Tier2Input,
-    sessionId: string,
-    signal: AbortSignal
-  ) {
-    if (this.liveTier2Enricher) {
-      return this.liveTier2Enricher.enrich(input, signal).then((outcome) => {
-        for (const usage of outcome.usage) {
-          incrementCounter(
-            `pipeline.${usage.source}_input_tokens_total`,
-            usage.promptTokens
-          );
-          incrementCounter(
-            `pipeline.${usage.source}_output_tokens_total`,
-            usage.completionTokens
-          );
-          this.costManager
-            .recordCost(
-              sessionId,
-              usage.promptTokens,
-              usage.completionTokens,
-              usage.model
-            )
-            .catch((error) =>
-              log.warn({ err: error }, "Enrichment cost recording failed")
-            );
-        }
-        if (
-          !signal.aborted &&
-          (outcome.labelsOnly || !outcome.classification)
-        ) {
-          this.onLiveTier2Degraded?.(sessionId).catch((error) =>
-            log.warn({ err: error }, "Enrichment warning publication failed")
-          );
-        }
-        return outcome.classification;
-      });
-    }
-    return this.tier2.classify(input, sessionId).then((outcome) => {
-      incrementCounter("pipeline.live_classifier_requests_total");
-      if (outcome.isFallback) {
-        incrementCounter("pipeline.live_classifier_degraded_total");
-      }
-      incrementCounter(
-        "pipeline.live_classifier_input_tokens_total",
-        outcome.promptTokens ?? 0
-      );
-      incrementCounter(
-        "pipeline.live_classifier_output_tokens_total",
-        outcome.completionTokens ?? 0
-      );
-      this.costManager
-        .recordCost(
-          sessionId,
-          outcome.promptTokens ?? 0,
-          outcome.completionTokens ?? 0,
-          LIVE_CLASSIFIER_MODEL
-        )
-        .catch((error) =>
-          log.warn({ err: error }, "Enrichment cost recording failed")
-        );
-      return outcome.classification;
-    });
   }
 
   private async commitLiveState(
@@ -1377,7 +1232,7 @@ export class MeetingPipelineEngine {
     this.sessionControllers.delete(sessionId);
     this.hydrationTasks.delete(sessionId);
     this.liveScheduler.closeSession(sessionId);
-    this.enrichmentScheduler.closeSession(sessionId);
+    this.enrichment.scheduler.closeSession(sessionId);
     this.recoveries.get(sessionId)?.close();
     this.recoveries.delete(sessionId);
     this.revisions.get(sessionId)?.close();
@@ -1410,7 +1265,7 @@ export class MeetingPipelineEngine {
     }
     this.revisions.clear();
     this.liveScheduler.closeAll();
-    this.enrichmentScheduler.closeAll();
+    this.enrichment.scheduler.closeAll();
     for (const recovery of this.recoveries.values()) {
       recovery.close();
     }

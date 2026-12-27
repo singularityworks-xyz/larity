@@ -228,6 +228,31 @@ describe("single-call live pipeline", () => {
     });
   });
 
+  test("a failed health notification cannot stall ordered state updates", async () => {
+    const f = fixture(
+      {
+        requiresClassification: true,
+        analyze: async () => ({ ...analysis(), classification: null }),
+      },
+      {
+        liveTier2Enricher: {
+          enrich: async () => ({ classification: null, usage: [] }),
+        },
+      }
+    );
+    f.degraded.mockImplementation(() => {
+      throw new Error("Notification transport unavailable");
+    });
+    f.engine.evaluateUtteranceQueued(utterance(0));
+    f.engine.evaluateUtteranceQueued(utterance(1));
+    await f.engine.waitForIdle("live-test");
+    expect(f.alerts).toHaveLength(2);
+    expect(f.degraded).toHaveBeenCalledTimes(2);
+    expect(
+      f.speakerStateTracker.getSpeakerState("live-test", "spk_0")
+    ).toMatchObject({ utteranceCount: 2 });
+  }, 1000);
+
   test("records completed enrichment usage when session close cancels the other provider", async () => {
     const f = fixture(
       {
