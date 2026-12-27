@@ -95,6 +95,7 @@ export const PolicyGuardrailService = {
 
   update(access: ClientAccess, id: string, data: UpdatePolicyGuardrailInput) {
     return prisma.policyGuardrail.update({
+      omit: { createdById: true },
       where: { id, ...access.policy },
       data,
       include: {
@@ -106,6 +107,7 @@ export const PolicyGuardrailService = {
 
   activate(access: ClientAccess, id: string) {
     return prisma.policyGuardrail.update({
+      omit: { createdById: true },
       where: { id, ...access.policy },
       data: { isActive: true },
     });
@@ -113,6 +115,7 @@ export const PolicyGuardrailService = {
 
   deactivate(access: ClientAccess, id: string) {
     return prisma.policyGuardrail.update({
+      omit: { createdById: true },
       where: { id, ...access.policy },
       data: { isActive: false },
     });

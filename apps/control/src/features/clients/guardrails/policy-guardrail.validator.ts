@@ -56,7 +56,10 @@ export const policyGuardrailQuerySchema = z
     clientId: z.uuid().optional(),
     ruleType: GuardrailRuleType.optional(),
     severity: GuardrailSeverity.optional(),
-    isActive: z.coerce.boolean().optional(),
+    isActive: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
   })
   .optional();
 

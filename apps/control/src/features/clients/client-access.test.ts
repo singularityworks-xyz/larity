@@ -300,3 +300,41 @@ test("a missing contact or unrelated client produces a controlled response", asy
     (await request(`/clients/members/${id}`, "PATCH", { name: "Guest" })).status
   ).toBe(404);
 });
+
+test("the disabled guardrail filter sends an explicit false to storage", async () => {
+  for (const isActive of [false, true]) {
+    list.mockClear();
+    const url = `/policy-guardrails/?orgId=${orgId}&isActive=${isActive}`;
+    expect((await request(url)).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ isActive }) })
+    );
+  }
+  list.mockClear();
+  expect((await request("/policy-guardrails/?isActive=maybe")).status).toBe(
+    422
+  );
+  expect(list).not.toHaveBeenCalled();
+});
+
+test("editing or toggling an inherited rule keeps the former creator out of the response", async () => {
+  for (const [suffix, method, body] of [
+    ["", "PATCH", { severity: "INFO" }],
+    ["/activate", "POST"],
+    ["/deactivate", "POST"],
+  ] as const) {
+    change.mockImplementationOnce(
+      async (query?: { omit?: { createdById: boolean } }) =>
+        query?.omit?.createdById ? { id } : { id, createdById: outsider }
+    );
+    const response = await request(
+      `/policy-guardrails/${id}${suffix}`,
+      method,
+      body
+    );
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.data).toMatchObject({ id });
+    expect(result.data).not.toHaveProperty("createdById");
+  }
+});
