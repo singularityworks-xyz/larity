@@ -94,6 +94,10 @@ With [embeddings deliberately unavailable](../.audit/alerts/engineering-review-o
 
 Three [paired complex speech trials](../.audit/alerts/complex-speech.json) exposed both a precision problem and a latency problem. Grouped delivery matched all 12 intended risks, added three unwanted clarity prompts and reached every required screen within two seconds for five risks. [Earlier silence triggers](../.audit/alerts/silence-endpoints.json) did not improve the median and one changed a percentage in the transcript. Keep those triggers disabled.
 
+The [receipt-verified repeat](../.audit/alerts/engineering-review-receipts.json) reached both screens in 1.429 seconds for the attribution discussion. The model stage took 1.472 seconds on the security metrics handoff and yielded no warning. This counts as a miss against the frozen labels. A [blind second review](../.audit/alerts/engineering-review-blind.json) agreed with prompting on attribution but regarded the metrics concern as optional. No warning was lost in delivery. The earlier false reversal disappeared from review.
+
+In the [turn-level comparison](../.audit/alerts/speaker-boundaries.json) the confirmed name matched 13 of 13 samples for the delivered alert and nine of nine for the missed one. The earlier agreement still had the wrong name on eight of eight. A retrospective check flagged 5.6 of the 10.8 seconds with the wrong name and zero correctly named seconds in the scored windows. It required 7.16 to 12.72 seconds of subsequent speech. This is a repeat on the same recording.
+
 Use the [name boundary diagnostic](../scripts/verification/alerts/speaker-boundaries.js) to identify turns worth listening to after a replay. Run it on the same private inputs and anonymous letters used by the name check.
 
 ```sh
