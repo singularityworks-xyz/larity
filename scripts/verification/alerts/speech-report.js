@@ -95,6 +95,13 @@ function collectExpected(report, fixtures, row, sources, strict) {
   }
 }
 
+function triggerClip(report, turn) {
+  if (report.channel !== undefined && turn.ch !== report.channel) {
+    return;
+  }
+  return sourceClip(report.cases, turn);
+}
+
 // In the ten-clip fixture exactly one claim at most is labeled per clip.
 // No match by wall-clock proximity. A slow result belongs to its source turn.
 function observation(report, session, strict) {
@@ -113,7 +120,7 @@ function observation(report, session, strict) {
     if (sources.has(turn.uid)) {
       continue;
     }
-    const clip = sourceClip(report.cases, turn);
+    const clip = triggerClip(report, turn);
     const state = report.mode === "grouped" ? turn.state : "complete";
     sources.set(turn.uid, { id: clip?.id, state });
     if (state === "unresolved") {
@@ -250,7 +257,7 @@ export function speechReport(reports) {
       .filter((e) => e.type === "alert")
       .map((e) => {
         const turn = report.turns.find((u) => u.uid === e.uid);
-        const clip = turn && sourceClip(report.cases, turn);
+        const clip = turn && triggerClip(report, turn);
         return {
           source: clip?.id ?? null,
           recipient: e.viewer,

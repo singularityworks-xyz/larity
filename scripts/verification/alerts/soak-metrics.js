@@ -42,14 +42,29 @@ export function recordInvocation(row, invokedAt, decodedAt) {
   row.queueWaitMs ??= decodedAt - row.at;
 }
 
+function isRecovered(row) {
+  return row.recovered || row.state === "recovered";
+}
+
 export function summarize(rows, render = false) {
   const scheduler = rows.map((r) => r.schedulerWaitMs).filter(Number.isFinite);
   const model = rows.map((r) => r.firstModelInvokeMs).filter(Number.isFinite);
   const risks = rows.filter((r) => r.expected);
-  const sent = risks.filter((r) => Number.isFinite(r.sentMs));
-  const live = sent.filter((r) => !r.recovered);
-  const recovered = sent.filter((r) => r.recovered);
-  const displayed = live.filter((r) => Number.isFinite(r.displayMs));
+  const sent = risks.filter(
+    (r) =>
+      (r.state === "complete" || r.state === "recovered") &&
+      Number.isFinite(r.sentMs) &&
+      r.sentMs >= 0
+  );
+  const live = sent.filter((r) => !isRecovered(r));
+  const recovered = sent.filter(isRecovered);
+  // The browser's wall-clock origin and the server timer round independently.
+  const displayed = live.filter(
+    (r) =>
+      Number.isFinite(r.displayMs) &&
+      r.displayMs >= 0 &&
+      r.displayMs + 1 >= r.sentMs
+  );
   return {
     turns: rows.length,
     unaccounted: rows.filter(
@@ -64,15 +79,14 @@ export function summarize(rows, render = false) {
     missing: risks.length - sent.length,
     livePublishMs: distribution(live.map((r) => r.sentMs)),
     allPublishMs: distribution(sent.map((r) => r.sentMs)),
-    livePublishedUnder2s: live.filter((r) => r.sentMs >= 0 && r.sentMs < 2000)
-      .length,
+    livePublishedUnder2s: live.filter((r) => r.sentMs < 2000).length,
     recoveredPublishMs: distribution(recovered.map((r) => r.sentMs)),
     liveDisplayMs: render
       ? distribution(displayed.map((r) => r.displayMs))
       : null,
     displayedLive: render ? displayed.length : null,
     liveUnder2s: render
-      ? displayed.filter((r) => r.displayMs >= 0 && r.displayMs < 2000).length
+      ? displayed.filter((r) => r.displayMs < 2000).length
       : null,
     schedulerSamples: scheduler.length,
     schedulerWaitMs: distribution(scheduler),

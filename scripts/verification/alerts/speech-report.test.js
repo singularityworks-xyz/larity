@@ -388,3 +388,16 @@ test("display before receipt or without a receipt clock cannot improve live late
     });
   }
 });
+
+test("a different channel cannot earn credit by overlapping a labeled clip", () => {
+  const row = timedSample();
+  row.channel = 0;
+  const source = row.turns.find((t) => t.uid === "hotel");
+  row.turns.push({ ...source, uid: "actual-hotel-voice" });
+  source.ch = 1;
+  const result = speechReport([row]);
+  expect(result.live.unaccounted).toBe(0);
+  expect(result.issues.delivered).toBe(3);
+  expect(result.categoryOnly.issues.delivered).toBe(3);
+  expect(result.runs[0].events[1].source).toBeNull();
+});

@@ -114,3 +114,36 @@ test("timed samples expose process counters only and boundary samples keep the J
   expect(sample.jsBytes).toBeUndefined();
   expect(sampleMemory(() => 12_345).jsBytes).toBe(12_345);
 });
+
+test("a recovered checkpoint stays out of live totals if the packet marker is absent", () => {
+  const row = { expected: true, sentMs: 900, displayMs: 930 };
+  const totals = summarize([{ ...row, state: "recovered" }], true);
+  expect(totals).toMatchObject({
+    live: 0,
+    recovered: 1,
+    liveUnder2s: 0,
+    livePublishedUnder2s: 0,
+    liveDisplayMs: null,
+    livePublishMs: null,
+  });
+});
+
+test("impossible publication and display clocks cannot earn timing credit", () => {
+  const row = { state: "complete", expected: true };
+  const totals = summarize(
+    [
+      { ...row, sentMs: -1, displayMs: 1 },
+      { ...row, sentMs: 2200, displayMs: 500 },
+      { ...row, sentMs: 1200, displayMs: 1250 },
+    ],
+    true
+  );
+  expect(totals).toMatchObject({
+    live: 2,
+    displayedLive: 1,
+    liveUnder2s: 1,
+    missing: 1,
+    liveDisplayMs: { median: 1250 },
+    livePublishMs: { median: 1200 },
+  });
+});
