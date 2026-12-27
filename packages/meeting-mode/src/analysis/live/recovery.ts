@@ -89,7 +89,7 @@ interface RecoveryOptions {
   sessionId: string;
 }
 
-// One independently paced recovery request per session. Overflow stays
+// One background request normally, two under sustained pressure. Overflow stays
 // pending on the canonical turn and is paged back at the low-water mark.
 export class LiveRecovery {
   private readonly options: RecoveryOptions;
@@ -97,7 +97,9 @@ export class LiveRecovery {
   private readonly running = new Set<string>();
   private readonly waiters = new Set<() => void>();
   private timer?: ReturnType<typeof setTimeout>;
-  private active = false;
+  private active = 0;
+  private correcting = false;
+  private failures = 0;
   private closed = false;
   private holds = 0;
   private overflow = false;
@@ -153,36 +155,52 @@ export class LiveRecovery {
     this.schedule();
   }
 
+  private hasPermit() {
+    if (this.closed || this.holds || this.correcting || this.active >= 2) {
+      return false;
+    }
+    return (
+      this.active === 0 ||
+      (this.pending.size >= 2 && !this.blocked && this.failures === 0)
+    );
+  }
+
   private schedule() {
-    if (this.closed || this.active || this.timer || this.holds) {
+    if (this.timer || !this.hasPermit()) {
       return;
     }
     if (!(this.pending.size || this.overflow)) {
-      this.notify();
+      if (!this.active) {
+        this.notify();
+      }
       return;
     }
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      if (!(this.holds || this.closed)) {
-        this.active = true;
+    this.timer = setTimeout(
+      () => {
+        this.timer = undefined;
+        if (!this.hasPermit()) {
+          return;
+        }
+        this.active++;
         this.processNext()
           .catch((error) => {
             incrementCounter("pipeline.recovery_storage_errors_total");
             log.warn({ err: error }, "Recovery checkpoint unavailable");
           })
           .finally(() => {
-            this.active = false;
-            this.running.clear();
+            this.active--;
             this.schedule();
           });
-      }
-    }, this.options.delayMs ?? 200);
+      },
+      (this.options.delayMs ?? 200) * 2 ** this.failures
+    );
   }
 
   private async processNext() {
     if (this.overflow && this.pending.size <= MAX_PENDING / 2) {
       this.overflow = false;
       const next = await this.options.refill?.();
+      this.overflow = (next?.length ?? 0) >= MAX_PENDING;
       for (const item of next ?? []) {
         this.defer(item);
       }
@@ -201,14 +219,33 @@ export class LiveRecovery {
       this.pending.delete(utterance.utteranceId);
       this.running.add(utterance.utteranceId);
     }
-    recordHistogram("pipeline.recovery_batch_turns", group.turns.length);
-    const failed = await this.options.process(group).catch((error) => {
-      log.warn({ err: error }, "Deferred analysis failed");
-      return group.turns;
-    });
-    if (this.closed) {
-      return;
+    const correction = explicitRevision(group.utterance.text);
+    if (correction) {
+      this.correcting = true;
     }
+    this.schedule();
+    recordHistogram("pipeline.recovery_batch_turns", group.turns.length);
+    try {
+      const failed = await this.options.process(group).catch((error) => {
+        log.warn({ err: error }, "Deferred analysis failed");
+        return group.turns;
+      });
+      if (this.closed) {
+        return;
+      }
+      this.failures = failed.length ? Math.min(3, this.failures + 1) : 0;
+      await this.retry(failed);
+    } finally {
+      for (const turn of group.turns) {
+        this.running.delete(turn.utterance.utteranceId);
+      }
+      if (correction) {
+        this.correcting = false;
+      }
+    }
+  }
+
+  private async retry(failed: DeferredTurn[]) {
     for (const item of failed) {
       const attempt = item.attempt + 1;
       this.running.delete(item.utterance.utteranceId);

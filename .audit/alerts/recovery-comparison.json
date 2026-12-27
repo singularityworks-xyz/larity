@@ -1,0 +1,313 @@
+{
+  "reference": "dc087f7c",
+  "difference": "packages/meeting-mode/src/analysis/live/recovery.ts only",
+  "question": "Question: Can a second, bounded background call drain 55 seconds of delayed speech faster without affecting neighboring live deliveries?\nIsolated deterministic model delays, 10 rooms, 1 simulated slow model, 55 s 1x duration each. Comparing post-speech drain, live p95 excluding deliberately overloaded meeting, peak backlog, missed claims, errors.",
+  "method": "scripts/verification/alerts/soak.js at real-time speed. Five interleaved single/double pairs. 16 CPUs, initial load averages 1.28 1.26 1.28. Concurrent hour test plus occasional provider probes. Same injected schedule for both variants. No real provider calls in this comparison. Wall times in milliseconds, modeled USD, RSS in bytes. The intentionally slow third-indexed room has no live alert samples. p95LivePublishMs measures the remaining rooms through server publication, excludes STT and desktop.",
+  "single": {
+    "trials": [
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07810313,
+        "peakBacklog": 11,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1457,
+        "drainMs": 19015,
+        "p95RecoveryMs": 19059,
+        "cpuSeconds": 1.55,
+        "peakRss": 107339776
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07809907,
+        "peakBacklog": 11,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1453,
+        "drainMs": 19028,
+        "p95RecoveryMs": 19062,
+        "cpuSeconds": 1.446,
+        "peakRss": 98365440
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07809879,
+        "peakBacklog": 11,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1455,
+        "drainMs": 19041,
+        "p95RecoveryMs": 19076,
+        "cpuSeconds": 1.541,
+        "peakRss": 107540480
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07810103,
+        "peakBacklog": 11,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1453,
+        "drainMs": 19039,
+        "p95RecoveryMs": 19074,
+        "cpuSeconds": 1.473,
+        "peakRss": 98770944
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07808591000000001,
+        "peakBacklog": 11,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1455,
+        "drainMs": 19037,
+        "p95RecoveryMs": 19073,
+        "cpuSeconds": 1.613,
+        "peakRss": 99319808
+      }
+    ],
+    "summary": {
+      "estimatedUsd": {
+        "median": 0.07809907,
+        "min": 0.07808591000000001,
+        "max": 0.07810313
+      },
+      "peakBacklog": {
+        "median": 11,
+        "min": 11,
+        "max": 11
+      },
+      "p95LivePublishMs": {
+        "median": 1455,
+        "min": 1453,
+        "max": 1457
+      },
+      "drainMs": {
+        "median": 19037,
+        "min": 19015,
+        "max": 19041
+      },
+      "p95RecoveryMs": {
+        "median": 19073,
+        "min": 19059,
+        "max": 19076
+      },
+      "cpuSeconds": {
+        "median": 1.541,
+        "min": 1.446,
+        "max": 1.613
+      },
+      "peakRss": {
+        "median": 99319808,
+        "min": 98365440,
+        "max": 107540480
+      }
+    }
+  },
+  "double": {
+    "trials": [
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07820673,
+        "peakBacklog": 10,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1462,
+        "drainMs": 5870,
+        "p95RecoveryMs": 7626,
+        "cpuSeconds": 1.641,
+        "peakRss": 98521088
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 423,
+        "estimatedUsd": 0.07835261,
+        "peakBacklog": 10,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1454,
+        "drainMs": 7383,
+        "p95RecoveryMs": 7619,
+        "cpuSeconds": 1.521,
+        "peakRss": 98369536
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 423,
+        "estimatedUsd": 0.0783643,
+        "peakBacklog": 10,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1456,
+        "drainMs": 7389,
+        "p95RecoveryMs": 7620,
+        "cpuSeconds": 1.515,
+        "peakRss": 97792000
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 422,
+        "estimatedUsd": 0.07819329000000001,
+        "peakBacklog": 10,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1455,
+        "drainMs": 5872,
+        "p95RecoveryMs": 7617,
+        "cpuSeconds": 1.458,
+        "peakRss": 98086912
+      },
+      {
+        "turns": 413,
+        "expected": 15,
+        "live": 11,
+        "recovered": 4,
+        "starts": 423,
+        "estimatedUsd": 0.0783643,
+        "peakBacklog": 10,
+        "providerErrors": 12,
+        "rateLimits": 5,
+        "classifierFailures": 13,
+        "missing": 0,
+        "duplicates": 0,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "violations": 0,
+        "p95LivePublishMs": 1455,
+        "drainMs": 7392,
+        "p95RecoveryMs": 7623,
+        "cpuSeconds": 1.493,
+        "peakRss": 107229184
+      }
+    ],
+    "summary": {
+      "starts": {
+        "median": 423,
+        "min": 422,
+        "max": 423
+      },
+      "estimatedUsd": {
+        "median": 0.07835261,
+        "min": 0.07819329000000001,
+        "max": 0.0783643
+      },
+      "peakBacklog": {
+        "median": 10,
+        "min": 10,
+        "max": 10
+      },
+      "p95LivePublishMs": {
+        "median": 1455,
+        "min": 1454,
+        "max": 1462
+      },
+      "drainMs": {
+        "median": 7383,
+        "min": 5870,
+        "max": 7392
+      },
+      "p95RecoveryMs": {
+        "median": 7620,
+        "min": 7617,
+        "max": 7626
+      },
+      "cpuSeconds": {
+        "median": 1.515,
+        "min": 1.458,
+        "max": 1.641
+      },
+      "peakRss": {
+        "median": 98369536,
+        "min": 97792000,
+        "max": 107229184
+      }
+    }
+  }
+}

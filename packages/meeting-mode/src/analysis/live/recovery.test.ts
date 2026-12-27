@@ -159,3 +159,40 @@ test("paged overflow recovers every id once without retaining embeddings", async
   expect([finished.size, runs, reads, large]).toEqual([152, 152, 1, 0]);
   lane.close();
 });
+
+test("sustained pressure can borrow one recovery slot, while pending corrections hold new work", async () => {
+  const gate = Promise.withResolvers<void>();
+  const laneRuns: number[] = [];
+  let active = 0;
+  let peak = 0;
+  const lane = new LiveRecovery({
+    sessionId: "s",
+    delayMs: 1,
+    process: async (group) => {
+      active++;
+      peak = Math.max(peak, active);
+      laneRuns.push(group.utterance.timestamp);
+      await gate.promise;
+      active--;
+      return [];
+    },
+    exhaust: () => Promise.reject(new Error("not expected")),
+  });
+  for (let n = 1; n < 11; n++) {
+    lane.defer(item(n * 3));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const atPeak = active;
+  const done = lane.idle();
+  const release = lane.holdCorrection();
+  lane.defer(item(37, "Correction, please cancel the guarantee."));
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const whileHeld = laneRuns.length;
+  release();
+  await done;
+  expect([atPeak, peak, whileHeld]).toEqual([2, 2, 2]);
+  expect(laneRuns[2]).toBe(37_000);
+  expect(new Set(laneRuns).size).toBe(11);
+  lane.close();
+});
