@@ -250,3 +250,80 @@ test("a late SQL continuation cannot beat a delayed timer and release a stale wa
     performance.now = now;
   }
 });
+
+const peerRoute = "meeting.alert.room.user.peer";
+const priorSpeaker = {
+  type: "TEAM",
+  userId: "peer",
+  name: "Peer",
+  speakerId: "spk_1",
+  diarizationIndices: [1000],
+  isCurrentUser: false,
+  confidence: 1,
+};
+const privateWarning = JSON.stringify({
+  ...JSON.parse(message),
+  category: "self_contradiction",
+  routing: "personal",
+  targetUserId: "peer",
+  speaker: priorSpeaker,
+});
+const detached = {
+  ...peer,
+  speakerMappings: { 1000: { speaker: { type: "EXTERNAL" } } },
+};
+
+test("a detached voice cannot deliver a queued personal warning to a member who still has room access", async () => {
+  const own = connect("host");
+  const other = connect("peer");
+  const load = async () => [host, detached];
+  await handleAlertChannel(peerRoute, privateWarning, load);
+  await expect(
+    publishGroupedAlert(peerRoute, privateWarning, load, 10)
+  ).rejects.toThrow();
+  expect(own.events).toHaveLength(0);
+  expect(other.events).toHaveLength(0);
+  // Withdrawing the old card still requires the original viewer.
+  expect(await publishGroupedAlert(peerRoute, removal, load, 10)).toBe(1);
+  expect(other.events.map((p) => p.type)).toEqual(["alert_retracted"]);
+});
+
+test("a corrected speaker stops the personal retry even when their meeting role is unchanged", async () => {
+  const other = connect("peer", false);
+  const original = {
+    ...peer,
+    speakerMappings: { 1000: { speaker: priorSpeaker } },
+  };
+  let reads = 0;
+  const load = async () => [++reads === 1 ? original : detached];
+  await expect(
+    publishGroupedAlert(peerRoute, privateWarning, load, 10)
+  ).rejects.toThrow();
+  expect(reads).toBe(2);
+  expect(other.events).toHaveLength(1);
+});
+
+test("a personal warning cannot outlive either a contact assignment or a new teammate on the same remote voice", async () => {
+  const viewer = connect("peer");
+  for (const speakerMappings of [
+    { spk_1000: "contact" },
+    { 1000: { speaker: { ...priorSpeaker, userId: "other" } } },
+    { 1000: null, spk_1000: { speaker: priorSpeaker } },
+    { 1000: { speaker: priorSpeaker, clientMemberId: "contact" } },
+  ]) {
+    await handleAlertChannel(peerRoute, privateWarning, async () => [
+      { ...peer, speakerMappings },
+    ]);
+  }
+  expect(viewer.events).toHaveLength(0);
+  await handleAlertChannel(peerRoute, privateWarning, async () => [
+    {
+      ...peer,
+      speakerMappings: {
+        1000: { speaker: priorSpeaker },
+        spk_1000: "prior-contact",
+      },
+    },
+  ]);
+  expect(viewer.events).toHaveLength(1);
+});

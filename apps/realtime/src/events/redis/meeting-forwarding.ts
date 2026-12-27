@@ -155,7 +155,12 @@ function validatedRoute(channel: string, message: string, grouped = false) {
   try {
     const alert = JSON.parse(message);
     if (allowedAlert(alert, sessionId, parts[4], grouped)) {
-      return { sessionId, recipient: parts[4], alert };
+      const recipient = parts[4];
+      // Withdrawing an existing personal card still targets its original
+      // recipient. Only new content depends on the current voice assignment.
+      const source =
+        recipient && alert.type === "alert" ? alert.speaker : undefined;
+      return { sessionId, recipient, alert, source };
     }
   } catch {
     return;
@@ -169,7 +174,13 @@ export async function handleAlertChannel(
 ) {
   const route = validatedRoute(channel, message);
   if (route) {
-    await forwardAlert(route.sessionId, route.recipient, message, load);
+    await forwardAlert(
+      route.sessionId,
+      route.recipient,
+      message,
+      load,
+      route.source
+    );
   }
 }
 
@@ -188,6 +199,7 @@ export async function publishGroupedAlert(
     route.recipient,
     route.alert,
     load,
-    timeoutMs
+    timeoutMs,
+    route.source
   );
 }

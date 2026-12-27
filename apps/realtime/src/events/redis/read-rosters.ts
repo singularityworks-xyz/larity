@@ -6,6 +6,7 @@ export interface Roster {
   orgId: string;
   roles: Partial<Record<string, Viewer["role"]>>;
   sessionId: string;
+  speakerMappings?: Viewer["speakerMappings"];
 }
 type ReadRosters = (sessions: string[], liveOnly: boolean) => Promise<Roster[]>;
 
@@ -15,7 +16,8 @@ export const readRosters: ReadRosters = (
   sessions,
   liveOnly
 ) => prisma.$queryRaw<Roster[]>`
-  SELECT r."sessionId", c."orgId", jsonb_object_agg(u.id, p.role::text) AS roles
+  SELECT r."sessionId", c."orgId", jsonb_object_agg(u.id, p.role::text) AS roles,
+    CASE WHEN ${liveOnly} THEN m."speakerMappings" END AS "speakerMappings"
   FROM meeting_runtimes r
   JOIN meetings m ON m.id=r."meetingId"
   JOIN clients c ON c.id=m."clientId"
@@ -24,7 +26,7 @@ export const readRosters: ReadRosters = (
   WHERE r."sessionId" IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::jsonb))
     AND (${!liveOnly} OR r.state IN ('LIVE','DRAINING'))
     AND p.role IN ('HOST','PARTICIPANT')
-  GROUP BY r."sessionId", c."orgId"`;
+  GROUP BY r."sessionId", c."orgId", m.id`;
 
 // Redis delivers warnings from many meetings together. Batch only until
 // dispatch so no later alert receives an earlier authorization decision.
@@ -81,7 +83,16 @@ export function batchRosters(load: ReadRosters = readRosters): ReadAudience {
       return [];
     }
     return Object.entries(row.roles).flatMap(([userId, role]) =>
-      role ? [{ orgId: row.orgId, role, userId }] : []
+      role
+        ? [
+            {
+              orgId: row.orgId,
+              role,
+              userId,
+              speakerMappings: row.speakerMappings,
+            },
+          ]
+        : []
     );
   };
 }

@@ -37,6 +37,20 @@ test("one burst checks all active rooms once and keeps every role in its own roo
     );
   }
 });
+test("speaker assignments stay in their room when shared and personal messages use one roster read", async () => {
+  const read = batchRosters(async (ids) =>
+    ids.map((sessionId) => ({
+      sessionId,
+      orgId: "org",
+      roles: { peer: "PARTICIPANT" as const },
+      speakerMappings: { 1000: sessionId },
+    }))
+  );
+  const [first, second] = await Promise.all([read("first"), read("second")]);
+  expect(first?.[0]?.speakerMappings).toEqual({ 1000: "first" });
+  expect(second?.[0]?.speakerMappings).toEqual({ 1000: "second" });
+});
+
 test("a lookup after dispatch cannot reuse a grant from an outstanding batch", async () => {
   let grant: () => void = () => {
     throw new Error("No first lookup");

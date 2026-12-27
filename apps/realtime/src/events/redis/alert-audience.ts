@@ -1,3 +1,4 @@
+import type { SpeakerIdentity } from "@larity/contracts/speakers";
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
 import { getConnection, getSession } from "../../sessions/session";
@@ -10,6 +11,7 @@ const log = createRealtimeLogger("alert-audience");
 export interface Viewer {
   orgId: string;
   role: "HOST" | "PARTICIPANT";
+  speakerMappings?: Record<string, unknown> | null;
   userId: string;
 }
 type Audience = Map<string, Viewer>;
@@ -95,11 +97,61 @@ function viewers(session: SessionEntry, recipient?: string) {
     (c) => !recipient || c.userId === recipient
   );
 }
+// A live VAD assignment need not be persisted. An explicit assignment
+// supersedes that evidence, even when the former speaker remains a member.
+function stillAssigned(
+  { speakerMappings, userId }: Viewer,
+  source?: SpeakerIdentity
+) {
+  if (!(source && speakerMappings)) {
+    return true;
+  }
+  const indices = source.diarizationIndices;
+  if (
+    typeof speakerMappings !== "object" ||
+    !(Array.isArray(indices) && indices.length) ||
+    Array.isArray(speakerMappings)
+  ) {
+    return false;
+  }
+  return indices.every((index) => {
+    if (!Number.isInteger(index) || index < 0 || index >= 1999) {
+      return false;
+    }
+    if (index < 1000) {
+      return true;
+    }
+    const key = Object.hasOwn(speakerMappings, index) ? index : `spk_${index}`;
+    if (!Object.hasOwn(speakerMappings, key)) {
+      return true;
+    }
+    const slot = speakerMappings[key];
+    if (
+      !slot ||
+      typeof slot !== "object" ||
+      !("speaker" in slot) ||
+      "clientMemberId" in slot
+    ) {
+      return false;
+    }
+    const speaker = slot.speaker;
+    return (
+      !!speaker &&
+      typeof speaker === "object" &&
+      "type" in speaker &&
+      speaker.type === "TEAM" &&
+      "userId" in speaker &&
+      speaker.userId === userId
+    );
+  });
+}
+
 async function eligible(
   session: SessionEntry,
   sessionId: string,
   targets: SessionConnection[],
-  load: ReadAudience
+  load: ReadAudience,
+  source?: SpeakerIdentity
 ) {
   const grants = await audience(session, sessionId, load);
   const allowed: SessionConnection[] = [];
@@ -118,7 +170,8 @@ async function eligible(
     if (
       !grant ||
       grant.orgId !== socket.data.orgId ||
-      grant.role !== (role === "host" ? "HOST" : "PARTICIPANT")
+      grant.role !== (role === "host" ? "HOST" : "PARTICIPANT") ||
+      !stillAssigned(grant, source)
     ) {
       incrementCounter("realtime.alert_membership_denied_total");
       continue;
@@ -132,7 +185,8 @@ export async function forwardAlert(
   sessionId: string,
   recipient: string | undefined,
   message: string,
-  load = readAudience
+  load = readAudience,
+  source?: SpeakerIdentity
 ) {
   const session = getSession(sessionId);
   if (!session) {
@@ -142,7 +196,7 @@ export async function forwardAlert(
   if (!targets.length) {
     return;
   }
-  const { allowed } = await eligible(session, sessionId, targets, load);
+  const { allowed } = await eligible(session, sessionId, targets, load, source);
   for (const connection of allowed) {
     if (getConnection(sessionId, connection.userId) === connection) {
       sendSocketMessage(connection.socket, message, "other");
@@ -213,7 +267,8 @@ export async function deliverGrouped(
   recipient: string | undefined,
   message: AlertMessage,
   load: ReadAudience = readAudience,
-  timeoutMs = 225
+  timeoutMs = 225,
+  source?: SpeakerIdentity
 ) {
   const session = getSession(sessionId);
   const targets = session && viewers(session, recipient);
@@ -225,7 +280,8 @@ export async function deliverGrouped(
     session,
     sessionId,
     targets,
-    load
+    load,
+    source
   );
   const key = JSON.stringify([message.type, message.id, recipient]);
   // A personal route always requires its sole addressee to acknowledge.
@@ -237,7 +293,7 @@ export async function deliverGrouped(
   const first = await offer(allowed, message, timeoutMs, missing);
   let accepted = first.accepted;
   if (first.retry.length) {
-    const fresh = await eligible(session, sessionId, first.retry, load);
+    const fresh = await eligible(session, sessionId, first.retry, load, source);
     accepted += (await offer(fresh.allowed, message, timeoutMs, missing))
       .accepted;
   }

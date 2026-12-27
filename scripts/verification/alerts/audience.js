@@ -44,7 +44,12 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
         category: personal ? "risky_commitment" : "policy_violation",
         routing: personal ? "personal" : "shared",
         targetUserId: personal ? user.id : undefined,
-        speaker: { type: "TEAM", confidence: 1, userId: user.id },
+        speaker: {
+          type: "TEAM",
+          confidence: 1,
+          userId: user.id,
+          diarizationIndices: [1000],
+        },
       })
     );
   try {
@@ -54,6 +59,14 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
     await Promise.all([send("shared"), send("private", true)]);
     assert.deepEqual(owner, ["shared"]);
     assert.deepEqual(listener, ["shared", "private"]);
+    // Keep membership intact while removing just the voice assignment.
+    await prisma.meeting.update({
+      where: { id: meetingId },
+      data: { speakerMappings: { 1000: { speaker: { type: "EXTERNAL" } } } },
+    });
+    await Promise.all([send("same-member"), send("former-speaker", true)]);
+    assert.deepEqual(listener, ["shared", "private", "same-member"]);
+    assert.deepEqual(owner, ["shared", "same-member"]);
     await prisma.meetingParticipant.update({
       where: { id: member.id },
       data: { role: "OBSERVER" },
@@ -68,9 +81,10 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
       `${base}.shared`,
       JSON.stringify({ type: "alert_retracted", id: "shared" })
     );
-    assert.deepEqual(listener, ["shared", "private"]);
+    assert.deepEqual(listener, ["shared", "private", "same-member"]);
     assert.deepEqual(owner, [
       "shared",
+      "same-member",
       "after-demotion",
       "after-removal",
       "shared",
@@ -79,7 +93,7 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
     await revalidate();
     assert.deepEqual(closed, [[user.id, 1008]]);
     console.log(
-      "Verified live SQL role changes, removed viewers, withdrawal audiences and missed removal recovery"
+      "Verified live voice revocation, SQL role changes, removed viewers, withdrawals and missed removal recovery"
     );
   } finally {
     removeConnection(sessionId, user.id);
