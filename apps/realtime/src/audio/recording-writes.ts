@@ -6,7 +6,9 @@ import { recordHistogram } from "@larity/stt/metrics";
 export class RecordingWrites {
   private available: number;
   private readonly pending: (() => void)[] = [];
-  constructor(capacity: number) {
+  private readonly waitMetric: string;
+  constructor(capacity: number, waitMetric = "realtime.recording_wait_ms") {
+    this.waitMetric = waitMetric;
     if (!Number.isSafeInteger(capacity) || capacity < 1) {
       throw new RangeError("Invalid recording concurrency");
     }
@@ -18,7 +20,7 @@ export class RecordingWrites {
     } else {
       const queued = performance.now();
       await new Promise<void>((resolve) => this.pending.push(resolve));
-      recordHistogram("realtime.recording_wait_ms", performance.now() - queued);
+      recordHistogram(this.waitMetric, performance.now() - queued);
     }
     try {
       return await write();

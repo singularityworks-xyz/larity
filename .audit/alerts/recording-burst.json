@@ -1,0 +1,48 @@
+{
+  "releaseEvidence": false,
+  "before": "845f1b7c",
+  "after": "Separate 24 uploads from 8 database commits",
+  "setup": "Bun openRecording, 100 rooms, 2 channels, 127 x 1024 bytes per channel. All 200 channels finish together. Timed from finish until onRecorded. Fixed simulated upload delay, immediate simulated checkpoints and successful commits. No client or network included. One warmup for each combination followed by five paired runs with alternating order.",
+  "observations": [
+    {
+      "variant": "before",
+      "uploadMs": 25,
+      "uploadLimit": 8,
+      "afterThreeSeconds": 0,
+      "total": 1000,
+      "trialP95Ms": [644, 640, 627, 626, 624],
+      "medianOfP95Ms": 627,
+      "maxMs": 669
+    },
+    {
+      "variant": "after",
+      "uploadMs": 25,
+      "uploadLimit": 24,
+      "afterThreeSeconds": 0,
+      "total": 1000,
+      "trialP95Ms": [232, 224, 221, 234, 223],
+      "medianOfP95Ms": 224,
+      "maxMs": 259
+    },
+    {
+      "variant": "before",
+      "uploadMs": 130,
+      "uploadLimit": 8,
+      "afterThreeSeconds": 120,
+      "total": 1000,
+      "trialP95Ms": [3162, 3163, 3162, 3166, 3163],
+      "medianOfP95Ms": 3163,
+      "maxMs": 3297
+    },
+    {
+      "variant": "after",
+      "uploadMs": 130,
+      "uploadLimit": 24,
+      "afterThreeSeconds": 0,
+      "total": 1000,
+      "trialP95Ms": [1069, 1072, 1076, 1070, 1069],
+      "medianOfP95Ms": 1070,
+      "maxMs": 1206
+    }
+  ]
+}

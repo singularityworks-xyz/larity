@@ -12,6 +12,7 @@ const cases = {
   memory: 1,
   preload: 1,
   reconnect: 1,
+  "recording-burst.case": 2,
   repro: 1,
   speakers: 1,
   "summary-probe.case": 5,

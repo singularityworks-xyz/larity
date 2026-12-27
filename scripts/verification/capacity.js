@@ -466,6 +466,7 @@ const stopRecovery = startRecovery();
 function rosterChecks() {
   const { histograms, counters } = getMetricsSnapshot();
   return {
+    recordingUploadWaitMs: histograms["realtime.recording_upload_wait_ms"],
     recordingWaitMs: histograms["realtime.recording_wait_ms"],
     rosterWaitMs: histograms["realtime.roster_wait_ms"],
     rosterSqlMs: histograms["realtime.roster_sql_ms"],

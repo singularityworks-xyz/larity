@@ -12,7 +12,9 @@ import { PutObjectCommand, type S3Client } from "@larity/infra/s3";
 
 import { RecordingWrites } from "./recording-writes";
 
-const recordingWrites = new RecordingWrites(8);
+// Uploads can wait on the network without tying up database capacity.
+const uploads = new RecordingWrites(24, "realtime.recording_upload_wait_ms");
+const commits = new RecordingWrites(8);
 const batchFrames = 128;
 const maxPendingBatches = 8;
 
@@ -50,7 +52,17 @@ export async function openRecording(
       return channels[id].append(sequence, pcm);
     },
     async flush(): Promise<[number, number]> {
-      return await Promise.all([channels[0].flush(), channels[1].flush()]);
+      const [mic, system] = await Promise.allSettled([
+        channels[0].flush(),
+        channels[1].flush(),
+      ]);
+      if (mic.status === "rejected") {
+        throw mic.reason;
+      }
+      if (system.status === "rejected") {
+        throw system.reason;
+      }
+      return [mic.value, system.value];
     },
   };
 }
@@ -113,9 +125,13 @@ class ChannelWriter {
     this.next = end;
   }
   async flush() {
-    this.enqueue(0);
     const end = this.next * frameSamples;
-    await this.queue;
+    try {
+      this.enqueue(0);
+    } finally {
+      // A full backlog can reject the last batch while a prior write is active.
+      await this.queue;
+    }
     if (this.failure) {
       throw this.failure;
     }
@@ -136,15 +152,13 @@ class ChannelWriter {
     this.frames = [];
     this.pending++;
     this.queue = this.queue
-      .then(() =>
-        recordingWrites.run(async () => {
-          if (this.failure) {
-            return;
-          }
-          const next = await this.write(start, bytes, missing);
-          this.destination.onRecorded(this.destination.id, next);
-        })
-      )
+      .then(async () => {
+        if (this.failure) {
+          return;
+        }
+        const next = await this.write(start, bytes, missing);
+        this.destination.onRecorded(this.destination.id, next);
+      })
       .catch((error: unknown) => {
         this.failure =
           error instanceof Error ? error : new Error("Recording commit failed");
@@ -160,35 +174,41 @@ class ChannelWriter {
     const end = start + body.length / frameBytes;
     if (body.length) {
       const objectKey = `${lease.orgId}/${lease.meetingId}/${lease.generation}/${channel}/${start}-${crypto.randomUUID()}.pcm16`;
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: objectKey,
-          Body: body,
-          IfNoneMatch: "*",
-          ContentType: "application/octet-stream",
-        }),
-        { abortSignal: AbortSignal.timeout(10_000) }
+      await uploads.run(() =>
+        client.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: objectKey,
+            Body: body,
+            IfNoneMatch: "*",
+            ContentType: "application/octet-stream",
+          }),
+          { abortSignal: AbortSignal.timeout(10_000) }
+        )
       );
-      const recorded = await recordSegment(lease, {
-        kind: "audio",
-        objectKey,
-        channel,
-        offsetSamples: BigInt(start * frameSamples),
-        lengthSamples: body.length / 2,
-      });
+      const recorded = await commits.run(() =>
+        recordSegment(lease, {
+          kind: "audio",
+          objectKey,
+          channel,
+          offsetSamples: BigInt(start * frameSamples),
+          lengthSamples: body.length / 2,
+        })
+      );
       if (!recorded) {
         throw new Error("Recording ownership changed");
       }
     }
     if (missing) {
-      const recorded = await recordSegment(lease, {
-        kind: "gap",
-        reason: "missing capture frames",
-        channel,
-        offsetSamples: BigInt(end * frameSamples),
-        lengthSamples: missing * frameSamples,
-      });
+      const recorded = await commits.run(() =>
+        recordSegment(lease, {
+          kind: "gap",
+          reason: "missing capture frames",
+          channel,
+          offsetSamples: BigInt(end * frameSamples),
+          lengthSamples: missing * frameSamples,
+        })
+      );
       if (!recorded) {
         throw new Error("Gap ownership changed");
       }
