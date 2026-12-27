@@ -56,6 +56,7 @@ const SpeakerChip = memo(function SpeakerChip({
         "inline-flex h-[18px] items-center gap-[5px] rounded-[3px] px-[6px] font-medium font-sans text-[11px] leading-none",
         chipClass
       )}
+      data-transcript-speaker=""
     >
       <span
         className={cx(

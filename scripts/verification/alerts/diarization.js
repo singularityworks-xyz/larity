@@ -81,6 +81,31 @@ function blank() {
     clusters: {},
   };
 }
+const fraction = (n, d) => (d ? Number((n / d).toFixed(5)) : null);
+
+// Confirmation fixes a cluster to a specific person. The optimal assignment
+// used to score anonymous diarization can hide a wrong name on that cluster.
+export function scoreAssignment({ bySpeaker }, slot, index) {
+  assert(anonymousSlot.test(slot) && Object.hasOwn(bySpeaker, slot));
+  assert(
+    index === null || (Number.isInteger(index) && index >= 1000 && index < 1999)
+  );
+  const assignedMs = Object.values(bySpeaker).reduce(
+    (sum, row) => sum + (row.clusters[index] ?? 0),
+    0
+  );
+  const row = bySpeaker[slot];
+  const correctMs = row.clusters[index] ?? 0;
+  return {
+    assignedMs,
+    correctMs,
+    incorrectMs: assignedMs - correctMs,
+    missedMs: row.voicedMs - correctMs,
+    precision: fraction(correctMs, assignedMs),
+    recall: fraction(correctMs, row.voicedMs),
+  };
+}
+
 export function scoreDiarization({ pcm, report, gallery }) {
   assert.equal(report.profile, "reviewed-meeting");
   assert.equal(report.cases.length, 1);
@@ -120,7 +145,6 @@ export function scoreDiarization({ pcm, report, gallery }) {
   const correctMs = match(rows, clusters);
   const coveredMs = sum("coveredMs");
   const voicedMs = sum("voicedMs");
-  const fraction = (n, d) => (d ? Number((n / d).toFixed(5)) : null);
   return {
     releaseEvidence: false,
     digest: report.digest,

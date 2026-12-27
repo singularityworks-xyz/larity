@@ -103,6 +103,9 @@ function snapshot() {
         (card) => card.dataset.liveAlertId
       ),
       history: queue.alertHistory.map((alert) => alert.id),
+      speakers: [...root.querySelectorAll("[data-transcript-speaker]")].map(
+        (chip) => chip.textContent
+      ),
       text: root.innerText,
       width: root.clientWidth,
       styled: root.querySelector("fieldset")

@@ -57,10 +57,36 @@ const report = {
 };
 let origin = performance.now();
 const now = () => Math.round(performance.now() - origin);
-let browser, server, probe;
+let browser, server, probe, names;
 const sockets = [];
 const participants = new Map();
 const ruleIds = new Map();
+
+async function setupNames(clientId) {
+  assert(meeting && env.LIVE_ALERT_MODE === "grouped");
+  const fixture = JSON.parse(readFileSync(env.REPLAY_NAMES, "utf8"));
+  assert.equal(fixture.digest, report.digest);
+  assert(Array.isArray(fixture.members) && fixture.members.length <= 100);
+  assert(Array.isArray(fixture.expected));
+  const { trackNames } = await import("./speech-names");
+  const { MeetingService } = await import(
+    "../../../apps/control/src/features/meetings/meeting.service"
+  );
+  const roster = await Promise.all(
+    fixture.members.map((name) =>
+      prisma.clientMember.create({
+        data: { clientId, name },
+        select: { id: true, name: true },
+      })
+    )
+  );
+  return trackNames({
+    roster,
+    expected: fixture.expected,
+    viewers: participants,
+    confirm: (...args) => MeetingService.confirmSpeakerMapping(...args),
+  });
+}
 
 async function setup() {
   await connectRedis();
@@ -84,6 +110,9 @@ async function setup() {
       data: { orgId: org.id, name: label, id, email: `${id}@example.invalid` },
     });
     participants.set(label, id);
+  }
+  if (env.REPLAY_NAMES) {
+    names = await setupNames(client.id);
   }
   for (const { name, description, severity, id } of meeting ? [] : rules) {
     const keywords = {
@@ -170,6 +199,12 @@ async function connect(session, viewer) {
 
 function receive(d, viewer, sessionId) {
   const at = now();
+  if (names) {
+    names.record(d, viewer, sessionId);
+    if (d.utteranceId && d.speaker && d.sessionId === sessionId) {
+      browser.send({ type: "turn", viewer: participants.get(viewer), turn: d });
+    }
+  }
   if (d.type === "audio_recorded") {
     report.acks[d.channel] = d.nextSequence;
   } else if (d.type === "stt_final" && viewer === "speaker") {
@@ -304,9 +339,19 @@ async function play(socket) {
 }
 
 async function finalize(sessionId, base) {
+  await names?.settled();
   await closeRecording(sessionId);
   await sleep(400);
-  await browser.snapshot();
+  const screens = await browser.snapshot();
+  if (names) {
+    const { currentMappings } = await import(
+      "../../../packages/meeting-mode/src/transcript/speakers/mappings"
+    );
+    report.names = names.score({
+      mappings: await currentMappings(sessionId),
+      screens,
+    });
+  }
   for (const event of report.events) {
     const rendered = browser.events.find(
       (row) =>
@@ -381,7 +426,10 @@ async function run() {
   const base = await play(host);
   await finalize(sessionId, base);
   console.log(`LARITY_AUDIO ${JSON.stringify(report)}`);
-  return Object.values(report.integrity).every(Boolean);
+  return (
+    Object.values(report.integrity).every(Boolean) &&
+    (!names || report.names.deliveryPassed)
+  );
 }
 
 let code = 1;

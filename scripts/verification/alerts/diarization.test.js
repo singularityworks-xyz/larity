@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { scoreDiarization } from "./diarization.js";
+import { scoreAssignment, scoreDiarization } from "./diarization.js";
 
 function fixture(labels) {
   const pcm = Buffer.alloc(32_000 * labels.length, 3);
@@ -50,6 +50,24 @@ test("a global one-to-one match handles permutations, speaker splits and a merge
   expect(result.bySpeaker.B.matched).toBe(1002);
   expect(JSON.stringify(result)).not.toContain("private");
   expect(JSON.stringify(result)).not.toContain("secret");
+});
+test("a confirmed cluster is scored against its declared speaker without optimistically relabeling it", () => {
+  const report = scoreDiarization(fixture([1002, 1001, 1002, 1002]));
+  expect(scoreAssignment(report, "A", 1002)).toEqual({
+    assignedMs: 3000,
+    correctMs: 1000,
+    incorrectMs: 2000,
+    missedMs: 1000,
+    precision: 0.333_33,
+    recall: 0.5,
+  });
+  expect(scoreAssignment(report, "B", null)).toMatchObject({
+    assignedMs: 0,
+    missedMs: 2000,
+    precision: null,
+    recall: 0,
+  });
+  expect(() => scoreAssignment(report, "C", 1001)).toThrow();
 });
 test("silence, uncertain overlap and missing turns cannot inflate coverage", () => {
   const input = fixture([1002, null, 1003, 1003]);
