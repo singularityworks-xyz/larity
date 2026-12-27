@@ -1,4 +1,5 @@
 import { personalCategory } from "@larity/contracts/alerts";
+import { speakerStillAssigned } from "@larity/contracts/speakers";
 import { z } from "zod";
 import {
   checkpointSchema,
@@ -27,25 +28,37 @@ const identity = z.object({
   type: z.enum(["TEAM", "EXTERNAL"]),
   userId: z.string().optional(),
   speakerId: z.string().optional(),
+  diarizationIndices: z.unknown().optional(),
   confidence: z.number().min(0).max(1),
 });
 
-function owner(row: ReviewRow) {
+function owner(row: ReviewRow, speakerMappings?: unknown) {
   const parsed = identity.safeParse(row.speaker);
   if (!parsed.success || parsed.data.confidence <= 0) {
     return;
   }
-  const { type, userId, speakerId } = parsed.data;
+  const { type, userId, speakerId, diarizationIndices } = parsed.data;
   const id = type === "TEAM" ? userId : speakerId;
-  if (id) {
-    return JSON.stringify([row.channel, type, id]);
+  if (!id) {
+    return;
   }
+  // Manual voice changes only affect the remote track. Older microphone
+  // turns can lack a voice number altogether.
+  if (
+    type === "TEAM" &&
+    row.channel !== 0 &&
+    !speakerStillAssigned(speakerMappings, id, diarizationIndices)
+  ) {
+    return;
+  }
+  return JSON.stringify([row.channel, type, id]);
 }
 
 function visible(
   row: ReviewRow,
   finding: Finding | SpeakerSignal,
-  userId: string
+  userId: string,
+  speakerMappings: unknown
 ) {
   if (!personalCategory(finding.category)) {
     return finding.targetUserId === undefined;
@@ -53,13 +66,18 @@ function visible(
   return (
     !!userId &&
     finding.targetUserId === userId &&
-    owner(row) === JSON.stringify([row.channel, "TEAM", userId])
+    owner(row, speakerMappings) ===
+      JSON.stringify([row.channel, "TEAM", userId])
   );
 }
 
 // Only the authenticated viewer's projection leaves the service. Do not put
 // these findings in shared prompts, search documents or shared summary JSON.
-export function reviewFindings(rows: ReviewRow[], userId: string) {
+export function reviewFindings(
+  rows: ReviewRow[],
+  userId: string,
+  speakerMappings?: unknown
+) {
   const sources = new Map(rows.map((row) => [row.turnId, row]));
   const revisions = new Map<string, Set<number>>();
   const candidates: Array<{ row: ReviewRow; finding: Finding }> = [];
@@ -79,7 +97,7 @@ export function reviewFindings(rows: ReviewRow[], userId: string) {
       state === "deferred" ||
       state === "unresolved" ||
       Object.values(signals ?? {}).some(
-        (item) => !item.delivered && visible(row, item, userId)
+        (item) => !item.delivered && visible(row, item, userId, speakerMappings)
       ) ||
       outcome?.withdrawalPending ||
       missingDelivery(outcome)
@@ -88,20 +106,24 @@ export function reviewFindings(rows: ReviewRow[], userId: string) {
     }
     collectCorrections(row, outcome?.corrections, sources, revisions);
     if (
-      state === "recovered" ||
-      outcome?.withdrawalPending ||
-      state === "unresolved"
+      state !== "recovered" &&
+      !outcome?.withdrawalPending &&
+      state !== "unresolved"
     ) {
-      for (const finding of outcome?.findings ?? []) {
-        if (sameDeliveryAudience(outcome, finding)) {
-          candidates.push({ row, finding });
-        }
+      continue;
+    }
+    for (const finding of outcome?.findings ?? []) {
+      if (
+        sameDeliveryAudience(outcome, finding) &&
+        visible(row, finding, userId, speakerMappings)
+      ) {
+        candidates.push({ row, finding });
       }
     }
   }
   return {
     incomplete,
-    findings: activeFindings(candidates, revisions, userId),
+    findings: activeFindings(candidates, revisions),
   };
 }
 
@@ -111,6 +133,8 @@ function collectCorrections(
   sources: Map<string, ReviewRow>,
   revisions: Map<string, Set<number>>
 ) {
+  // A later reassignment revokes access to coaching. It cannot undo an
+  // already committed withdrawal between matching historical speakers.
   const author = owner(row);
   if (!author) {
     return;
@@ -131,8 +155,7 @@ function collectCorrections(
 }
 function activeFindings(
   candidates: Array<{ row: ReviewRow; finding: Finding }>,
-  revisions: Map<string, Set<number>>,
-  userId: string
+  revisions: Map<string, Set<number>>
 ) {
   const active = new Map<string, ReviewFinding>();
   for (const { row, finding } of candidates) {
@@ -140,9 +163,6 @@ function activeFindings(
       finding.category !== "information_risk" &&
       revisions.get(row.turnId)?.has(finding.claimIndex)
     ) {
-      continue;
-    }
-    if (!visible(row, finding, userId)) {
       continue;
     }
     active.set(finding.id, {

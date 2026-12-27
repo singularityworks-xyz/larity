@@ -24,10 +24,15 @@ const existing = new Map([
   ["peer", "PARTICIPANT"],
   ["observer", "OBSERVER"],
 ]);
-const find = mock(async () => ({
-  ...profile,
-  participants: existing.has(actor) ? [{ role: existing.get(actor) }] : [],
-}));
+const find = mock(
+  async (args?: { select?: { speakerMappings?: boolean } }) => ({
+    ...profile,
+    participants: existing.has(actor) ? [{ role: existing.get(actor) }] : [],
+    speakerMappings: args?.select?.speakerMappings
+      ? { 1000: "external-contact" }
+      : undefined,
+  })
+);
 const deletionOrder: string[] = [];
 const lock = mock(() => {
   deletionOrder.push("lock");
@@ -46,7 +51,7 @@ const transaction = {
   meeting: { update: change, deleteMany: deleteEmpty },
 };
 const prisma = {
-  $queryRaw: mock(async () => []),
+  $queryRaw: mock(async (): Promise<unknown[]> => []),
   decision: { findMany: list },
   task: { findMany: list },
   openQuestion: { findMany: list },
@@ -350,6 +355,50 @@ test("extraction binds every meeting, client and assigned user to the organizer'
   });
   expect(create).toHaveBeenCalledWith({
     data: expect.objectContaining({ ...links, speaker: user }),
+  });
+});
+
+test("review honors the current voice assignment even for a continuing participant", async () => {
+  actor = "peer";
+  prisma.$queryRaw.mockResolvedValueOnce([
+    {
+      turnId: "voice",
+      channel: 1,
+      offsetSamples: 16_000n,
+      speaker: {
+        type: "TEAM",
+        userId: actor,
+        confidence: 1,
+        diarizationIndices: [1000],
+      },
+      analysis: {
+        version: 1,
+        attempt: 2,
+        state: "recovered",
+        outcome: {
+          findings: [
+            {
+              id: "old",
+              category: "risky_commitment",
+              claimIndex: 0,
+              targetUserId: actor,
+              description: "Private rule",
+            },
+            {
+              id: "shared",
+              category: "policy_violation",
+              claimIndex: 0,
+              description: "Shared rule",
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  const result = await request("GET", `/${id}/insights`);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({
+    data: { recovery: { findings: [{ id: "shared" }], incomplete: false } },
   });
 });
 

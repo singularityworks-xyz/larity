@@ -15,6 +15,49 @@ export const speakerIdentity = z.object({
 export type SpeakerIdentity = z.infer<typeof speakerIdentity>;
 export type SpeakerType = SpeakerIdentity["type"];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// A live VAD assignment need not be persisted. An explicit assignment
+// supersedes that evidence, even when the former speaker remains a member.
+export function speakerStillAssigned(
+  speakerMappings: unknown,
+  userId: string,
+  indices: unknown
+) {
+  if (speakerMappings === undefined || speakerMappings === null) {
+    return true;
+  }
+  if (
+    !(isRecord(speakerMappings) && Array.isArray(indices) && indices.length)
+  ) {
+    return false;
+  }
+  return indices.every((index) => {
+    if (!Number.isInteger(index) || index < 0 || index >= 1999) {
+      return false;
+    }
+    if (index < 1000) {
+      return true;
+    }
+    const entry =
+      Object.getOwnPropertyDescriptor(speakerMappings, index) ??
+      Object.getOwnPropertyDescriptor(speakerMappings, `spk_${index}`);
+    if (!entry) {
+      return true;
+    }
+    const slot: unknown = entry.value;
+    return (
+      isRecord(slot) &&
+      !("clientMemberId" in slot) &&
+      isRecord(slot.speaker) &&
+      slot.speaker.type === "TEAM" &&
+      slot.speaker.userId === userId
+    );
+  });
+}
+
 // A manual assignment can split one remote teammate into distinct voices.
 // Never send roster or account metadata from the host's control message.
 export const speakerRoleChange = z.strictObject({

@@ -121,3 +121,54 @@ test("an unconfirmed withdrawal cannot suppress independently verified siblings 
     "c",
   ]);
 });
+
+test("reassignment removes old private review access without granting it to the new speaker", () => {
+  const remote = {
+    ...row,
+    channel: 1,
+    speaker: { ...speaker, diarizationIndices: [1000, 1001] },
+  };
+  for (const checkpoint of [
+    remote.analysis,
+    {
+      ...remote.analysis,
+      state: "unresolved",
+      reason: "closed_withdrawal",
+      outcome: { ...remote.analysis.outcome, withdrawalPending: true },
+    },
+  ]) {
+    const rows = [{ ...remote, analysis: checkpoint }];
+    const ids = (viewer: string, mappings: unknown) =>
+      reviewFindings(rows, viewer, mappings).findings.map((f) => f.id);
+    expect(ids("ada", null)).toEqual(["a", "b", "c"]);
+    expect(ids("ada", { 1000: { speaker } })).toEqual(["a", "b", "c"]);
+    for (const slot of [
+      { speaker: { type: "EXTERNAL" } },
+      { speaker: { ...speaker, userId: "eve" } },
+      "contact",
+    ]) {
+      const mappings = { 1000: { speaker }, 1001: slot };
+      expect(ids("ada", mappings)).toEqual(["a", "c"]);
+      expect(ids("eve", mappings)).toEqual(["a", "c"]);
+    }
+  }
+});
+
+test("a later voice reassignment never resurrects an already withdrawn warning", () => {
+  const original = {
+    ...row,
+    channel: 1,
+    speaker: { ...speaker, diarizationIndices: [1000] },
+  };
+  const correction = {
+    ...correct,
+    channel: 1,
+    speaker: { ...speaker, diarizationIndices: [1001] },
+  };
+  const mappings = { spk_1001: "contact" };
+  const review = reviewFindings([original, correction], "ada", mappings);
+  expect(review.findings.map((f) => f.id)).toEqual(["b", "c"]);
+  expect(reviewFindings([row], "ada", mappings)).toEqual(
+    reviewFindings([row], "ada")
+  );
+});

@@ -10,13 +10,6 @@ export const MeetingInsightsService = {
     if (!access?.reviewScope) {
       return null;
     }
-    const meeting = await prisma.meeting.findUnique({
-      where: access.reviewScope,
-      select: { summary: true },
-    });
-    if (!meeting) {
-      return null;
-    }
     const records = recordAccess(userId);
     const [recovery, decisions, tasks, openQuestions, importantPoints] =
       await Promise.all([
@@ -48,12 +41,21 @@ export const MeetingInsightsService = {
         }),
       ]);
 
-    const rawSummary = meeting?.summary;
+    // Read the authorized voice assignments after the checkpoints. A host
+    // may have detached a teammate while the review was loading.
+    const meeting = await prisma.meeting.findUnique({
+      where: access.reviewScope,
+      select: { summary: true, speakerMappings: true },
+    });
+    if (!meeting) {
+      return null;
+    }
+    const rawSummary = meeting.summary;
     const analysis = isMeetingAnalysis(rawSummary) ? rawSummary : null;
 
     return {
       analysis,
-      recovery: reviewFindings(recovery, userId),
+      recovery: reviewFindings(recovery, userId, meeting.speakerMappings),
       decisions,
       tasks,
       openQuestions,

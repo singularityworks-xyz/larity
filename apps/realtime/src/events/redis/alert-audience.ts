@@ -1,4 +1,7 @@
-import type { SpeakerIdentity } from "@larity/contracts/speakers";
+import {
+  type SpeakerIdentity,
+  speakerStillAssigned,
+} from "@larity/contracts/speakers";
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
 import { getConnection, getSession, staleSweep } from "../../sessions/session";
@@ -141,54 +144,6 @@ function viewers(session: SessionEntry, recipient?: string) {
     (c) => !recipient || c.userId === recipient
   );
 }
-// A live VAD assignment need not be persisted. An explicit assignment
-// supersedes that evidence, even when the former speaker remains a member.
-function stillAssigned(
-  { speakerMappings, userId }: Viewer,
-  source?: SpeakerIdentity
-) {
-  if (!(source && speakerMappings)) {
-    return true;
-  }
-  const indices = source.diarizationIndices;
-  if (
-    typeof speakerMappings !== "object" ||
-    !(Array.isArray(indices) && indices.length) ||
-    Array.isArray(speakerMappings)
-  ) {
-    return false;
-  }
-  return indices.every((index) => {
-    if (!Number.isInteger(index) || index < 0 || index >= 1999) {
-      return false;
-    }
-    if (index < 1000) {
-      return true;
-    }
-    const key = Object.hasOwn(speakerMappings, index) ? index : `spk_${index}`;
-    if (!Object.hasOwn(speakerMappings, key)) {
-      return true;
-    }
-    const slot = speakerMappings[key];
-    if (
-      !slot ||
-      typeof slot !== "object" ||
-      !("speaker" in slot) ||
-      "clientMemberId" in slot
-    ) {
-      return false;
-    }
-    const speaker = slot.speaker;
-    return (
-      !!speaker &&
-      typeof speaker === "object" &&
-      "type" in speaker &&
-      speaker.type === "TEAM" &&
-      "userId" in speaker &&
-      speaker.userId === userId
-    );
-  });
-}
 
 async function eligible(
   session: SessionEntry,
@@ -220,7 +175,12 @@ async function eligible(
       !grant ||
       grant.orgId !== socket.data.orgId ||
       grant.role !== (role === "host" ? "HOST" : "PARTICIPANT") ||
-      !stillAssigned(grant, source)
+      (source &&
+        !speakerStillAssigned(
+          grant.speakerMappings,
+          grant.userId,
+          source.diarizationIndices
+        ))
     ) {
       incrementCounter("realtime.alert_membership_denied_total");
       continue;

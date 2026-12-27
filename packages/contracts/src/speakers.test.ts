@@ -4,6 +4,7 @@ import {
   introduction,
   remoteIndex,
   speakerLabel,
+  speakerStillAssigned,
   spokenNameEvidence,
   startsSpeakerStatement,
 } from "./speakers";
@@ -14,6 +15,34 @@ const roster = [
   { id: "c", name: "María D’Angelo" },
   { id: "d", name: "Jo Anne Lee" },
 ];
+
+test("manual voice slots can revoke an existing account assignment", () => {
+  const team = { speaker: { type: "TEAM", userId: "ada" } };
+  const assigned = (mappings: unknown, indices: number[] = [1000]) =>
+    speakerStillAssigned(mappings, "ada", indices);
+  for (const mappings of [undefined, null, {}, { 1001: "contact" }]) {
+    expect(assigned(mappings)).toBe(true);
+  }
+  expect(assigned({ spk_1000: team })).toBe(true);
+  expect(assigned({ 1000: team, spk_1000: "old" })).toBe(true);
+  expect(assigned({ 1000: "contact", spk_1000: team })).toBe(false);
+  expect(assigned({ 1000: team, 1001: null }, [1000, 1001])).toBe(false);
+  for (const raw of [false, 0, "", "bad", []]) {
+    expect(assigned(raw)).toBe(false);
+  }
+  for (const slot of [
+    null,
+    {},
+    { speaker: { type: "TEAM" } },
+    { ...team, clientMemberId: "contact" },
+    { speaker: { type: "EXTERNAL", userId: "ada" } },
+  ]) {
+    expect(assigned({ 1000: slot })).toBe(false);
+  }
+  for (const indices of [[], [-1], [1000.1], [1999]]) {
+    expect(assigned({ 1000: team }, indices)).toBe(false);
+  }
+});
 
 test("explicit introductions resolve locally against this meeting's roster", () => {
   for (const [text, id] of [
