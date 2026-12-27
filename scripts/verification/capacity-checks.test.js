@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { checkReceipts, replayRecordings } from "./capacity-checks.js";
+import {
+  checkReceipts,
+  personalReceipts,
+  replayRecordings,
+} from "./capacity-checks.js";
 
 function fixture(count = 3, frames = 260, batch = 128) {
   const rows = [];
@@ -152,4 +156,63 @@ test("capacity rejects authorization outages and all unplanned retry packets", (
     checkReceipts({ ...forced, receiptTimeouts: 2, retryPackets: 2 }, 100, true)
   ).toThrow();
   expect(() => checkReceipts(forced, 101, true)).toThrow();
+});
+
+function deliveries(drop = false) {
+  const tracker = personalReceipts(drop);
+  const room = {
+    id: "meeting",
+    received: 0,
+    pending: new Map([
+      ["first", { userId: "alice", at: 1 }],
+      ["second", { userId: "bob", at: 2 }],
+    ]),
+  };
+  function send(id, viewer, overrides = {}) {
+    return tracker.receive(
+      room,
+      {
+        id,
+        sessionId: room.id,
+        routing: "personal",
+        targetUserId: viewer,
+        speaker: { userId: viewer },
+        deliveryId: crypto.randomUUID(),
+        ...overrides,
+      },
+      viewer
+    );
+  }
+  return { tracker, room, send };
+}
+
+test("personal capacity checks use the planned recipient, independent of message metadata and cross-socket order", () => {
+  const { send, room } = deliveries();
+  expect(send("first", "bob")).toBeUndefined();
+  expect(
+    send("first", "alice", { speaker: { userId: "bob" } })
+  ).toBeUndefined();
+  expect(send("second", "bob")).toEqual({ ack: true, at: 2 });
+  expect(send("first", "alice")).toEqual({ ack: true, at: 1 });
+  expect(send("first", "alice")).toBeUndefined();
+  expect(room.received).toBe(2);
+  expect(room.pending.size).toBe(0);
+});
+
+test("only a fresh nonce on the exact skipped warning can satisfy the forced retry", () => {
+  const { tracker, room, send } = deliveries(true);
+  const deliveryId = crypto.randomUUID();
+  expect(send("first", "alice", { deliveryId })).toEqual({ ack: false, at: 1 });
+  expect(send("second", "bob")).toEqual({ ack: true, at: 2 });
+  expect(send("second", "bob")).toBeUndefined();
+  expect(send("first", "alice", { deliveryId })).toBeUndefined();
+  expect(send("first", "alice", { title: "changed" })).toBeUndefined();
+  expect(send("first", "bob")).toBeUndefined();
+  expect(send("first", "alice", { sessionId: "other" })).toBeUndefined();
+  expect(tracker.metrics()).toEqual({ skippedReceipt: true, retryPackets: 0 });
+  expect(send("first", "alice")).toEqual({ ack: true });
+  expect(send("first", "alice")).toBeUndefined();
+  expect(tracker.metrics()).toEqual({ skippedReceipt: true, retryPackets: 1 });
+  expect(room.received).toBe(2);
+  expect(room.pending.size).toBe(0);
 });

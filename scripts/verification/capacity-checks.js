@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { frameBytes, frameSamples } from "@larity/contracts/audio";
 import { GetObjectCommand } from "@larity/infra/s3";
 
@@ -16,6 +17,50 @@ export function checkReceipts(checks, expected, dropFirstAck) {
   const retries = dropFirstAck ? 1 : 0;
   assert.equal(checks.receiptTimeouts, retries, "Unexpected receipt timeout");
   assert.equal(checks.retryPackets, retries, "Unexpected receipt retry");
+}
+
+// The first burst goes to different sockets, so arrival order across viewers
+// is arbitrary. Only the one deliberately skipped packet can be retried.
+export function personalReceipts(dropFirstAck) {
+  let skipped;
+  let retryPackets = 0;
+  return {
+    metrics: () => ({
+      skippedReceipt: !!skipped || retryPackets === 1,
+      retryPackets,
+    }),
+    receive(room, data, viewer) {
+      if (
+        data.sessionId !== room.id ||
+        data.routing !== "personal" ||
+        data.targetUserId !== viewer ||
+        data.speaker?.userId !== viewer
+      ) {
+        return;
+      }
+      if (skipped && skipped.id === data.id) {
+        const { deliveryId: priorId, ...priorBody } = skipped;
+        const { deliveryId, ...body } = data;
+        if (deliveryId === priorId || !isDeepStrictEqual(body, priorBody)) {
+          return;
+        }
+        skipped = undefined;
+        retryPackets++;
+        return { ack: true };
+      }
+      const expected = room.pending.get(data.id);
+      if (!expected || expected.userId !== viewer) {
+        return;
+      }
+      room.pending.delete(data.id);
+      room.received++;
+      const ack = !(dropFirstAck && !skipped && !retryPackets);
+      if (!ack) {
+        skipped = data;
+      }
+      return { ack, at: expected.at };
+    },
+  };
 }
 
 const pageSize = 128;

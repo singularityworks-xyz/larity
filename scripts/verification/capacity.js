@@ -25,13 +25,16 @@ import {
 import { startServer } from "../../apps/realtime/src/server";
 import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
-import { checkReceipts, replayRecordings } from "./capacity-checks.js";
+import {
+  checkReceipts,
+  personalReceipts,
+  replayRecordings,
+} from "./capacity-checks.js";
 
 const grouped = process.env.LIVE_ALERT_MODE === "grouped";
 const dropFirstAck = process.env.DROP_FIRST_ALERT_ACK === "1";
 assert(!dropFirstAck || grouped);
-let skippedReceipt = false;
-let retryPackets = 0;
+const personal = personalReceipts(dropFirstAck);
 const transport = grouped ? { publish: publishGroupedAlert } : redis;
 const meetings = Number(process.env.MAX_CONNECTIONS);
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
@@ -165,7 +168,6 @@ async function connect(room, index, url) {
   ws.onclose = () => {
     failures++;
   };
-  const recent = new Map();
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.type === "audio_recorded") {
@@ -184,29 +186,12 @@ async function connect(room, index, url) {
     if (data.type !== "alert") {
       return;
     }
-    receiveAlert(data, room, index, userId, ws, recent);
+    receiveAlert(data, room, index, userId, ws);
   };
   room.sockets[index] = ws;
   peers.push(ws);
 }
-// This fixture advances one round after all ACKs. A viewer can receive one
-// personal and one shared item per round. Only an identical packet with a
-// new transport nonce may be retried. Any extra delivery still fails.
-function isRetry(data, recent) {
-  const previous = recent.get(data.routing);
-  if (previous?.id !== data.id) {
-    recent.set(data.routing, data);
-    return false;
-  }
-  const { deliveryId: priorId, ...priorBody } = previous;
-  const { deliveryId, ...body } = data;
-  assert.notEqual(deliveryId, priorId);
-  assert.deepEqual(body, priorBody);
-  recent.delete(data.routing);
-  retryPackets++;
-  return true;
-}
-function receiveAlert(data, room, index, userId, ws, recent) {
+function receiveAlert(data, room, index, userId, ws) {
   if (data.sessionId !== room.id) {
     failures++;
     return;
@@ -214,10 +199,6 @@ function receiveAlert(data, room, index, userId, ws, recent) {
   const receipt = alertAcknowledgement(data);
   if (grouped !== !!receipt) {
     failures++;
-    return;
-  }
-  if (receipt && isRetry(data, recent)) {
-    ws.send(JSON.stringify(receipt));
     return;
   }
   if (data.routing === "shared") {
@@ -231,26 +212,18 @@ function receiveAlert(data, room, index, userId, ws, recent) {
     }
     return;
   }
-  const at = room.pending.get(data.id);
-  if (
-    data.routing !== "personal" ||
-    data.targetUserId !== userId ||
-    data.speaker.userId !== userId ||
-    data.id !== `personal:${room.id}:${room.received++}` ||
-    at === undefined
-  ) {
+  const result = personal.receive(room, data, userId);
+  if (!result) {
     failures++;
     return;
   }
-  if (receipt) {
-    if (dropFirstAck && !skippedReceipt) {
-      skippedReceipt = true;
-    } else {
-      ws.send(JSON.stringify(receipt));
-    }
+  if (receipt && result.ack) {
+    ws.send(JSON.stringify(receipt));
   }
-  room.pending.delete(data.id);
-  latencies[Math.min(10_001, Math.ceil(performance.now() - at))]++;
+  if (result.at === undefined) {
+    return;
+  }
+  latencies[Math.min(10_001, Math.ceil(performance.now() - result.at))]++;
   deliveries++;
 }
 async function waitFor(done) {
@@ -344,12 +317,19 @@ function warning(room, serial, targetUserId) {
 async function notify(room, round) {
   const send = [room.publisher.publish(warning(room, round))];
   for (let i = 0; i < (round === 0 ? people : 1); i++) {
-    const userId = room.users[room.sent % people];
-    const alert = warning(room, room.sent++, userId);
-    room.pending.set(alert.id, performance.now());
+    const serial = room.sent++;
+    const userId = room.users[serial % people];
+    const alert = warning(room, serial, userId);
+    room.pending.set(`personal:${room.id}:${serial}`, {
+      userId,
+      at: performance.now(),
+    });
     send.push(room.publisher.publish(alert));
   }
   await Promise.all(send);
+  if (grouped) {
+    assert.equal(room.pending.size, 0, "Missing personal warning receipt");
+  }
 }
 async function stream(active) {
   const start = performance.now();
@@ -432,6 +412,7 @@ async function verify(active, rounds, elapsed) {
       (room) =>
         room.acks.every((n) => n === frames) &&
         room.sent === room.received &&
+        room.pending.size === 0 &&
         room.shared.every((n) => n === rounds)
     )
   );
@@ -522,8 +503,7 @@ const stopRecovery = startRecovery();
 function rosterChecks() {
   const { histograms, counters } = getMetricsSnapshot();
   return {
-    retryPackets,
-    skippedReceipt,
+    ...personal.metrics(),
     receipts: counters["realtime.alert_ack_total"] ?? 0,
     receiptMs: histograms["realtime.alert_ack_ms"],
     receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
