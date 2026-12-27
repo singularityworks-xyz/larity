@@ -3,7 +3,7 @@ import type {
   PreloadedContextPayload,
   PreloadedPolicyGuardrail,
 } from "../../constraint/types";
-import { selectGuardrails } from "./guardrails";
+import { isTimeSensitive, selectGuardrails } from "./guardrails";
 
 function rule(id: string): PreloadedPolicyGuardrail {
   return {
@@ -132,4 +132,30 @@ test("large policy descriptions stay intact across bounded requests", () => {
     ).toBeLessThanOrEqual(12_000);
     expect(page.every((r) => r.value.endsWith("a".repeat(1990)))).toBe(true);
   }
+});
+
+test("protects urgent cues and exact active rule keywords only within their client", () => {
+  for (const text of [
+    "They disclosed the source files.",
+    "The password is on this slide.",
+    "We’ll deliver before Monday.",
+    "Can you waive the initial fee?",
+    "The refund is guaranteed.",
+    "Let's discuss this offline.",
+    "Over to you.",
+  ]) {
+    expect(isTimeSensitive(text, null)).toBe(true);
+  }
+  expect(isTimeSensitive("We discussed delivery.", payload)).toBe(false);
+  expect(isTimeSensitive("Let's talk about support.", payload)).toBe(true);
+  const foreign = { ...payload, clientId: "other" };
+  expect(isTimeSensitive("Let's talk about support.", foreign)).toBe(false);
+  expect(
+    isTimeSensitive("Let's talk about support.", {
+      ...payload,
+      activePolicyGuardrails: [
+        { ...rule("off"), keywords: ["support"], isActive: false },
+      ],
+    })
+  ).toBe(false);
 });

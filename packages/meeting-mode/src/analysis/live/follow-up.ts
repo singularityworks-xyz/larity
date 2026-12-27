@@ -24,6 +24,10 @@ const assigned =
 const namedOwner =
   /\b(?!We\b|They\b|It\b|That\b)[A-Z][a-z]+ (?:will|owns|is taking|to follow up)\b/u;
 
+export function followUpCue(text: string) {
+  return transition.test(text) || (proposal.test(text) && defer.test(text));
+}
+
 function settled(text: string) {
   return deadline.test(text) || assigned.test(text) || namedOwner.test(text);
 }

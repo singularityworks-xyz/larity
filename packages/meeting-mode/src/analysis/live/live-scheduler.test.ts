@@ -26,14 +26,17 @@ test("keeps fresh speech and corrections when overloaded, reporting all displace
   const gate = Promise.withResolvers<void>();
   const deferred: number[] = [];
   const ran: number[] = [];
-  const add = (index: number, priority = false) =>
+  const add = (index: number, correction = false) =>
     scheduler.enqueue(
       "a",
       async () => {
         ran.push(index);
         await gate.promise;
       },
-      { priority, onDeferred: () => deferred.push(index) }
+      {
+        priority: correction ? "correction" : undefined,
+        onDeferred: () => deferred.push(index),
+      }
     );
   for (const [id, priority] of [
     [0, false],
@@ -108,7 +111,10 @@ test("never evicts a correction for a newer non-correction; expires stale work e
   const reasons: string[] = [];
   const onDeferred = (reason: string) => reasons.push(reason);
   scheduler.enqueue("a", () => held.promise);
-  scheduler.enqueue("a", async () => undefined, { onDeferred, priority: true });
+  scheduler.enqueue("a", async () => undefined, {
+    onDeferred,
+    priority: "correction",
+  });
   expect(scheduler.enqueue("a", async () => undefined, { onDeferred })).toBe(
     false
   );
@@ -117,4 +123,31 @@ test("never evicts a correction for a newer non-correction; expires stale work e
   scheduler.enqueue("a", async () => undefined, { onDeferred, deadline: 0 });
   await scheduler.waitForIdle("a");
   expect(reasons).toEqual(["expired"]);
+});
+
+test("protects urgent speech, preserves arrival order, and gives explicit corrections the last slot", async () => {
+  const scheduler = new LiveEvaluationScheduler(1, 2);
+  const gate = Promise.withResolvers<void>();
+  const deferred: number[] = [];
+  const ran: number[] = [];
+  const add = (id: number, priority?: "correction" | "risk") =>
+    scheduler.enqueue(
+      "room",
+      async () => {
+        ran.push(id);
+        await gate.promise;
+      },
+      { priority, onDeferred: () => deferred.push(id) }
+    );
+  expect(add(0)).toBe(true);
+  expect(add(1, "risk")).toBe(true);
+  expect(add(2)).toBe(true);
+  expect(add(3, "risk")).toBe(true);
+  expect(add(4)).toBe(false);
+  expect(add(5, "correction")).toBe(true);
+  expect(add(6, "risk")).toBe(false);
+  expect(deferred).toEqual([2, 1]);
+  gate.resolve();
+  await scheduler.waitForIdle("room");
+  expect(ran).toEqual([0, 3, 5]);
 });

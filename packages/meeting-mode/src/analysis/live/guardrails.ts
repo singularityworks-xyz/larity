@@ -7,6 +7,8 @@ import type {
 } from "../../constraint/types";
 import type { SpeakerIdentity } from "../../transcript/utterances/types";
 
+import { followUpCue } from "./follow-up";
+
 const terms = /[\p{L}\p{M}\p{N}]+/gu;
 const trailingPlural = /s$/u;
 const promise =
@@ -16,6 +18,37 @@ const disclosure =
 const tone =
   /\b(?:aggressive tone|aggressive language|insults?|verbal abuse|profanity|swearing)\b/iu;
 const coercion = /\b(?:ultimatum|coercion|pressure tactics?)\b/iu;
+const sensitive =
+  /\b(?:disclos(?:ed|es|ing)|restricted data|secrets?|sensitive (?:data|information)|discounts?|waiv(?:e[sd]?|ing)|refunds?|liability|penalt(?:y|ies)|(?:i|we)(?:['’]ll| will) (?:pay|ship|deliver|provide|include|add|complete|cover|sign|send|share|commit))\b/iu;
+
+function matchesKeyword(rule: PreloadedPolicyGuardrail, normalized: string) {
+  return rule.keywords?.some(
+    (k) => k.trim() && normalized.includes(k.toLowerCase().trim())
+  );
+}
+
+// This hint protects a queued decision. Only validated evidence may raise an alert.
+export function isTimeSensitive(
+  text: string,
+  payload: PreloadedContextPayload | null
+) {
+  if (
+    promise.test(text) ||
+    disclosure.test(text) ||
+    sensitive.test(text) ||
+    followUpCue(text)
+  ) {
+    return true;
+  }
+  const normalized = text.toLowerCase();
+  return !!payload?.activePolicyGuardrails.some(
+    (rule) =>
+      rule.isActive !== false &&
+      (rule.clientId === null || rule.clientId === payload.clientId) &&
+      matchesKeyword(rule, normalized)
+  );
+}
+
 const stop = new Set(
   "the this that please give you they and never not only with without for will should must shall over before after more than from our may have permission any are approved required allow always".split(
     " "
@@ -165,9 +198,7 @@ export function selectGuardrails(
     seen.add(guardrail.id);
     const constraint = asConstraint(rule, guardrail, normalized);
     const critical = guardrail.severity === "BLOCK";
-    const exact = rule.keywords?.some(
-      (k) => k.trim() && normalized.includes(k.toLowerCase().trim())
-    );
+    const exact = matchesKeyword(rule, normalized);
     const score =
       (exact ? 1000 : 0) +
       (semanticMatches.includes(rule.id) ? 100 : 0) +

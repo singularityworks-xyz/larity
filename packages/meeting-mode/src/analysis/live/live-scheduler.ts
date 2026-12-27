@@ -3,7 +3,7 @@ export type Deferral = "closed" | "overflow" | "expired";
 interface JobOptions {
   deadline?: number;
   onDeferred?: (reason: Deferral) => void;
-  priority?: boolean;
+  priority?: "correction" | "risk";
 }
 
 interface Job extends JobOptions {
@@ -38,9 +38,14 @@ export class LiveEvaluationScheduler {
       this.sessions.set(sessionId, queue);
     }
     if (queue.pending.length >= this.maxPending) {
-      const index = queue.pending.findIndex(
+      let index = queue.pending.findIndex(
         (job) => !job.priority && job.onDeferred
       );
+      if (index === -1 && options.priority === "correction") {
+        index = queue.pending.findIndex(
+          (job) => job.priority === "risk" && job.onDeferred
+        );
+      }
       if (index === -1 || !options.onDeferred) {
         return false;
       }

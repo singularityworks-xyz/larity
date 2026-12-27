@@ -34,6 +34,7 @@ import {
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
+import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
@@ -190,6 +191,17 @@ export class MeetingPipelineEngine {
     this.onPipelineSessionClosed = deps.onPipelineSessionClosed;
   }
 
+  private liveAdmission(turn: Utterance, correction: boolean, at: number) {
+    if (correction) {
+      return { priority: "correction" as const };
+    }
+    const payload = this.sessions.get(turn.sessionId)?.contextPayload ?? null;
+    if (isTimeSensitive(turn.text, payload)) {
+      return { priority: "risk" as const, deadline: at + 1000 };
+    }
+    return { deadline: at + 500 };
+  }
+
   evaluateUtteranceQueued(
     utterance: Utterance,
     afterEvaluate?: (
@@ -229,6 +241,9 @@ export class MeetingPipelineEngine {
         incrementCounter(`pipeline.live_queue_${reason}_total`);
         ticket?.finish(undefined, reason);
       };
+      const admission = ticket
+        ? this.liveAdmission(utterance, ticket.priority, enqueuePerf)
+        : undefined;
       const accepted = this.liveScheduler.enqueue(
         sessionId,
         async (release) => {
@@ -255,13 +270,7 @@ export class MeetingPipelineEngine {
             );
           }
         },
-        ticket
-          ? {
-              priority: ticket.priority,
-              onDeferred,
-              deadline: ticket.priority ? undefined : enqueuePerf + 500,
-            }
-          : undefined
+        admission ? { ...admission, onDeferred } : undefined
       );
       if (!accepted) {
         onDeferred("overflow");
