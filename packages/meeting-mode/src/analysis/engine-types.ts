@@ -113,6 +113,7 @@ export interface PipelineEngineDependencies {
   getTopics?: (sessionId: string) => TopicState[];
   liveAnalyzer?: LiveAnalyzer;
   liveConcurrency?: number;
+  liveCostPolicy?: "legacy" | "meter";
   liveTier2Enricher?: LiveTier2Enricher;
   /** Offline comparison only; production always uses the live analyzer. */
   offlineLegacyMode?: true;

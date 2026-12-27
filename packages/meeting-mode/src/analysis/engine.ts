@@ -121,6 +121,7 @@ export class MeetingPipelineEngine {
   private readonly onLiveTier2Degraded?: PipelineEngineDependencies["onLiveTier2Degraded"];
   private readonly liveScheduler: LiveEvaluationScheduler;
   private readonly enrichmentScheduler: LiveEvaluationScheduler;
+  private readonly meterOnly: boolean;
   private readonly analysisStore?: PipelineEngineDependencies["analysisStore"];
   private readonly recoveryDelayMs?: number;
   private readonly recoveries = new Map<string, RecoverySession>();
@@ -140,6 +141,8 @@ export class MeetingPipelineEngine {
     this.liveTier2Enricher = deps.liveTier2Enricher;
     this.onLiveTier2Degraded = deps.onLiveTier2Degraded;
     this.analysisStore = deps.analysisStore;
+    this.meterOnly =
+      deps.liveCostPolicy === "meter" && !!this.liveAnalyzer?.grouped;
     this.recoveryDelayMs = deps.recoveryDelayMs;
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
@@ -776,12 +779,14 @@ export class MeetingPipelineEngine {
     if (signal.aborted) {
       return;
     }
-    const runAnalysis = shouldRunLiveAnalysis(
-      this.costManager,
-      sessionCost,
-      tier1,
-      tier3
-    );
+    // Grouped rollout tracks spend separately from evaluation eligibility.
+    // Baseline and shadow retain the original per-session budget guard.
+    const runAnalysis =
+      this.meterOnly ||
+      shouldRunLiveAnalysis(this.costManager, sessionCost, tier1, tier3);
+    if (this.meterOnly && this.costManager.isWarningMode(sessionCost)) {
+      incrementCounter("pipeline.live_above_legacy_warning_total");
+    }
     const unknown: Tier2Classification = {
       intent: "general",
       commitmentType: null,

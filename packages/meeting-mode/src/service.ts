@@ -218,6 +218,7 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
     liveAnalyzer: new LiveDecisionAnalyzer(),
+    liveCostPolicy: LIVE_ALERT_MODE === "grouped" ? "meter" : "legacy",
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),
     onLiveTier2Degraded: (sessionId) =>
       publishSystemEvent(sessionId, {

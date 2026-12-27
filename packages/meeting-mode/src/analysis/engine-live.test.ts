@@ -105,7 +105,8 @@ function fixture(
   liveTier2Enricher?: LiveTier2Enricher,
   onPublish?: (alert: Alert) => Promise<void>,
   agenda: string[] = [],
-  analysisStore?: AnalysisStore
+  analysisStore?: AnalysisStore,
+  liveCostPolicy: "legacy" | "meter" = "legacy"
 ) {
   const alerts: Alert[] = [];
   const removed: Alert[] = [];
@@ -150,6 +151,7 @@ function fixture(
     liveConcurrency: 2,
     analysisStore: analysisStore ? () => analysisStore : undefined,
     recoveryDelayMs: 8,
+    liveCostPolicy,
     getAgendaItems: () => agenda,
     liveTier2Enricher,
     costManager,
@@ -1356,5 +1358,32 @@ test("live cost metrics report classifier and decision usage independently of pr
     "pipeline.live_classifier_input_tokens_total": 131,
     "pipeline.live_classifier_output_tokens_total": 43,
   });
+  f.engine.closeAll();
+});
+
+test("grouped meetings meter every turn without silently reducing coverage after the legacy two dollar cutoff", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: async () => ({
+        ...emptyDecision(),
+        responses: [groupedRisk(0)],
+      }),
+    },
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store,
+    "meter"
+  );
+  f.costManager._seedCost("live-test", 2.01);
+  f.engine.evaluateUtteranceQueued({ ...utterance(0), channel: 0 });
+  await f.engine.waitForIdle("live-test");
+  expect(f.alerts).toHaveLength(1);
+  expect(records.get("live-test:0")?.checkpoint.state).toBe("complete");
+  expect(await f.costManager.getSessionCost("live-test")).toBeGreaterThan(2.01);
   f.engine.closeAll();
 });
