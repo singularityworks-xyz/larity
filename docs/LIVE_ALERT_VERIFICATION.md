@@ -87,6 +87,12 @@ In the [public meeting recheck](../.audit/alerts/engineering-review-recheck.json
 
 Track transcription, decision, classifier, embeddings, retries, recovery and infrastructure separately. Exclude duplicate line items from the total. The estimates use [Deepgram list prices](https://deepgram.com/pricing) and [Meta token prices](https://dev.meta.ai/docs/pricing-rate-limits). Rates, cache discounts, timed-out usage and final invoices may differ. Missing costs stay unknown.
 
+### Simulated results at 100 meetings
+
+On the same 263,000-turn schedule, the [earlier run](../.audit/alerts/simulated-hour.json) delivered 6,197 of 6,575 scripted critical risks live. The [priority and retry run](../.audit/alerts/simulated-hour-priority.json) delivered 6,516 live (99.10%) and recovered the other 59. It left zero unresolved or unaccounted turns, duplicates or detected crossing between meetings. All 165 overload risks arrived live at 110 rooms. Both runs had a peak backlog of ten. The later run also uses shorter speaker aliases, explicit 429/503 errors and stricter checks for data crossing rooms. This comparison measures the combined changes.
+
+The live publication median rose from 1,249 to 1,268 ms and p95 from 1,692 to 2,759 ms. The live percentile excludes recoveries, so rescuing slower requests changes its denominator. Only 6,105 of 6,575 (92.85%) arrived live in under two seconds. The permanently slow room alone missed that deadline for 98 risks. See [all 100 rooms](../.audit/alerts/simulated-hour-priority-rooms.csv). The browser sample displayed 133 of 135 within two seconds, with a 1,613 ms p95. These clocks start with a final turn and exclude transcription. This test fails the latency requirement and cannot establish provider accuracy or capacity.
+
 ## Release and rollback
 
 Keep admission paused until the English provider-backed evidence passes. `baseline` is the default. `shadow` suppresses delivery and is restricted to nonproduction tests. For a candidate set `LIVE_ALERT_MODE=grouped`, `LIVE_AI_PROVIDER=meta` and `DEEPGRAM_STREAM_LANGUAGE=en`. Set `DEEPGRAM_CUE_ENDPOINTS=true` only when the same setting passed the full candidate test. It defaults to false. Switching it invalidates the previous approval. [The deployment profile](../infra/alert-settings.js) pins the other tested settings. The release ID covers these settings, all three application image digests, the edge image and the proxy configuration. Keep stable image digests, secret versions, configuration and signed evidence for rollback.
