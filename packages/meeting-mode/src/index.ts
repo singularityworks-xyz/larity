@@ -5,6 +5,7 @@ export * from "./alerts/router";
 export { AlertSubscriber } from "./alerts/subscriber";
 export * from "./alerts/types";
 export * from "./analysis/engine";
+export { type ReviewRow, reviewFindings } from "./analysis/live/review";
 export * from "./analysis/metrics";
 export * from "./analysis/pre-filter";
 export * from "./analysis/speculative";

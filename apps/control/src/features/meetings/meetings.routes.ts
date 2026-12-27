@@ -428,8 +428,20 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/insights",
-    async ({ params }) => {
-      const insights = await MeetingInsightsService.getInsights(params.id);
+    async ({ params, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
+      }
+      const insights = await MeetingInsightsService.getInsights(
+        params.id,
+        user.id
+      );
+      if (!insights) {
+        set.status = 404;
+        return { success: false, error: "Meeting not found" };
+      }
       return { success: true, data: insights };
     },
     {

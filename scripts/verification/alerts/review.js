@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { prisma } from "@larity/db";
+import { recordTurn, saveTurnAnalysis } from "@larity/db/meeting-runtime";
+import { MeetingInsightsService } from "../../../apps/control/src/features/meetings/review/meeting-insights.service";
+
+export async function verifyReview(lease, sessionId) {
+  const { orgId, meetingId } = lease;
+  const [owner, peer, outsider, foreign] = Array.from({ length: 4 }, () =>
+    crypto.randomUUID()
+  );
+  const other = await prisma.org.create({
+    data: { name: "Other", slug: crypto.randomUUID() },
+  });
+  await prisma.user.createMany({
+    data: [owner, peer, outsider, foreign].map((id) => ({
+      id,
+      email: `${id}@example.invalid`,
+      orgId: id === foreign ? other.id : orgId,
+      name: "Reviewer",
+    })),
+  });
+  await prisma.meetingParticipant.createMany({
+    data: [owner, peer, foreign].map((userId) => ({ meetingId, userId })),
+  });
+  const turnId = "review-example";
+  await recordTurn(
+    lease,
+    {
+      sessionId,
+      turnId,
+      revision: 1,
+      text: "Synthetic test",
+      channel: 0,
+      offsetSamples: 512,
+      lengthSamples: 512,
+      speaker: { userId: owner, type: "TEAM", confidence: 1 },
+    },
+    true
+  );
+  assert(
+    await saveTurnAnalysis(lease, sessionId, turnId, {
+      attempt: 2,
+      state: "recovered",
+      outcome: {
+        findings: [
+          {
+            id: "p",
+            targetUserId: owner,
+            category: "risky_commitment",
+            claimIndex: 0,
+            description: "Private reminder",
+          },
+          {
+            id: "s",
+            category: "policy_violation",
+            claimIndex: 1,
+            description: "Shared reminder",
+          },
+        ],
+      },
+    })
+  );
+  const read = (id) => MeetingInsightsService.getInsights(meetingId, id);
+  assert.equal(await read(foreign), null);
+  assert.equal(await read(outsider), null);
+  const own = await read(owner);
+  const theirs = await read(peer);
+  assert.deepEqual(
+    own.recovery.findings.map((f) => f.id),
+    ["a1", "p", "s"]
+  );
+  assert.deepEqual(
+    theirs.recovery.findings.map((f) => f.id),
+    ["a1", "s"]
+  );
+  assert(!JSON.stringify(theirs).includes("Private reminder"));
+  assert.equal(own.analysis, null);
+  assert.deepEqual(own.importantPoints, []);
+  await prisma.meetingParticipant.deleteMany({
+    where: { meetingId, userId: owner },
+  });
+  assert.equal(await read(owner), null);
+  console.log(
+    "Verified viewer-specific recovery, revoked membership and organization boundaries"
+  );
+}

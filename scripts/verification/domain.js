@@ -13,6 +13,7 @@ import {
 } from "@larity/db/meeting-runtime";
 
 import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/checkpoints";
+import { verifyReview } from "./alerts/review";
 
 const url = new URL(process.env.DATABASE_URL);
 strictEqual(url.hostname, "127.0.0.1");
@@ -151,6 +152,7 @@ try {
   strictEqual(await write(second, { ...delayed, attempt: 3 }), false);
   deepStrictEqual((await read(second))[0].analysis, { ...done, version: 1 });
   await rejects(recordTurn(first, { ...turn, revision: 3 }), /lease lost/);
+  await verifyReview(second, sessionId);
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);
   const { endedAt, deleteBy } = await runtime();
