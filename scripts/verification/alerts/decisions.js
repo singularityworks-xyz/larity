@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert/strict";
 import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysis/live/live-decision";
 import { SpeakerStateTracker } from "../../../packages/meeting-mode/src/analysis/speaker-state/tracker";
 import { buildAlertFromTier4Response } from "../../../packages/meeting-mode/src/analysis/tiers/tier4/tier4-alert";
-import { cases, reference, rules } from "./english.js";
+import { cases, periodCases, reference, rules } from "./english.js";
 
 const speaker = {
   type: "TEAM",
@@ -221,7 +221,8 @@ if (import.meta.main) {
   assert(process.argv.includes("--live"), "Requires --live");
   const analyzer = new LiveDecisionAnalyzer();
   const selected = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-  const suite = cases.filter(
+  const fixtures = process.argv.includes("--periods") ? periodCases : cases;
+  const suite = fixtures.filter(
     (item) => !selected.length || selected.includes(item.id)
   );
   assert(suite.length > 0, "No matching cases");

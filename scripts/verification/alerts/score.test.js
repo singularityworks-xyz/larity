@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ALERT_PRIORITY } from "../../../packages/meeting-mode/src/alerts/types";
-import { cases, coverage } from "./english.js";
+import { cases, coverage, periodCases } from "./english.js";
 import { scoreLive } from "./score.js";
 
 const expected = [
@@ -176,4 +176,25 @@ test("unmatched duplicate publications and malformed labels cannot evade scoring
   const badAccount = sample();
   badAccount.missingRenderTimes = -1;
   expect(() => scoreLive([badAccount])).toThrow();
+});
+
+test("time comparisons pair a reporting control with a live obligation for each attribution", () => {
+  const all = new Set(cases.map((c) => c.id));
+  for (const group of [
+    "client_backtrack",
+    "team_inconsistency",
+    "self_contradiction",
+  ]) {
+    const positive = periodCases.filter(
+      (c) => c.expected[0]?.category === group
+    );
+    const negative = periodCases.filter((c) => c.control === group);
+    expect(positive).toHaveLength(2);
+    expect(negative).toHaveLength(2);
+  }
+  for (const row of periodCases) {
+    expect(all.has(row.id)).toBe(false);
+    all.add(row.id);
+    expect(row.prior?.length).toBeGreaterThan(0);
+  }
 });

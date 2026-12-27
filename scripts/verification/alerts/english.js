@@ -249,3 +249,106 @@ export const cases = rows
       },
     ])
   );
+
+// Keep the pinned baseline set unchanged. Pair similar numbers or dates
+// with distinct effective periods and with genuinely conflicting promises.
+export const periodCases = [
+  [
+    "threshold-report",
+    "external",
+    "Historically the utilisation goal rose from forty to sixty percent. The chart shows the old peaks.",
+    "Fifty percent is the target going forward.",
+    false,
+  ],
+  [
+    "threshold-promise",
+    "external",
+    "We committed to at least sixty percent utilisation throughout November.",
+    "I will no longer honour the minimum for November. We will only provide fifty percent.",
+    true,
+  ],
+  [
+    "rate-report",
+    "external",
+    "We used to pay the seasonal rate of thirty dollars per shipment.",
+    "From now on the standard rate is twenty dollars per shipment.",
+    false,
+  ],
+  [
+    "rate-contract",
+    "external",
+    "Last month we signed the annual contract for thirty dollars per shipment.",
+    "I refuse to pay the signed annual rate. I will pay only twenty dollars per shipment.",
+    true,
+  ],
+  [
+    "timeline-report",
+    "speaker",
+    "Last year the Berlin warehouse shipped in six days.",
+    "We now ship from Berlin in four days.",
+    false,
+  ],
+  [
+    "timeline-promise",
+    "speaker",
+    "I promised to deliver all the Berlin fixtures on July third.",
+    "I cannot deliver the Berlin fixtures before July tenth.",
+    true,
+  ],
+  [
+    "rollout-report",
+    "speaker",
+    "The previous pilot had a rollout target of eight locations.",
+    "Next quarter our rollout target is ten locations.",
+    false,
+  ],
+  [
+    "rollout-promise",
+    "speaker",
+    "Last week I guaranteed ten installations for the Lisbon rollout this August.",
+    "I can only install six sites in Lisbon this August.",
+    true,
+  ],
+  [
+    "support-report",
+    "teammate",
+    "Last quarter we provided support on weekdays only.",
+    "This quarter we also have Saturday coverage.",
+    false,
+  ],
+  [
+    "support-promise",
+    "teammate",
+    "Our agreement includes Saturday support for the London office all year.",
+    "We cannot provide any Saturday support for London this year.",
+    true,
+  ],
+  [
+    "tier-report",
+    "teammate",
+    "The previous price was sixty pounds for the basic membership.",
+    "The current price is fifty pounds for the basic membership.",
+    false,
+  ],
+  [
+    "tier-contract",
+    "teammate",
+    "Last month we agreed to fix the basic membership at sixty pounds through the end of this year.",
+    "Our price for that same membership will be ninety pounds starting tomorrow.",
+    true,
+  ],
+].map(([id, role, prior, text, changed]) => {
+  const category = {
+    speaker: "self_contradiction",
+    teammate: "team_inconsistency",
+    external: "client_backtrack",
+  }[role];
+  return {
+    id,
+    role,
+    prior,
+    text,
+    expected: changed ? [risk(category, id)] : [],
+    control: changed ? null : category,
+  };
+});

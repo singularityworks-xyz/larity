@@ -33,3 +33,23 @@ export function claimSpans(text: string): ClaimSpan[] {
   append(text.length);
   return spans;
 }
+
+const pastPeriod =
+  /\b(?:historically|at the time|back then|used to|(?:last|previous|prior) (?:month|quarter|year|week|season|period)|(?:old|former|previous) (?:target|goal|rate|price|limit|threshold))\b/iu;
+const laterPeriod =
+  /\b(?:going forward|from now on|(?:we|I) now|current(?:ly)?|as of today|(?:this|next) (?:month|quarter|year|week|season|period))\b/iu;
+const activeAgreement =
+  /\b(?:agree(?:d|ment|s)?|sign(?:ed|ing)?|accept(?:ed|ance)?|promis(?:e[ds]?|ing)|commit(?:ted|ment)?|confirm(?:ed)?|approv(?:ed|al)|contract|guarantee[ds]?|renew(?:ed|al)?|must|shall|will|obligat(?:ed|ion)|binding|until|through|remain[s]?|still|(?:this|next) (?:month|quarter|year|week|season|period)|currently|as of today|going forward)\b/iu;
+const repudiation =
+  /\b(?:never|no longer|refuse|den(?:y|ied)|withdraw|retract|renege|cancel|did not|didn['’]t|cannot|can['’]t)\b/iu;
+
+// A different value in an explicitly historical report is not evidence
+// against a later statement. Retain promises, denials and mixed periods.
+export function reportsDifferentPeriods(prior: string, current: string) {
+  return (
+    pastPeriod.test(prior) &&
+    laterPeriod.test(current) &&
+    !activeAgreement.test(prior) &&
+    !repudiation.test(current)
+  );
+}

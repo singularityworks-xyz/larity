@@ -25,7 +25,7 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
-import { type ClaimSpan, claimSpans } from "./claims";
+import { type ClaimSpan, claimSpans, reportsDifferentPeriods } from "./claims";
 import { DecisionRequests } from "./decision-requests";
 import { type FollowUp, followUpCandidate } from "./follow-up";
 import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
@@ -488,6 +488,17 @@ function buildRisk(
     },
     source
   );
+  if (
+    response &&
+    source.id.startsWith("utterance:") &&
+    (kind === "client_backtrack" ||
+      kind === "self_contradiction" ||
+      kind === "team_inconsistency") &&
+    reportsDifferentPeriods(source.text, span.text)
+  ) {
+    incrementCounter("pipeline.live_historical_comparisons_total");
+    return { ...response, shouldSurface: false };
+  }
   return response
     ? { ...response, claimIndex: span.index, evidenceId: source.id }
     : null;

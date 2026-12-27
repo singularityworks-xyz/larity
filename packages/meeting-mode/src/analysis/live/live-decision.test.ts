@@ -899,3 +899,97 @@ describe("bounded retries on urgent live decisions", () => {
     expect(call.attempts()).toBe(1);
   });
 });
+
+describe("effective periods in raw contradiction evidence", () => {
+  function evaluate(prior: string, current: string, external = true) {
+    const ctx = context();
+    if (external) {
+      ctx.speaker = {
+        ...ctx.speaker,
+        type: "EXTERNAL",
+        userId: undefined,
+        isCurrentUser: false,
+      };
+    }
+    ctx.utterance = current;
+    ctx.recentUtterances = ctx.recentUtterances.map((turn) => ({
+      ...turn,
+      text: prior,
+      speaker: ctx.speaker,
+    }));
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      grouped: true,
+      invoke: () =>
+        Promise.resolve({
+          text: JSON.stringify({
+            risks: [
+              {
+                kind: external ? "client_backtrack" : "self_contradiction",
+                severity: "high",
+                confidence: 0.99,
+                claim: 0,
+                ref: 1,
+              },
+            ],
+          }),
+          promptTokens: 33,
+          completionTokens: 16,
+        }),
+    });
+    return analyzer.analyze(
+      ctx,
+      { utterance: current, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+  }
+  test("a reported history and a later target can both be true", async () => {
+    for (const [old, current] of [
+      [
+        "Historically, we raised the threshold to twelve after demand grew.",
+        "Eight is the goal going forward.",
+      ],
+      [
+        "Last quarter we charged twenty dollars per seat.",
+        "The current price is fifteen dollars per seat.",
+      ],
+      ["We used to ship in three days.", "We now ship within two days."],
+      [
+        "The old target was 50 percent.",
+        "From now on the target is 55 percent.",
+      ],
+    ] as const) {
+      for (const external of [true, false]) {
+        const result = await evaluate(old, current, external);
+        expect(result.responses).toEqual([]);
+        expect(result.incomplete).not.toBe(true);
+      }
+    }
+  });
+  test("a new statement can still violate an active agreement or deny a prior fact", async () => {
+    for (const [old, current] of [
+      [
+        "Last quarter we signed a fixed price of twenty dollars through December.",
+        "The current price is fifteen dollars per seat.",
+      ],
+      [
+        "Historically the fee was high. We agreed to hold it at eight through June.",
+        "Going forward I will charge twelve.",
+      ],
+      ["We used to ship in three days.", "We never shipped in three days."],
+      [
+        "We accepted these terms yesterday.",
+        "I now refuse to accept these terms.",
+      ],
+      [
+        "Last year the target was twenty. This year the target is thirty.",
+        "The current target is thirty-five.",
+      ],
+      ["We promise delivery in May.", "We now cannot deliver before June."],
+    ] as const) {
+      expect((await evaluate(old, current)).response?.alertType).toBe(
+        "client_backtrack"
+      );
+    }
+  });
+});
