@@ -48,27 +48,27 @@ function Panel({ viewer, root }) {
       panels.delete(viewer.userId);
     };
   }, [viewer, root, queue, barrier]);
-  if (turns.length) {
-    return (
-      <TranscriptStream
-        meetingStartedAtMs={0}
-        onConsumedScrollTarget={() => undefined}
-        scrollTargetId={null}
-        utterances={turns}
-      />
-    );
-  }
   return (
-    <AlertRegion
-      alertsMuted={muted}
-      expanded={queue.expanded}
-      expandedAlertId={expandedId}
-      groupSize={queue.groupSize}
-      onDismiss={queue.dismissAlert}
-      onToggleExpand={setExpandedId}
-      onToggleGroup={queue.toggleGroup}
-      visibleAlerts={queue.visibleAlerts}
-    />
+    <>
+      <AlertRegion
+        alertsMuted={muted}
+        expanded={queue.expanded}
+        expandedAlertId={expandedId}
+        groupSize={queue.groupSize}
+        onDismiss={queue.dismissAlert}
+        onToggleExpand={setExpandedId}
+        onToggleGroup={queue.toggleGroup}
+        visibleAlerts={queue.visibleAlerts}
+      />
+      {turns.length > 0 && (
+        <TranscriptStream
+          meetingStartedAtMs={0}
+          onConsumedScrollTarget={() => undefined}
+          scrollTargetId={null}
+          utterances={turns}
+        />
+      )}
+    </>
   );
 }
 function mount(viewers) {

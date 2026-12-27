@@ -14,6 +14,12 @@ import type { SttResult } from "../../types";
 type Handler = (...args: unknown[]) => void;
 
 class ManualLiveSocket {
+  sent = 0;
+  finalized = 0;
+  sendFinalize() {
+    this.finalized++;
+    throw new Error("Unavailable");
+  }
   readonly handlers = new Map<string, Handler[]>();
   closed = false;
 
@@ -35,7 +41,7 @@ class ManualLiveSocket {
   }
 
   sendMedia(): void {
-    // noop — delivery is asserted via the queue/metrics, not the socket
+    this.sent++;
   }
 
   close(): void {
@@ -124,6 +130,37 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     ]);
   });
 
+  test("a Finalize acknowledgement commits the provider final once, even without a speech endpoint", async () => {
+    const conn = new DeepgramConnection("test-session", 1);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    const result = {
+      ...finalResult(0),
+      from_finalize: true,
+      speech_final: false,
+    };
+    socket.emit("message", { ...result, is_final: false });
+    await tick(5);
+    expect(published.filter((p) => p.result.isFinal)).toHaveLength(0);
+    socket.emit("message", result);
+    await tick(5);
+    expect(published.filter((p) => p.result.isFinal)).toHaveLength(1);
+    socket.emit("message", {
+      ...finalResult(2),
+      channel: { alternatives: [{ transcript: "" }] },
+    });
+    socket.emit("message", { ...finalResult(2), speech_final: false });
+    socket.emit("message", {
+      ...result,
+      start: 4,
+      channel: { alternatives: [{ transcript: "" }] },
+    });
+    await tick(5);
+    expect(published.filter((p) => p.result.isFinal)).toHaveLength(2);
+  });
+
   test("first generation uses the client stream anchor plus dropped audio", async () => {
     const conn = new DeepgramConnection("test-session", 0);
     conn.setAudioStreamStart(1_000_000);
@@ -141,6 +178,31 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     expect(published.length).toBe(1);
     expect(published[0]?.result.speechTimestamp).toBe(1_010_192);
     expect(published[0]?.channel).toBe("meeting.stt.final.test-session");
+  });
+
+  test("an optional finalize failure cannot replay PCM or publish interim words as a final", async () => {
+    for (const enabled of [false, true]) {
+      const conn = new DeepgramConnection("test-session", 1, enabled);
+      for (let i = 0; i < 12; i++) {
+        conn.sendAudio(Buffer.alloc(1024, 20));
+      }
+      await tick(10);
+      const socket = createdSockets.at(-1) as ManualLiveSocket;
+      socket.emit("open");
+      socket.emit("message", {
+        ...finalResult(0, 0.384),
+        channel: { alternatives: [{ transcript: "Let's take this offline." }] },
+        speech_final: false,
+        is_final: false,
+      });
+      for (let i = 0; i < 6; i++) {
+        conn.sendAudio(Buffer.alloc(1024));
+      }
+      await tick(10);
+      expect(socket.finalized).toBe(Number(enabled));
+      expect(socket.sent).toBe(18);
+      expect(published.filter((r) => r.result.isFinal)).toHaveLength(0);
+    }
   });
 
   test("delivers transcript locally when the embedded runtime is listening", async () => {

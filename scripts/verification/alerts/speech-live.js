@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { encodeAudio } from "@larity/contracts/audio";
 import { prisma } from "@larity/db";
 import { connectRedis, redis } from "@larity/db/redis";
+import { getMetricsSnapshot as sttMetrics } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
 import { sleep } from "bun";
 import { getMetricsSnapshot, startMeetingModeService } from "meeting-mode";
@@ -46,6 +47,7 @@ const report = {
   channel,
   digest: meeting ? process.argv[4] : undefined,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
+  cueEndpoints: env.DEEPGRAM_CUE_ENDPOINTS === "true",
   reference:
     "last active 10 ms audio window at -40 dBFS to double animation frame",
   acks: [0, 0],
@@ -402,6 +404,7 @@ async function finalize(sessionId, base) {
     reason: t.analysis?.reason,
   }));
   report.counters = getMetricsSnapshot().counters;
+  report.transcriptionCounters = sttMetrics().counters;
   const durable =
     report.state === "SEALED" &&
     report.acks.every((n) => n === report.frames) &&

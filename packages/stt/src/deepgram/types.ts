@@ -36,6 +36,7 @@ export interface TranscriptResult {
   channel: ChannelResult;
   channel_index: number[];
   duration: number;
+  from_finalize?: boolean;
   is_final?: boolean;
   speech_final?: boolean;
   start: number;

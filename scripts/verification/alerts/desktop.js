@@ -165,4 +165,12 @@ async function checkSpokenNames(renderer) {
     assert.equal(screen.text.split("Sam Baker").length, 3);
     assert(!screen.overflow, JSON.stringify(screen.overflowing));
   }
+  both({ ...discount, id: "during-transcript" });
+  const [quiet, active] = await renderer.snapshot();
+  assert(!quiet.ids.length && active.ids.includes("during-transcript"));
+  renderer.send({ type: "mute", viewer: "ada", value: false });
+  for (const screen of await renderer.snapshot()) {
+    assert(screen.speakers.includes("Sam Baker"));
+    assert(screen.ids.includes("during-transcript"));
+  }
 }

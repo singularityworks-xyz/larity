@@ -1,0 +1,88 @@
+import { expect, test } from "bun:test";
+import { CueEndpoint, completeCue } from "./cue-endpoint";
+
+const voice = Buffer.alloc(32 * 32, 19);
+const silence = Buffer.alloc(32 * 32);
+const phrase = "Maybe it's something we can talk about separately.";
+function stream() {
+  const detector = new CueEndpoint();
+  const feed = (buffer: Buffer, count: number) =>
+    Array.from({ length: count }, () => detector.sent(buffer)).filter(Boolean)
+      .length;
+  feed(voice, 64);
+  return { detector, feed };
+}
+test("only complete deferrals and handoffs can ask for an earlier provider final", () => {
+  for (const text of [
+    phrase,
+    "We'll handle that offline.",
+    "Let's revisit this another time.",
+    "So, back to you, Sid.",
+    "So back to you, Sid. Ten",
+    "Over to you.",
+    "Moving on.",
+  ]) {
+    expect(completeCue(text)).toBe(true);
+  }
+  for (const text of [
+    "",
+    "Can we talk about",
+    "I heard this separately.",
+    "Let's not discuss this later.",
+    "Do not hand this back to you.",
+    "I'll get back to you.",
+    "I'll get back to you later",
+    "We will talk about it later if we have to.",
+    "Let's talk about this separately and",
+    "Back to you, but",
+    "Can we talk about it later?",
+    "We are moving on Friday.",
+    "Please don't take this offline.",
+    "The quote was “let's take this offline.”",
+  ]) {
+    expect(completeCue(text)).toBe(false);
+  }
+});
+test("128 ms of quiet after a fresh cue requests exactly one final", () => {
+  const { detector, feed } = stream();
+  expect(detector.partial(phrase, 2)).toBe(false);
+  expect(feed(silence, 3)).toBe(0);
+  expect(feed(silence, 1)).toBe(1);
+  expect(detector.partial(phrase, 2)).toBe(false);
+  expect(feed(silence, 80)).toBe(0);
+  expect(detector.partial(phrase, 4.7)).toBe(false);
+  feed(voice, 5);
+  feed(silence, 4);
+  expect(detector.partial("So back to you, Sid.", 4.9)).toBe(true);
+});
+test("frames can be split, a replacement partial or provider final disarms the request, and cooldown is bounded", () => {
+  const { detector, feed } = stream();
+  detector.partial(phrase, 2);
+  expect(feed(Buffer.alloc(16 * 32), 7)).toBe(0);
+  expect(feed(Buffer.alloc(16 * 32), 1)).toBe(1);
+  feed(voice, 15);
+  feed(silence, 4);
+  expect(detector.partial(phrase, 2.7)).toBe(false);
+  feed(voice, 64);
+  detector.partial(phrase, 4.8);
+  detector.partial("later if we have to", 4.9);
+  expect(feed(silence, 8)).toBe(0);
+  feed(voice, 10);
+  detector.partial(phrase, 5.3);
+  detector.cancel();
+  expect(feed(silence, 8)).toBe(0);
+});
+test("ignore stale provider clocks, silence without speech, and a cue followed by more speech", () => {
+  const blank = new CueEndpoint();
+  blank.sent(Buffer.alloc(32_000));
+  expect(blank.partial(phrase, 0.95)).toBe(false);
+  const { detector, feed } = stream();
+  feed(silence, 4);
+  for (const t of [Number.NaN, 0.1, 1.6, 3.0]) {
+    expect(detector.partial(phrase, t)).toBe(false);
+  }
+  feed(voice, 2);
+  detector.partial(phrase, 2.2);
+  feed(voice, 18);
+  expect(feed(silence, 16)).toBe(0);
+});

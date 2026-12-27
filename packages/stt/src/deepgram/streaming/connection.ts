@@ -1,5 +1,6 @@
 import { publishSystemEvent } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import { DEEPGRAM_CUE_ENDPOINTS } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
@@ -15,6 +16,7 @@ import {
   shouldSendKeepAlive,
   streamingOptions,
 } from "./connect-policy";
+import { CueEndpoint } from "./cue-endpoint";
 import { SampleClock } from "./sample-clock";
 import { speakerTurns } from "./speaker-turns";
 import { TranscriptAccumulator } from "./transcript-accumulator";
@@ -23,6 +25,7 @@ interface LiveConnection {
   close(): void;
   connect(): void;
   on(event: string, callback: (...args: unknown[]) => void): void;
+  sendFinalize?(message: { type: "Finalize" }): void;
   sendKeepAlive(message: { type: string }): void;
   sendMedia(message: ArrayBuffer | Blob | ArrayBufferView): void;
   waitForOpen(): Promise<unknown>;
@@ -120,9 +123,18 @@ export class DeepgramConnection {
    */
   private connectionGeneration = 0;
 
-  constructor(sessionId: string, logicalChannel = 0) {
+  private cue?: CueEndpoint;
+
+  constructor(
+    sessionId: string,
+    logicalChannel = 0,
+    useCues = DEEPGRAM_CUE_ENDPOINTS
+  ) {
     this.sessionId = sessionId;
     this.logicalChannel = logicalChannel;
+    if (useCues) {
+      this.cue = new CueEndpoint();
+    }
   }
 
   /**
@@ -230,6 +242,9 @@ export class DeepgramConnection {
       this.hasOpened = true;
       this.genAnchorMs = 0;
       this.samples = new SampleClock();
+      if (this.cue) {
+        this.cue = new CueEndpoint();
+      }
       this.flushPendingFrames();
     });
 
@@ -441,6 +456,9 @@ export class DeepgramConnection {
         break;
       }
       this.pendingFrames.shift();
+      if (this.cue?.sent(frame.pcm) && this.pendingFrames.length === 0) {
+        this.requestFinal();
+      }
     }
     if (this.pendingFrames.length === 0) {
       this.genFirstEnqueueMs = 0;
@@ -458,47 +476,80 @@ export class DeepgramConnection {
     return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   }
 
+  private requestFinal() {
+    const socket = this.connection;
+    if (!(this.isConnected && socket?.sendFinalize)) {
+      return;
+    }
+    try {
+      socket.sendFinalize({ type: "Finalize" });
+      incrementCounter("stt.cue_finalize_sent_total");
+    } catch {
+      // The audio was already accepted. Preserve normal endpointing and
+      // never retry a media frame because an optional control frame failed.
+      incrementCounter("stt.cue_finalize_failed_total");
+    }
+  }
+
+  private publishPartial(
+    transcript: string,
+    alternative: TranscriptAlternative,
+    start: number,
+    duration: number
+  ) {
+    const partialText = this.transcript.partialText(transcript);
+    if (this.cue?.partial(partialText, start + duration)) {
+      this.requestFinal();
+    }
+    const diarizationIndex = this.computeDiarizationIndex(alternative);
+    const range = this.samples.range(start, duration);
+    const anchorBaseMs = this.captureAnchor();
+
+    const sttResult: SttResult = {
+      sessionId: this.sessionId,
+      isFinal: false,
+      transcript: partialText,
+      confidence: Math.round((alternative.confidence || 0) * 100) / 100,
+      diarizationIndex,
+      channel: this.logicalChannel,
+      ...range,
+      ts: Date.now(),
+      speechTimestamp: anchorBaseMs + range.start * 1000,
+      type: "stt_partial",
+    };
+    const diarizeSummary = log.isLevelEnabled("debug")
+      ? summarizeDiarizedSpeakers(alternative.words)
+      : "";
+    log.debug(
+      `Partial speech | session=${this.sessionId} ` +
+        `capture_ch=${this.logicalChannel} ` +
+        `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
+        `speech_final=false partial conf=${(alternative.confidence || 0).toFixed(2)}`
+    );
+    return this.publishTranscript(sttResult);
+  }
+
   private async handleTranscript(result: TranscriptResult): Promise<void> {
     const { is_final, channel, start, duration } = result;
+    const endpoint = result.speech_final || result.from_finalize;
     const alternative = channel?.alternatives?.[0];
 
     const transcript = alternative?.transcript?.trim();
+    if (is_final || !transcript) {
+      this.cue?.cancel();
+    }
+    if (is_final && result.from_finalize) {
+      incrementCounter("stt.cue_finalize_received_total");
+    }
     if (!(alternative && transcript)) {
-      if (is_final && result.speech_final) {
+      if (is_final && endpoint) {
         await this.flushAccumulatedFinal();
       }
       return;
     }
 
     if (!is_final) {
-      const partialText = this.transcript.partialText(transcript);
-      const diarizationIndex = this.computeDiarizationIndex(alternative);
-      const range = this.samples.range(start, duration);
-      const anchorBaseMs = this.captureAnchor();
-
-      const sttResult: SttResult = {
-        sessionId: this.sessionId,
-        isFinal: false,
-        transcript: partialText,
-        confidence: Math.round((alternative.confidence || 0) * 100) / 100,
-        diarizationIndex,
-        channel: this.logicalChannel,
-        ...range,
-        ts: Date.now(),
-        speechTimestamp: anchorBaseMs + range.start * 1000,
-        type: "stt_partial",
-      };
-      const diarizeSummary = log.isLevelEnabled("debug")
-        ? summarizeDiarizedSpeakers(alternative.words)
-        : "";
-      log.debug(
-        `Partial speech | session=${this.sessionId} ` +
-          `capture_ch=${this.logicalChannel} ` +
-          `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
-          `speech_final=false partial conf=${(alternative.confidence || 0).toFixed(2)}`
-      );
-      await this.publishTranscript(sttResult);
-      return;
+      return this.publishPartial(transcript, alternative, start, duration);
     }
 
     const turns = speakerTurns(alternative, start, duration);
@@ -516,7 +567,7 @@ export class DeepgramConnection {
         diarizationIndex,
         confidence: alternative.confidence || 0,
       });
-      if (result.speech_final || i < turns.length - 1) {
+      if (endpoint || i < turns.length - 1) {
         deliveries.push(this.flushAccumulatedFinal());
       }
     }

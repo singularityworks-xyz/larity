@@ -16,6 +16,10 @@ export const DEEPGRAM_ENDPOINTING_MS =
 export const DEEPGRAM_UTTERANCE_END_MS =
   process.env.DEEPGRAM_UTTERANCE_END_MS || "1000";
 export const DEEPGRAM_NO_DELAY = process.env.DEEPGRAM_NO_DELAY === "true";
+export const DEEPGRAM_CUE_ENDPOINTS =
+  process.env.DEEPGRAM_CUE_ENDPOINTS === "true" &&
+  DEEPGRAM_STREAM_LANGUAGE === "en" &&
+  process.env.LIVE_ALERT_MODE === "grouped";
 export const DEEPGRAM_DIARIZE_MIC =
   process.env.DEEPGRAM_DIARIZE_MIC !== "false";
 
