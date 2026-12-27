@@ -19,6 +19,7 @@ function sample() {
     mode: "grouped",
     language: "en",
     frames: 400,
+    channel: 1,
     counters: {},
     digest: "fixture",
     integrity: { durable: true, recorded: true, isolated: true },
@@ -27,6 +28,7 @@ function sample() {
       {
         revision: 1,
         uid: "t",
+        ch: 1,
         startMs: 2000,
         durationMs: 1000,
         state: "complete",
@@ -54,6 +56,7 @@ test("one issue across two displays, immutable turn revision and no user text in
     sourceEndMs: 1496,
     displayMs: [3538, 3549],
     category: "missing_clarity",
+    completeLiveDisplay: true,
   });
   expect(data.states).toEqual({ complete: 1 });
   expect(data.displays).toBe(2);
@@ -90,4 +93,44 @@ test("a lost shared packet counts as a missing viewer even when every observed p
     routing: "personal",
   });
   expect(meetingReport(row).missingDisplays).toBe(0);
+  expect(meetingReport(row).issues[0].completeLiveDisplay).toBe(true);
+  row.events.push({ ...row.events[0], viewer: "teammate" });
+  expect(meetingReport(row).issues[0].completeLiveDisplay).toBe(false);
+});
+
+test("two paints cannot hide a conflicting, recovered or misdirected second delivery", () => {
+  for (const invalid of [
+    { uid: "other" },
+    { claimIndex: 2 },
+    { category: "information_risk" },
+    { severity: "low" },
+    { routing: "personal" },
+    { configured: "WARNING", ruleId: "different" },
+    { wrongSession: true },
+    { wrongRecipient: true },
+    { recovered: true },
+    { renderMs: 4000 },
+  ]) {
+    const data = sample();
+    Object.assign(data.events[1], invalid);
+    const { issues } = meetingReport(data);
+    expect(issues[0].completeLiveDisplay).toBe(false);
+    expect(issues[0].recovered).toBe(!!invalid.recovered);
+  }
+});
+
+test("a duplicate or a missing, foreign or unfinished source voids live credit", () => {
+  for (const invalid of [
+    { ch: 0 },
+    { state: "recovered" },
+    { state: "unresolved" },
+    { uid: "other" },
+  ]) {
+    const row = sample();
+    Object.assign(row.turns[0], invalid);
+    expect(meetingReport(row).issues[0].completeLiveDisplay).toBe(false);
+  }
+  const row = sample();
+  row.events.push({ ...row.events[0] });
+  expect(meetingReport(row).issues[0].completeLiveDisplay).toBe(false);
 });

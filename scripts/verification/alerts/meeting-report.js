@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { personalCategory } from "@larity/contracts/alerts";
+import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { distribution } from "./soak-metrics.js";
 import { hasDisplayTiming, readAudioReport } from "./speech-report.js";
 import { costEstimate } from "./usage.js";
@@ -11,7 +11,46 @@ function counts(values) {
   }
   return Object.fromEntries(result);
 }
-function issueSummary(events, turns, origin) {
+function audience(category) {
+  return personalCategory(category) ? ["speaker"] : ["speaker", "teammate"];
+}
+
+// A shared id alone does not prove both viewers saw the same live warning.
+function completeDisplay(events, source, channel) {
+  const first = events[0];
+  if (
+    source?.state !== "complete" ||
+    (channel !== undefined && source.ch !== channel) ||
+    !Object.hasOwn(alertPriority, first.category)
+  ) {
+    return false;
+  }
+  const viewers = audience(first.category);
+  const route = personalCategory(first.category) ? "personal" : "shared";
+  const fields = [
+    "uid",
+    "claimIndex",
+    "category",
+    "severity",
+    "ruleId",
+    "scope",
+    "configured",
+  ];
+  return (
+    events.length === viewers.length &&
+    events.every(
+      (event) =>
+        viewers.includes(event.viewer) &&
+        event.routing === route &&
+        !event.recovered &&
+        !event.wrongSession &&
+        !event.wrongRecipient &&
+        hasDisplayTiming(event) &&
+        fields.every((key) => event[key] === first[key])
+    )
+  );
+}
+function issueSummary(events, turns, origin, channel, duplicates) {
   const event = events[0];
   const source = turns.get(event.uid);
   const delivered = events.filter(hasDisplayTiming);
@@ -19,7 +58,9 @@ function issueSummary(events, turns, origin) {
     category: event.category,
     severity: event.severity,
     routing: event.routing,
-    recovered: source?.state === "recovered" || !!event.recovered,
+    recovered: source?.state === "recovered" || events.some((e) => e.recovered),
+    completeLiveDisplay:
+      !duplicates.has(event.id) && completeDisplay(events, source, channel),
     sourceStartMs: source ? Math.round(source.startMs - origin) : null,
     sourceEndMs: source
       ? Math.round(source.startMs + source.durationMs - origin)
@@ -41,11 +82,13 @@ export function meetingReport(report) {
   );
   const alerts = report.events.filter((e) => e.type === "alert");
   const byIssue = new Map();
+  const duplicates = new Set();
   let duplicateDeliveries = 0;
   for (const event of alerts) {
     assert(event.id);
     const group = byIssue.get(event.id) ?? [];
     if (group.some((prior) => prior.viewer === event.viewer)) {
+      duplicates.add(event.id);
       duplicateDeliveries++;
       continue;
     }
@@ -55,11 +98,7 @@ export function meetingReport(report) {
   const rendered = [];
   let missingDisplays = 0;
   for (const group of byIssue.values()) {
-    const pending = new Set(
-      personalCategory(group[0].category)
-        ? ["speaker"]
-        : ["speaker", "teammate"]
-    );
+    const pending = new Set(audience(group[0].category));
     for (const event of group.filter(hasDisplayTiming)) {
       rendered.push(event);
       if (!(event.wrongSession || event.wrongRecipient)) {
@@ -105,7 +144,7 @@ export function meetingReport(report) {
       counters: report.counters,
     }),
     issues: Array.from(byIssue.values(), (group) =>
-      issueSummary(group, turns, origin)
+      issueSummary(group, turns, origin, report.channel, duplicates)
     ),
   };
 }

@@ -265,6 +265,22 @@ test("a repeated trace cannot count the same displayed alert twice in a meeting"
   expect(() => admit(report)).toThrow();
 });
 
+test("a duplicate unlabeled warning cannot evade admission by changing IDs", () => {
+  const report = proofWithExtraSamples(9);
+  const { samples } = report.languages.en.rooms[0];
+  const { renders } = samples[0];
+  const extra = {
+    ...renders.find((r) => r.category === "tone_warning"),
+    claim: "extra",
+    id: "unexpected",
+  };
+  renders.push(extra);
+  expect(admit(report)).toContain("capacity=5");
+  renders.push({ ...extra, id: "retry" });
+  expect(scoreLive(samples).issueQuality.precision).toBe(108 / 110);
+  expect(() => admit(report)).toThrow("Multiple IDs for one warning");
+});
+
 test("declared viewers cannot be silently omitted or swapped from the signed audience", () => {
   const report = simulatedProofForTests();
   const room = report.languages.en.rooms[0];
@@ -459,6 +475,16 @@ test("recovery remains a live miss even when independent observations meet every
     issueQuality: { recall: 71 / 72, criticalRecall: 1 },
   });
   expect(admit(report)).toContain("capacity=5");
+});
+
+test("a recovered viewer must see the same shared alert ID as live viewers", () => {
+  const report = proofWithExtraSamples(9);
+  const { samples } = report.languages.en.rooms[0];
+  const last = samples[0].renders.at(-1);
+  last.recovered = true;
+  last.id = "other";
+  expect(scoreLive(samples).issueQuality.precision).toBe(107 / 109);
+  expect(() => admit(report)).toThrow("Multiple IDs for one warning");
 });
 
 test("known sample charges cannot exceed reconciled spend", () => {
@@ -710,6 +736,33 @@ test("the new warning and an independent shared issue may precede a cross-sample
   expect(() => admit(report)).toThrow();
 });
 
+test("a withdrawn warning needs every labeled replacement display", () => {
+  const report = proofWithExtraSamples(5);
+  const { samples } = report.languages.en.rooms[0];
+  const row = samples[0];
+  const replacements = row.expectedWithdrawals.map(({ id, ...cue }) => ({
+    ...cue,
+    replacesId: id,
+    category: "scope_creep",
+    claim: "revised",
+    critical: false,
+  }));
+  row.expected.push(...replacements);
+  expect(() => admit(report)).toThrow("Missing replacement display");
+  for (const risk of replacements) {
+    row.renders.push({
+      ...risk,
+      session: row.session,
+      id: "replacement",
+      renderedMs: 9600,
+    });
+  }
+  expect(admit(report)).toContain("capacity=5");
+  row.renders.pop();
+  expect(scoreLive(samples).issueQuality.precision).toBe(60 / 61);
+  expect(() => admit(report)).toThrow("Missing replacement display");
+});
+
 test("a private replacement requires a named original, exact trigger and viewer", () => {
   for (const change of [
     (row) => {
@@ -794,6 +847,18 @@ test("a withdrawal cannot precede its final correction turn", () => {
   expect(row.expectedWithdrawals[0].speechEndMs).toBe(9000);
   expect(row.withdrawals[0].withdrawnMs).toBe(9400);
   expect(() => admit(report)).toThrow();
+});
+
+test("a stale first display after the final correction fails even before withdrawal", () => {
+  const report = proofWithExtraSamples();
+  const { samples } = report.languages.en.rooms[0];
+  const row = samples[0];
+  const original = row.renders[0];
+  original.renderedMs = row.turns.at(-1).endMs + 0.5;
+  expect(admit(report)).toContain("capacity=5");
+  original.renderedMs = row.withdrawals[0].withdrawnMs - 50;
+  expect(scoreLive(samples).issues.p95).toBe(1400);
+  expect(() => admit(report)).toThrow("Stale display after correction");
 });
 
 test("allow source rounding and concurrent speech on another turn without moving the cue clock", () => {

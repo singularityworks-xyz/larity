@@ -173,6 +173,8 @@ function afterFinal(time, turn) {
 }
 
 function displays(row, turns, viewers, warnings, duration, audiences) {
+  // Include unmatched and recovered displays, which earn no live credit.
+  const ids = new Map();
   for (const render of row.renders) {
     const turn = turns.get(render.turnId);
     assert(
@@ -189,6 +191,11 @@ function displays(row, turns, viewers, warnings, duration, audiences) {
       "Display before final trigger or outside meeting"
     );
     const key = identity(render, turn, viewers);
+    assert(
+      !ids.has(key) || ids.get(key) === render.id,
+      "Multiple IDs for one warning"
+    );
+    ids.set(key, render.id);
     const audience = audiences.get(key);
     assert.equal(
       render.replacesId,
@@ -210,6 +217,17 @@ function displays(row, turns, viewers, warnings, duration, audiences) {
     );
     warning.active.set(render.recipient, render.renderedMs);
     warnings.set(render.id, warning);
+  }
+  // Check the labeled viewers before applying any withdrawals. A replacement
+  // may itself be withdrawn by a later correction.
+  for (const [key, audience] of audiences) {
+    if (audience.replacesId !== undefined) {
+      assert.equal(
+        warnings.get(ids.get(key))?.active.size,
+        audience.recipients.size,
+        "Missing replacement display"
+      );
+    }
   }
 }
 
@@ -234,6 +252,10 @@ function corrections(row, turns, warnings, interval) {
         turn.startMs > warning.turn.startMs &&
         edit.speechEndMs > warning.triggerTime,
       "Invalid correction source"
+    );
+    assert(
+      warning.active.get(edit.recipient) <= turn.endMs + 1,
+      "Stale display after correction"
     );
     const key = JSON.stringify([turn.id, edit.speechEndMs]);
     warning.correction ??= key;
