@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { TopicState } from "../../topic/types";
 import type { Utterance } from "../../transcript/utterances/types";
 import type { Tier2Classification } from "../types";
 import { SpeakerStateTracker } from "./tracker";
@@ -43,14 +44,7 @@ function endOfMeetingAlerts(
   const utterance = makeUtterance(sessionId, `${sessionId}:0`);
   tracker.ingest(sessionId, utterance, makeClassification());
   return tracker
-    .checkAlerts(
-      sessionId,
-      utterance,
-      makeClassification(),
-      [],
-      ["Budget review"],
-      true
-    )
+    .checkAlerts(sessionId, utterance, [], ["Budget review"], true)
     .map((alert) => alert.category);
 }
 
@@ -77,4 +71,53 @@ describe("SpeakerStateTracker session-scoped dedupe", () => {
     tracker.closeSession("s1");
     expect(endOfMeetingAlerts(tracker, "s1")).toContain("undiscussed_agenda");
   });
+});
+
+function topic(topicId: string, action: boolean): TopicState {
+  return {
+    topicId,
+    centroid: [],
+    label: topicId,
+    summary: "",
+    lastUpdated: 0,
+    utteranceCount: 5,
+    commitmentsMentioned: [],
+    constraintsMentioned: [],
+    riskFlags: [],
+    completeness: {
+      hasOwner: false,
+      hasDeadline: false,
+      hasExplicitConfirmation: false,
+      actionItems: action ? ["Assign the review"] : [],
+      hasActionItems: action,
+    },
+  };
+}
+
+test("clarity requires an actual transition away from unfinished work, including revisits", () => {
+  const tracker = new SpeakerStateTracker();
+  const topics = [
+    topic("delivery", true),
+    topic("small-talk", false),
+    topic("legal", true),
+  ];
+  const check = (topicId: string, label?: string) => {
+    const u = { ...makeUtterance("meeting", topicId), topicId };
+    const c = {
+      ...makeClassification(),
+      topicDelta: label ? { labelHint: label } : undefined,
+    };
+    tracker.ingest("meeting", u, c);
+    return tracker
+      .checkAlerts("meeting", u, topics, [], false)
+      .map((a) => a.topicId);
+  };
+  expect(check("small-talk", "Pricing")).toEqual([]);
+  expect(check("small-talk", "Reworded title")).toEqual([]);
+  expect(check("legal")).toEqual([]);
+  expect(check("delivery")).toEqual(["legal"]);
+  expect(check("legal")).toEqual(["delivery"]);
+  expect(check("delivery")).toEqual([]);
+  tracker.closeSession("meeting");
+  expect(check("small-talk")).toEqual([]);
 });

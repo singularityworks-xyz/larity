@@ -106,16 +106,6 @@ export function replayState(item) {
     ...neutral,
     topicDelta: topic ? { labelHint: "next" } : undefined,
   };
-  for (const [i, tone] of (id === "tone_warning"
-    ? ["neutral", "defensive", "aggressive"]
-    : new Array(5).fill("neutral")
-  ).entries()) {
-    tracker.ingest(
-      id,
-      { ...turn, timestamp: 1000 * i },
-      { ...classification, tone }
-    );
-  }
   const done = id !== "missing_clarity";
   const topics = [
     {
@@ -128,10 +118,24 @@ export function replayState(item) {
   ];
   const end =
     id === "undiscussed_agenda" || item.control === "undiscussed_agenda";
+  if (topic) {
+    const earlier = { ...turn, topicId: "prior", timestamp: 0 };
+    tracker.ingest(id, earlier, neutral);
+    tracker.checkAlerts(id, earlier, topics, [], false);
+  }
+  for (const [i, tone] of (id === "tone_warning"
+    ? ["neutral", "defensive", "aggressive"]
+    : new Array(5).fill("neutral")
+  ).entries()) {
+    tracker.ingest(
+      id,
+      { ...turn, timestamp: 1000 * (i + 1) },
+      { ...classification, tone }
+    );
+  }
   const result = tracker.checkAlerts(
     id,
     turn,
-    classification,
     topics,
     [id === "undiscussed_agenda" ? "Renewal" : "Delivery"],
     end

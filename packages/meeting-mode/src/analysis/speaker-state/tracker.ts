@@ -18,6 +18,7 @@ import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 export class SpeakerStateTracker {
   private readonly sessions = new Map<string, Map<string, SpeakerState>>();
   private readonly config: SpeakerStateTrackerConfig;
+  private readonly lastTopics = new Map<string, string>();
   private readonly firedAlerts = new Set<string>();
 
   constructor(config?: Partial<SpeakerStateTrackerConfig>) {
@@ -82,7 +83,6 @@ export class SpeakerStateTracker {
   checkAlerts(
     sessionId: string,
     utterance: Utterance,
-    tier2Classification: Tier2Classification,
     topics: TopicState[],
     agendaItems: string[],
     isMeetingEnd: boolean
@@ -98,13 +98,7 @@ export class SpeakerStateTracker {
       this.collectSpeakerAlerts(sessionId, state, alerts);
     }
 
-    this.collectClarityAlert(
-      sessionId,
-      tier2Classification,
-      topics,
-      utterance,
-      alerts
-    );
+    this.collectClarityAlert(sessionId, topics, utterance, alerts);
 
     if (isMeetingEnd) {
       this.collectAgendaAlert(sessionId, topics, agendaItems, alerts);
@@ -139,19 +133,29 @@ export class SpeakerStateTracker {
 
   private collectClarityAlert(
     sessionId: string,
-    tier2Classification: Tier2Classification,
     topics: TopicState[],
     utterance: Utterance,
     alerts: SpeakerStateAlert[]
   ): void {
-    const isTopicShift =
-      tier2Classification.topicDelta?.labelHint !== undefined;
-    if (!isTopicShift || topics.length < 2) {
+    // Topics are stored in creation order. A renamed or revisited topic can
+    // be anywhere in that list. Track the last known assignment in turn order.
+    const current = utterance.topicId;
+    if (!(current && topics.some((t) => t.topicId === current))) {
       return;
     }
-
-    const prevTopic = topics.at(-2);
-    if (!prevTopic) {
+    const prior = this.lastTopics.get(sessionId);
+    this.lastTopics.set(sessionId, current);
+    if (!prior || prior === current) {
+      return;
+    }
+    const prevTopic = topics.find((t) => t.topicId === prior);
+    if (
+      !(
+        prevTopic &&
+        (prevTopic.completeness.hasActionItems ||
+          prevTopic.commitmentsMentioned.length)
+      )
+    ) {
       return;
     }
     const clarityInput: ClarityCheckInput = {
@@ -229,6 +233,7 @@ export class SpeakerStateTracker {
 
   closeSession(sessionId: string): void {
     this.sessions.delete(sessionId);
+    this.lastTopics.delete(sessionId);
     for (const key of this.firedAlerts) {
       if (key === sessionId || key.startsWith(`${sessionId}:`)) {
         this.firedAlerts.delete(key);
@@ -238,6 +243,7 @@ export class SpeakerStateTracker {
 
   closeAll(): void {
     this.sessions.clear();
+    this.lastTopics.clear();
     this.firedAlerts.clear();
   }
 

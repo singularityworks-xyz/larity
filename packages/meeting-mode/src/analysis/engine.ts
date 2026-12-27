@@ -80,10 +80,7 @@ interface SessionPipelineState {
   contextPayload: PreloadedContextPayload | null;
   hydrated: boolean;
   knownClientMembers: Array<{ id: string; name: string }>;
-  lastClassified?: {
-    utterance: Utterance;
-    classification: Tier2Classification;
-  };
+  lastClassified?: Utterance;
 }
 
 export class MeetingPipelineEngine {
@@ -434,10 +431,8 @@ export class MeetingPipelineEngine {
       tier2.classification
     );
 
-    const speakerAlertsPublished = await this.publishSpeakerStateAlerts(
-      utterance,
-      tier2.classification
-    );
+    const speakerAlertsPublished =
+      await this.publishSpeakerStateAlerts(utterance);
     if (speakerAlertsPublished > 0 && queuedAtMs !== undefined) {
       recordHistogram(
         "pipeline.utterance_to_alert_ms",
@@ -567,9 +562,9 @@ export class MeetingPipelineEngine {
         state?.lastClassified &&
         !this.sessionControllers.get(sessionId)?.signal.aborted
       ) {
-        const { utterance, classification } = state.lastClassified;
+        const utterance = state.lastClassified;
         state.lastClassified = undefined;
-        await this.publishSpeakerStateAlerts(utterance, classification, true);
+        await this.publishSpeakerStateAlerts(utterance, true);
       }
     } finally {
       clearTimeout(timer);
@@ -1297,12 +1292,9 @@ export class MeetingPipelineEngine {
     }
     const session = this.sessions.get(utterance.sessionId);
     if (session) {
-      session.lastClassified = {
-        utterance,
-        classification: speakerClassification,
-      };
+      session.lastClassified = utterance;
     }
-    return this.publishSpeakerStateAlerts(utterance, speakerClassification);
+    return this.publishSpeakerStateAlerts(utterance);
   }
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {
@@ -1336,13 +1328,11 @@ export class MeetingPipelineEngine {
 
   private async publishSpeakerStateAlerts(
     utterance: Utterance,
-    tier2Classification: Tier2Classification,
     isMeetingEnd = false
   ): Promise<number> {
     const alerts = this.speakerStateTracker.checkAlerts(
       utterance.sessionId,
       utterance,
-      tier2Classification,
       this.getTopics(utterance.sessionId),
       this.getAgendaItems(utterance.sessionId),
       isMeetingEnd
