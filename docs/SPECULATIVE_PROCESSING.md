@@ -1,14 +1,8 @@
-# Speculative Processing: What Is Actually Implemented
+# Historical speculative processing experiment
 
-> **Status: OFF by default (`SPECULATIVE_ENABLED` unset).** The P3.6 go/no-go
-> rule requires a measured hit-rate from dogfooding before speculation is
-> enabled by default. See [Go/No-Go](#gono-go-decision) below.
+The live service waits for final speech before asking the model for a decision. `SPECULATIVE_ENABLED` defaults to false. With Ember, the optional path can prepare session context and prefetch an embedding. It does not launch early alert reasoning.
 
-Speculative processing fires a Tier 2 classification on STT **partials** so a
-matching final can reuse it instead of paying for a fresh LLM call. It is a
-latency/cost optimisation on top of the normal pipeline, never a requirement:
-if nothing is cached (flag off, no partials, mismatch, timeout), the final
-runs Tier 2 exactly as before.
+The sections below describe the offline comparison engine. They do not describe the current live alert path. See [conversation alerts](TIERING.md) and [release checks](LIVE_ALERT_VERIFICATION.md) for current behavior.
 
 ## Components
 

@@ -1,8 +1,9 @@
 # Larity — System Architecture & Feature Reference
 
-Welcome to the comprehensive feature and architecture reference for **Larity**. 
+Larity helps teams catch risks during conversations and keep decisions, commitments and follow-ups available after the meeting.
 
-Larity is a real-time B2B meeting intelligence platform and organizational memory engine. It acts as an active, zero-overhead meeting assistant that listens to discussions, dynamically tracks commitments and policy guardrails, detects risks and tone anomalies in real time, and persists structured insights (decisions, tasks, open questions) into a unified company-wide memory index.
+> **Live alert status**
+> This document includes historical implementation details. See the [current decision and speaker paths](TIERING.md) and [release evidence](LIVE_ALERT_VERIFICATION.md) for the active modes, English acceptance criteria and recovery behavior. Grouped delivery is opt-in.
 
 ---
 
