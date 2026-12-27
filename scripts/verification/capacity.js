@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import { encodeAudio } from "@larity/contracts/audio";
 import { prisma } from "@larity/db";
 import {
@@ -16,6 +17,7 @@ import {
   closeRecording,
   startRecovery,
 } from "../../apps/realtime/src/audio/registry";
+import { publishGroupedAlert } from "../../apps/realtime/src/events/redis/meeting-forwarding";
 import {
   startSubscriber,
   subscribeSession,
@@ -24,6 +26,8 @@ import { startServer } from "../../apps/realtime/src/server";
 import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
 
+const grouped = process.env.LIVE_ALERT_MODE === "grouped";
+const transport = grouped ? { publish: publishGroupedAlert } : redis;
 const meetings = Number(process.env.MAX_CONNECTIONS);
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
 assert(Number.isInteger(meetings) && meetings >= 1 && meetings <= 100);
@@ -79,7 +83,7 @@ async function reserve() {
     ordinal: rooms.size,
     meetingId: meeting.id,
     shared: new Array(people).fill(0),
-    publisher: new AlertPublisher({ redis, sessionId: id }),
+    publisher: new AlertPublisher({ redis: transport, sessionId: id }),
     pending: new Map(),
     users,
     sockets: [],
@@ -167,36 +171,49 @@ async function connect(room, index, url) {
     if (data.type !== "alert") {
       return;
     }
-    if (data.sessionId !== room.id) {
-      failures++;
-      return;
-    }
-    if (data.routing === "shared") {
-      if (
-        data.id !== `shared:${room.id}:${room.shared[index]++}` ||
-        data.targetUserId
-      ) {
-        failures++;
-      }
-      return;
-    }
-    const at = room.pending.get(data.id);
-    if (
-      data.routing !== "personal" ||
-      data.targetUserId !== userId ||
-      data.speaker.userId !== userId ||
-      data.id !== `personal:${room.id}:${room.received++}` ||
-      at === undefined
-    ) {
-      failures++;
-      return;
-    }
-    room.pending.delete(data.id);
-    latencies[Math.min(10_001, Math.ceil(performance.now() - at))]++;
-    deliveries++;
+    receiveAlert(data, room, index, userId, ws);
   };
   room.sockets[index] = ws;
   peers.push(ws);
+}
+function receiveAlert(data, room, index, userId, ws) {
+  if (data.sessionId !== room.id) {
+    failures++;
+    return;
+  }
+  const receipt = alertAcknowledgement(data);
+  if (grouped !== !!receipt) {
+    failures++;
+    return;
+  }
+  if (data.routing === "shared") {
+    if (
+      data.id !== `shared:${room.id}:${room.shared[index]++}` ||
+      data.targetUserId
+    ) {
+      failures++;
+    } else if (receipt) {
+      ws.send(JSON.stringify(receipt));
+    }
+    return;
+  }
+  const at = room.pending.get(data.id);
+  if (
+    data.routing !== "personal" ||
+    data.targetUserId !== userId ||
+    data.speaker.userId !== userId ||
+    data.id !== `personal:${room.id}:${room.received++}` ||
+    at === undefined
+  ) {
+    failures++;
+    return;
+  }
+  if (receipt) {
+    ws.send(JSON.stringify(receipt));
+  }
+  room.pending.delete(data.id);
+  latencies[Math.min(10_001, Math.ceil(performance.now() - at))]++;
+  deliveries++;
 }
 async function waitFor(done) {
   const deadline = performance.now() + 3000;
@@ -453,8 +470,9 @@ async function verify(active, rounds, elapsed) {
       drainMs,
       deliveries,
       failures,
-      redisToSocketP50Ms: percentile(0.5),
-      redisToSocketP95Ms: percentile(0.95),
+      transport: grouped ? "grouped-receipts" : "redis",
+      publishToPersonalSocketP50Ms: percentile(0.5),
+      publishToPersonalSocketP95Ms: percentile(0.95),
       maxLagMs: Math.ceil(maxLag),
       peakRss,
       overloadRecovered: true,
@@ -466,6 +484,9 @@ const stopRecovery = startRecovery();
 function rosterChecks() {
   const { histograms, counters } = getMetricsSnapshot();
   return {
+    receiptMs: histograms["realtime.alert_ack_ms"],
+    receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
+    receiptFailures: counters["realtime.alert_receipt_failed_total"] ?? 0,
     recordingUploadWaitMs: histograms["realtime.recording_upload_wait_ms"],
     recordingWaitMs: histograms["realtime.recording_wait_ms"],
     rosterWaitMs: histograms["realtime.roster_wait_ms"],

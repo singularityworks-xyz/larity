@@ -2,7 +2,7 @@ import { prisma } from "@larity/db/client";
 import { type Lease, recordTurn } from "@larity/db/meeting-runtime";
 import { getRedisClient, publishSystemEvent } from "@larity/db/redis";
 import type { Redis } from "ioredis";
-import { AlertPublisher } from "./alerts/publisher";
+import { AlertPublisher, type AlertPublisherConfig } from "./alerts/publisher";
 import type { Alert } from "./alerts/types";
 import { MeetingPipelineEngine } from "./analysis/engine";
 import { analysisStore } from "./analysis/live/checkpoints";
@@ -124,7 +124,15 @@ export function abandonLiveAnalysis(sessionId: string) {
   }
 }
 
-export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
+export function startMeetingModeService(
+  leaseFor: (id: string) => Lease,
+  publishGroupedAlert?: AlertPublisherConfig["redis"]["publish"]
+): void {
+  if (LIVE_ALERT_MODE === "grouped" && !publishGroupedAlert) {
+    throw new Error(
+      "Grouped alerts require an acknowledged delivery transport"
+    );
+  }
   rootLogger.info("Starting Larity Meeting Mode service...");
   validateEnv();
   assertModelPricing();
@@ -198,7 +206,11 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     }
     let pub = alertPublisherCache.get(sessionId);
     if (!pub) {
-      pub = new AlertPublisher({ redis: redisClient as Redis, sessionId });
+      const transport =
+        LIVE_ALERT_MODE === "grouped" && publishGroupedAlert
+          ? { publish: publishGroupedAlert }
+          : (redisClient as Redis);
+      pub = new AlertPublisher({ redis: transport, sessionId });
       alertPublisherCache.set(sessionId, pub);
     }
     return pub;

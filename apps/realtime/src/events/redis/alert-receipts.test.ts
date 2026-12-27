@@ -1,0 +1,229 @@
+import { beforeEach, expect, test } from "bun:test";
+import {
+  acknowledgeAlert,
+  addConnection,
+  removeConnection,
+  __test_only_reset as reset,
+} from "../../sessions/session";
+import type { RealtimeSocket } from "../../transport/types";
+import type { ReadAudience } from "./alert-audience";
+import { handleAlertChannel, publishGroupedAlert } from "./meeting-forwarding";
+
+const channel = "meeting.alert.room.shared";
+const message = JSON.stringify({
+  type: "alert",
+  id: "item",
+  grouped: true,
+  category: "policy_violation",
+  routing: "shared",
+  sessionId: "room",
+});
+const removal = JSON.stringify({ type: "alert_retracted", id: "item" });
+const host = { userId: "host", role: "HOST" as const, orgId: "org" };
+const peer = { userId: "peer", role: "PARTICIPANT" as const, orgId: "org" };
+const all: ReadAudience = async () => [host, peer];
+interface Packet {
+  deliveryId: string;
+  id: string;
+  type: string;
+}
+function acknowledge(ws: RealtimeSocket, p: Packet) {
+  acknowledgeAlert(ws, {
+    type: "alert_ack",
+    deliveryId: p.deliveryId,
+    id: p.id,
+  });
+}
+function connect(userId: string, respond = true) {
+  const events: Packet[] = [];
+  const ws: RealtimeSocket = {
+    data: {
+      userId,
+      sessionId: "room",
+      role: userId === "host" ? "host" : "participant",
+      orgId: "org",
+      connectedAt: 1,
+      lastFrameTs: 1,
+      name: "",
+    },
+    close: () => undefined,
+    send(raw) {
+      const event = JSON.parse(String(raw));
+      events.push(event);
+      if (respond) {
+        acknowledge(ws, event);
+      }
+    },
+  };
+  addConnection("room", ws);
+  return { ws, events };
+}
+beforeEach(reset);
+const send = (load = all, timeout = 10) =>
+  publishGroupedAlert(channel, message, load, timeout);
+test("every authorized viewer must confirm the exact event, separately from its withdrawal", async () => {
+  const own = connect("host"),
+    other = connect("peer");
+  expect(await send()).toBe(2);
+  expect(await send()).toBe(2);
+  expect(own.events).toHaveLength(1);
+  expect(other.events).toHaveLength(1);
+  expect(other.events[0]?.deliveryId).not.toBe(own.events[0]?.deliveryId);
+  expect(await publishGroupedAlert(channel, removal, all, 10)).toBe(2);
+  expect(own.events.map((p) => p.type)).toEqual(["alert", "alert_retracted"]);
+  expect(own.events[0]?.deliveryId).not.toBe(own.events[1]?.deliveryId);
+});
+test("an unconfirmed shared delivery retries once after reauthorization, then fails without duplicating confirmed viewers", async () => {
+  const own = connect("host"),
+    other = connect("peer", false);
+  let reads = 0;
+  await expect(
+    send(() => {
+      reads++;
+      return Promise.resolve([host, peer]);
+    })
+  ).rejects.toThrow();
+  expect(reads).toBe(2);
+  expect(own.events).toHaveLength(1);
+  expect(other.events).toHaveLength(2);
+  expect(other.events[0]?.deliveryId).not.toBe(other.events[1]?.deliveryId);
+  const replacement = connect("peer");
+  expect(await send()).toBe(2);
+  expect(replacement.events).toHaveLength(1);
+  expect(own.events).toHaveLength(1);
+});
+test("a lost first receipt can recover on one fresh offer", async () => {
+  const { ws, events } = connect("host", false);
+  ws.send = (raw) => {
+    const p = JSON.parse(String(raw));
+    events.push(p);
+    if (events.length === 2) {
+      acknowledge(ws, p);
+    }
+  };
+  expect(await send()).toBe(1);
+  expect(events).toHaveLength(2);
+});
+test("a retry never bypasses a revocation, and a receipt for another viewer, ID or attempt has no effect", async () => {
+  const own = connect("host"),
+    other = connect("peer", false);
+  let first: Packet | undefined;
+  other.ws.send = (raw) => {
+    const event: Packet = JSON.parse(String(raw));
+    other.events.push(event);
+    first ??= event;
+    acknowledge(own.ws, event);
+    acknowledge(other.ws, { ...event, id: "different" });
+    if (first !== event) {
+      acknowledge(other.ws, first);
+    }
+  };
+  await expect(send()).rejects.toThrow();
+  expect(other.events).toHaveLength(2);
+  let calls = 0;
+  other.events.length = 0;
+  await expect(
+    send(async () => (++calls === 1 ? [host, peer] : [host]))
+  ).rejects.toThrow();
+  expect(other.events).toHaveLength(1);
+});
+test("a closed or replaced socket fails its in-flight delivery immediately", async () => {
+  for (const replace of [false, true]) {
+    const { ws } = connect("host", false);
+    ws.send = (raw) => {
+      if (replace) {
+        connect("host");
+      } else {
+        removeConnection("room", "host", ws);
+      }
+      acknowledge(ws, JSON.parse(String(raw)));
+    };
+    await expect(send(all, 2000)).rejects.toThrow();
+  }
+}, 1000);
+test("absence, unavailable authority, a gated socket and a throwing socket are failed deliveries", async () => {
+  await expect(send()).rejects.toThrow();
+  const { ws, events } = connect("host");
+  await expect(
+    send(() => Promise.reject(new Error("offline")))
+  ).rejects.toThrow();
+  await expect(send(async () => [])).rejects.toThrow();
+  ws.data.membershipCheck = Symbol("paused");
+  await expect(send()).rejects.toThrow();
+  expect(events).toHaveLength(0);
+  ws.data.membershipCheck = undefined;
+  ws.send = () => {
+    throw new Error("closed");
+  };
+  await expect(send()).rejects.toThrow();
+});
+test("personal alerts remain private with no fallback to shared or other recipients", async () => {
+  const own = connect("host"),
+    other = connect("peer");
+  const privateMessage = JSON.stringify({
+    ...JSON.parse(message),
+    category: "self_contradiction",
+    routing: "personal",
+    targetUserId: "peer",
+    speaker: { type: "TEAM", userId: "peer", confidence: 1 },
+  });
+  const route = "meeting.alert.room.user.peer";
+  await expect(
+    publishGroupedAlert(channel, privateMessage, all, 10)
+  ).rejects.toThrow();
+  await expect(
+    publishGroupedAlert(route, privateMessage, async () => [host], 10)
+  ).rejects.toThrow();
+  expect(await publishGroupedAlert(route, privateMessage, all, 10)).toBe(1);
+  expect(own.events).toHaveLength(0);
+  expect(other.events).toHaveLength(1);
+});
+
+test("later recovery cannot hide a missing authorized viewer by shrinking the shared audience", async () => {
+  const own = connect("host"),
+    peerSocket = connect("peer", false);
+  await expect(send()).rejects.toThrow();
+  removeConnection("room", "peer", peerSocket.ws);
+  await expect(send()).rejects.toThrow();
+  expect(own.events).toHaveLength(1);
+  const replacement = connect("peer");
+  expect(await send()).toBe(2);
+  expect(replacement.events).toHaveLength(1);
+  expect(own.events).toHaveLength(1);
+});
+
+test("an unresolved backlog cannot suppress fresh warnings to healthy viewers", async () => {
+  const { ws, events } = connect("host");
+  ws.data.membershipCheck = Symbol("offline");
+  for (let i = 0; i < 256; i++) {
+    const body = JSON.stringify({
+      ...JSON.parse(message),
+      id: `unconfirmed-${i}`,
+    });
+    await expect(publishGroupedAlert(channel, body, all, 10)).rejects.toThrow();
+  }
+  ws.data.membershipCheck = undefined;
+  await expect(send()).resolves.toBe(1);
+  expect(events).toHaveLength(1);
+  ws.data.membershipCheck = Symbol("offline");
+  const next = JSON.stringify({ ...JSON.parse(message), id: "overflow" });
+  await expect(publishGroupedAlert(channel, next, all, 10)).rejects.toThrow();
+  ws.data.membershipCheck = undefined;
+  await expect(publishGroupedAlert(channel, next, all, 10)).rejects.toThrow();
+  expect(events).toHaveLength(2);
+  const replacement = connect("peer");
+  expect(await publishGroupedAlert(channel, next, all, 10)).toBe(2);
+  expect(replacement.events).toHaveLength(1);
+});
+
+test("legacy delivery cannot use a replaced socket after authorization", async () => {
+  const own = connect("host", false);
+  const previous = connect("peer", false);
+  let replacement: ReturnType<typeof connect> | undefined;
+  own.ws.send = () => {
+    replacement = connect("peer", false);
+  };
+  await handleAlertChannel(channel, message, all);
+  expect(previous.events).toHaveLength(0);
+  expect(replacement?.events).toHaveLength(0);
+});

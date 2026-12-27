@@ -59,6 +59,7 @@ if [[ ${1:-} == ember ]]; then
   exit
 fi
 if [[ ${1:-} == capacity ]]; then
+  export LIVE_ALERT_MODE="${LIVE_ALERT_MODE:-grouped}"
   export MAX_CONNECTIONS="${MEETINGS:-100}" LOG_LEVEL=error REALTIME_PORT=0
   export SECONDS_TO_RUN="${SECONDS_TO_RUN:-32}"
   [[ $MAX_CONNECTIONS =~ ^[1-9][0-9]{0,2}$ && $SECONDS_TO_RUN =~ ^[1-9][0-9]{0,4}$ ]]

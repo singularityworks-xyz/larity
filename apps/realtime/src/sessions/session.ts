@@ -1,4 +1,9 @@
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import { createRealtimeLogger } from "../logger";
+import {
+  closeAlertReceipts,
+  receiveAlertReceipt,
+} from "../transport/alert-receipts";
 import { type OutboundKind, sendSocketMessage } from "../transport/outbound";
 import type {
   RealtimeSocket,
@@ -25,6 +30,7 @@ export function addConnection(sessionId: string, socket: RealtimeSocket): void {
     sessions.set(sessionId, session);
   }
 
+  closeAlertReceipts(session.connections.get(userId));
   session.connections.set(userId, {
     socket,
     userId,
@@ -50,6 +56,7 @@ export function removeConnection(
       socketIdentity(currentConnection.socket) ===
         socketIdentity(closingSocket))
   ) {
+    closeAlertReceipts(currentConnection);
     session.connections.delete(userId);
   }
 
@@ -171,4 +178,23 @@ export function __test_only_reset(): void {
 
 function socketIdentity(socket: RealtimeSocket): unknown {
   return (socket as { raw?: unknown }).raw ?? socket;
+}
+
+export function acknowledgeAlert(
+  socket: RealtimeSocket,
+  payload: Record<string, unknown>
+) {
+  if (payload.type !== "alert_ack" || Object.keys(payload).length !== 3) {
+    return;
+  }
+  const { sessionId, userId } = socket.data;
+  const current = getConnection(sessionId, userId);
+  const ack = alertAcknowledgement(payload);
+  if (
+    current &&
+    ack &&
+    socketIdentity(current.socket) === socketIdentity(socket)
+  ) {
+    receiveAlertReceipt(current, ack);
+  }
 }

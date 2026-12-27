@@ -330,3 +330,45 @@ test("only committed audio is discarded on reconnect, and STT retains the origin
   });
   client.disconnect();
 });
+
+test("alert receipts follow handler acceptance and stay on the original socket", async () => {
+  installFakeSocket();
+  const client = new AudioStreamingClient({
+    wsBaseUrl: "ws://127.0.0.1:9001",
+    userId: "u1",
+  });
+  client.connect("room");
+  await Promise.resolve();
+  const id = "alert-1";
+  const packet = { type: "alert", id, deliveryId: crypto.randomUUID() };
+  const socket = sockets[0];
+  const receive = (data: object) =>
+    socket?.onmessage?.({ data: JSON.stringify(data) });
+  receive(packet);
+  expect(socket?.sent).toHaveLength(0);
+  let accept: (() => void) | undefined;
+  client.subscribe("alert", (_, confirm) => {
+    accept = confirm;
+  });
+  receive(packet);
+  expect(socket?.sent).toHaveLength(0);
+  accept?.();
+  accept?.();
+  expect(socket?.sent).toHaveLength(1);
+  expect(JSON.parse(String(socket?.sent[0]))).toEqual({
+    type: "alert_ack",
+    id,
+    deliveryId: packet.deliveryId,
+  });
+  receive({ type: "alert_retracted", id, deliveryId: crypto.randomUUID() });
+  accept?.();
+  expect(socket?.sent).toHaveLength(2);
+  receive({ type: "alert", id });
+  expect(accept).toBeUndefined();
+  receive(packet);
+  client.connect("other-room");
+  accept?.();
+  expect(socket?.sent).toHaveLength(2);
+  expect(sockets[1]?.sent).toHaveLength(0);
+  client.disconnect();
+});

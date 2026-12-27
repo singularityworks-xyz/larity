@@ -344,9 +344,10 @@ export function useMeetingLiveEvents({
             { key, text: transcript, channel, startSec, durationSec, ts },
           ]);
         },
-        alert: (data) => {
+        alert: (data, accept) => {
           if (data.type === "alert_retracted" && typeof data.id === "string") {
             retractRef.current(data.id);
+            accept?.();
             emitTo("meeting-overlay", "overlay-data", {
               type: "alert_retracted",
               payload: { id: data.id, sessionId },
@@ -362,6 +363,7 @@ export function useMeetingLiveEvents({
           });
           if (alert) {
             addAlertRef.current(alert);
+            accept?.();
             emitTo("meeting-overlay", "overlay-data", {
               type: "alert",
               payload: data,

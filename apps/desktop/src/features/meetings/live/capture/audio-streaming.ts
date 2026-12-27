@@ -1,3 +1,4 @@
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import {
   type Channel,
   decodeAudio,
@@ -50,7 +51,10 @@ export type IncomingMessageType =
   | "system_event"
   | "unknown";
 
-export type IncomingMessageHandler = (data: Record<string, unknown>) => void;
+export type IncomingMessageHandler = (
+  data: Record<string, unknown>,
+  accept?: () => void
+) => void;
 
 interface SendResult {
   dropped: boolean;
@@ -349,23 +353,29 @@ export class AudioStreamingClient {
         this.acknowledge(data.channel, data.nextSequence);
         return;
       }
-      const type = detectIncomingMessageType(data);
-      const handlers = this.messageHandlers.get(type);
-      if (handlers) {
-        for (const handler of handlers) {
-          handler(data);
-        }
-      }
-
-      const allHandlers = this.messageHandlers.get("*");
-      if (allHandlers) {
-        for (const handler of allHandlers) {
-          handler(data);
-        }
-      }
+      this.dispatch(ws, data);
     };
 
     this.socket = ws;
+  }
+
+  private dispatch(ws: WebSocket, data: Record<string, unknown>) {
+    const type = detectIncomingMessageType(data);
+    const handlers = this.messageHandlers.get(type);
+    if (handlers) {
+      const confirm =
+        type === "alert" ? this.confirmAlert(ws, data) : undefined;
+      for (const handler of handlers) {
+        handler(data, confirm);
+      }
+    }
+
+    const allHandlers = this.messageHandlers.get("*");
+    if (allHandlers) {
+      for (const handler of allHandlers) {
+        handler(data);
+      }
+    }
   }
 
   private clearReconnectTimer(): void {
@@ -415,6 +425,25 @@ export class AudioStreamingClient {
     if (userName !== undefined) {
       this.userName = userName;
     }
+  }
+
+  private confirmAlert(ws: WebSocket, data: Record<string, unknown>) {
+    const ack = alertAcknowledgement(data);
+    if (!ack) {
+      return;
+    }
+    let accepted = false;
+    return () => {
+      if (accepted || this.socket !== ws || ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      try {
+        ws.send(JSON.stringify(ack));
+        accepted = true;
+      } catch {
+        // A missing receipt triggers a fresh authorization before retry.
+      }
+    };
   }
 
   async drain(timeoutMs = 3000) {

@@ -7,7 +7,11 @@ import {
   publishVadSignal,
 } from "../events/redis/publisher";
 import { createRealtimeLogger } from "../logger";
-import { isActiveConnection, updateLastFrameTs } from "../sessions/session";
+import {
+  acknowledgeAlert,
+  isActiveConnection,
+  updateLastFrameTs,
+} from "../sessions/session";
 import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-message");
@@ -71,7 +75,8 @@ function finishAudio(
   }
 }
 
-function handleParsedVadPayload(
+function handleControlMessage(
+  ws: RealtimeSocket,
   payload: {
     type: string;
     nextSequence?: unknown;
@@ -80,11 +85,13 @@ function handleParsedVadPayload(
     ts?: number;
     clientTs?: number;
   },
-  userId: string,
-  sessionId: string,
-  ts: number,
-  role?: "host" | "participant"
+  ts: number
 ): void {
+  if (payload.type === "alert_ack") {
+    acknowledgeAlert(ws, payload);
+    return;
+  }
+  const { userId, sessionId, role } = ws.data;
   if (payload.type === "audio_end" && role === "host") {
     finishAudio(sessionId, payload.nextSequence, payload.complete);
     return;
@@ -201,13 +208,13 @@ export function onMessage(
       clientSendTs?: number;
       ts?: number;
     };
-    handleParsedVadPayload(payload, userId, sessionId, ts, role);
+    handleControlMessage(ws, payload, ts);
     return;
   }
 
   if (typeof message === "string") {
     try {
-      handleParsedVadPayload(JSON.parse(message), userId, sessionId, ts, role);
+      handleControlMessage(ws, JSON.parse(message), ts);
     } catch {
       log.warn("Received invalid text frame, ignoring");
     }

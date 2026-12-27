@@ -20,6 +20,7 @@ if (!process.env.REDIS_URL && sttEnv.REDIS_URL) {
 
 import { startRecovery, transcriptLease } from "./audio/registry";
 import { env } from "./env";
+import { publishGroupedAlert } from "./events/redis/meeting-forwarding";
 import { handleSttChannel } from "./events/redis/stt-forwarding";
 import { startSubscriber, stopSubscriber } from "./events/redis/subscriber";
 import { rootLogger } from "./logger";
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  startMeetingModeService(transcriptLease);
+  startMeetingModeService(transcriptLease, publishGroupedAlert);
   unsubscribeStt = subscribeLocalEvents((channel, message) => {
     if (channel.startsWith("meeting.stt.")) {
       handleSttChannel(channel, message);

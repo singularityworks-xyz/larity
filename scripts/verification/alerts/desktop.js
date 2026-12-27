@@ -9,7 +9,14 @@ const viewer = (userId) => ({
   height: userId === "ada" ? 360 : 480,
   dark: userId === "ada",
 });
+const accepted = [];
+const sent = new Set();
 const browser = await openRenderer([viewer("ada"), viewer("ben")], {
+  accepted(who, receipt) {
+    assert.equal(receipt.type, "alert_ack");
+    assert(sent.delete(receipt.deliveryId));
+    accepted.push([who, receipt.id]);
+  },
   verbose: process.argv.includes("--verbose"),
 });
 const common = {
@@ -48,7 +55,9 @@ const discount = {
 };
 const both = (event) => {
   for (const who of ["ada", "ben"]) {
-    browser.event(who, event);
+    const deliveryId = crypto.randomUUID();
+    sent.add(deliveryId);
+    browser.event(who, { ...event, deliveryId });
   }
 };
 try {
@@ -60,6 +69,18 @@ try {
   if (process.argv.includes("--verbose")) {
     console.log(JSON.stringify({ a, b }));
   }
+  assert.deepEqual(accepted, [
+    ["ada", "promise"],
+    ["ada", "discount"],
+    ["ben", "discount"],
+    ["ada", "discount"],
+    ["ben", "discount"],
+  ]);
+  assert.equal(
+    sent.size,
+    1,
+    "The wrong viewer cannot accept a private warning"
+  );
   assert(a.styled && b.styled, "Missing desktop stylesheet");
   assert.deepEqual(a.ids, ["discount"]);
   assert.deepEqual(b.ids, ["discount"]);
@@ -79,6 +100,12 @@ try {
   both({ type: "alert_retracted", id: "discount" });
   both(discount);
   const [speaker, teammate] = await browser.snapshot();
+  assert.equal(
+    accepted.length,
+    9,
+    "Both viewers accept a withdrawal and ignore a late duplicate"
+  );
+  assert.equal(sent.size, 1);
   assert.deepEqual(speaker.ids, ["promise"]);
   assert.deepEqual(speaker.history, ["promise"]);
   assert.deepEqual(teammate.ids, []);

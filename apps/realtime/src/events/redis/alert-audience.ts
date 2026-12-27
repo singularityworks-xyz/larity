@@ -1,8 +1,9 @@
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
 import { getConnection, getSession } from "../../sessions/session";
+import { type AlertMessage, offerAlert } from "../../transport/alert-receipts";
 import { sendSocketMessage } from "../../transport/outbound";
-import type { SessionEntry } from "../../transport/types";
+import type { SessionConnection, SessionEntry } from "../../transport/types";
 import { batchRosters } from "./read-rosters";
 
 const log = createRealtimeLogger("alert-audience");
@@ -23,8 +24,10 @@ const readAudience = batchRosters();
 const audienceTimeoutMs = 500;
 type Batch = Promise<Audience | undefined>;
 interface Room {
+  missing?: Map<string, Set<string>>;
   running?: Batch;
   stalled?: boolean;
+  untracked?: boolean;
   waiting?: Batch;
 }
 const rooms = new WeakMap<SessionEntry, Room>();
@@ -82,30 +85,28 @@ export function audience(
   return next;
 }
 
-export async function forwardAlert(
-  sessionId: string,
-  recipient: string | undefined,
-  message: string,
-  load = readAudience
-) {
-  const session = getSession(sessionId);
-  if (!session) {
-    return;
-  }
-  const targets = Array.from(session.connections.values()).filter(
+function viewers(session: SessionEntry, recipient?: string) {
+  return Array.from(session.connections.values()).filter(
     (c) => !recipient || c.userId === recipient
   );
-  if (!targets.length) {
-    return;
-  }
+}
+async function eligible(
+  session: SessionEntry,
+  sessionId: string,
+  targets: SessionConnection[],
+  load: ReadAudience
+) {
   const grants = await audience(session, sessionId, load);
+  const allowed: SessionConnection[] = [];
+  const dropped: SessionConnection[] = [];
   if (!grants) {
     incrementCounter("realtime.alert_displays_withheld_total", targets.length);
-    return;
+    return { allowed, dropped: targets, grants };
   }
   for (const connection of targets) {
     const { role, socket, userId } = connection;
     if (getConnection(sessionId, userId) !== connection) {
+      dropped.push(connection);
       continue;
     }
     const grant = grants.get(userId);
@@ -117,6 +118,128 @@ export async function forwardAlert(
       incrementCounter("realtime.alert_membership_denied_total");
       continue;
     }
-    sendSocketMessage(socket, message, "other");
+    allowed.push(connection);
   }
+  return { allowed, dropped, grants };
+}
+
+export async function forwardAlert(
+  sessionId: string,
+  recipient: string | undefined,
+  message: string,
+  load = readAudience
+) {
+  const session = getSession(sessionId);
+  if (!session) {
+    return;
+  }
+  const targets = viewers(session, recipient);
+  if (!targets.length) {
+    return;
+  }
+  const { allowed } = await eligible(session, sessionId, targets, load);
+  for (const connection of allowed) {
+    if (getConnection(sessionId, connection.userId) === connection) {
+      sendSocketMessage(connection.socket, message, "other");
+    }
+  }
+}
+
+async function offer(
+  targets: SessionConnection[],
+  message: AlertMessage,
+  timeoutMs: number,
+  missing: Set<string>
+) {
+  const results = await Promise.all(
+    targets.map((c) => offerAlert(c, message, timeoutMs))
+  );
+  for (const [i, target] of targets.entries()) {
+    if (results[i] === "accepted") {
+      missing.delete(target.userId);
+    }
+  }
+  return {
+    accepted: results.filter((r) => r === "accepted").length,
+    retry: targets.filter((_, i) => results[i] === "timeout"),
+  };
+}
+
+// A later recovery attempt must still account for a viewer who disconnected
+// without acknowledging. A roster revocation ends that obligation.
+function deliveryGroup(session: SessionEntry, key: string, grants?: Audience) {
+  const room = rooms.get(session);
+  if (!room) {
+    throw new Error("Alert session unavailable");
+  }
+  room.missing ??= new Map<string, Set<string>>();
+  const groups = room.missing;
+  let missing = groups.get(key);
+  if (!missing) {
+    // Continue to send during a prolonged outage. If an earlier failure
+    // exceeded our tracking budget we need proof from the full current roster.
+    missing = new Set<string>(room.untracked ? grants?.keys() : undefined);
+    if (groups.size < 256) {
+      groups.set(key, missing);
+    }
+  } else if (grants) {
+    for (const id of missing) {
+      if (!grants.has(id)) {
+        missing.delete(id);
+      }
+    }
+  }
+  return {
+    missing,
+    settle: () => {
+      if (!missing.size) {
+        groups.delete(key);
+      } else if (!groups.has(key)) {
+        room.untracked = true;
+      }
+    },
+  };
+}
+
+// A publish only completes after every eligible client has accepted the event.
+// Retry a missing receipt once, with a fresh grant for the same connection.
+export async function deliverGrouped(
+  sessionId: string,
+  recipient: string | undefined,
+  message: AlertMessage,
+  load: ReadAudience = readAudience,
+  timeoutMs = 225
+) {
+  const session = getSession(sessionId);
+  const targets = session && viewers(session, recipient);
+  if (!(session && targets?.length)) {
+    incrementCounter("realtime.alert_no_viewer_total");
+    throw new Error("No active alert viewer");
+  }
+  const { allowed, dropped, grants } = await eligible(
+    session,
+    sessionId,
+    targets,
+    load
+  );
+  const key = JSON.stringify([message.type, message.id, recipient]);
+  // A personal route always requires its sole addressee to acknowledge.
+  const group = recipient ? undefined : deliveryGroup(session, key, grants);
+  const missing = group?.missing ?? new Set<string>();
+  for (const target of [...allowed, ...dropped]) {
+    missing.add(target.userId);
+  }
+  const first = await offer(allowed, message, timeoutMs, missing);
+  let accepted = first.accepted;
+  if (first.retry.length) {
+    const fresh = await eligible(session, sessionId, first.retry, load);
+    accepted += (await offer(fresh.allowed, message, timeoutMs, missing))
+      .accepted;
+  }
+  group?.settle();
+  if (!accepted || missing.size) {
+    incrementCounter("realtime.alert_receipt_failed_total");
+    throw new Error("Incomplete alert delivery");
+  }
+  return accepted;
 }

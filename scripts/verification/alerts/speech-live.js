@@ -77,7 +77,7 @@ if (outage) {
 let origin = performance.now();
 const now = () => Math.round(performance.now() - origin);
 let browser, server, probe, names;
-const sockets = [];
+const sockets = new Map();
 const participants = new Map();
 const ruleIds = new Map();
 
@@ -110,7 +110,15 @@ async function setupNames(clientId) {
 async function setup() {
   await connectRedis();
   await startSubscriber();
-  startMeetingModeService(transcriptLease);
+  // The pinned reference predates client receipts and uses its Redis publisher.
+  const transport = env.REPLAY_REFERENCE
+    ? undefined
+    : (
+        await import(
+          "../../../apps/realtime/src/events/redis/meeting-forwarding"
+        )
+      ).publishGroupedAlert;
+  startMeetingModeService(transcriptLease, transport);
   subscribeLocalEvents((channel, message) => {
     if (channel.startsWith("meeting.stt.")) {
       handleSttChannel(channel, message);
@@ -169,7 +177,15 @@ async function setup() {
       sessionId,
       userId,
       disableExpiry: false,
-    }))
+    })),
+    {
+      accepted(viewer, receipt) {
+        const ws = sockets.get(viewer);
+        if (ws?.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(receipt));
+        }
+      },
+    }
   );
   probe = redis.duplicate();
   probe.on("message", (_ch, raw) => {
@@ -211,7 +227,7 @@ async function connect(session, viewer) {
   url.port = String(server.server.port);
   url.protocol = "ws:";
   const ws = new WebSocket(url);
-  sockets.push(ws);
+  sockets.set(participants.get(viewer), ws);
   ws.onmessage = (e) => receive(JSON.parse(e.data), viewer, session.sessionId);
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(
@@ -352,7 +368,9 @@ async function play(socket) {
     }
     maxLag = Math.max(maxLag, now() - at);
     assert(
-      sockets.every((viewer) => viewer.readyState === WebSocket.OPEN),
+      [...sockets.values()].every(
+        (viewer) => viewer.readyState === WebSocket.OPEN
+      ),
       "A replay viewer disconnected"
     );
     sendFrame(socket, seq, base + at, signal, blank);
@@ -482,7 +500,7 @@ let code = 1;
 try {
   code = (await run()) ? 0 : 1;
 } finally {
-  for (const socket of sockets) {
+  for (const socket of sockets.values()) {
     socket.close(1000);
   }
   probe?.disconnect();

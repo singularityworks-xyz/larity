@@ -30,3 +30,24 @@ export interface AlertGuardrail {
   scope: "organization" | "client";
   severity: "BLOCK" | "WARNING" | "INFO";
 }
+
+// Acknowledges acceptance by the client alert queue. The delivery ID belongs
+// to a single socket and attempt, and is never part of the stored finding.
+export interface AlertAcknowledgement {
+  deliveryId: string;
+  id: string;
+  type: "alert_ack";
+}
+export function alertAcknowledgement(
+  event: Record<string, unknown>
+): AlertAcknowledgement | undefined {
+  const { id, deliveryId } = event;
+  if (
+    typeof id === "string" &&
+    id &&
+    typeof deliveryId === "string" &&
+    deliveryId.length === 36
+  ) {
+    return { type: "alert_ack", id, deliveryId };
+  }
+}

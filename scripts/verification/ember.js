@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import { encodeAudio } from "@larity/contracts/audio";
 import { sleep } from "bun";
 
@@ -72,7 +73,10 @@ const { transcriptLease, closeRecording } = await import(
 );
 await connectRedis();
 await startSubscriber();
-startMeetingModeService(transcriptLease);
+const { publishGroupedAlert } = await import(
+  "../../apps/realtime/src/events/redis/meeting-forwarding"
+);
+startMeetingModeService(transcriptLease, publishGroupedAlert);
 subscribeLocalEvents((channel, msg) => {
   if (channel.startsWith("meeting.stt.")) {
     handleSttChannel(channel, msg);
@@ -169,6 +173,12 @@ socket.onmessage = (e) => {
     });
   } else if (d.type?.includes("error") || d.code) {
     report.faults.push({ at: now(), type: d.type, code: d.code });
+  }
+  if (d.type === "alert" || d.type === "alert_retracted") {
+    const receipt = alertAcknowledgement(d);
+    if (receipt) {
+      socket.send(JSON.stringify(receipt));
+    }
   }
 };
 await new Promise((resolve, reject) => {

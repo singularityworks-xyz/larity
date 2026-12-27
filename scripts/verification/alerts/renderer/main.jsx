@@ -1,3 +1,4 @@
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mapBackendUtteranceToLive } from "../../../../apps/desktop/src/features/meetings/live/mappers";
@@ -170,14 +171,18 @@ channel.onmessage = async ({ data }) => {
       const event = packet.event;
       if (event.type === "alert_retracted") {
         queue.retractAlert(event.id);
-        return;
-      }
-      if (event.type !== "alert") {
-        return;
-      }
-      const alert = mapBackendAlertToMeetingAlert(event, viewer);
-      if (alert) {
+      } else if (event.type === "alert") {
+        const alert = mapBackendAlertToMeetingAlert(event, viewer);
+        if (!alert) {
+          return;
+        }
         queue.addAlert(alert);
+      } else {
+        return;
+      }
+      const receipt = alertAcknowledgement(event);
+      if (receipt) {
+        send({ type: "accepted", viewer: viewer.userId, receipt });
       }
       break;
     }

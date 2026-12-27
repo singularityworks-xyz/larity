@@ -79,6 +79,9 @@ export async function openRenderer(viewers, options = {}) {
           if (report.type === "snapshot") {
             snapshot?.resolve(report.panels);
           }
+          if (report.type === "accepted") {
+            options.accepted?.(report.viewer, report.receipt);
+          }
           if (report.type === "display") {
             events.push(report);
           }
