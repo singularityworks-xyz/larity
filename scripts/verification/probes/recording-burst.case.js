@@ -29,11 +29,16 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 test("a synchronized two-channel flush keeps upload and commit concurrency independent", async () => {
   const upload = Promise.withResolvers();
   const db = Promise.withResolvers();
+  const saturated = Promise.withResolvers();
+  const maxUploads = process.env.VERIFY_TARGET === "1" ? 24 : 8;
   let writing = 0,
     uploading = 0,
     acks = 0;
   const send = async () => {
     uploading++;
+    if (uploading === maxUploads) {
+      saturated.resolve();
+    }
     await upload.promise;
     uploading--;
   };
@@ -57,8 +62,14 @@ test("a synchronized two-channel flush keeps upload and commit concurrency indep
       return room.flush();
     })
   );
-  await tick();
+  // Observe the first microtask separately from peak network concurrency.
+  // Hold every upload until all permitted slots are busy, even when the
+  // worker spreads the initial burst across several timer intervals.
+  await Promise.resolve();
   const atStart = uploading;
+  await saturated.promise;
+  await tick();
+  const inFlight = uploading;
   upload.resolve();
   await tick();
   const blocked = { writing, acks };
@@ -68,9 +79,9 @@ test("a synchronized two-channel flush keeps upload and commit concurrency indep
   expect([uploading, writing]).toEqual([0, 0]);
   check(
     "independent upload and database bounds",
-    { atStart, ...blocked },
-    { atStart: 8, writing: 8, acks: 0 },
-    { atStart: 24, writing: 8, acks: 0 }
+    { atStart, inFlight, ...blocked },
+    { atStart: 8, inFlight: 8, writing: 8, acks: 0 },
+    { atStart: 4, inFlight: 24, writing: 8, acks: 0 }
   );
 });
 test("a failed microphone does not release the writer while the other channel is saving", async () => {
