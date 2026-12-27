@@ -11,6 +11,7 @@ import {
 } from "../../../packages/meeting-mode/src/analysis/metrics";
 import { openRenderer } from "./browser";
 import { distribution, summarize, turnsAt } from "./soak-metrics";
+import { emberUsd } from "./usage";
 
 const seconds = Number(process.env.SOAK_SECONDS ?? 3600);
 const speed = Number(process.env.SOAK_SPEED ?? 1);
@@ -328,7 +329,7 @@ function stats(r, rows, renderer) {
     peakPending,
     violations,
     duplicates,
-    modeledUsd: (0.07 * input + 0.35 * output) / 1e6,
+    modeledUsd: emberUsd(input, output),
   };
 }
 function aggregate(rooms, renderer) {
@@ -336,7 +337,7 @@ function aggregate(rooms, renderer) {
   const sum = (k) => rooms.reduce((n, r) => n + r[k], 0);
   const input = sum("input"),
     output = sum("output");
-  const estimatedUsd = (0.07 * input + 0.35 * output) / 1e6;
+  const estimatedUsd = emberUsd(input, output);
   return {
     ...summarize(all),
     starts: sum("starts"),
