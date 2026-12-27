@@ -345,7 +345,11 @@ export class SummaryWorker extends BaseWorker<
   ) {
     const WINDOW_SIZE_SEC = 15 * 60;
     const OVERLAP_SEC = 2 * 60;
-    const { commitments, revisions } = await getSessionLedger(orgId, sessionId);
+    const { commitments, revisions } = await getSessionLedger(
+      orgId,
+      sessionId,
+      revision
+    );
     const current = applyClaimRevisions(utterances, revisions);
     if (current.unmatched.length) {
       this.log.warn(

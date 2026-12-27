@@ -14,6 +14,7 @@ import {
 
 import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/checkpoints";
 import { verifyReview } from "./alerts/review";
+import { verifySealed } from "./alerts/sealed";
 
 const url = new URL(process.env.DATABASE_URL);
 strictEqual(url.hostname, "127.0.0.1");
@@ -153,6 +154,11 @@ try {
   deepStrictEqual((await read(second))[0].analysis, { ...done, version: 1 });
   await rejects(recordTurn(first, { ...turn, revision: 3 }), /lease lost/);
   await verifyReview(second, sessionId);
+  await recordTurn(
+    second,
+    { ...turn, turnId: "pending-review", text: "Synthetic disclosure" },
+    true
+  );
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);
   const { endedAt, deleteBy } = await runtime();
@@ -228,6 +234,17 @@ try {
   ]) {
     const row = await prisma.meetingRuntime.update({ where, data: { state } });
     strictEqual(row.state, state);
+    if (
+      state === "PROCESSING" &&
+      (await prisma.meetingStage.count({ where })) === 3
+    ) {
+      await verifySealed({
+        ...scope,
+        clientId: client.id,
+        sessionId,
+        revision: 1,
+      });
+    }
   }
   await rejects(
     prisma.meetingRuntime.update({ where, data: { state: "PROCESSING" } })

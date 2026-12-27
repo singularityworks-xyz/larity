@@ -1,9 +1,14 @@
 import { prisma } from "@larity/db/client";
-import { type ClaimRevision, unpackEmbeddingFromBase64 } from "meeting-mode";
+import {
+  type ClaimRevision,
+  settleSealedMeeting,
+  unpackEmbeddingFromBase64,
+} from "meeting-mode";
 
 export interface RedisCommitment {
   embedding?: number[];
   embeddingBase64?: string;
+  extractedData?: unknown;
   id: string;
   normalizedStatement?: string;
   speaker: {
@@ -20,30 +25,69 @@ export interface RedisCommitment {
   utteranceId: string;
 }
 
+export function projectLedger(
+  commitments: RedisCommitment[],
+  revisions: ClaimRevision[]
+) {
+  const latest = new Map(
+    revisions.map((revision) => [revision.utteranceId, revision])
+  );
+  return {
+    revisions: Array.from(latest.values()),
+    commitments: commitments.flatMap((item) => {
+      const edit = latest.get(item.utteranceId);
+      if (!edit) {
+        return [item];
+      }
+      if (!edit.remaining.trim()) {
+        return [];
+      }
+      const {
+        embedding: _vector,
+        embeddingBase64: _packed,
+        normalizedStatement: _text,
+        extractedData: _facts,
+        ...source
+      } = item;
+      return [{ ...source, statement: edit.remaining }];
+    }),
+  };
+}
+
 export async function getSessionLedger(
   orgId: string,
-  sessionId: string
+  sessionId: string,
+  revision: number
 ): Promise<{ commitments: RedisCommitment[]; revisions: ClaimRevision[] }> {
-  const { manifest } = await prisma.meetingRuntime.findFirstOrThrow({
-    where: { sessionId, meeting: { client: { orgId } } },
-    select: { manifest: true },
-  });
-  if (
-    !manifest ||
-    typeof manifest !== "object" ||
-    !("commitments" in manifest) ||
-    !Array.isArray(manifest.commitments)
-  ) {
-    return { commitments: [], revisions: [] };
-  }
-  const revisions =
-    "revisions" in manifest && Array.isArray(manifest.revisions)
-      ? manifest.revisions
+  const { manifest, meetingId, meeting } =
+    await prisma.meetingRuntime.findFirstOrThrow({
+      where: { sessionId, meeting: { client: { orgId } } },
+      select: {
+        manifest: true,
+        meetingId: true,
+        meeting: { select: { clientId: true } },
+      },
+    });
+  const ledger = manifest && typeof manifest === "object" ? manifest : {};
+  const commitments =
+    "commitments" in ledger && Array.isArray(ledger.commitments)
+      ? (ledger.commitments as unknown as RedisCommitment[])
       : [];
-  return {
-    commitments: manifest.commitments as unknown as RedisCommitment[],
-    revisions: revisions as unknown as ClaimRevision[],
-  };
+  const revisions =
+    "revisions" in ledger && Array.isArray(ledger.revisions)
+      ? (ledger.revisions as unknown as ClaimRevision[])
+      : [];
+  if (process.env.LIVE_ALERT_MODE !== "grouped") {
+    return { commitments, revisions };
+  }
+  const review = await settleSealedMeeting({
+    orgId,
+    sessionId,
+    meetingId,
+    clientId: meeting.clientId,
+    revision,
+  });
+  return projectLedger(commitments, [...revisions, ...review.revisions]);
 }
 
 export function getCommitmentEmbedding(commitment: RedisCommitment): number[] {

@@ -375,6 +375,90 @@ export interface TurnCheckpoint {
   state: "deferred" | "filtered" | "complete" | "recovered" | "unresolved";
 }
 
+export interface SummaryScope extends Scope {
+  clientId: string;
+  revision: number;
+  sessionId: string;
+}
+
+// After sealing, only the unfinished summary of this exact revision can
+// complete an outstanding decision. Never reopen a terminal live result.
+export async function saveReviewAnalysis(
+  scope: SummaryScope,
+  turnId: string,
+  expectedAttempt: number,
+  checkpoint: TurnCheckpoint
+) {
+  if (
+    (checkpoint.state !== "recovered" && checkpoint.state !== "unresolved") ||
+    !Number.isSafeInteger(expectedAttempt) ||
+    expectedAttempt < 0 ||
+    !Number.isSafeInteger(checkpoint.attempt) ||
+    checkpoint.attempt <= expectedAttempt
+  ) {
+    throw new Error("Invalid review checkpoint");
+  }
+  const snapshot = JSON.stringify({ ...checkpoint, version: 1 });
+  const changed = await prisma.$executeRaw`WITH active AS (
+    SELECT r."meetingId" FROM meeting_runtimes r
+      JOIN meeting_stages s ON s."meetingId"=r."meetingId" AND s.revision=r.revision
+      JOIN meetings m ON m.id=r."meetingId"
+    WHERE ${scoped(scope)} AND m."clientId"=${scope.clientId}
+      AND r."sessionId"=${scope.sessionId} AND r.state='PROCESSING'
+      AND r.revision=${scope.revision} AND s.stage='SUMMARY'
+      AND s.result IS NULL AND s."finishedAt" IS NULL FOR SHARE OF r,s
+  )
+  UPDATE canonical_turns t SET analysis=${snapshot}::jsonb
+  FROM active r WHERE t."meetingId"=r."meetingId"
+    AND t."turnId"=${turnId} AND t.revision=1
+    AND (t.analysis=${snapshot}::jsonb OR (
+      t.analysis->>'state' IN ('pending','deferred')
+      AND (t.analysis->>'attempt')::integer = ${expectedAttempt}
+    ))`;
+  return changed === 1;
+}
+
+const analysisFields = {
+  turnId: true,
+  channel: true,
+  offsetSamples: true,
+  lengthSamples: true,
+  text: true,
+  speaker: true,
+  analysis: true,
+} as const;
+
+export function readReviewAnalysis(
+  { orgId, clientId, meetingId, sessionId, revision }: SummaryScope,
+  after?: string
+) {
+  return prisma.canonicalTurn.findMany({
+    where: {
+      meetingId,
+      revision: 1,
+      turnId: after === undefined ? undefined : { gt: after },
+      analysis: { not: Prisma.DbNull },
+      runtime: {
+        sessionId,
+        revision,
+        state: "PROCESSING",
+        meeting: { clientId, client: { orgId } },
+        stages: {
+          some: {
+            revision,
+            stage: "SUMMARY",
+            finishedAt: null,
+            result: { equals: Prisma.DbNull },
+          },
+        },
+      },
+    },
+    select: analysisFields,
+    orderBy: { turnId: "asc" },
+    take: 128,
+  });
+}
+
 // Serialize with owner handoff and seal. The original speech owns the job,
 // even if diarization later appends a corrected speaker revision.
 export async function saveTurnAnalysis(
@@ -430,15 +514,7 @@ export function readTurnAnalysis(
       },
       orderBy: { turnId: "asc" },
       take: 128,
-      select: {
-        turnId: true,
-        channel: true,
-        offsetSamples: true,
-        lengthSamples: true,
-        text: true,
-        speaker: true,
-        analysis: true,
-      },
+      select: analysisFields,
     });
   });
 }

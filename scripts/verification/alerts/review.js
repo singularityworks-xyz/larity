@@ -33,7 +33,16 @@ export async function verifyReview(lease, sessionId) {
       channel: 0,
       offsetSamples: 512,
       lengthSamples: 512,
-      speaker: { userId: owner, type: "TEAM", confidence: 1 },
+      speaker: {
+        userId: owner,
+        type: "TEAM",
+        confidence: 1,
+        speakerId: "ada",
+        name: "Owner",
+        diarizationIndices: [0],
+        speechTimestamp: 2345,
+        isCurrentUser: true,
+      },
     },
     true
   );
