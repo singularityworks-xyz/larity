@@ -1,4 +1,4 @@
-export type Deferral = "closed" | "overflow" | "expired";
+export type Deferral = "closed" | "overflow" | "expired" | "preempted";
 
 interface JobOptions {
   deadline?: number;
@@ -131,10 +131,23 @@ export class LiveEvaluationScheduler {
     };
     Promise.resolve()
       .then(() => {
-        if (this.sessions.get(sessionId) === queue) {
-          return job.run(release);
+        if (this.sessions.get(sessionId) !== queue) {
+          job.onDeferred?.("closed");
+          return;
         }
-        job.onDeferred?.("closed");
+        // The entire burst can arrive between reserving and starting a slot.
+        // Yield ordinary, recoverable work before dispatch, never in flight.
+        if (
+          job.deadline !== undefined &&
+          !job.priority &&
+          job.onDeferred &&
+          queue.pending.some((item) => item.priority)
+        ) {
+          job.onDeferred("preempted");
+          release();
+          return;
+        }
+        return job.run(release);
       })
       .catch(() => undefined)
       .finally(() => {

@@ -151,3 +151,59 @@ test("protects urgent speech, preserves arrival order, and gives explicit correc
   await scheduler.waitForIdle("room");
   expect(ran).toEqual([0, 3, 5]);
 });
+
+function liveBurst() {
+  const scheduler = new LiveEvaluationScheduler(2, 2);
+  const waiting = Promise.withResolvers<void>();
+  const started: number[] = [];
+  const deferred: string[] = [];
+  const add = (id: number, priority?: "risk" | "correction") =>
+    scheduler.enqueue(
+      "burst",
+      async () => {
+        started.push(id);
+        await waiting.promise;
+      },
+      {
+        deadline: performance.now() + (priority ? 1000 : 500),
+        priority,
+        onDeferred: (reason) => deferred.push(`${id}:${reason}`),
+      }
+    );
+  const finish = async () => {
+    waiting.resolve();
+    await scheduler.waitForIdle("burst");
+  };
+  return { add, started, deferred, finish };
+}
+
+test("a five-turn burst gives an unstarted slot to urgent speech before both slots block", async () => {
+  const burst = liveBurst();
+  for (let i = 0; i < 5; i++) {
+    expect(burst.add(i, i === 4 ? "risk" : undefined)).toBe(true);
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const active = [...burst.started];
+  await burst.finish();
+  expect(active).toEqual([3, 4]);
+  expect(burst.deferred.toSorted()).toEqual([
+    "0:preempted",
+    "1:preempted",
+    "2:overflow",
+  ]);
+  expect(burst.started).toEqual(active);
+});
+
+test("a later urgent job cannot cancel a running request or reverse two protected turns", async () => {
+  const burst = liveBurst();
+  expect(burst.add(0)).toBe(true);
+  await Promise.resolve();
+  expect(burst.add(1, "risk")).toBe(true);
+  expect(burst.add(2, "correction")).toBe(true);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const active = [...burst.started];
+  await burst.finish();
+  expect(active).toEqual([0, 1]);
+  expect(burst.deferred).toEqual([]);
+  expect(burst.started).toEqual([0, 1, 2]);
+});
