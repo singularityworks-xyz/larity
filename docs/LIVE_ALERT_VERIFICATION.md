@@ -31,3 +31,55 @@ Run `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/revisions.js --live` 
 With Chrome installed, run `bun scripts/verification/alerts/desktop.js` or set `CHROME_BIN` to a compatible Chromium executable. The test builds an isolated page with the production React overlay, alert mapper, queue, card and styles. Its temporary browser profile and assets are removed on exit. It checks speaker and teammate views at 320 and 376 pixels wide, scope, priority, expansion, withdrawal, duplicate events, history and mute. These checks exercise a Chromium renderer. The OS capture path and native Tauri WebView require separate device measurements.
 
 A server event marked `grouped` enables the expandable list for that meeting. The backend emits this marker in grouped mode. Personal warnings require a matching user ID and team speaker, in the same session, before entering the list or history. The renderer measures individual cards after a paint opportunity. Hidden or clipped siblings earn no display credit until they become visible.
+
+## Real speech replay
+
+Use a private temporary directory with restrictive permissions. The live harness sends audio to Deepgram, context to Meta and text for embeddings to Google. It also writes text and provider diagnostics to stdout. Use only approved material, review provider retention, and remove the private inputs, browser profiles and logs after saving redacted measurements. Export `DEEPGRAM_API_KEY`, `META_API_KEY`, and `GEMINI_API_KEY` from the secret store. These runs are billable. Install the workspace dependencies, generate Prisma, and start the local Docker engine. No remote database is needed.
+
+For the reviewed ten-clip complex speech fixture, use the identical private HTML file in each arm. The reference runner archives the pinned Git revision into a temporary directory and adds counters for the same viewers. It keeps its original multilingual Deepgram setting. The grouped candidate uses English. This comparison measures the whole configuration change. To isolate changes in reasoning, repeat with the same language in both arms. Run one warm-up followed by at least five interleaved pairs, record machine load, and keep failures in the denominator.
+
+```sh
+umask 077
+private=$(mktemp -d)
+export REPLAY_REFERENCE=$(git rev-parse HEAD)
+for i in warmup 1 2 3 4 5; do
+  bash scripts/verification/services.sh alert-reference "$CLIPS" >"$private/reference-$i.log" 2>&1
+  LIVE_ALERT_MODE=grouped DEEPGRAM_STREAM_LANGUAGE=en bash scripts/verification/services.sh alert-audio "$CLIPS" >"$private/grouped-$i.log" 2>&1
+done
+bun scripts/verification/alerts/speech-report.js "$private"/reference-[1-5].log
+bun scripts/verification/alerts/speech-report.js "$private"/grouped-[1-5].log
+```
+
+The scorer uses the last active ten-millisecond window above −40 dBFS in each clip as a proxy for the last word. It measures the first visible paint in Chromium. Read the strict rule-aware result and the category-only comparison separately. Delayed or recovered misses, alerts before the clip ends, wrong audiences, absent render times and unaccounted turns cannot earn full credit. A nonzero exit means at least one check failed.
+
+For a longer meeting, freeze expected claims, controls, time windows and recipients before testing. Supply approved mono 16 kHz signed little-endian PCM and its SHA-256 digest. The harness plays it in real time on the remote channel, sends silence on the microphone, opens two viewers and does not seed sales policies. Run both commands with identical inputs. Afterward, inspect the source of each alert and the speech around each missed claim privately. Time proximity alone cannot establish a match.
+
+```sh
+bash scripts/verification/services.sh alert-reference-meeting "$PCM" "$SHA256" >"$private/previous.log" 2>&1
+LIVE_ALERT_MODE=grouped DEEPGRAM_STREAM_LANGUAGE=en bash scripts/verification/services.sh alert-meeting "$PCM" "$SHA256" >"$private/current.log" 2>&1
+bun scripts/verification/alerts/meeting-report.js "$private/previous.log"
+bun scripts/verification/alerts/meeting-report.js "$private/current.log"
+```
+
+Source and display positions are relative to playback after removing the leading silence. Cite both the last meaningful word and the provider's final segment endpoint if the speaker continues talking. Count one issue across multiple viewers, then report display performance per recipient. The report omits transcript text, model-generated prose, user IDs and credentials. The meeting is a development case once used for tuning.
+
+## Recovery and capacity checks
+
+- Run `bash scripts/verification/services.sh` against disposable local services to exercise lease loss, replay, durable writes, rollback, revoked membership, corrections after closure, immutable manifests and cleanup.
+- Run `LIVE_ALERT_MODE=grouped bun scripts/verification/alerts/soak.js --render` for the wall-clock simulation. It ramps through 1, 10, 25 and 50 rooms before holding 100 for an hour and overloading at 110. One room has a forced restart. Another has sustained slow decisions. The browser sees the first two rooms. The others measure publication. The input clock begins at final transcript submission. The test uses simulated providers and storage. Keep all stage records and require the final completion event.
+- Run `MEETINGS=100 SECONDS_TO_RUN=14400 bash scripts/verification/services.sh capacity` for the separate four-hour transport exercise. It uses real sockets, recording, PostgreSQL, Redis and S3-compatible local storage with stub speech. It writes about 92 GB of logical audio. Use adequate free space. Only use `COMPRESSED_FIXTURE=1` on a compression-enabled volume after calibrating a short run. The watchdog stops the fixture at a 16 GiB free-space floor.
+- Run `bun scripts/verification/alerts/usage.js "$LIMITS_JSON"` before a provider load test. Supply project-specific limits, language, expected request rates including retries and token counts. Quotas must include other workloads and simultaneous bursts. A successful estimate is a planning check. Obtain a test budget and verify billing independently.
+
+Track transcription, decision, classifier, embeddings, retries, recovery and infrastructure separately. Exclude duplicate line items from the total. The estimates use [Deepgram list prices](https://deepgram.com/pricing) and [Meta token prices](https://dev.meta.ai/docs/pricing-rate-limits). Rates, cache discounts, timed-out usage and final invoices may differ. Missing costs stay unknown.
+
+## Release and rollback
+
+Keep admission paused until the English provider-backed evidence passes. `baseline` is the default. `shadow` suppresses delivery and is restricted to nonproduction tests. For a candidate set `LIVE_ALERT_MODE=grouped`, `LIVE_AI_PROVIDER=meta` and `DEEPGRAM_STREAM_LANGUAGE=en`. [The deployment profile](../infra/alert-settings.js) pins the other tested settings. The release ID covers these settings, all three application image digests, the edge image and the proxy configuration. Keep stable image digests, secret versions, configuration and signed evidence for rollback.
+
+1. Verify the [independent approval and admission requirements](../infra/admission.js). Use an approved detached signature and a private evidence archive matching the reported hash. Check the target region, restore, platform builds, billing, quota and blinded holdout. Use the same label digest for the adaptive comparison and candidate. Supply room-relative speech and display times in milliseconds and a common clock for each room's start and end.
+2. The [evidence validator](../infra/alert-evidence.js) requires 100 distinct simultaneous provider-backed rooms, 1,500 connected users, at least 60 minutes of overlap, early and late samples, all categories, guardrails and withdrawals. Score every room and the aggregate. Require median ≤1,500 ms, p95 <2,000 ms, critical recall ≥99%, overall recall ≥97% and precision ≥98%. Fail on bad withdrawals, duplicates, leaks, incorrect audiences, missing timestamps or missing accounting. Report actual costs. Never sign the synthetic fixtures.
+3. Pause admission with the SQL printed by `bun infra/admission.js pause` against the intended database. Verify capacity is zero, then wait for live sessions, draining recordings, sealed work and processing jobs to finish. Use the reviewed cluster, namespace and database with `bash infra/rollout.sh`. Verify health and match `bun infra/admission.js id` to the approved release. Apply SQL from `bun infra/admission.js "$REPORT" "$ARCHIVE"` only after successful verification. Progress through 5, 10, 25, 50 and 100 with a fresh review at each step.
+4. Monitor speech-to-paint percentiles per room, classifier degradation, provider rate limits, queue age, recovered and unresolved counts, guardrail omissions, analysis write failures, memory, recording gaps and actual spend. Investigate every unresolved decision. A prompt delivery to the wrong person, lost work, a failed gate or an overdue job stops expansion. Pause new admission immediately. For a privacy incident, also stop the affected delivery path and follow the incident process.
+5. Drain the affected release as above, restore the previous approved image and secret versions, select `LIVE_ALERT_MODE=baseline` and repeat the rollout. Preserve the additive database schema and existing checkpoints. Confirm health, the stable release ID and the original evidence policy before resuming at five rooms. Verify remaining work, withdrawals, queue age and costs before expanding again.
+
+The disposable database rehearsal checks admission changes, stale hashes, mixed-release rejection and rollback. It cannot certify a live cluster rollout, native displays or regional failover.
