@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountId } from "../../../lib/user-id";
 
 export const ImportantPointCategory = z.enum([
   "COMMITMENT",
@@ -18,7 +19,7 @@ export const createImportantPointSchema = z.object({
   clientId: z.uuid("Invalid client ID"),
   content: z.string().min(1, "Content is required").max(5000),
   meetingId: z.uuid("Invalid meeting ID").optional(),
-  speakerId: z.uuid("Invalid user ID").optional(),
+  speakerId: accountId.optional(),
   category: ImportantPointCategory.default("INSIGHT"),
   transcriptEvidence: z.string().max(10_000).optional(),
 });
@@ -27,7 +28,7 @@ export const importantPointQuerySchema = z
   .object({
     clientId: z.uuid().optional(),
     meetingId: z.uuid().optional(),
-    speakerId: z.uuid().optional(),
+    speakerId: accountId.optional(),
     category: ImportantPointCategory.optional(),
   })
   .optional();

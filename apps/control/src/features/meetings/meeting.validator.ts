@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationSchema } from "../../lib/pagination";
+import { accountId } from "../../lib/user-id";
 
 export const MeetingStatus = z.enum([
   "SCHEDULED",
@@ -65,7 +66,7 @@ export const meetingExtractionSchema = z.object({
       z.object({
         title: z.string().min(1).max(255),
         description: z.string().optional(),
-        assigneeId: z.uuid().optional(),
+        assigneeId: accountId.optional(),
         dueAt: z.coerce.date().optional(),
         priority: z
           .enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"])
@@ -78,7 +79,7 @@ export const meetingExtractionSchema = z.object({
       z.object({
         question: z.string().min(1).max(2000),
         context: z.string().optional(),
-        assigneeId: z.uuid().optional(),
+        assigneeId: accountId.optional(),
         dueAt: z.coerce.date().optional(),
       })
     )
@@ -97,7 +98,7 @@ export const meetingExtractionSchema = z.object({
             "OPPORTUNITY",
           ])
           .default("INSIGHT"),
-        speakerId: z.uuid().optional(),
+        speakerId: accountId.optional(),
         transcriptEvidence: z.string().optional(),
       })
     )

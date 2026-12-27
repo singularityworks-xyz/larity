@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationSchema } from "../../../lib/pagination";
+import { accountId } from "../../../lib/user-id";
 
 export const TaskStatus = z.enum([
   "OPEN",
@@ -26,8 +27,8 @@ export const createTaskSchema = z.object({
   description: z.string().max(5000).optional(),
   meetingId: z.uuid("Invalid meeting ID").optional(),
   decisionId: z.uuid("Invalid decision ID").optional(),
-  assigneeId: z.uuid("Invalid assignee ID").optional(),
-  creatorId: z.uuid("Invalid creator ID").optional(),
+  assigneeId: accountId.optional(),
+  creatorId: accountId.optional(),
   status: TaskStatus.default("OPEN"),
   priority: TaskPriority.default("MEDIUM"),
   dueAt: z.coerce.date().optional(),
@@ -41,7 +42,7 @@ export const updateTaskSchema = z.object({
   priority: TaskPriority.optional(),
   dueAt: z.coerce.date().optional().nullable(),
   completedAt: z.coerce.date().optional().nullable(),
-  assigneeId: z.uuid().optional().nullable(),
+  assigneeId: accountId.optional().nullable(),
   decisionId: z.uuid().optional().nullable(),
   externalRef: z.string().max(255).optional().nullable(),
 });
@@ -51,7 +52,7 @@ export const taskQuerySchema = z
     clientId: z.uuid().optional(),
     status: TaskStatus.optional(),
     priority: TaskPriority.optional(),
-    assigneeId: z.uuid().optional(),
+    assigneeId: accountId.optional(),
     meetingId: z.uuid().optional(),
     decisionId: z.uuid().optional(),
     dueBefore: z.coerce.date().optional(),

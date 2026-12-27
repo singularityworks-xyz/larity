@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountId } from "../../../lib/user-id";
 
 export const MeetingParticipantRole = z.enum([
   "HOST",
@@ -6,11 +7,6 @@ export const MeetingParticipantRole = z.enum([
   "OBSERVER",
 ]);
 export type MeetingParticipantRole = z.infer<typeof MeetingParticipantRole>;
-
-const betterAuthId = z
-  .string()
-  .length(32, "Invalid user ID")
-  .regex(/^[a-zA-Z0-9]+$/, "Invalid user ID");
 
 export const meetingParticipantIdSchema = z.object({
   id: z.uuid("Invalid meeting participant ID"),
@@ -22,7 +18,7 @@ export const meetingParticipantParamsSchema = z.object({
 
 export const createMeetingParticipantBaseSchema = z.object({
   meetingId: z.uuid("Invalid meeting ID"),
-  userId: betterAuthId.optional(),
+  userId: accountId.optional(),
   externalName: z.string().trim().min(1).max(255).optional(),
   externalEmail: z.email().optional(),
   role: MeetingParticipantRole.default("PARTICIPANT"),
@@ -52,7 +48,7 @@ export const updateMeetingParticipantSchema = z.object({
 export const meetingParticipantQuerySchema = z
   .object({
     meetingId: z.uuid().optional(),
-    userId: betterAuthId.optional(),
+    userId: accountId.optional(),
     role: MeetingParticipantRole.optional(),
   })
   .optional();
