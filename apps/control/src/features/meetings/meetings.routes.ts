@@ -451,7 +451,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/speaker-mappings",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
+      }
       try {
         const deepgramIndex = body.deepgramIndex ?? body.index;
         if (!deepgramIndex) {
@@ -464,7 +468,8 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
         const result = await MeetingService.confirmSpeakerMapping(
           params.id,
           deepgramIndex,
-          body.clientMemberId
+          body.clientMemberId,
+          user.id
         );
         return { success: true, data: result };
       } catch (e: unknown) {

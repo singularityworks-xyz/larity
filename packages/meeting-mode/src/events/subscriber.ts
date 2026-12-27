@@ -1,4 +1,4 @@
-import { prisma } from "@larity/db/client";
+import { remoteIndex } from "@larity/contracts/speakers";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { TTL } from "@larity/db/redis/ttl";
@@ -12,7 +12,8 @@ import { SPECULATIVE_ENABLED } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { SpeakerIdentifier } from "../transcript/speakers/identifier";
 import type { SpeakerManager } from "../transcript/speakers/manager";
-import type { SpeakerMapping, VadSignal } from "../transcript/speakers/types";
+import { currentMappings, saveRole } from "../transcript/speakers/mappings";
+import type { VadSignal } from "../transcript/speakers/types";
 import type { UtteranceFinalizer } from "../transcript/utterances/finalizer";
 import {
   extractSessionId,
@@ -32,79 +33,70 @@ let constraintManagerRef: ConstraintManager | null = null;
 let pipelineEngineRef: MeetingPipelineEngine | null = null;
 let _redisClientRef: Redis | null = null;
 
-async function loadIdentifierFromDb(
-  client: Redis,
-  sessionId: string,
-  identifier: SpeakerIdentifier
-): Promise<void> {
-  const meetingId = await client.hget(
-    redisKeys.meetingSession(sessionId),
-    "meetingId"
-  );
-  if (!meetingId) {
-    return;
-  }
-  const meeting = await prisma.meeting.findUnique({
-    where: { id: meetingId },
-    select: { speakerMappings: true },
-  });
-  if (meeting?.speakerMappings) {
-    const mappingsObj = meeting.speakerMappings as unknown as Record<
-      string,
-      SpeakerMapping
-    >;
-    const map = new Map<number, SpeakerMapping>();
-    for (const [idxStr, mapping] of Object.entries(mappingsObj)) {
-      map.set(Number(idxStr), mapping);
-    }
-    identifier.hydrate(map);
-    log.info(
-      { sessionId, meetingId, count: map.size },
-      "Hydrated SpeakerIdentifier from DB"
-    );
-  }
-}
+// A join and its first audio frame may race. Share one restore and
+// discard it if the session closed or the identifier was replaced.
+const restored = new WeakMap<SpeakerIdentifier, Promise<void>>();
 
 async function getHydratedIdentifier(
   sessionId: string
 ): Promise<SpeakerIdentifier | null> {
-  if (!speakerManagerRef) {
+  const manager = speakerManagerRef;
+  if (!manager) {
     return null;
   }
-  const existing = speakerManagerRef.getIdentifierIfExists(sessionId);
-  if (existing) {
-    return existing;
-  }
-
-  const identifier = speakerManagerRef.getIdentifier(sessionId);
-  try {
-    const client = _redisClientRef ?? redis;
-    if (client) {
-      const stateKey = redisKeys.meetingSessionState(sessionId);
-      const rawState = await client.get(stateKey);
-      if (rawState) {
-        const stateObj = JSON.parse(rawState) as Record<string, SpeakerMapping>;
-        const map = new Map<number, SpeakerMapping>();
-        for (const [idxStr, mapping] of Object.entries(stateObj)) {
-          map.set(Number(idxStr), mapping);
+  const identifier =
+    manager.getIdentifierIfExists(sessionId) ??
+    manager.getIdentifier(sessionId);
+  let pending = restored.get(identifier);
+  if (!pending) {
+    pending = currentMappings(sessionId)
+      .then((mappings) => {
+        if (mappings.size) {
+          identifier.hydrate(mappings);
         }
-        identifier.hydrate(map);
-        log.info(
-          { sessionId, count: map.size },
-          "Hydrated SpeakerIdentifier from Redis session state"
-        );
-        return identifier;
-      }
-
-      await loadIdentifierFromDb(client, sessionId, identifier);
-    }
-  } catch (err) {
-    log.error(
-      { err, sessionId },
-      "Failed to hydrate SpeakerIdentifier from DB"
-    );
+      })
+      .catch((error) => {
+        restored.delete(identifier);
+        log.warn({ err: error, sessionId }, "Could not restore speaker names");
+      });
+    restored.set(identifier, pending);
   }
-  return identifier;
+  await pending;
+  return manager === speakerManagerRef &&
+    manager.getIdentifierIfExists(sessionId) === identifier
+    ? identifier
+    : null;
+}
+
+export async function refreshConfirmedSpeaker(
+  sessionId: string,
+  indexText: string
+) {
+  const index = remoteIndex(indexText);
+  if (index === null || !speakerManagerRef?.getIdentifierIfExists(sessionId)) {
+    return;
+  }
+  const identifier = await getHydratedIdentifier(sessionId);
+  if (!identifier) {
+    return;
+  }
+  const mapping = (await currentMappings(sessionId)).get(index);
+  if (
+    !mapping?.clientMemberId ||
+    speakerManagerRef?.getIdentifierIfExists(sessionId) !== identifier
+  ) {
+    return;
+  }
+  const existing = identifier.getAllMappings().get(index);
+  if (existing?.speaker.type === "TEAM" || existing?.speaker.userId) {
+    return;
+  }
+  identifier.hydrate(new Map([[index, mapping]]));
+  await finalizerRef?.processRetroactiveIdentification(
+    sessionId,
+    index,
+    mapping.speaker
+  );
 }
 
 export function dispatchSpeculativePartial(
@@ -354,33 +346,8 @@ async function handleParticipantRoleChange(
         );
       }
 
-      try {
-        const client = _redisClientRef ?? redis;
-        if (client) {
-          const meetingId = await client.hget(
-            redisKeys.meetingSession(sessionId),
-            "meetingId"
-          );
-          if (meetingId) {
-            const exportState = identifier.exportSessionState();
-            await prisma.meeting.update({
-              where: { id: meetingId },
-              data: {
-                // biome-ignore lint/suspicious/noExplicitAny: JSON type mapping
-                speakerMappings: exportState.speakerMappings as any,
-              },
-            });
-            log.info(
-              { meetingId, sessionId },
-              "Persisted speakerMappings to DB"
-            );
-          }
-        }
-      } catch (dbErr) {
-        log.error(
-          { err: dbErr, sessionId },
-          "Failed to persist speakerMappings to DB"
-        );
+      if (mapping) {
+        await saveRole(sessionId, mapping);
       }
     }
   } catch (error) {
@@ -417,6 +384,9 @@ export function startSubscriber(
       await handleSttResult(channel, message);
     } else if (channel.startsWith("realtime.vad.")) {
       await handleVadSignal(message);
+    } else if (channel.startsWith("meeting.speaker_confirmed.")) {
+      const sessionId = channel.slice("meeting.speaker_confirmed.".length);
+      await refreshConfirmedSpeaker(sessionId, message);
     } else if (channel.startsWith("meeting.role.")) {
       await handleParticipantRoleChange(channel, message);
     }

@@ -126,19 +126,18 @@ export type MeetingInsightsQueryInput = z.infer<
   typeof meetingInsightsQuerySchema
 >;
 
+const voiceIndex = z.string().regex(/^(?:spk_)?(?:0|[1-9]\d{0,2}|1\d{3})$/u);
+
 export const confirmSpeakerMappingSchema = z
   .object({
-    deepgramIndex: z
-      .string()
-      .min(1, "Deepgram index must be a non-empty string")
-      .optional(),
-    index: z.string().min(1, "Index must be a non-empty string").optional(),
+    deepgramIndex: voiceIndex.optional(),
+    index: voiceIndex.optional(),
     clientMemberId: z.string().uuid("Invalid client member ID"),
   })
   .refine(
-    (data) => data.deepgramIndex !== undefined || data.index !== undefined,
+    (data) => (data.deepgramIndex !== undefined) !== (data.index !== undefined),
     {
-      message: "Either deepgramIndex or index is required",
+      message: "Provide exactly one speaker index",
       path: [],
     }
   );

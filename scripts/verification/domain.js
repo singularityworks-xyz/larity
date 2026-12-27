@@ -16,6 +16,7 @@ import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/che
 import { verifyHistoryProbe, verifyLiveContext } from "./alerts/memory";
 import { verifyReview } from "./alerts/review";
 import { verifySealed } from "./alerts/sealed";
+import { verifySpeakers } from "./alerts/speakers";
 
 const url = new URL(process.env.DATABASE_URL);
 strictEqual(url.hostname, "127.0.0.1");
@@ -28,6 +29,7 @@ try {
     data: { slug: "fixture", name: "Client", orgId: org.id },
   });
   await verifyHistoryProbe(client);
+  await verifySpeakers(client);
   const meeting = await prisma.meeting.create({
     data: { title: "Fixture", clientId: client.id },
   });

@@ -1,4 +1,5 @@
 import { redisKeys } from "@larity/db/redis/keys";
+import { publishLocalEvent } from "@larity/stt/local-events";
 import { Redis } from "ioredis";
 import { createRealtimeLogger } from "../../logger";
 import {
@@ -27,6 +28,7 @@ export function sessionChannels(sessionId: string): string[] {
     `meeting.pipeline.${sessionId}`,
     redisKeys.meetingProcessingComplete(sessionId),
     `meeting.speaker_identity_guessed.${sessionId}`,
+    redisKeys.meetingSpeakerConfirmed(sessionId),
     redisKeys.meetingSystemEvent(sessionId),
   ];
 }
@@ -141,6 +143,13 @@ function handleMessage(
   const _ = pattern;
 
   try {
+    if (channel.startsWith("meeting.speaker_confirmed.")) {
+      // The payload is an invalidation only. Meeting mode reads the authoritative contact.
+      publishLocalEvent(channel, message).catch((err) =>
+        log.error({ err, channel }, "Could not refresh confirmed speaker")
+      );
+      return;
+    }
     if (channel.startsWith("meeting.pipeline.")) {
       handlePipelineTraceMessage(message);
       return;

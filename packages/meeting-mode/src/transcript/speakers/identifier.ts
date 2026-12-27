@@ -112,6 +112,13 @@ export class SpeakerIdentifier {
   changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
     const mapping = this.speakerMappings.get(speakerId);
     if (mapping) {
+      if (mapping.clientMemberId && role === "TEAM") {
+        mapping.clientMemberId = undefined;
+        mapping.speaker = {
+          ...mapping.speaker,
+          name: speakerLabel(mapping.diarizationIndex),
+        };
+      }
       mapping.speaker = { ...mapping.speaker, type: role, confidence: 1 };
       mapping.confidence = 1;
       log.info(

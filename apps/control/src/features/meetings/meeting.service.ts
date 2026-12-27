@@ -13,6 +13,7 @@ import type {
   MeetingQueryInput,
   UpdateMeetingInput,
 } from "./meeting.validator";
+import { confirmContact } from "./speaker-confirmation";
 
 export class NotFoundError extends Error {
   constructor(message: string) {
@@ -555,56 +556,24 @@ export const MeetingService = {
   async confirmSpeakerMapping(
     meetingIdOrSessionId: string,
     deepgramIndex: string,
-    clientMemberId: string
+    clientMemberId: string,
+    actorId: string
   ) {
-    let meetingId = meetingIdOrSessionId;
-    const mappedMeetingId = await redis.hget(
-      redisKeys.meetingSession(meetingIdOrSessionId),
-      "meetingId"
-    );
-    if (mappedMeetingId) {
-      meetingId = mappedMeetingId;
-    }
-
-    const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
-      select: {
-        clientId: true,
-      },
+    const confirmed = await confirmContact({
+      meetingOrSession: meetingIdOrSessionId,
+      index: deepgramIndex,
+      actorId,
+      clientMemberId,
     });
-
-    if (!meeting) {
-      throw new Error("Meeting not found");
-    }
-
-    const member = await prisma.clientMember.findUnique({
-      where: { id: clientMemberId },
-      select: { clientId: true },
-    });
-
-    if (!member) {
-      throw new NotFoundError("Client member not found");
-    }
-
-    if (member.clientId !== meeting.clientId) {
+    if (!confirmed) {
       throw new ForbiddenError(
-        "Client member does not belong to the meeting's client"
+        "Cannot assign this speaker in the current meeting"
       );
     }
-
-    const updatePayload = JSON.stringify({ [deepgramIndex]: clientMemberId });
-
-    const result = await prisma.$queryRaw<unknown[]>`
-      UPDATE meetings
-      SET "speakerMappings" = COALESCE("speakerMappings", '{}'::jsonb) || ${updatePayload}::jsonb
-      WHERE id = ${meetingId}
-      RETURNING *
-    `;
-
-    if (!result || result.length === 0) {
-      throw new Error("Meeting not found");
-    }
-
-    return result[0];
+    await redis.publish(
+      redisKeys.meetingSpeakerConfirmed(confirmed.sessionId),
+      String(confirmed.index)
+    );
+    return { deepgramIndex: String(confirmed.index), clientMemberId };
   },
 };

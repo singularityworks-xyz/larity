@@ -27,6 +27,7 @@ export {
 } from "./events/subscriber";
 export * from "./service";
 export { SpeakerIdentifier } from "./transcript/speakers/identifier";
+export { readSpeakerMappings } from "./transcript/speakers/mappings";
 export * from "./transcript/speakers/offline-correlation";
 export * from "./transcript/speakers/types";
 export * from "./transcript/utterances/types";
