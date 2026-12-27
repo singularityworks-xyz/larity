@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
 import { viewerQuery } from "../../../lib/query";
 import { useAuthSession } from "../../auth/use-session";
+import { retryReview, reviewRefresh } from "./access";
 import type { ProcessingStatus } from "./types";
 
 export function useProcessingStatus(meetingId: string) {
@@ -14,8 +15,11 @@ export function useProcessingStatus(meetingId: string) {
     ),
     queryFn: () =>
       api.get<ProcessingStatus>(`/meetings/${meetingId}/processing-status`),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: retryReview,
     refetchInterval: (query) =>
-      isProcessingSettled(query.state.data) ? false : 3000,
+      reviewRefresh(isProcessingSettled(query.state.data), query.state.error),
   });
 }
 

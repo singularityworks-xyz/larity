@@ -7,7 +7,6 @@ import {
   inputClass,
   labelClass,
 } from "../../../lib/ui";
-import { useAuthSession } from "../../auth/use-session";
 import type { ClientMember } from "../types";
 import { useClientMembers } from "../use-client-members";
 import { useCreateClientMember } from "../use-create-client-member";
@@ -15,10 +14,7 @@ import { useDeleteClientMember } from "../use-delete-client-member";
 import { useUpdateClientMember } from "../use-update-client-member";
 
 export function ClientMembersRoster({ clientId }: { clientId: string }) {
-  const { user } = useAuthSession();
-  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
-
-  const { data: members, isLoading } = useClientMembers(clientId);
+  const { data: members, isLoading, canManage } = useClientMembers(clientId);
   const createMember = useCreateClientMember();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -30,7 +26,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
   const handleAdd = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      if (!newMemberName.trim()) {
+      if (!(canManage && newMemberName.trim())) {
         return;
       }
       setError(null);
@@ -55,7 +51,14 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
         setError(message);
       }
     },
-    [clientId, createMember, newMemberEmail, newMemberImage, newMemberName]
+    [
+      canManage,
+      clientId,
+      createMember,
+      newMemberEmail,
+      newMemberImage,
+      newMemberName,
+    ]
   );
 
   const handleToggleAdd = useCallback(() => {
@@ -92,7 +95,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
       </div>
 
       <AnimatePresence>
-        {isAdding && (
+        {canManage && isAdding && (
           <motion.form
             animate={{ height: "auto", opacity: 1 }}
             className="overflow-hidden"
@@ -165,7 +168,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
         )}
       </AnimatePresence>
 
-      {members?.length || isAdding ? (
+      {members?.length || (canManage && isAdding) ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           <AnimatePresence>
             {members?.map((member, i) => (
@@ -199,6 +202,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
   clientId: string;
   canManage: boolean;
 }) {
+  const persona = canManage ? member.persona : null;
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(member.name);
   const [editEmail, setEditEmail] = useState(member.email || "");
@@ -211,7 +215,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
   const handleSave = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      if (!editName.trim()) {
+      if (!(canManage && editName.trim())) {
         return;
       }
       setError(null);
@@ -234,11 +238,22 @@ const EditableMemberCard = memo(function EditableMemberCard({
         setError(message);
       }
     },
-    [clientId, editEmail, editImage, editName, member.id, updateMember]
+    [
+      canManage,
+      clientId,
+      editEmail,
+      editImage,
+      editName,
+      member.id,
+      updateMember,
+    ]
   );
 
   const handleDelete = useCallback(async () => {
-    // biome-ignore lint/suspicious/noAlert: MVP confirm
+    if (!canManage) {
+      return;
+    }
+    // biome-ignore lint/suspicious/noAlert: explicit confirmation for permanent removal
     if (!confirm(`Are you sure you want to remove ${member.name}?`)) {
       return;
     }
@@ -251,7 +266,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
         err instanceof Error ? err.message : "Failed to delete member";
       setError(message);
     }
-  }, [clientId, deleteMember, member.id, member.name]);
+  }, [canManage, clientId, deleteMember, member.id, member.name]);
 
   const handleCancelEdit = useCallback(() => {
     setIsEditing(false);
@@ -261,7 +276,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
     setIsEditing(true);
   }, []);
 
-  if (isEditing) {
+  if (canManage && isEditing) {
     return (
       <motion.form
         animate={{ opacity: 1, y: 0 }}
@@ -390,12 +405,8 @@ const EditableMemberCard = memo(function EditableMemberCard({
         </div>
       )}
 
-      {member.persona && Object.keys(member.persona).length > 0 && (
-        <div
-          className={`absolute opacity-0 transition-opacity group-hover:opacity-100 ${
-            canManage ? "top-8 right-3" : "top-3 right-3"
-          }`}
-        >
+      {persona && Object.keys(persona).length > 0 && (
+        <div className="absolute top-8 right-3 opacity-0 transition-opacity group-hover:opacity-100">
           <div className="relative flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">
             <Info className="h-3 w-3" />
 
@@ -404,34 +415,34 @@ const EditableMemberCard = memo(function EditableMemberCard({
                 AI Persona Profile
               </div>
               <div className="flex flex-col gap-3">
-                {member.persona.tone && (
+                {persona.tone && (
                   <div>
                     <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
                       Tone
                     </span>
                     <span className="text-fg capitalize leading-tight">
-                      {member.persona.tone}
+                      {persona.tone}
                     </span>
                   </div>
                 )}
-                {member.persona.communicationStyle && (
+                {persona.communicationStyle && (
                   <div>
                     <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
                       Style
                     </span>
                     <span className="text-fg leading-tight">
-                      {member.persona.communicationStyle}
+                      {persona.communicationStyle}
                     </span>
                   </div>
                 )}
-                {Array.isArray(member.persona.keyPriorities) &&
-                  member.persona.keyPriorities.length > 0 && (
+                {Array.isArray(persona.keyPriorities) &&
+                  persona.keyPriorities.length > 0 && (
                     <div>
                       <span className="mb-1 block text-[10px] text-fg-subtle uppercase tracking-wider">
                         Key Priorities
                       </span>
                       <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                        {member.persona.keyPriorities
+                        {persona.keyPriorities
                           .slice(0, 3)
                           .map((priority: string) => (
                             <li

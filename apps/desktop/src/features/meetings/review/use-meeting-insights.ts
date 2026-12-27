@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
 import { viewerQuery } from "../../../lib/query";
 import { useAuthSession } from "../../auth/use-session";
+import { retryReview } from "./access";
 import type { MeetingInsights } from "./types";
 
 export function useMeetingInsights(meetingId: string) {
@@ -9,6 +10,7 @@ export function useMeetingInsights(meetingId: string) {
   return useQuery({
     ...viewerQuery(["meeting-insights", meetingId], viewer, Boolean(meetingId)),
     queryFn: () => api.get<MeetingInsights>(`/meetings/${meetingId}/insights`),
+    retry: retryReview,
     staleTime: 5 * 60 * 1000,
   });
 }

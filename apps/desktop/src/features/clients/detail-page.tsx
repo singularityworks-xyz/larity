@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { InitialsAvatar } from "../../components/avatar";
 import { buttonClass, cx, inputClass } from "../../lib/ui";
-import { useMeetings } from "../meetings/use-meetings";
+import { reviewRestricted, useMeetings } from "../meetings/use-meetings";
 import { ClientGuardrails } from "./components/client-guardrails";
 import { ClientMembersRoster } from "./components/client-members-roster";
 import { useClient } from "./use-client";
@@ -348,7 +348,8 @@ export function ClientDetailPage() {
           <div className="flex flex-col overflow-hidden rounded-[var(--radius-1)] border border-border bg-bg-elevated">
             {meetings.map((meeting) => (
               <button
-                className="group fade-in slide-in-from-bottom-1 flex w-full animate-in items-center justify-between border-0 border-border border-b border-solid bg-transparent p-3.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-bg-subtle"
+                className="group fade-in slide-in-from-bottom-1 flex w-full animate-in items-center justify-between border-0 border-border border-b border-solid bg-transparent p-3.5 text-left transition-colors duration-150 last:border-b-0 enabled:hover:bg-bg-subtle disabled:cursor-default"
+                disabled={reviewRestricted(meeting)}
                 key={meeting.id}
                 onClick={() =>
                   navigate(
@@ -400,21 +401,29 @@ export function ClientDetailPage() {
                   >
                     {meeting.status}
                   </span>
-                  <svg
-                    aria-labelledby={`arrowRight-${meeting.id}`}
-                    className="h-4 w-4 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <title id={`arrowRight-${meeting.id}`}>Go to meeting</title>
-                    <path
-                      d="M9 5l7 7-7 7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
+                  {reviewRestricted(meeting) ? (
+                    <span className="text-[11px] text-fg-muted">
+                      Participants only
+                    </span>
+                  ) : (
+                    <svg
+                      aria-labelledby={`arrowRight-${meeting.id}`}
+                      className="h-4 w-4 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <title id={`arrowRight-${meeting.id}`}>
+                        Go to meeting
+                      </title>
+                      <path
+                        d="M9 5l7 7-7 7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                      />
+                    </svg>
+                  )}
                 </div>
               </button>
             ))}

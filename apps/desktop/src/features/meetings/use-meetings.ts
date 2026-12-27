@@ -4,6 +4,7 @@ import { viewerQuery } from "../../lib/query";
 import { useAuthSession } from "../auth/use-session";
 
 export interface Meeting {
+  canReview?: boolean;
   client?: {
     id: string;
     name: string;
@@ -37,4 +38,10 @@ export function useMeetings(filters?: { clientId?: string }) {
       return api.get<Meeting[]>(`/meetings?${params.toString()}`);
     },
   });
+}
+
+export function reviewRestricted(
+  meeting: Pick<Meeting, "canReview" | "status">
+) {
+  return meeting.status === "ENDED" && meeting.canReview !== true;
 }
