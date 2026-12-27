@@ -1,4 +1,7 @@
-import type { AlertGuardrail } from "@larity/contracts/alerts";
+import {
+  type AlertGuardrail,
+  personalCategory,
+} from "@larity/contracts/alerts";
 import type { AlertCategory, AlertSeverity } from "../../alerts/types";
 import type {
   Constraint,
@@ -12,11 +15,11 @@ import { followUpCue } from "./follow-up";
 const terms = /[\p{L}\p{M}\p{N}]+/gu;
 const trailingPlural = /s$/u;
 const promise =
-  /\b(?:promis(?:e[sd]?|ing)|guarantee[ds]?|commit(?:ment)?s?|pledge[ds]?|unconditional(?:ly)?)\b/iu;
+  /\b(?:promis(?:e[sd]?|ing)|guarante(?:e[ds]?|eing)|commit(?:ment)?s?|pledge[ds]?|unconditional(?:ly)?)\b/iu;
 const disclosure =
   /\b(?:disclos(?:e|ure)|passwords?|confidential|social security numbers?|api keys?|access tokens?|personal data|pii|credentials?)\b/iu;
 const tone =
-  /\b(?:aggressive tone|aggressive language|insults?|verbal abuse|profanity|swearing)\b/iu;
+  /\b(?:aggressive tone|aggressive language|passive aggressiveness|insults?|verbal abuse|profanity|swearing)\b/iu;
 const coercion = /\b(?:ultimatum|coercion|pressure tactics?)\b/iu;
 const sensitive =
   /\b(?:disclos(?:ed|es|ing)|restricted data|secrets?|sensitive (?:data|information)|discounts?|waiv(?:e[sd]?|ing)|refunds?|liability|penalt(?:y|ies)|(?:i|we)(?:['’]ll| will) (?:pay|ship|deliver|provide|include|add|complete|cover|sign|send|share|commit))\b/iu;
@@ -220,26 +223,50 @@ export const guardrailSeverity: Record<
   INFO: "low",
 };
 
-// The decision model establishes whether the rule applies. These narrow
-// overrides keep a generic policy label from widening a private audience.
+const indexHints = /\n(?:Match pattern|Keywords) /u;
+const explicitDisclosure = /\bdisclos(?:e[sd]?|ing|ure)\b/iu;
+const discloseAction =
+  /\b(?:disclos(?:e[sd]?|ing|ure)|shar(?:e[sd]?|ing)|reveal(?:s|ed|ing)?|publish(?:es|ed|ing)?)\b/iu;
+
+// The label and retrieval hints in asConstraint are not part of the instruction.
+function ruleText(constraint: Constraint) {
+  const prefix = `${constraint.guardrail?.name}: `;
+  const body = constraint.value.startsWith(prefix)
+    ? constraint.value.slice(prefix.length)
+    : constraint.value;
+  return body.split(indexHints, 1)[0]?.trim() ?? "";
+}
+
+// Never widen a private decision. For generic breaches distinguish the
+// prohibited action from its subject (e.g. disclosure of a commitment).
 export function ruleCategory(
   constraint: Constraint,
   speaker: SpeakerIdentity,
   kind: AlertCategory
 ): AlertCategory {
   const rule = constraint.guardrail;
-  if (!rule) {
+  if (!rule || personalCategory(kind)) {
     return kind;
   }
-  const text = constraint.value;
-  if (rule.ruleType === "NDA" || disclosure.test(text)) {
-    return "information_risk";
-  }
+  const text = ruleText(constraint);
   if (tone.test(text)) {
     return "tone_warning";
   }
-  if (promise.test(text) && speaker.type === "TEAM") {
+  const commitment = text.search(promise);
+  const sharing = text.search(discloseAction);
+  if (
+    speaker.type === "TEAM" &&
+    commitment >= 0 &&
+    (sharing < 0 || commitment < sharing)
+  ) {
     return "risky_commitment";
+  }
+  if (
+    rule.ruleType === "NDA" ||
+    explicitDisclosure.test(text) ||
+    (sharing >= 0 && disclosure.test(text))
+  ) {
+    return "information_risk";
   }
   if (coercion.test(text) && speaker.type === "EXTERNAL") {
     return "pressure_detected";
@@ -247,24 +274,40 @@ export function ruleCategory(
   return kind;
 }
 
-// Only attach uncited intrinsic risks to a unique matching rule. Similarity
-// never creates a risk and a generic policy warning requires an explicit ref.
+const prohibition = /^(?:never|do not|must not)\s+(.+)$/iu;
+const unasserted = /\?|\b(?:never|not|no)\b|n['’]t\b/iu;
+const separators = /[.!,:;]+(?=\s|$)|\s+/gu;
+
+function phrase(text: string) {
+  return text.toLowerCase().replace(separators, " ").trim();
+}
+
+// A current-speech reference does not cite a rule. Only attach an explicit
+// prohibition repeated in full. Leave paraphrases to cited model decisions.
 export function intrinsicRule(
   constraints: Constraint[],
   speaker: SpeakerIdentity,
   kind: AlertCategory,
   text: string
 ) {
-  if (kind !== "risky_commitment" && kind !== "information_risk") {
+  if (
+    (kind !== "risky_commitment" && kind !== "information_risk") ||
+    unasserted.test(text)
+  ) {
     return;
   }
-  const words = tokens(text);
-  const supported = constraints.filter(
-    (c) =>
-      c.guardrail &&
-      ruleCategory(c, speaker, "policy_violation") === kind &&
-      overlap(words, tokens(c.value)) >= 2
-  );
+  const statement = ` ${phrase(text)} `;
+  const supported = constraints.filter((c) => {
+    if (!c.guardrail || ruleCategory(c, speaker, "policy_violation") !== kind) {
+      return false;
+    }
+    const action = prohibition.exec(ruleText(c))?.[1];
+    return (
+      action &&
+      tokens(action).size >= 2 &&
+      statement.includes(` ${phrase(action)} `)
+    );
+  });
   if (supported.length === 1) {
     return supported[0];
   }

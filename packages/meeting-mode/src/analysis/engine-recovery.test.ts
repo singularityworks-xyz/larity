@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import type { Utterance } from "../transcript/utterances/types";
 import {
   analysis,
@@ -444,6 +444,39 @@ test("late topic and vector results can enrich the ledger after delivery, only f
       embedding: same ? [0.7, 0.3] : [],
       topicId: same ? "late" : "general",
     });
+    f.engine.closeAll();
+  }
+});
+
+test("late topic resolution records only the topic whose clarity warning was delivered", async () => {
+  for (const clarityTopicId of ["prior", undefined]) {
+    const turn = {
+      ...utterance(1, "Let's move on to the next speaker."),
+      topicId: undefined,
+    };
+    const response = {
+      ...groupedRisk(0),
+      alertType: "missing_clarity" as const,
+      severity: "medium" as const,
+      clarityTopicId,
+    };
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: async () => ({
+          ...analysis(),
+          response,
+          responses: [response],
+        }),
+      },
+      { history: [{ ...turn, topicId: "arrival" }] }
+    );
+    const recorded = spyOn(f.speakerStateTracker, "recordClarity");
+    await f.engine.evaluateUtterance(turn);
+    expect(f.alerts).toHaveLength(1);
+    expect(recorded.mock.calls).toEqual([
+      ["live-test", clarityTopicId ?? "arrival"],
+    ]);
     f.engine.closeAll();
   }
 });

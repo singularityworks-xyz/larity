@@ -454,15 +454,31 @@ describe("automatic guardrail categories", () => {
     clientId: null,
     severity: "BLOCK" as const,
   };
-  function evaluate(risks: unknown[], anonymous = false) {
+  function evaluate(
+    risks: unknown[],
+    anonymous = false,
+    custom?: {
+      text: string;
+      description: string;
+      keywords?: string[];
+      name?: string;
+    }
+  ) {
     const ctx = context();
     if (anonymous) {
       ctx.speaker.userId = undefined;
     }
     ctx.recentUtterances = [];
     ctx.utterance =
+      custom?.text ??
       "I guarantee free implementation support. Give the hotel an 18% discount.";
-    ctx.relevantConstraints = [promise, policy].map((guardrail, i) => ({
+    const description =
+      custom?.description ?? "Never guarantee free implementation support.";
+    const keywords = custom?.keywords?.length
+      ? `\nKeywords ${custom.keywords.join(", ")}`
+      : "";
+    const terms = { ...promise, name: custom?.name ?? promise.name };
+    ctx.relevantConstraints = [terms, policy].map((guardrail, i) => ({
       id: `preloaded-guardrail-${guardrail.id}`,
       guardrail,
       source: "preloaded",
@@ -472,7 +488,7 @@ describe("automatic guardrail categories", () => {
       topicIds: [],
       value: i
         ? "Discount approval: Discounts over 10% require approval."
-        : "Implementation terms: Never guarantee free implementation support.",
+        : `${guardrail.name}: ${description}${keywords}`,
     }));
     return new LiveDecisionAnalyzer({
       grouped: true,
@@ -519,6 +535,71 @@ describe("automatic guardrail categories", () => {
   });
   test("binds unambiguous built-in evidence to its rule even if the model cited current speech", async () => {
     expect((await evaluate([builtIn])).response?.guardrail).toEqual(promise);
+  });
+  test("a sensitive project label never widens private coaching", async () => {
+    const terms = {
+      text: "We guarantee delivery tomorrow.",
+      description: "Never guarantee a delivery date for confidential projects.",
+    };
+    for (const risk of [custom, { ...builtIn, ref: 1 }]) {
+      const item = await evaluate([risk], false, terms);
+      expect(item.response).toMatchObject({
+        alertType: "risky_commitment",
+        routing: "personal",
+        targetUserId: "ada",
+      });
+      expect((await evaluate([risk], true, terms)).responses).toEqual([]);
+    }
+  });
+  test("a disclosure about commitments stays shared, even if indexing terms mention tone", async () => {
+    const result = await evaluate([custom], false, {
+      text: "I disclosed the delivery commitments.",
+      description: "Do not disclose confidential delivery commitments.",
+      keywords: ["aggressive tone"],
+    });
+    expect(result.response).toMatchObject({
+      alertType: "information_risk",
+      routing: "shared",
+    });
+  });
+  test("an uncited partial match cannot lower a critical intrinsic risk", async () => {
+    const result = await evaluate(
+      [{ ...builtIn, severity: "critical" }],
+      false,
+      {
+        text: "We guarantee paid implementation support in one hour.",
+        description: "Never guarantee free implementation support.",
+      }
+    );
+    expect(result.response).toMatchObject({
+      severity: "critical",
+      alertType: "risky_commitment",
+      routing: "personal",
+      evidenceId: "current",
+    });
+    expect(result.response?.guardrail).toBeUndefined();
+  });
+  test("indexing keywords cannot convert an approval rule into a personal warning", async () => {
+    const result = await evaluate([custom], false, {
+      text: "I approved that discount.",
+      description: "Discounts require review.",
+      name: "Guarantee review",
+      keywords: ["guarantee", "discount"],
+    });
+    expect(result.response).toMatchObject({
+      alertType: "policy_violation",
+      routing: "shared",
+    });
+  });
+  test("an incidental sensitivity term is not a disclosure action", async () => {
+    const result = await evaluate([custom], false, {
+      text: "I approved that contract.",
+      description: "Confidential projects require written approval.",
+    });
+    expect(result.response).toMatchObject({
+      alertType: "policy_violation",
+      routing: "shared",
+    });
   });
   test("never publishes the private rule to teammates if identity is unavailable", async () => {
     expect(

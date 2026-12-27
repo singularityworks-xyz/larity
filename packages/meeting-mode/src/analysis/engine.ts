@@ -675,7 +675,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         enriched.topicId &&
         !utterance.topicId &&
         deliveries.some(
-          (item) => item.surfaced && item.category === "missing_clarity"
+          (item, index) =>
+            item.surfaced &&
+            item.category === "missing_clarity" &&
+            !(analysis.responses?.[index] ?? analysis.response)?.clarityTopicId
         )
       ) {
         this.speakerStateTracker.recordClarity(sessionId, enriched.topicId);
