@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuthSession } from "../../auth/use-session";
-import { AlertCard } from "../alerts/alert-card";
+import { AlertGroup } from "../alerts/alert-group";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { AmbientStatusBar } from "./ambient-status-bar";
 
@@ -167,7 +167,7 @@ export function MeetingPage() {
   } = useAudioCapture({ role, sessionId, setWarning, streamingClient });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
-  const alertQueue = useAlertQueue();
+  const alertQueue = useAlertQueue({ sessionId, userId });
   const {
     activeTopicId,
     ambientTopic,
@@ -524,18 +524,19 @@ export function MeetingPage() {
         />
 
         {!alertsMuted && alertQueue.visibleAlerts.length > 0 && (
-          <div className="absolute top-4 left-1/2 z-50 flex w-80 max-w-full -translate-x-1/2 flex-col gap-2 px-4 md:left-4 md:translate-x-0">
-            {alertQueue.visibleAlerts.map((alert) => (
-              <AlertCard
-                alert={alert}
-                expandedId={expandedAlertId}
-                key={alert.id}
-                onDismiss={() => alertQueue.dismissAlert(alert.id)}
-                onToggleExpand={(id) =>
-                  setExpandedAlertId((prev) => (prev === id ? null : id))
-                }
-              />
-            ))}
+          <div
+            aria-live="polite"
+            className="absolute top-4 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[23rem] max-w-full -translate-x-1/2 flex-col px-4 md:left-0 md:translate-x-0"
+          >
+            <AlertGroup
+              expanded={alertQueue.expanded}
+              expandedAlertId={expandedAlertId}
+              groupSize={alertQueue.groupSize}
+              onDismiss={alertQueue.dismissAlert}
+              onToggleExpand={setExpandedAlertId}
+              onToggleGroup={alertQueue.toggleGroup}
+              visibleAlerts={alertQueue.visibleAlerts}
+            />
           </div>
         )}
 

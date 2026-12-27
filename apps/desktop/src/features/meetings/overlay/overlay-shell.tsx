@@ -132,10 +132,12 @@ export function OverlayShell() {
 
         <AlertRegion
           alertsMuted={data.alertsMuted}
-          exitingIds={data.exitingIds}
+          expanded={data.expanded}
           expandedAlertId={data.expandedAlertId}
+          groupSize={data.groupSize}
           onDismiss={data.dismissAlert}
           onToggleExpand={data.setExpandedAlertId}
+          onToggleGroup={data.toggleGroup}
           visibleAlerts={data.visibleAlerts}
         />
 
@@ -234,7 +236,6 @@ export function OverlayShell() {
           onToggleAutoExpiry={() =>
             data.setAutoExpiryEnabled(!data.autoExpiryEnabled)
           }
-          pendingCount={data.pendingCount}
         />
       </div>
     </div>

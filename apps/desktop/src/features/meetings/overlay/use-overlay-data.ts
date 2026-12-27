@@ -64,7 +64,12 @@ export function useOverlayData() {
   >([]);
   const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(false);
 
-  const alertQueue = useAlertQueue(999, true, !autoExpiryEnabled);
+  const alertQueue = useAlertQueue({
+    sessionId: params.sessionId,
+    userId: params.userId,
+    chronological: true,
+    disableExpiry: !autoExpiryEnabled,
+  });
 
   const visibleAlerts = useMemo(() => {
     if (alertsMuted) {
@@ -98,7 +103,10 @@ export function useOverlayData() {
 
   useEffect(() => {
     function handleRetraction(payload?: Record<string, unknown>) {
-      if (typeof payload?.id === "string") {
+      if (
+        typeof payload?.id === "string" &&
+        payload.sessionId === params.sessionId
+      ) {
         retractRef.current(payload.id);
       }
     }
@@ -106,7 +114,7 @@ export function useOverlayData() {
       if (!payload) {
         return;
       }
-      const alert = mapBackendAlertToMeetingAlert(payload);
+      const alert = mapBackendAlertToMeetingAlert(payload, params);
       if (alert) {
         addAlertRef.current(alert);
       }
@@ -239,7 +247,7 @@ export function useOverlayData() {
     return () => {
       unlisten.then((f) => f());
     };
-  }, [params.userId]);
+  }, [params]);
 
   useEffect(() => {
     let cancelled = false;
@@ -306,8 +314,9 @@ export function useOverlayData() {
     startedAtMs: params.startedAtMs,
     alertsMuted,
     visibleAlerts,
-    pendingCount: alertQueue.pendingCount,
-    exitingIds: alertQueue.exitingIds,
+    groupSize: alertsMuted ? 0 : alertQueue.groupSize,
+    expanded: alertQueue.expanded,
+    toggleGroup: alertQueue.toggleGroup,
     identityGuesses,
     setIdentityGuesses,
     autoExpiryEnabled,

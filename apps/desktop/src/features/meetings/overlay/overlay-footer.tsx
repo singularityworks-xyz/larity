@@ -10,7 +10,6 @@ interface OverlayFooterProps {
   onExpandToPanel: () => void;
   onMuteAlerts: () => void;
   onToggleAutoExpiry: () => void;
-  pendingCount?: number;
 }
 
 const footerButtonBase =
@@ -21,7 +20,6 @@ export function OverlayFooter({
   alertsMuted,
   isEndingBusy,
   autoExpiryEnabled,
-  pendingCount = 0,
   onEndMeeting,
   onMuteAlerts,
   onExpandToPanel,
@@ -94,12 +92,6 @@ export function OverlayFooter({
       </button>
 
       <span className="flex-1" />
-
-      {pendingCount > 0 && (
-        <span className="inline-flex h-[18px] items-center gap-1 rounded-[3px] border border-warning-fg/20 bg-warning-bg px-1.5 font-mono text-[9px] text-warning-fg">
-          +{pendingCount} queued
-        </span>
-      )}
     </div>
   );
 }

@@ -1,3 +1,8 @@
+import {
+  type AlertGuardrail,
+  alertPriority,
+  personalCategory,
+} from "@larity/contracts/alerts";
 import type {
   AlertCategory,
   AlertRouting,
@@ -43,22 +48,71 @@ function extractBoolean(
   return false;
 }
 
-function parseCategory(raw: string): AlertCategory {
-  const categoryMap: Record<string, AlertCategory> = {
-    self_contradiction: "self_contradiction",
-    team_inconsistency: "team_inconsistency",
-    risky_commitment: "risky_commitment",
-    scope_creep: "scope_creep",
-    client_backtrack: "client_backtrack",
-    missing_clarity: "missing_clarity",
-    information_risk: "information_risk",
-    tone_warning: "tone_warning",
-    pressure_detected: "pressure_detected",
-    policy_violation: "policy_violation",
-    client_disengagement: "client_disengagement",
-    undiscussed_agenda: "undiscussed_agenda",
-  };
-  return categoryMap[raw] ?? "missing_clarity";
+interface Recipient {
+  sessionId: string;
+  userId: string;
+}
+
+function guardrailFrom(data: unknown): AlertGuardrail | undefined {
+  if (!data || typeof data !== "object") {
+    return;
+  }
+  const { id, name, scope, severity, ruleType, clientId } = data as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof id !== "string" ||
+    !id ||
+    typeof name !== "string" ||
+    !name ||
+    typeof ruleType !== "string"
+  ) {
+    return;
+  }
+  if (severity !== "INFO" && severity !== "WARNING" && severity !== "BLOCK") {
+    return;
+  }
+  if (scope === "organization" && clientId === null) {
+    return { id, name, scope, severity, ruleType, clientId };
+  }
+  if (scope === "client" && typeof clientId === "string" && clientId) {
+    return { id, name, scope, severity, ruleType, clientId };
+  }
+}
+
+const categories = new Set(Object.keys(alertPriority));
+
+function authorized(
+  data: Record<string, unknown>,
+  recipient: Recipient,
+  category: string
+) {
+  if (!(recipient.sessionId && categories.has(category))) {
+    return false;
+  }
+  if (
+    (data.grouped || data.sessionId !== undefined) &&
+    data.sessionId !== recipient.sessionId
+  ) {
+    return false;
+  }
+  if (data.targetUserId && data.targetUserId !== recipient.userId) {
+    return false;
+  }
+  if (!personalCategory(category) && data.routing !== "personal") {
+    return true;
+  }
+  const speaker = data.speaker as Record<string, unknown> | undefined;
+  return (
+    data.routing === "personal" &&
+    !!recipient.userId &&
+    data.targetUserId === recipient.userId &&
+    speaker?.userId === recipient.userId &&
+    speaker.type === "TEAM" &&
+    typeof speaker.confidence === "number" &&
+    speaker.confidence > 0
+  );
 }
 
 function parseSeverity(raw: string): AlertSeverity {
@@ -83,7 +137,8 @@ function parseRouting(raw: string, isShared: boolean): AlertRouting {
 }
 
 export function mapBackendAlertToMeetingAlert(
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  recipient: Recipient
 ): MeetingAlert | null {
   const id = extractString(data, "alertId", "id");
   if (!id) {
@@ -91,6 +146,9 @@ export function mapBackendAlertToMeetingAlert(
   }
 
   const rawCategory = extractString(data, "category", "alertType");
+  if (!authorized(data, recipient, rawCategory)) {
+    return null;
+  }
   const rawSeverity = extractString(data, "severity", "level");
   const rawRouting = extractString(data, "routing");
   const isShared =
@@ -136,7 +194,10 @@ export function mapBackendAlertToMeetingAlert(
 
   return {
     id,
-    category: parseCategory(rawCategory),
+    category: rawCategory as AlertCategory,
+    grouped: data.grouped === true,
+    guardrail: guardrailFrom(data.guardrail),
+    recovered: data.recovered === true,
     severity: parseSeverity(rawSeverity),
     title: extractString(data, "title", "summary", "message") || "Alert",
     message: extractString(data, "message", "description") || "",

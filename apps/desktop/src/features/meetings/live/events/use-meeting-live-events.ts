@@ -344,19 +344,22 @@ export function useMeetingLiveEvents({
             retractRef.current(data.id);
             emitTo("meeting-overlay", "overlay-data", {
               type: "alert_retracted",
-              payload: { id: data.id },
+              payload: { id: data.id, sessionId },
             }).catch((error) =>
               console.warn("overlay retraction failed", error)
             );
             return;
           }
 
-          const alert = mapBackendAlertToMeetingAlert(data);
+          const alert = mapBackendAlertToMeetingAlert(data, {
+            sessionId,
+            userId,
+          });
           if (alert) {
             addAlertRef.current(alert);
             emitTo("meeting-overlay", "overlay-data", {
               type: "alert",
-              payload: alert,
+              payload: data,
             }).catch((error) =>
               console.warn("overlay-data alert emit failed:", error)
             );
@@ -424,7 +427,7 @@ export function useMeetingLiveEvents({
           }
         },
       }),
-    [streamingClient, userId]
+    [streamingClient, userId, sessionId]
   );
 
   useEffect(() => {

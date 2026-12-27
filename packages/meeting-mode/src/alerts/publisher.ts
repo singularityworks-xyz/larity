@@ -1,5 +1,6 @@
 import { personalCategory } from "@larity/contracts/alerts";
 import { redisKeys } from "@larity/db/redis/keys";
+import { LIVE_ALERT_MODE } from "../env";
 
 import type { Alert } from "./types";
 
@@ -20,7 +21,13 @@ export class AlertPublisher {
   publish(alert: Alert): Promise<void> {
     return this.deliver(
       alert,
-      JSON.stringify({ ...alert, sessionId: this.sessionId, type: "alert" })
+      JSON.stringify({
+        ...alert,
+        grouped:
+          LIVE_ALERT_MODE === "grouped" || alert.claimIndex !== undefined,
+        sessionId: this.sessionId,
+        type: "alert",
+      })
     );
   }
   retract(alert: Alert) {
