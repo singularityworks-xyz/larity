@@ -13,7 +13,10 @@ import { PutObjectCommand, type S3Client } from "@larity/infra/s3";
 import { RecordingWrites } from "./recording-writes";
 
 // Uploads can wait on the network without tying up database capacity.
-const uploads = new RecordingWrites(24, "realtime.recording_upload_wait_ms");
+const uploads = new RecordingWrites(24, "realtime.recording_upload_wait_ms", {
+  count: 4,
+  intervalMs: 12,
+});
 const commits = new RecordingWrites(8);
 const batchFrames = 128;
 const maxPendingBatches = 8;
@@ -159,7 +162,7 @@ class ChannelWriter {
       throw this.failure;
     }
     const start = this.next - this.frames.length;
-    const bytes = Buffer.concat(this.frames);
+    const batch = this.frames;
     this.frames = [];
     this.pending++;
     this.queue = this.queue
@@ -167,7 +170,7 @@ class ChannelWriter {
         if (this.failure) {
           return;
         }
-        const next = await this.write(start, bytes, missing);
+        const next = await this.write(start, batch, missing);
         this.destination.onRecorded(this.destination.id, next);
       })
       .catch((error: unknown) => {
@@ -180,13 +183,16 @@ class ChannelWriter {
       });
   }
 
-  private async write(start: number, body: Buffer, missing: number) {
+  private async write(start: number, batch: Buffer[], missing: number) {
     const { lease, id: channel, bucket, client, signal } = this.destination;
-    const end = start + body.length / frameBytes;
-    if (body.length) {
+    const end = start + batch.length;
+    if (batch.length) {
       const objectKey = `${lease.orgId}/${lease.meetingId}/${lease.generation}/${channel}/${start}-${crypto.randomUUID()}.pcm16`;
       await uploads.run(() => {
         signal.throwIfAborted();
+        // Copy only once admitted, then release the individual frame buffers.
+        const body = Buffer.concat(batch);
+        batch.length = 0;
         return client.send(
           new PutObjectCommand({
             Bucket: bucket,
@@ -207,7 +213,7 @@ class ChannelWriter {
           objectKey,
           channel,
           offsetSamples: BigInt(start * frameSamples),
-          lengthSamples: body.length / 2,
+          lengthSamples: (end - start) * frameSamples,
         });
       });
       if (!recorded) {

@@ -1,0 +1,57 @@
+{
+  "releaseEvidence": false,
+  "baseline": "b19e20af",
+  "scope": "Isolated workstation comparison, no network calls. A 100-room burst of 200 recording channels uses the real SDK against memory-only handlers. Five interleaved pairs after a warm-up per arm and delay. A 128th frame closes each batch. Simulated object writes take 25 or 130 ms, database commits 24 ms, and audience reads 10 ms. Permission time is the time to serve each wave of 100 rooms. The synthetic event loop pulse period is 5 ms.",
+  "candidate": "Delay concatenation until upload admission and start up to four uploads per 12 ms. Retain 24 in-flight uploads and eight concurrent recording transactions.",
+  "caveat": "The peak delay improved while the ordinary pulse p95 and measured CPU increased. Local storage and a sustained run need separate checks. These are not speech timings.",
+  "results": [
+    {
+      "storageMs": 25,
+      "paced": false,
+      "acknowledgements": 1000,
+      "denials": 0,
+      "authorizationP95Ms": 36.02,
+      "maxAuthorizationMs": 43.6,
+      "pulseDelayP95Ms": 1.41,
+      "trialMaxPulseDelayMs": [20.1, 15.46, 27.7, 13.67, 20.49],
+      "trialDrainMs": [661.91, 655.75, 665.73, 654.18, 660.54],
+      "trialCpuMs": [160.81, 155.47, 259.11, 162.9, 139.43]
+    },
+    {
+      "storageMs": 25,
+      "paced": true,
+      "acknowledgements": 1000,
+      "denials": 0,
+      "authorizationP95Ms": 16.84,
+      "maxAuthorizationMs": 18.62,
+      "pulseDelayP95Ms": 2.66,
+      "trialMaxPulseDelayMs": [8.56, 7.22, 6.41, 7.68, 7.46],
+      "trialDrainMs": [649.86, 649.09, 646.79, 656.92, 648.79],
+      "trialCpuMs": [210.38, 205.76, 199.55, 175.65, 226.18]
+    },
+    {
+      "storageMs": 130,
+      "paced": false,
+      "acknowledgements": 1000,
+      "denials": 0,
+      "authorizationP95Ms": 32.0,
+      "maxAuthorizationMs": 44.91,
+      "pulseDelayP95Ms": 1.25,
+      "trialMaxPulseDelayMs": [21.41, 10.47, 15.73, 28.2, 16.37],
+      "trialDrainMs": [1235.64, 1220.7, 1228.05, 1239.64, 1228.28],
+      "trialCpuMs": [304.78, 191.69, 210.92, 203.74, 193.22]
+    },
+    {
+      "storageMs": 130,
+      "paced": true,
+      "acknowledgements": 1000,
+      "denials": 0,
+      "authorizationP95Ms": 14.85,
+      "maxAuthorizationMs": 16.29,
+      "pulseDelayP95Ms": 1.99,
+      "trialMaxPulseDelayMs": [4.96, 4.22, 3.99, 5.39, 5.82],
+      "trialDrainMs": [1220.26, 1226.37, 1221.88, 1225.28, 1222.8],
+      "trialCpuMs": [274.61, 245.12, 225.17, 268.14, 277.29]
+    }
+  ]
+}

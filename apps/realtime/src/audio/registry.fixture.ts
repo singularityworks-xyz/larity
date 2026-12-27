@@ -18,6 +18,7 @@ let renewals = 0;
 let stored = 0;
 let sealed = 0;
 let uploads = 0;
+const bodies: Buffer[] = [];
 const ledger = Promise.withResolvers<void>();
 let stt = false;
 let tick: () => void = () => assert.fail("Heartbeat was never installed");
@@ -114,7 +115,13 @@ mock.module("@larity/infra/s3", () => ({
     };
   },
   getS3Config: () => ({ bucket: "test" }),
-  PutObjectCommand: class {},
+  PutObjectCommand: class {
+    constructor({ Body }: { Body: Buffer }) {
+      if (scenario === "paced cancellation") {
+        bodies.push(Body);
+      }
+    }
+  },
 }));
 mock.module("../events/redis/publisher", () => ({
   publishParticipantRoleChange: async () => undefined,
@@ -217,6 +224,46 @@ async function sendAudioEnd(complete = true) {
 }
 
 switch (scenario) {
+  case "paced cancellation": {
+    const rooms = ["first", "second", "third"];
+    for (const name of rooms) {
+      assert(await admitHost(name, { ...scope, meetingId: name }));
+    }
+    const pcm = Buffer.alloc(frameBytes);
+    const draining = rooms.map((name, index) => {
+      const room = getRecording(name);
+      assert(room);
+      for (const channel of [0, 1] as const) {
+        for (let seq = 0; seq < 128; seq++) {
+          pcm.fill(index * 2 + channel + seq);
+          room.recording.append(channel, seq, pcm);
+        }
+      }
+      return room.recording.flush();
+    });
+    pcm.fill(255);
+    const last = getRecording("third");
+    assert(last);
+    const cancelled = assert.rejects(
+      draining[2] ?? assert.fail("missing third upload")
+    );
+    await started.promise;
+    const immediate = uploads;
+    lost("third", last, new Error("lease expired"));
+    release.resolve();
+    await Promise.all([draining[0], draining[1], cancelled]);
+    assert.equal(immediate, 4);
+    assert.equal(uploads, 4);
+    assert.equal(stored, 4);
+    for (const [i, body] of bodies.entries()) {
+      assert.equal(body.length, 128 * frameBytes);
+      assert.equal(body[0], i);
+      assert.equal(body.at(-1), i + 127);
+    }
+    await Promise.all([closeRecording("first"), closeRecording("second")]);
+    assert.equal(destroyed, 1);
+    break;
+  }
   case "independent uploads": {
     const other = { meetingId: "m2", orgId: "org-2" };
     assert(await admitHost(id, scope));

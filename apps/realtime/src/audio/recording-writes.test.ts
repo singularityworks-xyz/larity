@@ -35,3 +35,30 @@ test("a failed recording does not consume a slot or let new arrivals jump the qu
   expect(order).toEqual(["queued", "later"]);
   await expect(writes.run(() => Promise.resolve(4))).resolves.toBe(4);
 });
+
+test("upload bursts yield between groups without delaying the first writes or skipping the queue on error", async () => {
+  const writes = new RecordingWrites(8, "fixture.upload", {
+    count: 4,
+    intervalMs: 12,
+  });
+  const order: number[] = [];
+  const results = Promise.allSettled(
+    Array.from({ length: 9 }, (_, id) =>
+      writes.run(() => {
+        order.push(id);
+        return id === 2
+          ? Promise.reject(new Error("aborted"))
+          : Promise.resolve(id);
+      })
+    )
+  );
+  const immediate = [...order];
+  await Promise.resolve();
+  const afterCompletion = [...order];
+  const completed = await results;
+  expect(immediate).toEqual([0, 1, 2, 3]);
+  expect(afterCompletion).toEqual(immediate);
+  expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(completed[2]?.status).toBe("rejected");
+  expect(completed[8]).toEqual({ status: "fulfilled", value: 8 });
+});

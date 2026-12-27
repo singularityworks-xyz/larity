@@ -7,6 +7,7 @@ for (const scenario of [
   "failed takeover",
   "parallel scopes",
   "independent uploads",
+  "paced cancellation",
   "restoring analysis",
   "abandoned meeting",
   "drain on takeover",
