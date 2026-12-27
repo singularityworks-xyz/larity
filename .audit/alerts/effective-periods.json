@@ -1,0 +1,286 @@
+{
+  "releaseEvidence": false,
+  "revision": "79032d39",
+  "model": "muse-ember-1.1",
+  "scope": "Text decisions with final English clauses and same-speaker or teammate history. Zero speech, storage and viewer delay included. Excludes one warmup round. Repetition is diagnostic and does not add distinct cases.",
+  "command": "LIVE_AI_PROVIDER=meta LIVE_ALERT_MODE=grouped bun scripts/verification/alerts/decisions.js --live --periods",
+  "paired": {
+    "cases": 60,
+    "passed": 60,
+    "decisionMs": {
+      "min": 717,
+      "median": 1197,
+      "p95": 2007,
+      "max": 2420
+    },
+    "promptTokens": 39300,
+    "completionTokens": 7730,
+    "knownUsd": 0.0054565
+  },
+  "actualReversals": {
+    "cases": 30,
+    "passed": 30,
+    "decisionMs": {
+      "min": 785,
+      "median": 1014,
+      "p95": 2095,
+      "max": 2420
+    },
+    "promptTokens": 19740,
+    "completionTokens": 4636,
+    "knownUsd": 0.0030044
+  },
+  "reportingControls": {
+    "cases": 30,
+    "passed": 30,
+    "decisionMs": {
+      "min": 717,
+      "median": 1351,
+      "p95": 1803,
+      "max": 2007
+    },
+    "promptTokens": 19560,
+    "completionTokens": 3094,
+    "knownUsd": 0.0024521
+  },
+  "rounds": [
+    {
+      "cases": 12,
+      "passed": 12,
+      "decisionMs": {
+        "min": 741,
+        "median": 1028,
+        "p95": 2037,
+        "max": 2037
+      },
+      "promptTokens": 7860,
+      "completionTokens": 1551,
+      "knownUsd": 0.00109305
+    },
+    {
+      "cases": 12,
+      "passed": 12,
+      "decisionMs": {
+        "min": 739,
+        "median": 1014,
+        "p95": 1803,
+        "max": 1803
+      },
+      "promptTokens": 7860,
+      "completionTokens": 1404,
+      "knownUsd": 0.0010416
+    },
+    {
+      "cases": 12,
+      "passed": 12,
+      "decisionMs": {
+        "min": 899,
+        "median": 1457,
+        "p95": 2095,
+        "max": 2095
+      },
+      "promptTokens": 7860,
+      "completionTokens": 1688,
+      "knownUsd": 0.001141
+    },
+    {
+      "cases": 12,
+      "passed": 12,
+      "decisionMs": {
+        "min": 717,
+        "median": 1350,
+        "p95": 2420,
+        "max": 2420
+      },
+      "promptTokens": 7860,
+      "completionTokens": 1574,
+      "knownUsd": 0.0011011
+    },
+    {
+      "cases": 12,
+      "passed": 12,
+      "decisionMs": {
+        "min": 769,
+        "median": 900,
+        "p95": 1547,
+        "max": 1547
+      },
+      "promptTokens": 7860,
+      "completionTokens": 1513,
+      "knownUsd": 0.00107975
+    }
+  ],
+  "perCase": {
+    "rate-contract": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 1014,
+        "median": 1400,
+        "p95": 2420,
+        "max": 2420
+      },
+      "promptTokens": 3335,
+      "completionTokens": 960,
+      "knownUsd": 0.00056945
+    },
+    "rate-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 1197,
+        "median": 1505,
+        "p95": 1803,
+        "max": 1803
+      },
+      "promptTokens": 3270,
+      "completionTokens": 634,
+      "knownUsd": 0.0004508
+    },
+    "rollout-promise": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 863,
+        "median": 916,
+        "p95": 1292,
+        "max": 1292
+      },
+      "promptTokens": 3265,
+      "completionTokens": 633,
+      "knownUsd": 0.0004501
+    },
+    "rollout-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 717,
+        "median": 930,
+        "p95": 1601,
+        "max": 1601
+      },
+      "promptTokens": 3245,
+      "completionTokens": 292,
+      "knownUsd": 0.00032935
+    },
+    "support-promise": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 785,
+        "median": 933,
+        "p95": 1457,
+        "max": 1457
+      },
+      "promptTokens": 3260,
+      "completionTokens": 621,
+      "knownUsd": 0.00044555
+    },
+    "support-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 739,
+        "median": 1289,
+        "p95": 2007,
+        "max": 2007
+      },
+      "promptTokens": 3265,
+      "completionTokens": 441,
+      "knownUsd": 0.0003829
+    },
+    "threshold-promise": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 1313,
+        "median": 1748,
+        "p95": 2095,
+        "max": 2095
+      },
+      "promptTokens": 3320,
+      "completionTokens": 1145,
+      "knownUsd": 0.00063315
+    },
+    "threshold-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 1351,
+        "median": 1499,
+        "p95": 1537,
+        "max": 1537
+      },
+      "promptTokens": 3285,
+      "completionTokens": 492,
+      "knownUsd": 0.00040215
+    },
+    "tier-contract": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 978,
+        "median": 991,
+        "p95": 1547,
+        "max": 1547
+      },
+      "promptTokens": 3305,
+      "completionTokens": 698,
+      "knownUsd": 0.00047565
+    },
+    "tier-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 817,
+        "median": 1194,
+        "p95": 1597,
+        "max": 1597
+      },
+      "promptTokens": 3255,
+      "completionTokens": 840,
+      "knownUsd": 0.00052185
+    },
+    "timeline-promise": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 855,
+        "median": 936,
+        "p95": 1984,
+        "max": 1984
+      },
+      "promptTokens": 3255,
+      "completionTokens": 579,
+      "knownUsd": 0.0004305
+    },
+    "timeline-report": {
+      "cases": 5,
+      "passed": 5,
+      "decisionMs": {
+        "min": 741,
+        "median": 899,
+        "p95": 1691,
+        "max": 1691
+      },
+      "promptTokens": 3240,
+      "completionTokens": 395,
+      "knownUsd": 0.00036505
+    }
+  },
+  "previousFalsePositive": {
+    "description": "The two recorded turns supporting the 23-minute false positive in engineering-review-cues.json, replayed with the same confirmed identity. Only this pair supplied. One warmup excluded.",
+    "cases": 5,
+    "passed": 5,
+    "decisionMs": {
+      "min": 1037,
+      "median": 1236,
+      "p95": 1859,
+      "max": 1859
+    },
+    "promptTokens": 4085,
+    "completionTokens": 1037,
+    "knownUsd": 0.0006489
+  },
+  "warmupUsd": 0.00127974
+}
