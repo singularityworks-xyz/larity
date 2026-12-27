@@ -430,9 +430,16 @@ export async function saveReviewAnalysis(
   scope: SummaryScope,
   turnId: string,
   expectedAttempt: number,
-  checkpoint: TurnCheckpoint
+  checkpoint: TurnCheckpoint,
+  reviewClaim?: string
 ) {
+  const reserving = checkpoint.reason === "sealed_interrupted";
+  const finishing = reviewClaim !== undefined && !reserving;
   if (
+    (reserving && !(reviewClaim && checkpoint.state === "unresolved")) ||
+    (reviewClaim !== undefined &&
+      (!reviewClaim ||
+        checkpoint.attempt !== Math.max(1, expectedAttempt) + 1)) ||
     (checkpoint.state !== "recovered" && checkpoint.state !== "unresolved") ||
     !Number.isSafeInteger(expectedAttempt) ||
     expectedAttempt < 0 ||
@@ -442,7 +449,14 @@ export async function saveReviewAnalysis(
   ) {
     throw new Error("Invalid review checkpoint");
   }
-  const snapshot = JSON.stringify({ ...checkpoint, version: 1 });
+  const snapshot = JSON.stringify({
+    ...checkpoint,
+    version: 1,
+    reviewClaim: reserving ? reviewClaim : undefined,
+    reviewFrom: reserving ? expectedAttempt : undefined,
+  });
+  // A concurrent summary of the same revision cannot finish this worker's
+  // claim. The token exists only on the interrupted marker.
   const changed = await prisma.$executeRaw`WITH active AS (
     SELECT r."meetingId" FROM meeting_runtimes r
       JOIN meeting_stages s ON s."meetingId"=r."meetingId" AND s.revision=r.revision
@@ -455,12 +469,19 @@ export async function saveReviewAnalysis(
   UPDATE canonical_turns t SET analysis=${snapshot}::jsonb
   FROM active r WHERE t."meetingId"=r."meetingId"
     AND t."turnId"=${turnId} AND t.revision=1
-    AND (t.analysis=${snapshot}::jsonb OR (
-      (t.analysis->>'state' IN ('pending','deferred')
-        OR (t.analysis->>'state' = 'unresolved' AND t.analysis->>'reason' = 'retry_limit'
-            AND ${checkpoint.attempt} = ${expectedAttempt + 1}))
-      AND (t.analysis->>'attempt')::integer = ${expectedAttempt}
-    ))`;
+    AND (
+      (${finishing} AND t.analysis->>'state'='unresolved'
+        AND t.analysis->>'reason'='sealed_interrupted'
+        AND t.analysis->>'reviewClaim'=${reviewClaim ?? null}
+        AND (t.analysis->>'reviewFrom')::integer=${expectedAttempt}
+        AND (t.analysis->>'attempt')::integer=${checkpoint.attempt})
+      OR (NOT ${finishing} AND (t.analysis=${snapshot}::jsonb OR (
+        (t.analysis->>'state' IN ('pending','deferred')
+          OR (t.analysis->>'state' = 'unresolved' AND t.analysis->>'reason' = 'retry_limit'
+              AND ${checkpoint.attempt} = ${expectedAttempt + 1}))
+        AND (t.analysis->>'attempt')::integer = ${expectedAttempt}
+      )))
+    )`;
   return changed === 1;
 }
 

@@ -3,6 +3,45 @@ import { prisma } from "@larity/db";
 import { saveReviewAnalysis } from "@larity/db/meeting-runtime";
 import { settleSealedMeeting } from "meeting-mode";
 
+async function verifyReviewClaim(scope) {
+  const marker = {
+    state: "unresolved",
+    reason: "sealed_interrupted",
+    attempt: 2,
+  };
+  const done = { state: "recovered", attempt: 2 };
+  const save = (checkpoint, token, patch = {}, expected = 0) =>
+    saveReviewAnalysis(
+      { ...scope, ...patch },
+      "claim-review",
+      expected,
+      checkpoint,
+      token
+    );
+  const tokens = [crypto.randomUUID(), crypto.randomUUID()];
+  assert.equal(await save(done, tokens[0]), false);
+  const owners = await Promise.all(tokens.map((token) => save(marker, token)));
+  assert.equal(owners.filter(Boolean).length, 1);
+  const winner = tokens[owners.indexOf(true)];
+  const loser = tokens[owners.indexOf(false)];
+  assert.equal(await save(marker, winner), true);
+  assert.equal(await save(marker, loser), false);
+  assert.equal(await save(done, loser), false);
+  assert.equal(await save(done, winner, { sessionId: "other" }), false);
+  assert.equal(
+    await save(done, winner, { revision: scope.revision + 1 }),
+    false
+  );
+  assert.equal(await save(done, winner, {}, 1), false);
+  assert.equal(await save(done, winner), true);
+  assert.equal(await save(marker, winner), false);
+  assert.equal(await save({ ...done, state: "unresolved" }, winner), false);
+  const row = await prisma.canonicalTurn.findFirstOrThrow({
+    where: { meetingId: scope.meetingId, turnId: "claim-review" },
+  });
+  assert.deepEqual(row.analysis, { ...done, version: 1 });
+}
+
 export async function verifySealed(scope) {
   const { meetingId, revision } = scope;
   const save = (patch = {}) =>
@@ -18,6 +57,7 @@ export async function verifySealed(scope) {
   assert.equal(await save({ orgId: "foreign" }), false);
   assert.equal(await save({ clientId: "other" }), false);
   assert.equal(await save({ sessionId: "wrong" }), false);
+  await verifyReviewClaim(scope);
   let calls = 0;
   const verify = () =>
     settleSealedMeeting(scope, {

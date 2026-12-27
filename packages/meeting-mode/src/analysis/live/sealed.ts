@@ -100,7 +100,7 @@ function nextCheckpoint(
   analysis: LiveAnalysis,
   revisions: LiveRevisions
 ): Checkpoint {
-  const attempt = Math.max(1, row.checkpoint.attempt) + 1;
+  const attempt = row.checkpoint.attempt;
   const outcome = analysis.incomplete
     ? undefined
     : reviewOutcome(row, analysis, revisions);
@@ -157,6 +157,13 @@ export async function settleAnalysis({
   detector.seedContext(scope.sessionId, context);
   const history: Utterance[] = [];
   const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
+  async function record(row: StoredAnalysis, next: Checkpoint) {
+    if (!(await save(row.utterance, next))) {
+      throw new Error("Summary ownership changed");
+    }
+    row.checkpoint = next;
+  }
+
   async function evaluate(row: StoredAnalysis) {
     if (signal.aborted || !needsReview(row)) {
       return;
@@ -169,10 +176,7 @@ export async function settleAnalysis({
         state: "unresolved",
         reason: "closed_withdrawal",
       };
-      if (!(await save(turn, next))) {
-        throw new Error("Summary ownership changed");
-      }
-      row.checkpoint = next;
+      await record(row, next);
       return;
     }
     if (!context) {
@@ -203,6 +207,14 @@ export async function settleAnalysis({
     });
     current.correctionCandidates = revisions.claims.candidates(turn);
     current.revisedClaims = revisions.claims.related(turn, recentUtterances);
+    // The sealed pass has one paid attempt. An interrupted worker leaves a
+    // visible unresolved result, even if the process dies during inference.
+    await record(row, {
+      ...row.checkpoint,
+      attempt: Math.max(1, row.checkpoint.attempt) + 1,
+      state: "unresolved",
+      reason: "sealed_interrupted",
+    });
     const analysis = await reviewDecision(
       analyzer,
       current,
@@ -217,10 +229,7 @@ export async function settleAnalysis({
     usage.completionTokens += analysis.completionTokens;
     if (!signal.aborted) {
       const next = nextCheckpoint(row, analysis, revisions);
-      if (!(await save(turn, next))) {
-        throw new Error("Summary ownership changed");
-      }
-      row.checkpoint = next;
+      await record(row, next);
       if (next.state === "recovered") {
         usage.recovered++;
       }

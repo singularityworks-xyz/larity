@@ -235,3 +235,86 @@ test("sealed review cannot clear or broaden an unconfirmed private route", async
     expect(first.checkpoint.state).toBe("unresolved");
   }
 });
+
+test("interruption spends the one sealed attempt even if the worker dies before writing its answer", async () => {
+  for (const state of ["pending", "deferred", "unresolved"] as const) {
+    const original = entry(1, guarantee, state);
+    if (state !== "pending") {
+      original.checkpoint.attempt = 3;
+      original.checkpoint.reason =
+        state === "deferred" ? "recovering" : "retry_limit";
+    }
+    const stored = structuredClone(original);
+    let calls = 0;
+    for (let i = 0; i < 3; i++) {
+      const worker = new AbortController();
+      await settleAnalysis({
+        ...options,
+        rows: [structuredClone(stored)],
+        signal: worker.signal,
+        save: (_turn, cp) => {
+          stored.checkpoint = structuredClone(cp);
+          return Promise.resolve(true);
+        },
+        analyzer: {
+          analyze: () => {
+            calls++;
+            worker.abort();
+            return Promise.resolve({
+              classification: null,
+              response: null,
+              promptTokens: 1,
+              completionTokens: 1,
+            });
+          },
+        },
+      });
+    }
+    expect(calls).toBe(1);
+    expect(stored.checkpoint).toMatchObject({
+      state: "unresolved",
+      attempt: state === "pending" ? 2 : 4,
+      reason: "sealed_interrupted",
+    });
+  }
+});
+
+test("a worker that loses its reservation cannot call the provider", async () => {
+  const prompts: string[] = [];
+  const source = entry(1, guarantee);
+  await expect(
+    settleAnalysis({
+      ...options,
+      rows: [source],
+      analyzer: analyzer([{ risks: [risky] }], prompts),
+      save: () => Promise.resolve(false),
+    })
+  ).rejects.toThrow("ownership");
+  expect(prompts).toHaveLength(0);
+  expect(source.checkpoint.state).toBe("pending");
+});
+
+test("a pending sealed turn and an interrupted live claim finish against their own reserved attempts", async () => {
+  const source = entry(1, guarantee);
+  const other = entry(2, "This is a separate guarantee.", "deferred");
+  other.checkpoint.reason = "recovering";
+  other.checkpoint.attempt = 2;
+  const rows = [source, other];
+  const events: unknown[] = [];
+  await settleAnalysis({
+    ...options,
+    rows,
+    analyzer: analyzer([{ risks: [risky] }, { risks: [] }]),
+    save: (t, cp) => {
+      events.push([t.utteranceId, cp.state, cp.attempt]);
+      return Promise.resolve(true);
+    },
+  });
+  expect(events).toEqual([
+    ["t1", "unresolved", 2],
+    ["t1", "recovered", 2],
+    ["t2", "unresolved", 3],
+    ["t2", "recovered", 3],
+  ]);
+  expect(source.checkpoint.outcome?.findings?.[0]?.targetUserId).toBe("ada");
+});

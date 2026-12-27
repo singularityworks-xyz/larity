@@ -39,6 +39,7 @@ export async function settleSealedMeeting(
   const signal = AbortSignal.timeout(45_000);
   const rows: StoredAnalysis[] = [];
   const attempts = new Map<string, number>();
+  const reviewClaim = crypto.randomUUID();
   let after: string | undefined;
   for (;;) {
     const page = await readReviewAnalysis(scope, after);
@@ -78,12 +79,18 @@ export async function settleSealedMeeting(
       ) {
         return Promise.resolve(false);
       }
-      return saveReviewAnalysis(scope, turn.utteranceId, expected, {
-        state,
-        outcome,
-        attempt,
-        reason,
-      });
+      return saveReviewAnalysis(
+        scope,
+        turn.utteranceId,
+        expected,
+        {
+          state,
+          outcome,
+          attempt,
+          reason,
+        },
+        reason === "closed_withdrawal" ? undefined : reviewClaim
+      );
     },
   });
   const { revisions, ...counts } = result;

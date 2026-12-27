@@ -183,6 +183,11 @@ try {
   );
   await recordTurn(
     second,
+    { ...turn, turnId: "claim-review", text: "Synthetic review claim" },
+    true
+  );
+  await recordTurn(
+    second,
     { ...turn, turnId: "retry-review", text: "Delayed synthetic disclosure" },
     true
   );
