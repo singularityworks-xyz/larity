@@ -20,7 +20,31 @@ export function distribution(values) {
   return { median: quantile(0.5), p95: quantile(0.95), max: quantile(1) };
 }
 
+// Only request the full JSC heap walk outside the timed workload. Process
+// counters are a separate series and do not measure the same heap quantity.
+export function sampleMemory(boundaryHeap) {
+  const { rss, heapUsed, heapTotal, external, arrayBuffers } =
+    process.memoryUsage();
+  return {
+    rss,
+    heapUsedBytes: heapUsed,
+    heapTotalBytes: heapTotal,
+    externalBytes: external,
+    arrayBufferBytes: arrayBuffers,
+    ...(boundaryHeap ? { jsBytes: boundaryHeap() } : {}),
+  };
+}
+
+export function recordInvocation(row, invokedAt, decodedAt) {
+  row.attempts++;
+  row.firstModelInvokeMs ??= invokedAt - row.at;
+  // Preserve the archived metric, including prompt decoding and deferred work.
+  row.queueWaitMs ??= decodedAt - row.at;
+}
+
 export function summarize(rows, render = false) {
+  const scheduler = rows.map((r) => r.schedulerWaitMs).filter(Number.isFinite);
+  const model = rows.map((r) => r.firstModelInvokeMs).filter(Number.isFinite);
   const risks = rows.filter((r) => r.expected);
   const sent = risks.filter((r) => Number.isFinite(r.sentMs));
   const live = sent.filter((r) => !r.recovered);
@@ -50,6 +74,10 @@ export function summarize(rows, render = false) {
     liveUnder2s: render
       ? displayed.filter((r) => r.displayMs >= 0 && r.displayMs < 2000).length
       : null,
+    schedulerSamples: scheduler.length,
+    schedulerWaitMs: distribution(scheduler),
+    firstModelSamples: model.length,
+    firstModelInvokeMs: distribution(model),
     queueWaitMs: distribution(rows.map((r) => r.queueWaitMs)),
     recoveryMs: distribution(
       rows.filter((r) => r.state === "recovered").map((r) => r.doneMs)

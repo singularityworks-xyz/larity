@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { summarize, turnsAt } from "./soak-metrics.js";
+import {
+  recordInvocation,
+  sampleMemory,
+  summarize,
+  turnsAt,
+} from "./soak-metrics.js";
 
 test("uninterrupted rates include exactly 3600 and 1800 turns an hour", () => {
   const hour = (id) =>
@@ -59,4 +64,53 @@ test("keep the full denominator for server timeliness without a renderer", () =>
   );
   expect(row.livePublishedUnder2s).toBe(2);
   expect(row.liveUnder2s).toBeNull();
+});
+
+test("live scheduler and model timings have independent denominators and keep the original wait", () => {
+  const rows = [
+    {
+      schedulerWaitMs: 0,
+      firstModelInvokeMs: 5,
+      queueWaitMs: 6,
+      state: "complete",
+    },
+    {
+      schedulerWaitMs: 2,
+      firstModelInvokeMs: 9,
+      queueWaitMs: 11,
+      state: "complete",
+    },
+    { firstModelInvokeMs: 710, queueWaitMs: 712, state: "recovered" },
+    { state: "filtered" },
+  ];
+  expect(summarize(rows)).toMatchObject({
+    schedulerSamples: 2,
+    firstModelSamples: 3,
+    schedulerWaitMs: { median: 0, p95: 2, max: 2 },
+    firstModelInvokeMs: { median: 9, p95: 710, max: 710 },
+    queueWaitMs: { median: 11, p95: 712, max: 712 },
+  });
+  expect(summarize([rows[2]])).toMatchObject({
+    schedulerSamples: 0,
+    schedulerWaitMs: null,
+  });
+});
+
+test("retries never replace either first model timestamp", () => {
+  const row = { at: 70, attempts: 0 };
+  recordInvocation(row, 88, 90);
+  recordInvocation(row, 900, 912);
+  expect(row).toEqual({
+    at: 70,
+    attempts: 2,
+    firstModelInvokeMs: 18,
+    queueWaitMs: 20,
+  });
+});
+test("timed samples expose process counters only and boundary samples keep the JSC heap measurement", () => {
+  const sample = sampleMemory();
+  expect(sample.rss).toBeGreaterThan(0);
+  expect(sample.heapUsedBytes).toBeGreaterThan(0);
+  expect(sample.jsBytes).toBeUndefined();
+  expect(sampleMemory(() => 12_345).jsBytes).toBe(12_345);
 });

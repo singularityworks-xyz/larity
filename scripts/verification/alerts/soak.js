@@ -10,7 +10,13 @@ import {
   resetMetrics,
 } from "../../../packages/meeting-mode/src/analysis/metrics";
 import { openRenderer } from "./browser";
-import { distribution, summarize, turnsAt } from "./soak-metrics";
+import {
+  distribution,
+  recordInvocation,
+  sampleMemory,
+  summarize,
+  turnsAt,
+} from "./soak-metrics";
 import { emberUsd } from "./usage";
 
 const seconds = Number(process.env.SOAK_SECONDS ?? 3600);
@@ -25,10 +31,7 @@ assert(Number.isInteger(target) && target >= 2 && target <= 100);
 assert(!render || speed === 1);
 const emit = (report) => console.log(JSON.stringify(report));
 const now = () => performance.now();
-const memory = () => ({
-  jsBytes: heapStats().heapSize,
-  rss: process.memoryUsage().rss,
-});
+const boundaryMemory = () => sampleMemory(() => heapStats().heapSize);
 const wait = (ms) => sleep(Math.max(1, Math.round(ms / speed)));
 const pattern = /\bS(\d+)T(\d+)\b/u;
 const riskRate = 40;
@@ -174,9 +177,15 @@ function admit(engine, r, second) {
   if (r.history.length > 48) {
     r.history.shift();
   }
-  engine.evaluateUtteranceQueued(turn);
+  engine.evaluateUtteranceQueued(turn, (_turn, result) => {
+    // The engine timestamps live jobs as they start. Deferred-only turns
+    // can reach the model without ever occupying a live scheduler slot.
+    row.schedulerWaitMs = result.latencies.queueMs;
+    return Promise.resolve();
+  });
 }
 function decodeRequest(rooms, prompt) {
+  const invokedAt = now();
   const { CURRENT, history } = JSON.parse(prompt);
   const risks = [];
   let request, seq, attempt;
@@ -195,8 +204,7 @@ function decodeRequest(rooms, prompt) {
     ) {
       r.violations++;
     }
-    entry.attempts++;
-    entry.queueWaitMs ??= now() - entry.at;
+    recordInvocation(entry, invokedAt, now());
     request = r;
     seq ??= Number(ordinal);
     attempt ??= entry.attempts;
@@ -437,8 +445,9 @@ async function stage(n, length, phase) {
       : null;
   const displays = new Map();
   const engine = engineFor(rooms, views, displays);
+  const begin = boundaryMemory();
+  const memoryProbeUs = [];
   const start = now();
-  const begin = memory();
   let peak = begin.rss;
   let maxDrift = 0;
   const progress = [];
@@ -461,7 +470,9 @@ async function stage(n, length, phase) {
         }
         r.peakPending = Math.max(r.peakPending, r.outstanding);
       }
-      const snapshot = memory();
+      const probeStart = now();
+      const snapshot = sampleMemory();
+      memoryProbeUs.push((now() - probeStart) * 1000);
       peak = Math.max(peak, snapshot.rss);
       if (second % 300 === 0) {
         const row = {
@@ -497,7 +508,7 @@ async function stage(n, length, phase) {
     const last = windowSummary(rooms, length - window, length);
     const meetings = rooms.map((r) => stats(r, r.rows, views));
     const counters = getMetricsSnapshot().counters;
-    const beforeClose = memory();
+    const beforeClose = boundaryMemory();
     for (const r of rooms) {
       engine.closeSession(r.id);
     }
@@ -519,7 +530,30 @@ async function stage(n, length, phase) {
       begin,
       peakRss: peak,
       beforeClose,
-      afterClose: memory(),
+      afterClose: boundaryMemory(),
+      memorySources: {
+        jsBytes: "bun:jsc heapStats.heapSize at boundaries only",
+        rss: "process.memoryUsage.rss",
+        heapUsedBytes: "process.memoryUsage.heapUsed",
+        heapTotalBytes: "process.memoryUsage.heapTotal",
+        externalBytes: "process.memoryUsage.external",
+        arrayBufferBytes: "process.memoryUsage.arrayBuffers",
+      },
+      timingSources: {
+        schedulerWaitMs:
+          "engine enqueue to live scheduler start for measured live jobs",
+        firstModelInvokeMs:
+          "turn submission to first simulated model invocation, including recovery",
+        queueWaitMs:
+          "turn submission to first decoded simulated model request, including recovery",
+        memoryProbeUs: "synchronous process memory sample in microseconds",
+      },
+      memoryProbeUs: {
+        samples: memoryProbeUs.length,
+        all: distribution(memoryProbeUs),
+        first: distribution(memoryProbeUs.slice(0, window)),
+        last: distribution(memoryProbeUs.slice(-window)),
+      },
       totals,
       window,
       first,

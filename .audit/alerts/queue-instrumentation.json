@@ -1,0 +1,592 @@
+{
+  "releaseEvidence": false,
+  "engineRevision": "4ab3fe30",
+  "runtime": "Bun 1.4.5 Linux x64, one CPU in process affinity mask, nice 15",
+  "scope": "Local scripted decisions and classifiers resolved immediately. No audio, browser, database, network, provider latency or concurrent model pressure.",
+  "paired": {
+    "method": "One engine and active room, 400 warmup turns. Each of 24 blocks per point submits one turn per method in rotating order, taking its memory sample before scheduler microtasks can run. Wait until idle and a 1 ms timer complete before the next trial. Percentiles use nearest rank.",
+    "retained": "Each added group uses 3000 synthetic rows, a plan map, 48 recent turns and the production ClaimIndex without inference. Up to four groups held. Then release claim indices followed by retained fixtures. GC and initial heap reading are outside the measured submissions.",
+    "methods": {
+      "none": "No memory read",
+      "archived": "heapStats().heapSize and process.memoryUsage().rss",
+      "lightweight": "Patched sampleMemory() using process.memoryUsage() only"
+    },
+    "metricUnits": "milliseconds",
+    "metrics": {
+      "snapshot": "Synchronous sample duration",
+      "microtask": "Submission to the following queued microtask, an event-loop probe distinct from scheduler start",
+      "legacy": "Original queueWaitMs from submission until simulated request decode, before model delay",
+      "lag": "Elapsed time from before submission until a 1 ms timer fired"
+    },
+    "points": [
+      {
+        "selection": "initial",
+        "heapBytesBefore": 11307710,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0007,
+              "p95": 0.006
+            },
+            "microtask": {
+              "median": 0.0692,
+              "p95": 0.3208
+            },
+            "legacy": {
+              "median": 0.1866,
+              "p95": 0.5902
+            },
+            "lag": {
+              "median": 1.0611,
+              "p95": 1.9993
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 8.9749,
+              "p95": 12.8913
+            },
+            "microtask": {
+              "median": 9.0484,
+              "p95": 13.4719
+            },
+            "legacy": {
+              "median": 9.2564,
+              "p95": 13.6439
+            },
+            "lag": {
+              "median": 9.3551,
+              "p95": 13.7442
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0176,
+              "p95": 0.0356
+            },
+            "microtask": {
+              "median": 0.0799,
+              "p95": 0.2691
+            },
+            "legacy": {
+              "median": 0.1796,
+              "p95": 1.1741
+            },
+            "lag": {
+              "median": 1.0675,
+              "p95": 2.3222
+            }
+          }
+        }
+      },
+      {
+        "selection": "retained-3000",
+        "heapBytesBefore": 14728768,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0006,
+              "p95": 0.002
+            },
+            "microtask": {
+              "median": 0.0577,
+              "p95": 1.3069
+            },
+            "legacy": {
+              "median": 0.182,
+              "p95": 1.3985
+            },
+            "lag": {
+              "median": 1.0598,
+              "p95": 2.0874
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 7.4843,
+              "p95": 11.5537
+            },
+            "microtask": {
+              "median": 7.6577,
+              "p95": 11.6878
+            },
+            "legacy": {
+              "median": 8.0302,
+              "p95": 11.8615
+            },
+            "lag": {
+              "median": 8.3136,
+              "p95": 12.37
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0164,
+              "p95": 0.0283
+            },
+            "microtask": {
+              "median": 0.0675,
+              "p95": 0.1359
+            },
+            "legacy": {
+              "median": 0.1588,
+              "p95": 0.3442
+            },
+            "lag": {
+              "median": 1.0593,
+              "p95": 1.0717
+            }
+          }
+        }
+      },
+      {
+        "selection": "retained-6000",
+        "heapBytesBefore": 18085508,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0004,
+              "p95": 0.0019
+            },
+            "microtask": {
+              "median": 0.0511,
+              "p95": 0.2562
+            },
+            "legacy": {
+              "median": 0.1681,
+              "p95": 0.4219
+            },
+            "lag": {
+              "median": 1.0584,
+              "p95": 1.0863
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 7.2921,
+              "p95": 12.3917
+            },
+            "microtask": {
+              "median": 7.3669,
+              "p95": 12.4513
+            },
+            "legacy": {
+              "median": 7.561,
+              "p95": 12.5607
+            },
+            "lag": {
+              "median": 7.6718,
+              "p95": 12.6313
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0152,
+              "p95": 0.0256
+            },
+            "microtask": {
+              "median": 0.0685,
+              "p95": 0.2443
+            },
+            "legacy": {
+              "median": 0.1556,
+              "p95": 0.3229
+            },
+            "lag": {
+              "median": 1.0593,
+              "p95": 1.3596
+            }
+          }
+        }
+      },
+      {
+        "selection": "retained-9000",
+        "heapBytesBefore": 21419348,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0006,
+              "p95": 0.002
+            },
+            "microtask": {
+              "median": 0.0834,
+              "p95": 0.622
+            },
+            "legacy": {
+              "median": 0.2902,
+              "p95": 0.9323
+            },
+            "lag": {
+              "median": 1.0627,
+              "p95": 1.6921
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 11.1169,
+              "p95": 22.9709
+            },
+            "microtask": {
+              "median": 11.2584,
+              "p95": 23.1832
+            },
+            "legacy": {
+              "median": 11.6224,
+              "p95": 23.3411
+            },
+            "lag": {
+              "median": 11.962,
+              "p95": 23.4512
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0208,
+              "p95": 0.0405
+            },
+            "microtask": {
+              "median": 0.1032,
+              "p95": 0.4363
+            },
+            "legacy": {
+              "median": 0.2176,
+              "p95": 0.6297
+            },
+            "lag": {
+              "median": 1.0641,
+              "p95": 1.2597
+            }
+          }
+        }
+      },
+      {
+        "selection": "retained-12000",
+        "heapBytesBefore": 24784270,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0004,
+              "p95": 0.011
+            },
+            "microtask": {
+              "median": 0.063,
+              "p95": 0.174
+            },
+            "legacy": {
+              "median": 0.1654,
+              "p95": 0.3821
+            },
+            "lag": {
+              "median": 1.0588,
+              "p95": 1.0839
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 9.5959,
+              "p95": 13.7682
+            },
+            "microtask": {
+              "median": 9.7668,
+              "p95": 13.8464
+            },
+            "legacy": {
+              "median": 9.9067,
+              "p95": 13.997
+            },
+            "lag": {
+              "median": 9.9945,
+              "p95": 14.0811
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0147,
+              "p95": 0.0304
+            },
+            "microtask": {
+              "median": 0.0677,
+              "p95": 0.2664
+            },
+            "legacy": {
+              "median": 0.1534,
+              "p95": 0.345
+            },
+            "lag": {
+              "median": 1.0591,
+              "p95": 1.3093
+            }
+          }
+        }
+      },
+      {
+        "selection": "only-fixture-rows",
+        "heapBytesBefore": 14341744,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0003,
+              "p95": 0.0011
+            },
+            "microtask": {
+              "median": 0.0495,
+              "p95": 0.1632
+            },
+            "legacy": {
+              "median": 0.1311,
+              "p95": 0.3648
+            },
+            "lag": {
+              "median": 1.0588,
+              "p95": 1.4899
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 7.1232,
+              "p95": 11.8951
+            },
+            "microtask": {
+              "median": 7.2539,
+              "p95": 12.0734
+            },
+            "legacy": {
+              "median": 7.4455,
+              "p95": 12.2204
+            },
+            "lag": {
+              "median": 7.5726,
+              "p95": 12.3381
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0144,
+              "p95": 0.0344
+            },
+            "microtask": {
+              "median": 0.067,
+              "p95": 0.2344
+            },
+            "legacy": {
+              "median": 0.1424,
+              "p95": 0.3394
+            },
+            "lag": {
+              "median": 1.0587,
+              "p95": 1.9828
+            }
+          }
+        }
+      },
+      {
+        "selection": "cleared",
+        "heapBytesBefore": 12580447,
+        "methods": {
+          "none": {
+            "snapshot": {
+              "median": 0.0003,
+              "p95": 0.0022
+            },
+            "microtask": {
+              "median": 0.0524,
+              "p95": 0.4354
+            },
+            "legacy": {
+              "median": 0.1816,
+              "p95": 0.6383
+            },
+            "lag": {
+              "median": 1.0595,
+              "p95": 1.9411
+            }
+          },
+          "archived": {
+            "snapshot": {
+              "median": 9.7557,
+              "p95": 15.6424
+            },
+            "microtask": {
+              "median": 9.8825,
+              "p95": 15.8159
+            },
+            "legacy": {
+              "median": 10.0319,
+              "p95": 16.136
+            },
+            "lag": {
+              "median": 10.102,
+              "p95": 16.2222
+            }
+          },
+          "lightweight": {
+            "snapshot": {
+              "median": 0.0165,
+              "p95": 0.0304
+            },
+            "microtask": {
+              "median": 0.085,
+              "p95": 0.2637
+            },
+            "legacy": {
+              "median": 0.2039,
+              "p95": 0.3812
+            },
+            "lag": {
+              "median": 1.0603,
+              "p95": 1.6264
+            }
+          }
+        }
+      }
+    ]
+  },
+  "singleRoom": {
+    "method": "One sequential room, 3600 completed turns with fake inference and 1 in 40 scripted alerts. Exclude the first 76 turns and alert turns from timing, retain all for memory. Observe heap after forced collection outside the timed workload. Times are the median and p95 by zero-based floor(n*p) order statistic.",
+    "metrics": {
+      "submit": "Synchronous admission ms",
+      "pre": "Submission to first simulated model decode ms",
+      "total": "Submission to idle ms",
+      "js": "JSC heap bytes",
+      "timers": "Active Timeout resources at checkpoints"
+    },
+    "points": [
+      {
+        "step": "start",
+        "js": 8454240,
+        "history": 0,
+        "rows": 0,
+        "plans": 0,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "600",
+        "submit": [0.0225, 0.0605],
+        "pre": [0.134, 1.1711],
+        "total": [0.1893, 1.6574],
+        "js": 11583505,
+        "terms": 610,
+        "claims": 600,
+        "alerts": 15,
+        "history": 48,
+        "rows": 600,
+        "plans": 600,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "1200",
+        "submit": [0.0182, 0.0399],
+        "pre": [0.1136, 0.3054],
+        "total": [0.1499, 0.5259],
+        "js": 12959799,
+        "terms": 1210,
+        "claims": 1200,
+        "alerts": 30,
+        "history": 48,
+        "rows": 1200,
+        "plans": 1200,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "1800",
+        "submit": [0.0167, 0.0319],
+        "pre": [0.1065, 0.2047],
+        "total": [0.1395, 0.3075],
+        "js": 13584936,
+        "terms": 1810,
+        "claims": 1800,
+        "alerts": 45,
+        "history": 48,
+        "rows": 1800,
+        "plans": 1800,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "2400",
+        "submit": [0.0166, 0.0308],
+        "pre": [0.1044, 0.1955],
+        "total": [0.1389, 0.2747],
+        "js": 14047150,
+        "terms": 2410,
+        "claims": 2400,
+        "alerts": 60,
+        "history": 48,
+        "rows": 2400,
+        "plans": 2400,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "3000",
+        "submit": [0.0164, 0.0309],
+        "pre": [0.1061, 0.1914],
+        "total": [0.1374, 0.252],
+        "js": 14520624,
+        "terms": 3010,
+        "claims": 3000,
+        "alerts": 75,
+        "history": 48,
+        "rows": 3000,
+        "plans": 3000,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "3600",
+        "submit": [0.0176, 0.0295],
+        "pre": [0.1095, 0.199],
+        "total": [0.1433, 0.2917],
+        "js": 15008731,
+        "terms": 3610,
+        "claims": 3600,
+        "alerts": 90,
+        "history": 48,
+        "rows": 3600,
+        "plans": 3600,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "close",
+        "js": 11951877,
+        "history": 48,
+        "rows": 3600,
+        "plans": 3600,
+        "archive": 0,
+        "timers": 0
+      },
+      {
+        "step": "clear",
+        "js": 11245575,
+        "history": 0,
+        "rows": 0,
+        "plans": 0,
+        "archive": 0,
+        "timers": 0
+      }
+    ]
+  },
+  "archivedScheduledRiskDurationsMs": {
+    "method": "Recomputed the deterministic decision delay for each scripted live risk from turnsAt and 780 + ((seq * 79 + room * 151) % 700), excluding other latency.",
+    "firstTenMinutes": {
+      "count": 1125,
+      "median": 1130,
+      "p95": 1445
+    },
+    "lastTenMinutes": {
+      "count": 1075,
+      "median": 1130,
+      "p95": 1443
+    }
+  },
+  "limitations": [
+    "The archived soak did not time each heap walk. The paired tests isolate one source of synchronous delay but cannot apportion its contribution to the original hour.",
+    "Small sample results are noisy and nonmonotonic. Do not extrapolate linearly to the full workload or subtract them from the archived distribution.",
+    "One scripted room cannot rule out product costs in explicit corrections, long retrieved context, real storage, model or device loads. These are distinct from ordinary turns.",
+    "Each heap value covers the whole process and includes fixture and runtime overhead. It is not a production memory budget or a leak estimate."
+  ]
+}
