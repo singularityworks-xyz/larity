@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { requireRecordAccess } from "../record-auth";
 import { ImportantPointService } from "./important-point.service";
 import {
   createImportantPointSchema,
@@ -7,18 +8,19 @@ import {
 } from "./important-point.validator";
 
 export const importantPointsRoutes = new Elysia({ prefix: "/important-points" })
+  .use(requireRecordAccess)
   .get(
     "/",
-    async ({ query }) => {
-      const points = await ImportantPointService.findAll(query);
+    async ({ access, query }) => {
+      const points = await ImportantPointService.findAll(access, query);
       return { success: true, data: points };
     },
     { query: importantPointQuerySchema }
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const point = await ImportantPointService.findById(params.id);
+    async ({ access, params, set }) => {
+      const point = await ImportantPointService.findById(access, params.id);
       if (!point) {
         set.status = 404;
         return { success: false, error: "Important point not found" };
@@ -29,13 +31,13 @@ export const importantPointsRoutes = new Elysia({ prefix: "/important-points" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ access, body, set }) => {
       try {
-        const point = await ImportantPointService.create(body);
+        const point = await ImportantPointService.create(access, body);
         return { success: true, data: point };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return {
             success: false,
@@ -49,9 +51,9 @@ export const importantPointsRoutes = new Elysia({ prefix: "/important-points" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        await ImportantPointService.delete(params.id);
+        await ImportantPointService.delete(access, params.id);
         return { success: true, message: "Important point deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };

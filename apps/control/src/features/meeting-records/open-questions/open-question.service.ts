@@ -1,13 +1,19 @@
 import { prisma } from "../../../lib/prisma";
+import type { RecordAccess } from "../record-access";
 import type {
   CreateOpenQuestionInput,
   UpdateOpenQuestionInput,
 } from "./open-question.validator";
 
 export const OpenQuestionService = {
-  create(data: CreateOpenQuestionInput) {
+  create(access: RecordAccess, data: CreateOpenQuestionInput) {
+    const { clientId, meetingId, assigneeId, ...fields } = data;
     return prisma.openQuestion.create({
-      data,
+      data: {
+        ...fields,
+        ...access.links(clientId, meetingId),
+        assignee: access.user(assigneeId),
+      },
       include: {
         client: { select: { id: true, name: true } },
         meeting: { select: { id: true, title: true } },
@@ -16,9 +22,9 @@ export const OpenQuestionService = {
     });
   },
 
-  findById(id: string) {
+  findById(access: RecordAccess, id: string) {
     return prisma.openQuestion.findUnique({
-      where: { id },
+      where: { ...access.questions, id },
       include: {
         client: { select: { id: true, name: true } },
         meeting: { select: { id: true, title: true } },
@@ -30,14 +36,18 @@ export const OpenQuestionService = {
     });
   },
 
-  findAll(query?: {
-    clientId?: string;
-    meetingId?: string;
-    assigneeId?: string;
-    status?: string;
-  }) {
+  findAll(
+    access: RecordAccess,
+    query?: {
+      clientId?: string;
+      meetingId?: string;
+      assigneeId?: string;
+      status?: string;
+    }
+  ) {
     return prisma.openQuestion.findMany({
       where: {
+        ...access.questions,
         clientId: query?.clientId,
         meetingId: query?.meetingId,
         assigneeId: query?.assigneeId,
@@ -52,10 +62,20 @@ export const OpenQuestionService = {
     });
   },
 
-  update(id: string, data: UpdateOpenQuestionInput) {
+  update(access: RecordAccess, id: string, data: UpdateOpenQuestionInput) {
+    const { assigneeId, resolvedByDecisionId, ...fields } = data;
     return prisma.openQuestion.update({
-      where: { id },
-      data,
+      where: { ...access.editQuestions, id },
+      data: {
+        ...fields,
+        assignee:
+          assigneeId === null ? { disconnect: true } : access.user(assigneeId),
+        resolvedByDecision: access.changeDecision(
+          resolvedByDecisionId,
+          "openQuestions",
+          id
+        ),
+      },
       include: {
         client: { select: { id: true, name: true } },
         assignee: { select: { id: true, name: true, email: true } },
@@ -66,13 +86,17 @@ export const OpenQuestionService = {
     });
   },
 
-  resolve(id: string, decisionId?: string) {
+  resolve(access: RecordAccess, id: string, decisionId?: string) {
     return prisma.openQuestion.update({
-      where: { id },
+      where: { ...access.editQuestions, id },
       data: {
         status: "RESOLVED",
         resolvedAt: new Date(),
-        resolvedByDecisionId: decisionId,
+        resolvedByDecision: access.changeDecision(
+          decisionId,
+          "openQuestions",
+          id
+        ),
       },
       include: {
         resolvedByDecision: {
@@ -82,16 +106,16 @@ export const OpenQuestionService = {
     });
   },
 
-  defer(id: string) {
+  defer(access: RecordAccess, id: string) {
     return prisma.openQuestion.update({
-      where: { id },
+      where: { ...access.editQuestions, id },
       data: { status: "DEFERRED" },
     });
   },
 
-  reopen(id: string) {
+  reopen(access: RecordAccess, id: string) {
     return prisma.openQuestion.update({
-      where: { id },
+      where: { ...access.editQuestions, id },
       data: {
         status: "OPEN",
         resolvedAt: null,
@@ -100,9 +124,9 @@ export const OpenQuestionService = {
     });
   },
 
-  delete(id: string) {
+  delete(access: RecordAccess, id: string) {
     return prisma.openQuestion.delete({
-      where: { id },
+      where: { ...access.editQuestions, id },
     });
   },
 };

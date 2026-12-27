@@ -1,6 +1,7 @@
 import { isMeetingAnalysis } from "@larity/db/meeting-analysis.types";
 import { type ReviewRow, reviewFindings } from "meeting-mode";
 import { prisma } from "../../../lib/prisma";
+import { recordAccess } from "../../meeting-records/record-access";
 import { meetingAccess } from "../meeting-access";
 
 export const MeetingInsightsService = {
@@ -16,6 +17,7 @@ export const MeetingInsightsService = {
     if (!meeting) {
       return null;
     }
+    const records = recordAccess(userId);
     const [recovery, decisions, tasks, openQuestions, importantPoints] =
       await Promise.all([
         prisma.$queryRaw<
@@ -26,21 +28,21 @@ export const MeetingInsightsService = {
            AND (t.analysis->>'state' NOT IN ('complete','filtered')
              OR t.analysis->'outcome' ? 'corrections')`,
         prisma.decision.findMany({
-          where: { meetingId },
+          where: { meetingId, ...records.read },
           orderBy: { createdAt: "desc" },
         }),
         prisma.task.findMany({
-          where: { meetingId },
+          where: { meetingId, ...records.tasks },
           include: { assignee: true },
           orderBy: { createdAt: "desc" },
         }),
         prisma.openQuestion.findMany({
-          where: { meetingId },
+          where: { meetingId, ...records.questions },
           include: { resolvedByDecision: true, assignee: true },
           orderBy: { createdAt: "desc" },
         }),
         prisma.importantPoint.findMany({
-          where: { meetingId },
+          where: { meetingId, ...records.points },
           include: { speaker: true },
           orderBy: { createdAt: "desc" },
         }),

@@ -8,6 +8,7 @@ import {
 } from "@larity/jobs/meeting-handoffs";
 import { applyPagination } from "../../lib/pagination";
 import { prisma } from "../../lib/prisma";
+import { recordAccess } from "../meeting-records/record-access";
 import type {
   CreateMeetingInput,
   MeetingExtractionInput,
@@ -73,9 +74,10 @@ export const MeetingService = {
 
   async findById(id: string, actorId: string | undefined) {
     const access = await meetingAccess(id, actorId);
-    if (!access?.reviewScope) {
+    if (!(actorId && access?.reviewScope)) {
       return null;
     }
+    const records = recordAccess(actorId);
     return prisma.meeting.findUnique({
       where: access.reviewScope,
       include: {
@@ -87,19 +89,23 @@ export const MeetingService = {
         },
         transcript: true,
         tasks: {
+          where: records.tasks,
           include: {
             assignee: { select: { id: true, name: true } },
           },
         },
         decisions: {
+          where: records.read,
           orderBy: { version: "desc" },
         },
         openQuestions: {
+          where: records.questions,
           include: {
             assignee: { select: { id: true, name: true } },
           },
         },
         importantPoints: {
+          where: records.points,
           include: {
             speaker: { select: { id: true, name: true } },
           },

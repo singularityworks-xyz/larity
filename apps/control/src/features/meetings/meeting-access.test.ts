@@ -36,6 +36,11 @@ const transaction = {
   meeting: { update: change },
 };
 const prisma = {
+  $queryRaw: mock(async () => []),
+  decision: { findMany: list },
+  task: { findMany: list },
+  openQuestion: { findMany: list },
+  importantPoint: { findMany: list },
   $transaction: async <T>(fn: (tx: typeof transaction) => Promise<T>) =>
     fn(transaction),
   user: {
@@ -333,4 +338,42 @@ test("extraction binds every meeting, client and assigned user to the organizer'
   expect(create).toHaveBeenCalledWith({
     data: expect.objectContaining({ ...links, speaker: user }),
   });
+});
+
+test("saved reviews do not reveal another meeting through the resolving decision or a related task", async () => {
+  actor = "peer";
+  expect((await request("GET", `/${id}/insights`)).status).toBe(200);
+  const client = { org: { users: { some: { id: actor } } } };
+  const visible = {
+    client,
+    OR: [
+      { meetingId: null },
+      { meeting: { client, participants: { some: { userId: actor } } } },
+    ],
+  };
+  const resolution = {
+    OR: [{ resolvedByDecisionId: null }, { resolvedByDecision: visible }],
+  };
+  expect(list).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        meetingId: id,
+        ...visible,
+        AND: expect.arrayContaining([resolution]),
+      }),
+    })
+  );
+  expect((await request("GET", `/${id}`)).status).toBe(200);
+  expect(find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      include: expect.objectContaining({
+        tasks: expect.objectContaining({
+          where: expect.objectContaining(visible),
+        }),
+        openQuestions: expect.objectContaining({
+          where: expect.objectContaining(visible),
+        }),
+      }),
+    })
+  );
 });

@@ -7,6 +7,7 @@ import { MeetingInsightsService } from "../../../apps/control/src/features/meeti
 import { TranscriptService } from "../../../apps/control/src/features/meetings/review/transcript.service";
 import { MeetingParticipantService as roster } from "../../../apps/control/src/features/meetings/sessions/meeting-participant.service";
 import { meetingSessionService } from "../../../apps/control/src/features/meetings/sessions/meeting-session.service";
+import { verifyRecords } from "./records";
 
 export async function verifyMembership({ sessionId, meetingId }, host) {
   const other = await prisma.org.create({
@@ -59,12 +60,20 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
   assert.equal((await read(peer)).content, content);
   assert.equal(await TranscriptService.delete(meetingId, peer), null);
   assert.equal(await redis.sismember(key, peer), 1);
+  const afterRemoval = await verifyRecords(
+    meetingId,
+    host,
+    peer,
+    admin,
+    outsider
+  );
   await roster.update(attendee.id, { role: "OBSERVER" }, host.id);
   assert.equal(await redis.sismember(key, peer), 0);
   await denied(peer);
   assert.equal((await read(peer)).content, content);
   await roster.remove(attendee.id, host.id);
   await checkPrivate(peer);
+  await afterRemoval();
   await denied(peer);
   const fresh = await invite(peer);
   assert.notEqual(fresh.id, attendee.id);
