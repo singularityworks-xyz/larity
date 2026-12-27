@@ -344,7 +344,7 @@ switch (scenario) {
       const room = getRecording(name);
       assert(room);
       for (const channel of [0, 1] as const) {
-        for (let seq = 0; seq < 128; seq++) {
+        for (let seq = 0; seq < 64; seq++) {
           pcm.fill(index * 2 + channel + seq);
           room.recording.append(channel, seq, pcm);
         }
@@ -366,9 +366,9 @@ switch (scenario) {
     assert.equal(uploads, 4);
     assert.equal(stored, 4);
     for (const [i, body] of bodies.entries()) {
-      assert.equal(body.length, 128 * frameBytes);
+      assert.equal(body.length, 64 * frameBytes);
       assert.equal(body[0], i);
-      assert.equal(body.at(-1), i + 127);
+      assert.equal(body.at(-1), i + 63);
     }
     await Promise.all([closeRecording("first"), closeRecording("second")]);
     assert.equal(destroyed, 1);

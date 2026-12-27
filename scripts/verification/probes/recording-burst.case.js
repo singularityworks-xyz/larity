@@ -113,3 +113,54 @@ test("a failed microphone does not release the writer while the other channel is
   expect(acks).toEqual([[1, 1]]);
   check("drain other channel before release", early, true, false);
 });
+
+// All channels start on the same frame. Preserve contiguous bytes, with a
+// short first object to prevent an all-room upload burst every 4.096 s.
+if (process.env.VERIFY_TARGET === "1") {
+  test("aligned meetings spread the first write, then return to full segments", async () => {
+    commit.mockImplementation(() => Promise.resolve(true));
+    const acks = Array.from({ length: 100 }, () => [[], []]);
+    const uploads = acks.map(() => [[], []]);
+    await Promise.all(
+      acks.map(async (cursors, i) => {
+        const recorder = await open(
+          `meeting-${i}`,
+          ({ input }) => {
+            const channel = Number(input.Key.split("/").at(-2));
+            const frames = input.Body.length / 1024;
+            uploads[i][channel].push(frames);
+            return Promise.resolve();
+          },
+          (channel, seq) => cursors[channel].push(seq)
+        );
+        for (let seq = 0; seq < 295; seq++) {
+          recorder.append(0, seq, pcm);
+          recorder.append(1, seq, pcm);
+        }
+        expect(await recorder.flush()).toEqual([295 * 512, 295 * 512]);
+      })
+    );
+    const starts = new Map();
+    for (const [i, channels] of acks.entries()) {
+      expect(channels[0]).toEqual(channels[1]);
+      const first = channels[0][0];
+      starts.set(first, (starts.get(first) ?? 0) + 1);
+      for (const [ch, seqs] of channels.entries()) {
+        expect(seqs.at(-1)).toBe(295);
+        let prev = 0;
+        for (const [index, seq] of seqs.entries()) {
+          const length = seq - prev;
+          expect(length).toBe(uploads[i][ch][index]);
+          expect(length).toBeGreaterThan(0);
+          expect(length).toBeLessThanOrEqual(128);
+          if (index && seq < 295) {
+            expect(length).toBe(128);
+          }
+          prev = seq;
+        }
+      }
+    }
+    expect(Math.max(...starts.values())).toBeLessThanOrEqual(10);
+    expect(Math.min(...starts.keys())).toBeGreaterThanOrEqual(64);
+  });
+}

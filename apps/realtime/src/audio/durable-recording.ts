@@ -21,6 +21,18 @@ const commits = new RecordingWrites(8);
 const batchFrames = 128;
 const maxPendingBatches = 8;
 
+// Spread synchronized microphones across the latter half of the first
+// segment. Subsequent writes stay 128 frames apart, preserving the phase
+// without timers, smaller steady-state objects or an extra copy of PCM.
+function initialBatchFrames(id: string) {
+  const half = batchFrames / 2;
+  let slot = 0;
+  for (let i = 0; i < id.length; i++) {
+    slot = (slot * 31 + id.charCodeAt(i)) % half;
+  }
+  return half + slot;
+}
+
 export async function openRecording(
   lease: Lease,
   client: S3Client,
@@ -96,6 +108,7 @@ class ChannelWriter {
   private frames: Buffer[] = [];
   private queue = Promise.resolve();
   private pending = 0;
+  private target: number;
   private failure: Error | null = null;
 
   constructor(destination: Destination, offset: number) {
@@ -104,6 +117,9 @@ class ChannelWriter {
     }
     this.destination = destination;
     this.next = offset / frameSamples;
+    this.target = offset
+      ? batchFrames
+      : initialBatchFrames(destination.lease.meetingId);
   }
   append(sequence: number, pcm: Uint8Array) {
     if (this.failure) {
@@ -126,7 +142,7 @@ class ChannelWriter {
     }
     this.frames.push(Buffer.from(pcm));
     this.next++;
-    if (this.frames.length === batchFrames) {
+    if (this.frames.length === this.target) {
       this.enqueue(0);
     }
     return true;
@@ -164,6 +180,7 @@ class ChannelWriter {
     const start = this.next - this.frames.length;
     const batch = this.frames;
     this.frames = [];
+    this.target = batchFrames;
     this.pending++;
     this.queue = this.queue
       .then(async () => {
