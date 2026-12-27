@@ -36,6 +36,7 @@ export const checkpointSchema = z.object({
   outcome: z
     .object({
       delivered: z.array(receipt).optional(),
+      undelivered: z.array(receipt).optional(),
       corrections: z.array(correction).optional(),
       findings: z
         .array(receipt.extend({ description: z.string().min(1).max(600) }))

@@ -284,7 +284,7 @@ export class RecoverySession {
   }
 
   private async evaluate(batch: RecoveryBatch) {
-    const { analyze, signal, revisions, alerts, correct } = this.options;
+    const { analyze, signal } = this.options;
     const decision = await analyze(batch.utterance);
     if (signal.aborted) {
       return [];
@@ -307,30 +307,65 @@ export class RecoverySession {
         failed.push(item);
         continue;
       }
-      try {
-        await revisions.retryWithdrawals(utterance, alerts);
-        const findings = await this.route(
-          utterance,
-          mapped.get(utterance.utteranceId) ?? []
-        );
-        if (analysis.corrections?.length && batch.turns.length === 1) {
-          await correct(utterance, analysis, candidates);
-        }
-        if (revisions.needsWithdrawal(utterance.utteranceId)) {
-          await this.deferWithdrawal(item, findings);
-          failed.push(item);
-          continue;
-        }
-        await this.recovered(item, findings);
-      } catch (error) {
-        log.warn({ err: error }, "Delayed delivery unavailable");
+      const settled = await this.settleTurn(
+        item,
+        mapped.get(utterance.utteranceId) ?? [],
+        batch.turns.length === 1 ? analysis : undefined,
+        candidates
+      );
+      if (!settled) {
         failed.push(item);
       }
     }
     return failed;
   }
 
-  private async route(turn: Utterance, risks: Tier4Response[]) {
+  private async settleTurn(
+    item: DeferredTurn,
+    risks: Tier4Response[],
+    analysis: LiveAnalysis | undefined,
+    candidates: ClaimReference[]
+  ) {
+    const { revisions, alerts, correct } = this.options;
+    const { utterance, attempt } = item;
+    const { utteranceId } = utterance;
+    const replacing = analysis?.corrections?.some(
+      (target) =>
+        candidates.includes(target) && revisions.hasVisibleWarning(target)
+    );
+    try {
+      await revisions.retryWithdrawals(utterance, alerts);
+      const findings = await this.route(utterance, risks, replacing);
+      if (analysis?.corrections?.length) {
+        if (replacing && revisions.snapshot(utteranceId).undelivered?.length) {
+          return false;
+        }
+        await correct(utterance, analysis, candidates);
+      }
+      if (revisions.needsWithdrawal(utteranceId)) {
+        await this.deferWithdrawal(item, findings);
+        return false;
+      }
+      await this.recovered(item, findings);
+      return true;
+    } catch (error) {
+      log.warn({ err: error }, "Delayed delivery unavailable");
+      if (replacing && attempt + 1 < LAST_ATTEMPT) {
+        await this.save(
+          { ...item, attempt: attempt + 1 },
+          "deferred",
+          "delivery"
+        );
+      }
+      return false;
+    }
+  }
+
+  private async route(
+    turn: Utterance,
+    risks: Tier4Response[],
+    replacing = false
+  ) {
     const { signal, revisions, alerts } = this.options;
     const findings: Finding[] = [];
     for (const response of risks) {
@@ -352,7 +387,9 @@ export class RecoverySession {
       if (!receipt) {
         throw new Error("Unverified recovery recipient");
       }
-      if (alert.severity === "critical") {
+      // An ordinary late finding belongs in review. An active warning may
+      // only be replaced after the replacement is actually published.
+      if (replacing || alert.severity === "critical") {
         if (
           await revisions.publish(alerts, turn.sessionId, {
             ...alert,

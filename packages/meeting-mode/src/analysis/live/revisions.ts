@@ -75,10 +75,11 @@ export class LiveRevisions {
 
   snapshot(id: string): Outcome {
     const delivered: NonNullable<Outcome["delivered"]> = [];
+    const undelivered: NonNullable<Outcome["undelivered"]> = [];
     for (const entry of this.entries.get(id)?.values() ?? []) {
       const route = deliveryReceipt(entry.alert);
-      if (!entry.failed && route) {
-        delivered.push(route);
+      if (route) {
+        (entry.failed ? undelivered : delivered).push(route);
       }
     }
     const corrections = this.corrected
@@ -86,6 +87,7 @@ export class LiveRevisions {
       ?.map(({ utteranceId, claimIndex }) => ({ utteranceId, claimIndex }));
     return {
       delivered: delivered.length ? delivered : undefined,
+      undelivered: undelivered.length ? undelivered : undefined,
       corrections,
       withdrawalPending: this.pendingWithdrawals.has(id) || undefined,
       findings: this.pendingWithdrawals.get(id),
@@ -96,7 +98,8 @@ export class LiveRevisions {
     const { utteranceId, speaker } = utterance;
     this.claims.remember(utterance);
     const outcome = checkpoint.outcome;
-    for (const route of outcome?.delivered ?? []) {
+    const missing = outcome?.undelivered ?? [];
+    for (const route of [...missing, ...(outcome?.delivered ?? [])]) {
       const alert = createAlert({
         ...route,
         severity: "high",
@@ -113,7 +116,11 @@ export class LiveRevisions {
         continue;
       }
       const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
-      group.set(alert.id, { alert, sent: Promise.resolve() });
+      group.set(alert.id, {
+        alert,
+        sent: Promise.resolve(),
+        failed: missing.includes(route),
+      });
       this.entries.set(utteranceId, group);
     }
     for (const edit of outcome?.corrections ?? []) {
@@ -167,6 +174,20 @@ export class LiveRevisions {
     const findings = this.pendingWithdrawals.get(turn.utteranceId);
     this.pendingWithdrawals.delete(turn.utteranceId);
     return findings;
+  }
+
+  hasVisibleWarning(target: ClaimReference) {
+    const entries = this.entries.get(target.utteranceId);
+    if (!entries) {
+      return false;
+    }
+    return Array.from(entries.values()).some(
+      ({ alert, failed }) =>
+        !failed &&
+        alert.category !== "information_risk" &&
+        alert.claimIndex === target.claimIndex &&
+        !this.suppressed(alert)
+    );
   }
 
   has(alert: Alert) {
