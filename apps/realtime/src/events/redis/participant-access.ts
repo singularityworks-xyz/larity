@@ -12,24 +12,32 @@ import type {
 import { audience, type ReadAudience, type Viewer } from "./alert-audience";
 
 const closed = Symbol("closed");
-const disconnected = Symbol("disconnected");
+export const disconnected = Symbol("disconnected");
+const subscribing = Symbol("subscribing");
 
 // Local STT keeps running during a Redis outage. Do not release new output
 // until a new check covers any removal missed during the disconnect.
 export function pauseParticipants() {
   for (const id of getAllSessionIds()) {
-    for (const { socket, role } of getSession(id)?.connections.values() ?? []) {
-      if (role === "participant" && socket.data.membershipCheck !== closed) {
+    for (const { socket } of getSession(id)?.connections.values() ?? []) {
+      if (socket.data.membershipCheck !== closed) {
         socket.data.membershipCheck = disconnected;
       }
     }
   }
 }
 
-export function refreshParticipants(load?: ReadAudience) {
-  return Promise.all(
-    getAllSessionIds().map((id) => verify(id, undefined, load))
-  );
+export function refreshParticipants(
+  load?: ReadAudience,
+  ids = getAllSessionIds()
+) {
+  return Promise.all(ids.map((id) => verify(id, undefined, load)));
+}
+
+export function failedSubscription(id: string) {
+  for (const connection of getSession(id)?.connections.values() ?? []) {
+    enforceGrant(connection, disconnected, undefined, true);
+  }
 }
 
 export async function handleMembershipChange(
@@ -68,12 +76,19 @@ async function verify(sessionId: string, userId?: string, load?: ReadAudience) {
   if (!session) {
     return;
   }
-  const targets = Array.from(session.connections.values()).filter(
-    (c) =>
+  const targets = Array.from(session.connections.values()).filter((c) => {
+    const gate = c.socket.data.membershipCheck;
+    if (!userId) {
+      return gate === disconnected;
+    }
+    return (
       c.role === "participant" &&
-      (!userId || c.userId === userId) &&
-      c.socket.data.membershipCheck !== closed
-  );
+      c.userId === userId &&
+      gate !== closed &&
+      gate !== disconnected &&
+      gate !== subscribing
+    );
+  });
   if (!targets.length) {
     return;
   }
@@ -111,7 +126,7 @@ export async function confirmConnection(
   if (!session || connection?.socket !== socket) {
     return;
   }
-  const check = Symbol("joining");
+  let check = subscribing;
   socket.data.membershipCheck = check;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -128,6 +143,8 @@ export async function confirmConnection(
     ) {
       return;
     }
+    check = Symbol("joining");
+    socket.data.membershipCheck = check;
     const grants = await audience(session, sessionId, load);
     enforceGrant(connection, check, grants?.get(userId), !grants);
   } catch {
@@ -154,6 +171,11 @@ export function enforceGrant(
     grant?.role === (role === "host" ? "HOST" : "PARTICIPANT") &&
     grant.orgId === socket.data.orgId
   ) {
+    // A regular database check may revoke access during an outage, but
+    // only a new Redis subscription can resume the room's output.
+    if (check === disconnected) {
+      return;
+    }
     if (check) {
       connection.lastCheck = check;
     }

@@ -3,7 +3,7 @@ import { incrementCounter } from "@larity/stt/metrics";
 import { getAllSessionIds, getSession } from "../../sessions/session";
 import type { SessionConnection } from "../../transport/types";
 import type { Viewer } from "./alert-audience";
-import { enforceGrant } from "./participant-access";
+import { disconnected, enforceGrant } from "./participant-access";
 
 interface Member {
   orgId: string;
@@ -38,7 +38,7 @@ function snapshot() {
     const targets: Target[] = [];
     for (const connection of getSession(id)?.connections.values() ?? []) {
       const check = connection.socket.data.membershipCheck;
-      if (!check || check === stale) {
+      if (!check || check === stale || check === disconnected) {
         targets.push({
           connection,
           check,
@@ -65,7 +65,9 @@ function apply(rooms: ReturnType<typeof snapshot>, rows?: Member[]) {
         continue;
       }
       if (!rows) {
-        connection.socket.data.membershipCheck = stale;
+        if (check !== disconnected) {
+          connection.socket.data.membershipCheck = stale;
+        }
         continue;
       }
       const userId = connection.userId;

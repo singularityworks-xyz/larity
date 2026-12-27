@@ -1,4 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import {
+  __test_only_resetSubscriptions as resetSubscriptions,
+  __test_only_setSubscriptionClient as setSubscriptionClient,
+} from "./events/redis/subscriber";
 import { startServer, stopServer } from "./server";
 
 let app: { stop: () => void } | null = null;
@@ -26,6 +30,13 @@ async function connectTestSocket(): Promise<WebSocket> {
 describe("realtime WS limits (P1.10)", () => {
   test("oversize binary frames are rejected (64 KB maxPayloadLength)", async () => {
     process.env.REALTIME_PORT = String(PORT);
+    const ack = () => Promise.resolve(1);
+    setSubscriptionClient({
+      subscribe: ack,
+      psubscribe: ack,
+      unsubscribe: ack,
+      punsubscribe: ack,
+    });
     app = await startServer(
       () => Promise.resolve({ meetingId: "meeting", orgId: "org" }),
       () => true,
@@ -58,6 +69,7 @@ describe("realtime WS limits (P1.10)", () => {
   }, 15_000);
 
   afterAll(() => {
+    resetSubscriptions();
     if (app) {
       stopServer(app);
       app = null;

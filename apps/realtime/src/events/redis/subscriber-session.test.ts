@@ -95,10 +95,9 @@ describe("per-session subscriptions (P5.2)", () => {
     expect(punsubscribes[0]?.targets).toEqual(["meeting.alert.s1.user.*"]);
   });
 
-  test("no client means no-op (server start order guard)", async () => {
+  test("no client cannot confirm a subscription", async () => {
     setSubscriptionClient(null);
-    // Must not throw; nothing is marked subscribed.
-    await subscribeSession("s1");
+    await expect(subscribeSession("s1")).rejects.toThrow();
     await unsubscribeSession("s1");
 
     const client = makeClient();
@@ -137,7 +136,8 @@ describe("per-session subscriptions (P5.2)", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const unsubscribing = unsubscribeSession("s1");
     release();
-    await Promise.all([subscribing, unsubscribing]);
+    await expect(subscribing).rejects.toThrow();
+    await unsubscribing;
 
     expect(calls.filter((c) => c.kind === "subscribe")).toHaveLength(1);
     expect(calls.filter((c) => c.kind === "unsubscribe")).toHaveLength(1);
@@ -164,13 +164,13 @@ describe("per-session subscriptions (P5.2)", () => {
     };
     setSubscriptionClient(client);
 
-    await subscribeSession("s1");
+    await expect(subscribeSession("s1")).rejects.toThrow();
     expect(calls.filter((c) => c.kind === "subscribe")).toHaveLength(1);
     expect(calls.filter((c) => c.kind === "unsubscribe")).toHaveLength(1);
 
     await unsubscribeSession("s1");
     expect(calls.filter((c) => c.kind === "unsubscribe")).toHaveLength(1);
-    expect(calls.filter((c) => c.kind === "punsubscribe")).toHaveLength(0);
+    expect(calls.filter((c) => c.kind === "punsubscribe")).toHaveLength(1);
   });
 
   test("two sessions stay independent", async () => {

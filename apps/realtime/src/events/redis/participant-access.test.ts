@@ -141,7 +141,7 @@ test("a subscriber disconnect pauses participant outputs and rechecks one grant 
   activity();
   activity("another");
   expect(restored.sent).toEqual([]);
-  expect(host.sent).toHaveLength(6);
+  expect(host.sent).toEqual([]);
   const reads: string[] = [];
   await refreshParticipants((id) => {
     reads.push(id);
@@ -150,6 +150,7 @@ test("a subscriber disconnect pauses participant outputs and rechecks one grant 
     }
     return Promise.resolve([
       viewer,
+      { ...viewer, userId: "host", role: "HOST" as const },
       { ...viewer, userId: "other-org", orgId: "changed" },
       { ...viewer, userId: "new-role", role: "HOST" as const },
     ]);
@@ -157,7 +158,7 @@ test("a subscriber disconnect pauses participant outputs and rechecks one grant 
   activity();
   activity("another");
   expect(reads.sort()).toEqual(["another", "room"]);
-  expect(host.sent).toHaveLength(12);
+  expect(host.sent).toHaveLength(6);
   expect(restored.sent).toHaveLength(7);
   for (const person of [lost, transferred, demoted, other]) {
     expect(person.closed).toEqual([1008]);

@@ -2,6 +2,8 @@ import { redisKeys } from "@larity/db/redis/keys";
 import { publishLocalEvent } from "@larity/stt/local-events";
 import { Redis } from "ioredis";
 import { createRealtimeLogger } from "../../logger";
+import { hasSession } from "../../sessions/session";
+import type { ReadAudience } from "./alert-audience";
 import {
   handleAlertChannel,
   handleBroadcastSessionChannel,
@@ -9,6 +11,7 @@ import {
   handleSystemEventChannel,
 } from "./meeting-forwarding";
 import {
+  failedSubscription,
   handleMembershipChange,
   pauseParticipants,
   refreshParticipants,
@@ -23,6 +26,8 @@ function pipelineTracePrettyLogsEnabled(): boolean {
 }
 
 let subscriber: Redis | null = null;
+let generation = 0;
+let offline = false;
 
 export function sessionChannels(sessionId: string): string[] {
   return [
@@ -43,54 +48,70 @@ export function sessionPatterns(sessionId: string): string[] {
   return [redisKeys.meetingAlertPersonal(sessionId, "*")];
 }
 
-const subscribedSessions = new Set<string>();
+const subscribedSessions = new Map<string, symbol>();
 const desiredSubscriptions = new Set<string>();
 /** Serializes subscribe/unsubscribe per session so a fast close cannot leak. */
 const subscriptionOps = new Map<string, Promise<void>>();
 
-/**
- * Bring one session's subscription to its desired state, serialized behind
- * any in-flight op for that session. A close that arrives while the initial
- * subscribe is still awaiting Redis is queued here and unsubscribes after —
- * so a replaced/closed session can never leave a dangling subscription.
- */
-function reconcileSession(sessionId: string): Promise<void> {
+export function sessionSubscribed(id: string) {
+  return (
+    !!subscriber &&
+    !offline &&
+    desiredSubscriptions.has(id) &&
+    subscribedSessions.has(id)
+  );
+}
+
+function acknowledged(value: unknown) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new Error("Redis did not acknowledge subscription");
+  }
+}
+
+async function reconcile(id: string, attempt: number) {
+  const client = subscriber;
+  if (!client || offline || attempt !== generation) {
+    return;
+  }
+  const subscribe = desiredSubscriptions.has(id);
+  if (subscribe === subscribedSessions.has(id)) {
+    return;
+  }
+  const unsubscribe = () =>
+    Promise.all([
+      client.unsubscribe(...sessionChannels(id)),
+      client.punsubscribe(...sessionPatterns(id)),
+    ]);
+  if (!subscribe) {
+    subscribedSessions.delete(id);
+    await unsubscribe();
+    return;
+  }
+  try {
+    acknowledged(await client.subscribe(...sessionChannels(id)));
+    if (attempt !== generation) {
+      return;
+    }
+    acknowledged(await client.psubscribe(...sessionPatterns(id)));
+    if (attempt === generation) {
+      subscribedSessions.set(id, Symbol("subscription"));
+    }
+  } catch (error) {
+    if (attempt === generation) {
+      await unsubscribe().catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+function reconcileSession(sessionId: string) {
   const previous = subscriptionOps.get(sessionId) ?? Promise.resolve();
+  const attempt = generation;
   const next = previous
-    .then(async () => {
-      const shouldSubscribe = desiredSubscriptions.has(sessionId);
-      if (shouldSubscribe === subscribedSessions.has(sessionId)) {
-        return;
-      }
-      if (!subscriber) {
-        return;
-      }
-      if (shouldSubscribe) {
-        await subscriber.subscribe(...sessionChannels(sessionId));
-        try {
-          await subscriber.psubscribe(...sessionPatterns(sessionId));
-        } catch (error) {
-          await subscriber
-            .unsubscribe(...sessionChannels(sessionId))
-            .catch(() => undefined);
-          throw error;
-        }
-        subscribedSessions.add(sessionId);
-        log.info({ sessionId }, "Subscribed to session channels");
-      } else {
-        try {
-          await subscriber.unsubscribe(...sessionChannels(sessionId));
-          await subscriber.punsubscribe(...sessionPatterns(sessionId));
-        } finally {
-          subscribedSessions.delete(sessionId);
-        }
-        log.info({ sessionId }, "Unsubscribed from session channels");
-      }
-    })
+    .then(() => reconcile(sessionId, attempt))
     .catch((err) => {
       log.error({ err, sessionId }, "Failed to reconcile session subscription");
     });
-
   subscriptionOps.set(sessionId, next);
   next.finally(() => {
     if (subscriptionOps.get(sessionId) === next) {
@@ -100,20 +121,110 @@ function reconcileSession(sessionId: string): Promise<void> {
   return next;
 }
 
-export async function subscribeSession(sessionId: string): Promise<void> {
-  // Joiners in the same room can share an outstanding subscribe. A new
-  // subscription after a close must still serialize behind the unsubscribe.
-  const current = subscriptionOps.get(sessionId);
-  if (current && desiredSubscriptions.has(sessionId)) {
-    return current;
+export async function subscribeSession(sessionId: string) {
+  if (!subscriber || offline) {
+    throw new Error("Redis subscriber unavailable");
   }
+  const attempt = generation;
+  const current =
+    desiredSubscriptions.has(sessionId) && subscriptionOps.get(sessionId);
   desiredSubscriptions.add(sessionId);
-  await reconcileSession(sessionId);
+  await (current || reconcileSession(sessionId));
+  if (attempt !== generation || !sessionSubscribed(sessionId)) {
+    throw new Error("Session subscription not confirmed");
+  }
 }
 
 export async function unsubscribeSession(sessionId: string): Promise<void> {
   desiredSubscriptions.delete(sessionId);
   await reconcileSession(sessionId);
+}
+
+// Establish the listener before upgrade. Clean up a client which abandons
+// the HTTP request before its WebSocket is registered.
+export async function ensureSessionSubscription(
+  id: string,
+  timeoutMs = 1000,
+  idleMs = 6000
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const attempt = generation;
+  const release = () => {
+    if (attempt === generation && !hasSession(id)) {
+      unsubscribeSession(id).catch((err) =>
+        log.error({ err }, "Subscription cleanup failed")
+      );
+    }
+  };
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("Subscription timed out")),
+        timeoutMs
+      );
+    });
+    await Promise.race([subscribeSession(id), timeout]);
+    if (attempt !== generation || !sessionSubscribed(id)) {
+      return false;
+    }
+    if (!hasSession(id)) {
+      const ticket = Symbol("upgrade");
+      subscribedSessions.set(id, ticket);
+      setTimeout(() => {
+        if (subscribedSessions.get(id) === ticket) {
+          release();
+        }
+      }, idleMs).unref();
+    }
+    return true;
+  } catch {
+    release();
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function transportLost() {
+  generation++;
+  offline = true;
+  // Some commands may have reached Redis without returning their ACK.
+  // Reconcile them as well as confirmed rooms on the next connection.
+  for (const id of subscriptionOps.keys()) {
+    subscribedSessions.set(id, Symbol("subscription"));
+  }
+  subscriptionOps.clear();
+  pauseParticipants();
+}
+
+async function transportReady(load?: ReadAudience) {
+  if (!offline) {
+    return;
+  }
+  offline = false;
+  const attempt = generation;
+  const rooms = new Set([
+    ...desiredSubscriptions,
+    ...subscribedSessions.keys(),
+  ]);
+  await Promise.all(
+    Array.from(rooms, async (id) => {
+      if (!desiredSubscriptions.has(id)) {
+        await reconcileSession(id);
+        return;
+      }
+      subscribedSessions.delete(id);
+      const ready = await ensureSessionSubscription(id);
+      if (attempt !== generation || !desiredSubscriptions.has(id)) {
+        return;
+      }
+      if (ready) {
+        await refreshParticipants(load, [id]);
+      } else {
+        failedSubscription(id);
+      }
+    })
+  );
 }
 
 /**
@@ -128,7 +239,8 @@ export function startSubscriber(): Promise<void> {
   }
 
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
-  subscriber = new Redis(redisUrl);
+  const source = new Redis(redisUrl);
+  subscriber = source;
 
   subscriber.on("error", (err) => {
     log.error({ err }, "Redis subscriber error");
@@ -138,18 +250,29 @@ export function startSubscriber(): Promise<void> {
     log.info("Redis subscriber connected");
   });
 
-  subscriber.on("close", pauseParticipants);
+  subscriber.on("close", () => {
+    if (subscriber === source) {
+      transportLost();
+    }
+  });
   subscriber.on("ready", () => {
-    refreshParticipants().catch((err) =>
+    if (source !== subscriber) {
+      return;
+    }
+    transportReady().catch((err) =>
       log.error({ err }, "Failed to recheck participants after reconnect")
     );
   });
 
   subscriber.on("message", (channel, message) => {
-    handleMessage(channel, channel, message);
+    if (source === subscriber && !offline) {
+      handleMessage(channel, channel, message);
+    }
   });
   subscriber.on("pmessage", (pattern, channel, message) => {
-    handleMessage(pattern, channel, message);
+    if (source === subscriber && !offline) {
+      handleMessage(pattern, channel, message);
+    }
   });
   return Promise.resolve();
 }
@@ -244,7 +367,14 @@ export const __test_only_setSubscriptionClient = (
   subscriber = client as unknown as Redis;
 };
 
+export const __test_only_subscriptionEvents = {
+  lost: transportLost,
+  ready: transportReady,
+};
+
 export const __test_only_resetSubscriptions = (): void => {
+  generation++;
+  offline = false;
   subscribedSessions.clear();
   desiredSubscriptions.clear();
   subscriptionOps.clear();
@@ -252,12 +382,15 @@ export const __test_only_resetSubscriptions = (): void => {
 };
 
 export async function stopSubscriber(): Promise<void> {
+  generation++;
+  offline = false;
   subscribedSessions.clear();
   desiredSubscriptions.clear();
   subscriptionOps.clear();
   if (subscriber) {
-    await subscriber.quit();
+    const current = subscriber;
     subscriber = null;
+    await current.quit();
     log.info("Redis subscriber stopped");
   }
 }

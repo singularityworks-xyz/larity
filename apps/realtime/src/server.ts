@@ -5,6 +5,10 @@ import { addAdminRoutes } from "./admin/admin";
 import { admitHost, getRecording } from "./audio/registry";
 import { env } from "./env";
 import type { ReadAudience } from "./events/redis/alert-audience";
+import {
+  ensureSessionSubscription,
+  sessionSubscribed,
+} from "./events/redis/subscriber";
 import { createRealtimeLogger } from "./logger";
 import { validateSession } from "./sessions/validate-session";
 import { onClose } from "./transport/on-close";
@@ -85,13 +89,17 @@ export function startServer(
             set.status = 503;
             return "Meeting owner unavailable";
           }
+          if (!(await ensureSessionSubscription(query.sessionId))) {
+            set.status = 503;
+            return "Meeting events unavailable";
+          }
         },
 
         open(socket) {
           const { sessionId, userId, role, name } = socket.data.query;
           const orgId = socket.data.sessionValidation?.orgId;
-          if (!orgId) {
-            socket.close();
+          if (!(orgId && sessionSubscribed(sessionId))) {
+            socket.close(1013, "Meeting events unavailable");
             return;
           }
           const now = Date.now();
