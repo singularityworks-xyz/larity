@@ -125,3 +125,43 @@ test("a late usage acknowledgement cannot recreate closed meeting or track cache
   expect(await costs.getSessionCost(session)).toBe(0);
   expect(await costs.getTrackedCost(session, "analysis")).toBe(0);
 });
+
+test("preflight includes vector capacity per final segment and remaining project allowance", () => {
+  const plan = {
+    meetingCount: 100,
+    turnsPerMinute: 8,
+    embeddingCallsPerMinute: 10,
+    minutes: 60,
+  };
+  const { required } = providerPreflight(plan);
+  expect(required.embeddingRequestsPerMinute).toBe(1000);
+  expect(required.remainingEmbeddingRequests).toBe(60_000);
+  const limits = { ...required, remainingEmbeddingRequests: 1000 };
+  const denied = providerPreflight({ ...plan, limits, verified: true });
+  expect(denied.sufficient).toBe(false);
+  expect(denied.shortfalls).toEqual(["remainingEmbeddingRequests"]);
+  expect(() =>
+    providerPreflight({ ...plan, embeddingCallsPerMinute: 0 })
+  ).toThrow();
+});
+test("reported vector traffic separates failed calls from locally suppressed attempts", () => {
+  const estimate = costEstimate({
+    seconds: 60,
+    language: "en",
+    counters: {
+      "pipeline.embedding_requests_total": 21,
+      "pipeline.embedding_errors_total": 3,
+      "pipeline.embedding_rate_limits_total": 1,
+      "pipeline.embedding_cooldown_total": 25,
+    },
+  });
+  expect(estimate).toMatchObject({
+    embeddingRequests: 21,
+    embeddingFailures: 3,
+    embeddingRateLimits: 1,
+    embeddingCooldowns: 25,
+    embeddingsUsd: null,
+  });
+  const old = costEstimate({ seconds: 60, language: "en", counters: {} });
+  expect(old.embeddingRequests).toBeNull();
+});

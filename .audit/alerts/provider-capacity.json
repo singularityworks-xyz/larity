@@ -1,0 +1,99 @@
+{
+  "releaseEvidence": false,
+  "reference": "engineering-review-recheck.json",
+  "revision": "a3227349c0d2b6fc607e42fcd41742991a48ff9e",
+  "purpose": "Capacity planning using a single public meeting, without load against live providers.",
+  "input": {
+    "seconds": 1461.76,
+    "channels": 2,
+    "observedFinalSegments": 203,
+    "invoked": 188,
+    "peakTurnsPerRollingMinute": 15,
+    "peakFinalsPerRollingMinute": 17,
+    "decisionRequests": 191,
+    "classifierRequests": 188,
+    "degradedClassifications": 11,
+    "measuredInputTokens": 721727,
+    "measuredOutputTokens": 71816,
+    "actualEmbeddingRequests": null
+  },
+  "observedLimits": {
+    "meta": {
+      "source": "Response headers for muse-ember-1.1 on this project",
+      "requestsPerMinute": 3000,
+      "tokensPerMinute": 4000000
+    },
+    "deepgram": {
+      "source": "https://developers.deepgram.com/reference/api-rate-limits",
+      "accountVerified": false,
+      "planningDefaultStreams": 150,
+      "planningDefaultDiarized": 50
+    },
+    "embedding": {
+      "source": "Gemini 429 on the fourth adaptive replay. No embedding allowance remained for this project and model that day.",
+      "requestsPerProjectModelDay": 1000,
+      "requestsPerMinute": null
+    }
+  },
+  "sameAverageAt100": {
+    "requestsPerMinute": 1556,
+    "observedTokensPerMinute": 3257209,
+    "estimatedEmbeddingCallsPerMinute": 833,
+    "estimatedEmbeddingCallsPerHour": 49995,
+    "estimatedSpeechAndModelUsdPerHour": 100.23
+  },
+  "assumedTokenMeans": {
+    "decisionInput": 1379,
+    "decisionOutput": 64,
+    "classifierInput": 2591,
+    "classifierOutput": 338
+  },
+  "alignedPeak": {
+    "sufficient": false,
+    "turnsPerMinute": 15,
+    "embeddingCallsPerMinute": 17,
+    "required": {
+      "streams": 200,
+      "diarizedStreams": 200,
+      "requestsPerMinute": 3000,
+      "embeddingRequestsPerMinute": 1700,
+      "remainingEmbeddingRequests": 102000,
+      "tokensPerMinute": 8259000
+    },
+    "shortfalls": [
+      "streams",
+      "diarizedStreams",
+      "embeddingRequestsPerMinute",
+      "remainingEmbeddingRequests",
+      "tokensPerMinute"
+    ],
+    "estimatedUsd": 119.274
+  },
+  "continuousStress": {
+    "sufficient": false,
+    "turnsPerMinute": 60,
+    "embeddingCallsPerMinute": 60,
+    "required": {
+      "streams": 200,
+      "diarizedStreams": 200,
+      "requestsPerMinute": 12000,
+      "embeddingRequestsPerMinute": 6000,
+      "remainingEmbeddingRequests": 360000,
+      "tokensPerMinute": 33036000
+    },
+    "shortfalls": [
+      "streams",
+      "diarizedStreams",
+      "requestsPerMinute",
+      "embeddingRequestsPerMinute",
+      "remainingEmbeddingRequests",
+      "tokensPerMinute"
+    ],
+    "estimatedUsd": 232.296
+  },
+  "interpretation": [
+    "Peak minute counts use half-open windows over decision starts and final speech events. Decision starts are estimated by subtracting total evaluation time and adding retrieval time to the completion timestamp. One embedding call per final segment is a planning estimate. Prior builds did not measure vector request counts.",
+    "The aligned and stress projections hold their rates for 60 minutes and assume one classifier and one decision per turn. They omit extra requests, other project traffic and retries. Token headroom reserves 512 decision and 1024 classifier output tokens per call. Completed token counts differ from the temporary reservation.",
+    "Zero vector allowance in the planning check means unavailable or unverified capacity. Deepgram defaults require account confirmation. All figures exclude infrastructure, embeddings, unreported failed calls and actual billing."
+  ]
+}

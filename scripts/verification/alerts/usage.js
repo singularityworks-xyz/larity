@@ -24,6 +24,10 @@ function transcription(seconds, language) {
 export function costEstimate({ seconds, language, counters }) {
   const counter = (k) => count(counters[`pipeline.live_${k}_total`] ?? 0);
   const transport = (k) => count(counters[`pipeline.decision_${k}_total`] ?? 0);
+  const embedding = (k) =>
+    Object.hasOwn(counters, "pipeline.embedding_requests_total")
+      ? count(counters[`pipeline.embedding_${k}_total`] ?? 0)
+      : null;
   const measured = Object.hasOwn(counters, "pipeline.decision_requests_total");
   const model = (name) =>
     emberUsd(counter(`${name}_input_tokens`), counter(`${name}_output_tokens`));
@@ -41,6 +45,10 @@ export function costEstimate({ seconds, language, counters }) {
       : counter("decision_requests"),
     decisionRetries: measured ? transport("retries") : null,
     decisionCooldowns: measured ? transport("cooldown") : null,
+    embeddingRequests: embedding("requests"),
+    embeddingFailures: embedding("errors"),
+    embeddingRateLimits: embedding("rate_limits"),
+    embeddingCooldowns: embedding("cooldown"),
     decisionUnmeteredFailures: measured
       ? transport("unmetered_failures")
       : null,
@@ -65,10 +73,14 @@ const standard = {
   diarizedStreams: 50,
   requestsPerMinute: 3000,
   tokensPerMinute: 4_000_000,
+  // Require project evidence. An unpublished allowance gives no capacity.
+  embeddingRequestsPerMinute: 0,
+  remainingEmbeddingRequests: 0,
 };
 export function providerPreflight({
   meetingCount = 100,
   turnsPerMinute = 60,
+  embeddingCallsPerMinute = turnsPerMinute,
   language = "multi",
   limits = standard,
   verified = false,
@@ -81,6 +93,7 @@ export function providerPreflight({
 } = {}) {
   count(meetingCount, 1);
   count(turnsPerMinute, 1);
+  count(embeddingCallsPerMinute, 1);
   count(minutes, 1);
   count(extraDecisionsPerMinute);
   count(decisionInput, 1);
@@ -94,6 +107,10 @@ export function providerPreflight({
     streams: 2 * meetingCount,
     diarizedStreams: 2 * meetingCount,
     requestsPerMinute: count(turns + decisions),
+    embeddingRequestsPerMinute: count(embeddingCallsPerMinute * meetingCount),
+    remainingEmbeddingRequests: count(
+      embeddingCallsPerMinute * meetingCount * minutes
+    ),
     // Include the provider's output reservation while requests are pending.
     tokensPerMinute: count(
       (decisionInput + 512) * decisions + (classifierInput + 1024) * turns
@@ -116,6 +133,7 @@ export function providerPreflight({
     meetingCount,
     minutes,
     turnsPerMinute,
+    embeddingCallsPerMinute,
     extraDecisionsPerMinute,
     language,
     assumedTokens: {
