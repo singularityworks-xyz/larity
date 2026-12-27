@@ -1,4 +1,5 @@
 import { importTranscriptRuntime } from "@larity/db/meeting-runtime";
+import { Prisma } from "@larity/db/prisma";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import {
@@ -47,6 +48,12 @@ function hasValidTranscript(
   }
 }
 
+const privateFields = {
+  summary: true,
+  speakerMappings: true,
+  preMeetingBrief: true,
+} as const;
+
 export const MeetingService = {
   create(data: CreateMeetingInput, actorId: string) {
     const { clientId, ...fields } = data;
@@ -66,11 +73,11 @@ export const MeetingService = {
 
   async findById(id: string, actorId: string | undefined) {
     const access = await meetingAccess(id, actorId);
-    if (!access) {
+    if (!access?.reviewScope) {
       return null;
     }
     return prisma.meeting.findUnique({
-      where: access.scope,
+      where: access.reviewScope,
       include: {
         client: { select: { id: true, name: true, slug: true } },
         participants: {
@@ -103,6 +110,7 @@ export const MeetingService = {
 
   findAll(actorId: string, query?: MeetingQueryInput) {
     return prisma.meeting.findMany({
+      omit: privateFields,
       where: {
         clientId: query?.clientId,
         client: { org: { users: { some: { id: actorId } } } },
@@ -134,11 +142,25 @@ export const MeetingService = {
     });
   },
 
-  update(id: string, data: UpdateMeetingInput) {
+  async update(
+    id: string,
+    data: UpdateMeetingInput,
+    actorId: string | undefined
+  ) {
+    const access = await meetingAccess(id, actorId);
+    if (
+      !access?.canManage ||
+      (data.summary !== undefined && !access.reviewScope)
+    ) {
+      return null;
+    }
     return prisma.meeting.update({
-      where: { id },
-      // biome-ignore lint/suspicious/noExplicitAny: prisma input type mismatch
-      data: data as any,
+      where: access.reviewScope ?? access.scope,
+      omit: access.reviewScope ? undefined : privateFields,
+      data: {
+        ...data,
+        summary: data.summary === null ? Prisma.DbNull : data.summary,
+      },
       include: {
         client: { select: { id: true, name: true, slug: true } },
       },
@@ -174,7 +196,8 @@ export const MeetingService = {
     }
 
     return prisma.meeting.update({
-      where: access.scope,
+      where: access.reviewScope ?? access.scope,
+      omit: access.reviewScope ? undefined : privateFields,
       data: {
         status: "LIVE",
         startedAt: new Date(),
@@ -190,9 +213,13 @@ export const MeetingService = {
     });
   },
 
-  async endMeeting(id: string) {
+  async endMeeting(id: string, actorId: string | undefined) {
+    const access = await meetingAccess(id, actorId);
+    if (!access?.canManage) {
+      throw new Error("Meeting not found");
+    }
     const meeting = await prisma.meeting.findUnique({
-      where: { id },
+      where: access.scope,
       select: { status: true },
     });
 
@@ -207,7 +234,8 @@ export const MeetingService = {
     }
 
     return prisma.meeting.update({
-      where: { id },
+      where: access.reviewScope ?? access.scope,
+      omit: access.reviewScope ? undefined : privateFields,
       data: {
         status: "ENDED",
         endedAt: new Date(),
@@ -218,9 +246,13 @@ export const MeetingService = {
     });
   },
 
-  async cancelMeeting(id: string) {
+  async cancelMeeting(id: string, actorId: string | undefined) {
+    const access = await meetingAccess(id, actorId);
+    if (!access?.canManage) {
+      throw new Error("Meeting not found");
+    }
     const meeting = await prisma.meeting.findUnique({
-      where: { id },
+      where: access.scope,
       select: { status: true },
     });
 
@@ -235,14 +267,24 @@ export const MeetingService = {
     }
 
     return prisma.meeting.update({
-      where: { id },
+      where: access.reviewScope ?? access.scope,
+      omit: access.reviewScope ? undefined : privateFields,
       data: { status: "CANCELLED" },
     });
   },
 
-  async extractFromMeeting(meetingId: string, data: MeetingExtractionInput) {
+  async extractFromMeeting(
+    meetingId: string,
+    data: MeetingExtractionInput,
+    actorId: string | undefined
+  ) {
+    const access = await meetingAccess(meetingId, actorId);
+    if (!(access?.canManage && access.reviewScope)) {
+      throw new Error("Meeting not found");
+    }
+    const { reviewScope, orgId } = access;
     const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+      where: reviewScope,
       select: { clientId: true },
     });
 
@@ -250,7 +292,12 @@ export const MeetingService = {
       throw new Error("Meeting not found");
     }
 
-    const { clientId } = meeting;
+    const links = {
+      client: { connect: { id: meeting.clientId, orgId } },
+      meeting: { connect: { ...reviewScope, clientId: meeting.clientId } },
+    };
+    const member = (id: string | undefined) =>
+      id ? { connect: { id, orgId } } : undefined;
 
     // Use transaction for atomic creation
     return prisma.$transaction(async (tx) => {
@@ -258,8 +305,7 @@ export const MeetingService = {
         data.decisions.map((d) =>
           tx.decision.create({
             data: {
-              clientId,
-              meetingId,
+              ...links,
               title: d.title,
               content: d.content,
               rationale: d.rationale,
@@ -274,11 +320,10 @@ export const MeetingService = {
         data.tasks.map((t) =>
           tx.task.create({
             data: {
-              clientId,
-              meetingId,
+              ...links,
               title: t.title,
               description: t.description,
-              assigneeId: t.assigneeId,
+              assignee: member(t.assigneeId),
               dueAt: t.dueAt,
               priority: t.priority,
             },
@@ -290,11 +335,10 @@ export const MeetingService = {
         data.openQuestions.map((q) =>
           tx.openQuestion.create({
             data: {
-              clientId,
-              meetingId,
+              ...links,
               question: q.question,
               context: q.context,
-              assigneeId: q.assigneeId,
+              assignee: member(q.assigneeId),
               dueAt: q.dueAt,
             },
           })
@@ -305,11 +349,10 @@ export const MeetingService = {
         data.importantPoints.map((p) =>
           tx.importantPoint.create({
             data: {
-              clientId,
-              meetingId,
+              ...links,
               content: p.content,
               category: p.category,
-              speakerId: p.speakerId,
+              speaker: member(p.speakerId),
               transcriptEvidence: p.transcriptEvidence,
             },
           })
@@ -318,7 +361,7 @@ export const MeetingService = {
 
       if (data.summary) {
         await tx.meeting.update({
-          where: { id: meetingId },
+          where: reviewScope,
           data: { summary: data.summary },
         });
       }
@@ -333,9 +376,13 @@ export const MeetingService = {
     });
   },
 
-  async getProcessingStatus(meetingId: string) {
+  async getProcessingStatus(meetingId: string, actorId: string | undefined) {
+    const access = await meetingAccess(meetingId, actorId);
+    if (!access?.reviewScope) {
+      return null;
+    }
     const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+      where: access.reviewScope,
       include: {
         transcript: true,
         runtime: {
@@ -380,13 +427,21 @@ export const MeetingService = {
     const sessionId = await redis.get(redisKeys.meetingToSession(meetingId));
 
     if (sessionId) {
-      return this.getActiveSessionStatus(meetingId, sessionId);
+      return this.getActiveSessionStatus(
+        meetingId,
+        sessionId,
+        meeting.transcript
+      );
     }
 
     return this.getDbSessionStatus(meeting);
   },
 
-  async getActiveSessionStatus(meetingId: string, sessionId: string) {
+  async getActiveSessionStatus(
+    meetingId: string,
+    sessionId: string,
+    transcript: { content: string; wordCount: number | null } | null
+  ) {
     const transcribeStatus =
       (await redis.get(redisKeys.meetingJobStatus(sessionId, "transcribe"))) ||
       "queued";
@@ -404,21 +459,11 @@ export const MeetingService = {
     }
 
     let errorReason: "NO_TRANSCRIPT" | null = null;
-    if (transcribeStatus === "failed" || summaryStatus === "failed") {
-      const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        select: {
-          transcript: {
-            select: {
-              content: true,
-              wordCount: true,
-            },
-          },
-        },
-      });
-      if (!hasValidTranscript(meeting?.transcript)) {
-        errorReason = "NO_TRANSCRIPT";
-      }
+    if (
+      (transcribeStatus === "failed" || summaryStatus === "failed") &&
+      !hasValidTranscript(transcript)
+    ) {
+      errorReason = "NO_TRANSCRIPT";
     }
 
     return {
@@ -469,19 +514,12 @@ export const MeetingService = {
   },
 
   async reprocessMeeting(meetingId: string, userId: string) {
-    const actor = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { orgId: true },
-    });
-    if (!actor?.orgId) {
+    const access = await meetingAccess(meetingId, userId);
+    if (!access?.reviewScope) {
       throw new ForbiddenError("Meeting access denied");
     }
     const meeting = await prisma.meeting.findUnique({
-      where: {
-        id: meetingId,
-        client: { orgId: actor.orgId },
-        participants: { some: { userId } },
-      },
+      where: access.reviewScope,
       include: {
         client: {
           select: { orgId: true },
@@ -500,7 +538,7 @@ export const MeetingService = {
     if (!meeting.runtime && hasTranscript) {
       const imported = await importTranscriptRuntime({
         meetingId,
-        orgId: actor.orgId,
+        orgId: access.orgId,
       });
       sessionId = imported.sessionId;
     }

@@ -72,6 +72,7 @@ const requestDrain = mock(() => {
   return Promise.resolve(true);
 });
 mock.module("@larity/db/meeting-runtime", () => ({
+  importTranscriptRuntime: mock(),
   reserveMeeting,
   checkAdmission,
   MeetingCapacityError,

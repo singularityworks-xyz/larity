@@ -1,22 +1,16 @@
 import { isMeetingAnalysis } from "@larity/db/meeting-analysis.types";
 import { type ReviewRow, reviewFindings } from "meeting-mode";
 import { prisma } from "../../../lib/prisma";
+import { meetingAccess } from "../meeting-access";
 
 export const MeetingInsightsService = {
   async getInsights(meetingId: string, userId: string) {
-    const actor = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { orgId: true },
-    });
-    if (!actor?.orgId) {
+    const access = await meetingAccess(meetingId, userId);
+    if (!access?.reviewScope) {
       return null;
     }
     const meeting = await prisma.meeting.findUnique({
-      where: {
-        id: meetingId,
-        client: { orgId: actor.orgId },
-        participants: { some: { userId } },
-      },
+      where: access.reviewScope,
       select: { summary: true },
     });
     if (!meeting) {

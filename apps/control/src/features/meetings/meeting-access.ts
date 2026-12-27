@@ -44,6 +44,10 @@ export async function meetingAccess(
   };
   return {
     scope,
+    // Organization management privileges alone do not confer review access.
+    reviewScope: role
+      ? { ...scope, participants: { some: { userId: actorId, role } } }
+      : null,
     orgId: actor.orgId,
     canManage: admin || role === "HOST",
     liveSession:
