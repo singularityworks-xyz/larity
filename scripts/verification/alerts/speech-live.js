@@ -19,7 +19,7 @@ import {
 import { startServer } from "../../../apps/realtime/src/server";
 import { openRenderer } from "./browser";
 import { rules } from "./english";
-import { decodeFixture, sourceClip } from "./speech-fixture";
+import { decodeFixture, reviewedPcm, sourceClip } from "./speech-fixture";
 
 const env = process.env;
 assert.equal(env.LARITY_RELEASE, "fixture");
@@ -34,11 +34,17 @@ assert.equal(new URL(env.DATABASE_URL).password, "fixture");
 for (const key of ["DEEPGRAM_API_KEY", "META_API_KEY", "GEMINI_API_KEY"]) {
   assert(env[key], `Missing ${key}`);
 }
-const clips = decodeFixture(readFileSync(process.argv[2], "utf8"));
+const meeting = process.argv[3] === "--meeting";
+const channel = meeting ? 1 : 0;
+const clips = meeting
+  ? [reviewedPcm(readFileSync(process.argv[2]), process.argv[4])]
+  : decodeFixture(readFileSync(process.argv[2], "utf8"));
 const report = {
   mode: env.LIVE_ALERT_MODE,
   revision: env.REPLAY_REFERENCE,
-  profile: "deepgram-ember",
+  profile: meeting ? "reviewed-meeting" : "deepgram-ember",
+  channel,
+  digest: meeting ? process.argv[4] : undefined,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   reference:
     "last active 10 ms audio window at -40 dBFS to double animation frame",
@@ -67,10 +73,10 @@ async function setup() {
   });
   server = await startServer();
   const org = await prisma.org.create({
-    data: { slug: crypto.randomUUID(), name: "Synthetic only" },
+    data: { slug: crypto.randomUUID(), name: "Isolated verification" },
   });
   const client = await prisma.client.create({
-    data: { orgId: org.id, name: "Synthetic Project", slug: "project" },
+    data: { orgId: org.id, name: "Verification", slug: "project" },
   });
   for (const label of ["speaker", "teammate"]) {
     const id = crypto.randomUUID();
@@ -79,7 +85,7 @@ async function setup() {
     });
     participants.set(label, id);
   }
-  for (const { name, description, severity, id } of rules) {
+  for (const { name, description, severity, id } of meeting ? [] : rules) {
     const keywords = {
       discount: ["discount", "percent", "finance"],
       legal: ["public", "legal", "catalogue", "draft"],
@@ -99,7 +105,10 @@ async function setup() {
     ruleIds.set(guardrail.id, id);
   }
   const session = await meetingSessionService.startAdhoc(
-    { clientId: client.id, title: "Synthetic promotions" },
+    {
+      clientId: client.id,
+      title: meeting ? "Engineering review" : "Synthetic promotions",
+    },
     participants.get("speaker")
   );
   const { sessionId } = session;
@@ -183,6 +192,10 @@ function receive(d, viewer, sessionId) {
       category: d.category,
       claimIndex: d.claimIndex,
       severity: d.severity,
+      reason: d.surfaceReason,
+      title: d.title,
+      message: d.message,
+      topic: d.topicId,
       rule: d.guardrail?.name,
       ruleId: d.guardrail
         ? (ruleIds.get(d.guardrail.id) ?? "unknown")
@@ -205,9 +218,52 @@ function schedule() {
     const first = count;
     const last = first + Math.ceil(clip.pcm.length / 1024);
     report.cases.push({ id: clip.id, first, last });
-    count = last + 140;
+    count = last + (meeting ? 320 : 140);
   }
   return count;
+}
+
+function sendFrame(socket, seq, frameTs, signal, blank) {
+  const index = report.cases.findIndex((c) => seq >= c.first && seq < c.last);
+  const c = report.cases[index];
+  const clip = clips[index];
+  if (c && seq === c.first) {
+    c.startMs = now();
+    if (!meeting) {
+      signal("vad_speaking");
+    }
+  }
+  let data = blank;
+  if (c) {
+    const offset = (seq - c.first) * 1024;
+    data = Buffer.alloc(1024);
+    clip.pcm.copy(data, 0, offset, offset + 1024);
+    if (offset / 32 < clip.speechMs && offset / 32 + 32 >= clip.speechMs) {
+      c.endMs = now() + clip.speechMs - offset / 32 - 32;
+    }
+  }
+  socket.send(encodeAudio(0, seq, frameTs, channel === 0 ? data : blank));
+  socket.send(encodeAudio(1, seq, frameTs, channel === 1 ? data : blank));
+  if (meeting && seq % 1875 === 0) {
+    console.log(
+      "LARITY_PROGRESS " +
+        JSON.stringify({
+          second: seq * 0.032,
+          acks: report.acks,
+          stt: report.stt.length,
+          traces: report.traces.length,
+          events: report.events.length,
+          errors: report.faults.length,
+          rss: process.memoryUsage().rss,
+        })
+    );
+  }
+  if (c && seq === c.last - 1) {
+    c.lastFrameMs = now();
+    if (!meeting) {
+      signal("vad_silence");
+    }
+  }
 }
 
 async function play(socket) {
@@ -220,38 +276,17 @@ async function play(socket) {
   signal("audio_stream_start");
   origin = performance.now();
   const base = Date.now();
-  const lag = [];
+  let maxLag = 0;
   for (let seq = 0; seq < count; seq++) {
     const at = seq * 32;
     if (now() < at) {
       await sleep(at - now());
     }
-    lag.push(now() - at);
+    maxLag = Math.max(maxLag, now() - at);
     assert.equal(socket.readyState, WebSocket.OPEN);
-    const index = report.cases.findIndex((c) => seq >= c.first && seq < c.last);
-    const c = report.cases[index];
-    const clip = clips[index];
-    if (c && seq === c.first) {
-      c.startMs = now();
-      signal("vad_speaking");
-    }
-    let data = blank;
-    if (c) {
-      const offset = (seq - c.first) * 1024;
-      data = Buffer.alloc(1024);
-      clip.pcm.copy(data, 0, offset, offset + 1024);
-      if (offset / 32 < clip.speechMs && offset / 32 + 32 >= clip.speechMs) {
-        c.endMs = now() + clip.speechMs - offset / 32 - 32;
-      }
-    }
-    socket.send(encodeAudio(0, seq, base + at, data));
-    socket.send(encodeAudio(1, seq, base + at, blank));
-    if (c && seq === c.last - 1) {
-      c.lastFrameMs = now();
-      signal("vad_silence");
-    }
+    sendFrame(socket, seq, base + at, signal, blank);
   }
-  report.lagMs = Math.max(...lag);
+  report.lagMs = maxLag;
   report.sentMs = now();
   report.frames = count;
   socket.send(
@@ -311,6 +346,11 @@ async function finalize(sessionId, base) {
     startMs: Number(t.offsetSamples) / 16,
     durationMs: t.lengthSamples / 16,
     speaker: t.speaker.type,
+    diarization: t.speaker.diarizationIndices,
+    findings: t.analysis?.outcome?.findings?.map((f) => ({
+      category: f.category,
+      description: f.description,
+    })),
     verified: t.speaker.userId === participants.get("speaker"),
     state: t.analysis?.state,
     attempt: t.analysis?.attempt,
@@ -325,7 +365,8 @@ async function finalize(sessionId, base) {
     (c) =>
       Number.isFinite(c.endMs) &&
       report.turns.some(
-        (t) => t.ch === 0 && t.text.trim() && sourceClip(report.cases, t) === c
+        (t) =>
+          t.ch === channel && t.text.trim() && sourceClip(report.cases, t) === c
       )
   );
   report.integrity = {

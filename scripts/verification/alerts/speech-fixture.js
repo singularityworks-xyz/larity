@@ -76,3 +76,13 @@ export function sourceClip(clips, { startMs, durationMs }) {
   }
   return best;
 }
+
+export function reviewedPcm(pcm, sha256) {
+  assert(pcm.length > 0 && pcm.length <= 3600 * 32_000 && pcm.length % 2 === 0);
+  assert.equal(
+    createHash("sha256").update(pcm).digest("hex"),
+    sha256,
+    "Unreviewed recording. Supply the agreed SHA-256 of 16 kHz mono signed 16-bit PCM."
+  );
+  return { id: "meeting", pcm, speechMs: lastSpeechMs(pcm) };
+}

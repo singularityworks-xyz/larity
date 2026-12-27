@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { decodeFixture, lastSpeechMs, sourceClip } from "./speech-fixture.js";
+import { createHash } from "node:crypto";
+import {
+  decodeFixture,
+  lastSpeechMs,
+  reviewedPcm,
+  sourceClip,
+} from "./speech-fixture.js";
 
 test("an unrelated or modified file cannot be uploaded as the reviewed synthetic fixture", () => {
   expect(() => decodeFixture("untagged")).toThrow();
@@ -30,4 +36,12 @@ test("associate a canonical segment with its strongest overlap even if it starts
   expect(
     sourceClip(clips, { startMs: 10_541, durationMs: 4628 })
   ).toBeUndefined();
+});
+
+test("public speech replay requires the exact reviewed 16 kHz mono input and fails closed", () => {
+  const pcm = Buffer.alloc(32_000, 60);
+  const hash = createHash("sha256").update(pcm).digest("hex");
+  expect(reviewedPcm(pcm, hash).speechMs).toBe(1000);
+  expect(() => reviewedPcm(pcm, undefined)).toThrow();
+  expect(() => reviewedPcm(Buffer.alloc(32_000), hash)).toThrow();
 });
