@@ -1,0 +1,89 @@
+import { expect, test } from "bun:test";
+import { createUnidentifiedSpeaker, type Utterance } from "../utterances/types";
+import { readSpeakerMappings } from "./mappings";
+import { processOfflineCorrelation } from "./offline-correlation";
+
+const members = [
+  { id: "a", name: "Ada Grey" },
+  { id: "b", name: "Ali Brown" },
+];
+const speakerMappings = Object.fromEntries(
+  readSpeakerMappings({ "1000": "a", spk_1001: "b" }, members)
+);
+function turn(
+  index: number,
+  startOffset = 10,
+  duration = 2,
+  channel = 1
+): Utterance {
+  return {
+    utteranceId: "live",
+    sessionId: "s",
+    channel,
+    speaker: createUnidentifiedSpeaker(index),
+    startOffset,
+    duration,
+    timestamp: 10_000,
+    text: "Thanks for the report.",
+    wordCount: 4,
+    mergedCount: 1,
+    confidenceScore: 1,
+  };
+}
+function correlate(liveUtterances: Utterance[], mappings = speakerMappings) {
+  return processOfflineCorrelation({
+    batchSegments: [
+      {
+        id: "batch",
+        timestamp: 10,
+        duration: 2,
+        text: "Thanks for the report.",
+        speaker: "Speaker 0",
+        channel: 1,
+      },
+    ],
+    liveUtterances,
+    connectionStartTime: 0,
+    hostName: "Host",
+    clientName: "Acme",
+    sessionState: {
+      speakerMappings: mappings,
+      teamMembers: [],
+      vadHistory: [],
+    },
+  })[0];
+}
+
+test("an offline speaker number can change across channels, chunks and recognizers", () => {
+  expect(correlate([turn(1001)])).toMatchObject({
+    speaker: "Ali Brown",
+    clientMemberId: "b",
+    speakerType: "EXTERNAL",
+  });
+  expect(correlate([turn(1000, 10, 0.9), turn(1000, 11, 1)])).toMatchObject({
+    speaker: "Ada Grey",
+    clientMemberId: "a",
+  });
+});
+test("overlap must be substantial, unambiguous, and on the same channel before attributing a client", () => {
+  for (const live of [
+    [],
+    [turn(1000, 10, 2, 0)],
+    [turn(1000, 7)],
+    [turn(1000, 10, 0.5)],
+    [turn(1000), turn(1001)],
+    [turn(1001, 10, 1), turn(1000, 11, 1)],
+    [turn(1000), turn(1002, 11, 1)],
+  ]) {
+    const result = correlate(live);
+    expect(result?.clientMemberId).toBeUndefined();
+    expect(members.map((m) => m.name)).not.toContain(result?.speaker);
+  }
+});
+test("a deleted contact cannot be restored through stale live text or VAD data", () => {
+  const previous = turn(1000);
+  previous.speaker = { ...previous.speaker, confidence: 1, name: "Ada Grey" };
+  const result = correlate([previous], {});
+  expect(result?.speaker).not.toBe("Ada Grey");
+  expect(result?.clientMemberId).toBeUndefined();
+});

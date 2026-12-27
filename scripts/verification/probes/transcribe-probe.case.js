@@ -85,7 +85,7 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
     meeting: {
       findUnique: async () => ({
         startedAt: new Date(1_800_000_000_000),
-        client: { name: "Client" },
+        client: { name: "Client", members: [] },
         participants: [],
       }),
     },
@@ -165,7 +165,11 @@ mock.module(`${root}/packages/meeting-mode/src/logger.ts`, () => ({
 const offline = await import(
   `${root}/packages/meeting-mode/src/transcript/speakers/offline-correlation.ts`
 );
+const { readSpeakerMappings } = await import(
+  `${root}/packages/meeting-mode/src/transcript/speakers/mappings.ts`
+);
 mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
+  readSpeakerMappings,
   processOfflineCorrelation: offline.processOfflineCorrelation,
 }));
 const { TranscribeWorker } = await import(
