@@ -425,7 +425,7 @@ describe("single-call live pipeline", () => {
     expect(f.commits).toEqual([]);
     expect(f.persisted).toEqual([]);
     expect(getMetricsSnapshot().counters).toMatchObject({
-      "pipeline.tier4_gemini_input_tokens_total": 100,
+      "pipeline.live_decision_input_tokens_total": 100,
       "pipeline.tier2_gemini_extraction_input_tokens_total": 10,
     });
   });
@@ -1330,5 +1330,31 @@ test("a transient checkpoint write failure retries the identical outcome without
   expect(f.alerts).toHaveLength(1);
   expect(records.get("live-test:0")?.checkpoint.state).toBe("complete");
   expect(writes).toBe(2);
+  f.engine.closeAll();
+});
+
+test("live cost metrics report classifier and decision usage independently of provider name", async () => {
+  resetMetrics();
+  const f = fixture(
+    {
+      grouped: true,
+      requiresClassification: true,
+      analyze: async () => emptyDecision(),
+    },
+    [],
+    async () => ({
+      text: JSON.stringify(analysis().classification),
+      promptTokens: 131,
+      completionTokens: 43,
+    })
+  );
+  f.engine.evaluateUtteranceQueued(utterance(2));
+  await f.engine.waitForIdle("live-test");
+  expect(getMetricsSnapshot().counters).toMatchObject({
+    "pipeline.live_decision_input_tokens_total": 100,
+    "pipeline.live_decision_output_tokens_total": 50,
+    "pipeline.live_classifier_input_tokens_total": 131,
+    "pipeline.live_classifier_output_tokens_total": 43,
+  });
   f.engine.closeAll();
 });

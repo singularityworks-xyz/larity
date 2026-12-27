@@ -1006,15 +1006,29 @@ export class MeetingPipelineEngine {
   }
 
   private recordDecisionCost(sessionId: string, analysis: LiveAnalysis) {
+    incrementCounter("pipeline.live_decision_requests_total");
+    if (analysis.incomplete) {
+      incrementCounter("pipeline.live_decision_incomplete_total");
+    }
     if (analysis.promptTokens || analysis.completionTokens) {
       incrementCounter(
-        "pipeline.tier4_gemini_input_tokens_total",
+        "pipeline.live_decision_input_tokens_total",
         analysis.promptTokens
       );
       incrementCounter(
-        "pipeline.tier4_gemini_output_tokens_total",
+        "pipeline.live_decision_output_tokens_total",
         analysis.completionTokens
       );
+      if (!EMBER_ENABLED) {
+        incrementCounter(
+          "pipeline.tier4_gemini_input_tokens_total",
+          analysis.promptTokens
+        );
+        incrementCounter(
+          "pipeline.tier4_gemini_output_tokens_total",
+          analysis.completionTokens
+        );
+      }
       this.costManager
         .recordCost(
           sessionId,
@@ -1122,6 +1136,18 @@ export class MeetingPipelineEngine {
       });
     }
     return this.tier2.classify(input, sessionId).then((outcome) => {
+      incrementCounter("pipeline.live_classifier_requests_total");
+      if (outcome.isFallback) {
+        incrementCounter("pipeline.live_classifier_degraded_total");
+      }
+      incrementCounter(
+        "pipeline.live_classifier_input_tokens_total",
+        outcome.promptTokens ?? 0
+      );
+      incrementCounter(
+        "pipeline.live_classifier_output_tokens_total",
+        outcome.completionTokens ?? 0
+      );
       this.costManager
         .recordCost(
           sessionId,
