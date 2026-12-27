@@ -127,13 +127,29 @@ function observation(report, session, strict) {
 
 export function speechReport(reports) {
   assert(reports.length);
-  const { mode, language, revision, reference } = reports[0];
+  const {
+    mode,
+    language,
+    revision,
+    reference,
+    cueEndpoints,
+    profile,
+    channel,
+  } = reports[0];
   const runs = [];
   let routingErrors = 0;
   for (const report of reports) {
     assert.deepEqual(
-      [report.mode, report.language, report.revision, report.reference],
-      [mode, language, revision, reference],
+      [
+        report.mode,
+        report.language,
+        report.revision,
+        report.reference,
+        report.cueEndpoints,
+        report.profile,
+        report.channel,
+      ],
+      [mode, language, revision, reference, cueEndpoints, profile, channel],
       "Mixed replay configurations"
     );
     routingErrors += report.events.filter(
@@ -178,13 +194,18 @@ export function speechReport(reports) {
   return {
     mode,
     language,
+    cueEndpoints,
+    channel,
+    profile,
     revision,
     reference,
     releaseEvidence: false,
     routingErrors,
     runs,
     live,
+    issues: live.issues,
     categoryOnly: {
+      issues: only.issues,
       correct: only.correct,
       expected: only.expected,
       rendered: only.rendered,

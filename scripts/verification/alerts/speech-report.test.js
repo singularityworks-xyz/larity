@@ -99,3 +99,49 @@ test("receipts must originate from the actual source turn and preserve the rule,
   row.cases.pop();
   expect(() => speechReport([row])).toThrow();
 });
+
+test("every audience must see the same risk before it counts as one fully displayed issue", () => {
+  const report = sample();
+  report.events[1].renderMs += 1300;
+  report.events[3].renderMs = undefined;
+  report.events[6].ruleId = undefined;
+  expect(speechReport([report]).issues).toEqual({
+    expected: 4,
+    delivered: 2,
+    underTwoSeconds: 1,
+    p50: 1000,
+    p95: 2300,
+  });
+  expect(speechReport([report]).categoryOnly.issues).toMatchObject({
+    expected: 4,
+    delivered: 3,
+    underTwoSeconds: 2,
+  });
+});
+test("an early, replayed or cross-session display earns no end-to-end credit", () => {
+  const report = sample();
+  report.events[1].renderMs -= 1500;
+  report.events[4].recovered = true;
+  report.events[6].wrongSession = true;
+  expect(speechReport([report]).issues).toMatchObject({
+    expected: 4,
+    delivered: 1,
+    underTwoSeconds: 1,
+  });
+});
+test("mixed endpoint or channel settings cannot be reported as a single experiment", () => {
+  const row = sample();
+  expect(() => speechReport([row, { ...row, cueEndpoints: true }])).toThrow();
+  expect(() => speechReport([row, { ...row, channel: 1 }])).toThrow();
+});
+
+test("two viewers with different publication IDs cannot complete a shared alert", () => {
+  const row = sample();
+  row.events[1].id = "detached";
+  expect(speechReport([row]).live.eligible).toBe(false);
+  expect(speechReport([row]).issues).toMatchObject({
+    expected: 4,
+    delivered: 3,
+    underTwoSeconds: 3,
+  });
+});

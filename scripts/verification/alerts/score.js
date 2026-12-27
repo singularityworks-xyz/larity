@@ -55,10 +55,8 @@ function findMatch(row, render, counts) {
   return match;
 }
 
-function measure(row, counts, delays) {
-  const claimed = new Set();
-  const seen = new Set();
-  for (const risk of row.expected) {
+function countExpected(expected, counts) {
+  for (const risk of expected) {
     ok(
       Number.isFinite(risk.speechEndMs) && risk.speechEndMs >= 0,
       "missing speech timestamp"
@@ -67,6 +65,13 @@ function measure(row, counts, delays) {
     counts.expected++;
     counts.critical += Number(risk.critical);
   }
+}
+
+function measure(row, counts, delays, issues) {
+  const claimed = new Set();
+  const seen = new Set();
+  const displayed = new Map();
+  countExpected(row.expected, counts);
   for (const render of row.renders.toSorted(
     (a, b) => a.renderedMs - b.renderedMs
   )) {
@@ -110,7 +115,42 @@ function measure(row, counts, delays) {
       counts.late++;
     }
     delays.push(delay);
+    displayed.set(match, { delay, id: render.id });
   }
+  if (issues) {
+    collectIssues(row.expected, displayed, issues);
+  }
+}
+
+// Count one risk at the last required viewer's first valid display. Evidence
+// from different alert IDs cannot complete a single shared notification.
+function collectIssues(expected, displayed, issues) {
+  const groups = new Map();
+  for (const risk of expected) {
+    const key = JSON.stringify([risk.category, risk.claim, risk.ruleId]);
+    const group = groups.get(key) ?? [];
+    group.push(displayed.get(risk));
+    groups.set(key, group);
+  }
+  issues.expected += groups.size;
+  for (const group of groups.values()) {
+    if (new Set(group.filter(Boolean).map((r) => r.id)).size > 1) {
+      issues.inconsistentIds++;
+    } else if (group.every(Boolean)) {
+      issues.delays.push(Math.max(...group.map((r) => r.delay)));
+    }
+  }
+}
+
+function issueStats({ expected, delays }) {
+  delays.sort((a, b) => a - b);
+  return {
+    expected,
+    delivered: delays.length,
+    underTwoSeconds: delays.filter((n) => n < 2000).length,
+    p50: delays[Math.ceil(delays.length * 0.5) - 1] ?? null,
+    p95: delays[Math.ceil(delays.length * 0.95) - 1] ?? null,
+  };
 }
 
 function auditWithdrawals(row) {
@@ -154,6 +194,7 @@ function meetsTargets(result) {
     result.criticalRecall >= 0.99 &&
     result.precision >= 0.98 &&
     !result.duplicates &&
+    !result.inconsistentIds &&
     !result.wrongWithdrawals &&
     !result.missedWithdrawals &&
     !result.leaks &&
@@ -195,6 +236,7 @@ export function scoreLive(rows) {
   const seen = new Set();
   const counts = tally();
   const delays = [];
+  const issues = { expected: 0, delays: [], inconsistentIds: 0 };
   let wrongWithdrawals = 0,
     missedWithdrawals = 0,
     unaccounted = 0,
@@ -230,13 +272,14 @@ export function scoreLive(rows) {
         chargeUsd += amount;
       }
     }
-    measure(row, counts, delays);
+    measure(row, counts, delays, issues);
     const audit = auditWithdrawals(row);
     wrongWithdrawals += audit.wrong;
     missedWithdrawals += audit.missed;
   }
   const result = {
     ...details(counts, delays),
+    inconsistentIds: issues.inconsistentIds,
     wrongWithdrawals,
     missedWithdrawals,
     unaccounted,
@@ -247,6 +290,7 @@ export function scoreLive(rows) {
   };
   return {
     ...result,
+    issues: issueStats(issues),
     eligible: meetsTargets(result),
     categories: byCategory(rows),
   };
