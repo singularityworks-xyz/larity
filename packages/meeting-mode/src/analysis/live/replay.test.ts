@@ -306,6 +306,48 @@ const reclassified = {
   },
 };
 
+test("a restored cross-turn rule keeps its original audience even for review-only history", async () => {
+  const prior = priorPrivate("alert_Xj-dcm6RwIetNiOd4eKHJcVy");
+  for (const outcome of [
+    { delivered: [prior] },
+    { findings: [{ ...prior, description: "Private finding" }] },
+    { undelivered: [prior] },
+  ]) {
+    const old = turn(1, { state: "recovered", outcome });
+    const edit = turn(8);
+    const f = await resume([old, edit], async (context) => ({
+      ...empty,
+      corrections: context.correctionCandidates,
+      responses: [
+        { ...reclassified, claimIndex: 1 },
+        {
+          ...reclassified,
+          guardrail: { ...reclassified.guardrail, id: "approval" },
+          evidenceId: "constraint:preloaded-guardrail-approval",
+          claimIndex: 1,
+        },
+      ],
+    }));
+    expect(f.alerts.map((a) => a.guardrail?.id)).toEqual(["approval"]);
+    expect(f.removed).toEqual([]);
+    expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
+    expect(edit.checkpoint).toMatchObject({
+      state: "unresolved",
+      reason: "replacement_audience",
+      outcome: { delivered: [{ id: f.alerts[0]?.id }] },
+    });
+    const saved = structuredClone(edit.checkpoint);
+    const restarted = await resume([old, edit], async (context) => ({
+      ...empty,
+      corrections: context.correctionCandidates,
+    }));
+    expect(restarted.contexts).toHaveLength(0);
+    expect(restarted.alerts).toEqual([]);
+    expect(restarted.removed).toEqual([]);
+    expect(edit.checkpoint).toEqual(saved);
+  }
+});
+
 test("a revoked speaker's historical receipt blocks escalation without authorizing delivery", async () => {
   const prior = priorPrivate("alert_Xj-dcm6RwIetNiOd4eKHJcVy");
   for (const outcome of [{ delivered: [prior] }, { undelivered: [prior] }]) {

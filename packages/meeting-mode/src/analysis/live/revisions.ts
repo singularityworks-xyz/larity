@@ -3,6 +3,8 @@ import { type Alert, createAlert } from "../../alerts/types";
 import { repair } from "../../transcript/utterances/endpoint";
 import type { Utterance } from "../../transcript/utterances/types";
 import type { Tier4AlertsPublisher } from "../engine-types";
+import { sameRuleReceipt } from "../tiers/tier4/tier4-alert";
+import type { Tier4Response } from "../types";
 import {
   deliveryReceipt,
   type Finding,
@@ -59,6 +61,8 @@ export class LiveRevisions {
     string,
     Pick<Outcome, "delivered" | "undelivered">
   >();
+  private readonly reviewRoutes = new Map<string, Receipt[]>();
+  private readonly conflicts = new Set<string>();
   private readonly withdrawn = new Set<string>();
   private readonly corrected = new Map<string, ClaimReference[]>();
   private readonly pendingWithdrawals = new Map<
@@ -83,6 +87,8 @@ export class LiveRevisions {
     this.closed = true;
     this.entries.clear();
     this.withheld.clear();
+    this.reviewRoutes.clear();
+    this.conflicts.clear();
     this.withdrawn.clear();
     this.corrected.clear();
     this.pendingWithdrawals.clear();
@@ -141,6 +147,7 @@ export class LiveRevisions {
     const { utteranceId, speaker } = utterance;
     this.claims.remember(utterance);
     const outcome = checkpoint.outcome;
+    this.rememberFindings(utteranceId, outcome?.findings);
     const withheld: Pick<Outcome, "delivered" | "undelivered"> = {};
     for (const route of outcome?.undelivered ?? []) {
       if (!this.restoreRoute(utteranceId, speaker, route, true)) {
@@ -288,13 +295,72 @@ export class LiveRevisions {
     return pending.findings;
   }
 
-  permitsReplacement(targets: ClaimReference[], receipt: Receipt) {
-    return targets.every(({ utteranceId, claimIndex }) =>
-      sameDeliveryAudience(this.snapshot(utteranceId), {
-        ...receipt,
-        claimIndex,
-      })
-    );
+  // Review-only warnings restrict the next audience, but must never be
+  // restored as live deliveries. Keep only their receipt fields.
+  rememberFindings(turnId: string, findings?: Finding[]) {
+    if (findings?.length) {
+      this.reviewRoutes.set(
+        turnId,
+        findings.map(({ id, category, claimIndex, targetUserId }) => ({
+          id,
+          category,
+          claimIndex,
+          targetUserId,
+        }))
+      );
+    }
+  }
+
+  hasAudienceConflict(id: string) {
+    return this.conflicts.has(id);
+  }
+
+  replacementReceipt(
+    turn: Utterance,
+    targets: ClaimReference[],
+    response: Tier4Response,
+    alert: Alert
+  ) {
+    const receipt = deliveryReceipt(alert);
+    if (!receipt) {
+      return;
+    }
+    // Partial decisions can withhold the correction link. A candidate can
+    // restrict a rule's audience, never authorize a withdrawal.
+    const sources =
+      response.guardrail && !targets.length
+        ? this.claims.candidates(turn)
+        : targets;
+    for (const { utteranceId, claimIndex } of sources) {
+      const prior = this.snapshot(utteranceId);
+      if (!response.guardrail) {
+        if (!sameDeliveryAudience(prior, { ...receipt, claimIndex })) {
+          return;
+        }
+        continue;
+      }
+      const history = [
+        prior.delivered,
+        prior.undelivered,
+        this.reviewRoutes.get(utteranceId),
+      ];
+      // Do not transfer an unrelated sibling's permission to this rule.
+      const conflict = history.some((routes) =>
+        routes?.some(
+          (route) =>
+            route.claimIndex === claimIndex &&
+            (route.targetUserId !== receipt.targetUserId ||
+              personalCategory(route.category) !==
+                personalCategory(receipt.category)) &&
+            sameRuleReceipt(utteranceId, route, response)
+        )
+      );
+      if (conflict) {
+        this.conflicts.add(turn.utteranceId);
+        return;
+      }
+    }
+    return receipt;
   }
 
   hasVisibleWarning(target: ClaimReference) {

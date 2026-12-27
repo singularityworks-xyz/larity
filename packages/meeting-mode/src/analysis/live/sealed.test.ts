@@ -364,27 +364,25 @@ test("only unflagged settled evidence can become a new shared commitment", () =>
   expect(permitsCommitmentRecovery(recovered)).toBe(false);
 });
 
+const datesPolicy: PreloadedContextPayload = {
+  ...payload,
+  activePolicyGuardrails: [
+    {
+      id: "dates",
+      name: "Delivery terms",
+      clientId: null,
+      severity: "BLOCK",
+      ruleType: "CUSTOM",
+      description: "Firm delivery dates require prior approval.",
+      pattern: null,
+      keywords: [],
+    },
+  ],
+};
+
 test("sealed review cannot attach a shared finding to a previously private guardrail", async () => {
   const row = entry(1, "We will deliver the deployment by Friday.");
-  const input = {
-    ...options,
-    rows: [row],
-    payload: {
-      ...payload,
-      activePolicyGuardrails: [
-        {
-          id: "dates",
-          name: "Delivery terms",
-          clientId: null,
-          severity: "BLOCK",
-          ruleType: "CUSTOM",
-          description: "Firm delivery dates require prior approval.",
-          pattern: null,
-          keywords: [],
-        },
-      ],
-    },
-  };
+  const input = { ...options, rows: [row], payload: datesPolicy };
   await settleAnalysis({
     ...input,
     analyzer: analyzer([{ risks: [{ ...risky, ref: 1 }] }]),
@@ -405,6 +403,47 @@ test("sealed review cannot attach a shared finding to a previously private guard
     expect(row.checkpoint.outcome?.findings ?? []).toEqual(
       outcome.findings ?? []
     );
+  }
+});
+
+test("sealed cross-turn corrections cannot broaden the same rule at a different claim and reference", async () => {
+  const original = entry(1, "We will deliver the deployment by Friday.");
+  await settleAnalysis({
+    ...options,
+    payload: datesPolicy,
+    rows: [original],
+    analyzer: analyzer([{ risks: [{ ...risky, ref: 1 }] }]),
+  });
+  const prior = original.checkpoint.outcome?.findings?.[0];
+  if (prior?.targetUserId !== "ada") {
+    throw new Error("Missing private finding");
+  }
+  for (const outcome of [{ delivered: [prior] }, { findings: [prior] }]) {
+    original.checkpoint.outcome = outcome;
+    const edit = entry(
+      8,
+      "Correction, we will deliver the deployment by Monday. I shared a password."
+    );
+    const result = await settleAnalysis({
+      ...options,
+      payload: datesPolicy,
+      rows: [original, edit],
+      analyzer: analyzer([
+        {
+          risks: [
+            { ...risky, kind: "policy_violation", claim: 1, ref: 2 },
+            { ...risky, kind: "information_risk", claim: 2 },
+          ],
+          corrects: [{ target: 0, confidence: 1 }],
+        },
+      ]),
+    });
+    expect(result.revisions).toEqual([]);
+    expect(result.unresolved).toBe(1);
+    expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
+    expect(edit.checkpoint.outcome?.findings?.map((f) => f.category)).toEqual([
+      "information_risk",
+    ]);
   }
 });
 

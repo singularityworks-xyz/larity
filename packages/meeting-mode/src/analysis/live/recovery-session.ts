@@ -1,3 +1,4 @@
+import type { Alert } from "../../alerts/types";
 import { createMeetingModeLogger } from "../../logger";
 import type { Utterance } from "../../transcript/utterances/types";
 import type {
@@ -10,7 +11,6 @@ import type { Tier4Response } from "../types";
 import {
   type AnalysisStore,
   type Checkpoint,
-  deliveryReceipt,
   type Finding,
   missingDelivery,
   reviewFinding,
@@ -195,6 +195,11 @@ export class RecoverySession {
       await this.save(item, "filtered", result.dropReason);
       return;
     }
+    // A later model omission cannot authorize a rejected audience change.
+    if (this.options.revisions.hasAudienceConflict(utterance.utteranceId)) {
+      await this.save(item, "unresolved", "replacement_audience");
+      return;
+    }
     const failure =
       reason ??
       (result && deferReason(result)) ??
@@ -247,6 +252,10 @@ export class RecoverySession {
       reason,
       outcome: this.checkpointOutcome(utterance.utteranceId, findings),
     };
+    this.options.revisions.rememberFindings(
+      utterance.utteranceId,
+      checkpoint.outcome?.findings
+    );
     for (const delay of [0, 40, 160]) {
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -402,17 +411,20 @@ export class RecoverySession {
     const { utterance, attempt } = item;
     const { utteranceId } = utterance;
     const targets =
-      analysis?.corrections?.filter(
-        (target) =>
-          candidates.includes(target) && revisions.hasVisibleWarning(target)
-      ) ?? [];
+      analysis?.corrections?.filter((t) => candidates.includes(t)) ?? [];
+    const replacingLive = targets.some((t) => revisions.hasVisibleWarning(t));
     try {
       await revisions.retryWithdrawals(utterance, alerts);
-      const findings = await this.route(utterance, risks, targets);
+      const findings = await this.route(
+        utterance,
+        risks,
+        targets,
+        replacingLive
+      );
       const prior = revisions.snapshot(utteranceId);
       if (
         missingDelivery({ ...prior, findings }) ||
-        (targets.length && prior.undelivered?.length)
+        (replacingLive && prior.undelivered?.length)
       ) {
         throw new Error("Unconfirmed alert delivery");
       }
@@ -426,6 +438,13 @@ export class RecoverySession {
       await this.recovered(item, findings);
       return true;
     } catch (error) {
+      if (revisions.hasAudienceConflict(utteranceId)) {
+        return this.save(
+          { ...item, attempt: attempt + 1 },
+          "unresolved",
+          "replacement_audience"
+        );
+      }
       log.warn({ err: error }, "Delayed delivery unavailable");
       if (attempt + 1 < LAST_ATTEMPT) {
         await this.save(
@@ -438,12 +457,22 @@ export class RecoverySession {
     }
   }
 
+  private async publishRecovered(sessionId: string, alert: Alert) {
+    const { revisions, alerts } = this.options;
+    if (
+      await revisions.publish(alerts, sessionId, { ...alert, recovered: true })
+    ) {
+      incrementCounter("pipeline.recovered_alerts_total");
+    }
+  }
+
   private async route(
     turn: Utterance,
     risks: Tier4Response[],
-    targets: ClaimReference[]
+    targets: ClaimReference[],
+    replacingLive: boolean
   ) {
-    const { signal, revisions, alerts } = this.options;
+    const { signal, revisions } = this.options;
     const findings =
       this.findings.get(turn.utteranceId) ?? new Map<string, Finding>();
     // Each route has an independent receipt. Save successful siblings even
@@ -462,47 +491,36 @@ export class RecoverySession {
         failures.push(new Error("Unconfirmed replacement route"));
         continue;
       }
-      if (
-        !alert ||
-        revisions.suppressed(alert) ||
-        revisions.has(alert) ||
-        signal.aborted
-      ) {
+      if (!alert || revisions.suppressed(alert) || signal.aborted) {
         continue;
       }
-      const receipt = deliveryReceipt(alert);
-      if (
-        !(
-          receipt &&
-          sameDeliveryAudience(prior, receipt) &&
-          revisions.permitsReplacement(targets, receipt)
-        )
-      ) {
+      const receipt = revisions.replacementReceipt(
+        turn,
+        targets,
+        response,
+        alert
+      );
+      if (!(receipt && sameDeliveryAudience(prior, receipt))) {
         failures.push(new Error("Unverified recovery recipient"));
+        continue;
+      }
+      if (revisions.has(alert)) {
         continue;
       }
       // An ordinary late finding belongs in review. An active warning may
       // only be replaced after the replacement is actually published.
-      if (targets.length || alert.severity === "critical") {
-        if (
-          await revisions
-            .publish(alerts, turn.sessionId, {
-              ...alert,
-              recovered: true,
-            })
-            .catch((error: unknown) => {
-              failures.push(error);
-              return false;
-            })
-        ) {
-          incrementCounter("pipeline.recovered_alerts_total");
-        }
+      if (replacingLive || alert.severity === "critical") {
+        await this.publishRecovered(turn.sessionId, alert).catch(
+          (error: unknown) => {
+            failures.push(error);
+          }
+        );
       } else {
         findings.set(receipt.id, reviewFinding(alert, receipt));
         this.findings.set(turn.utteranceId, findings);
       }
     }
-    if (failures.length) {
+    if (failures.length || revisions.hasAudienceConflict(turn.utteranceId)) {
       throw new AggregateError(failures, "Incomplete recovery delivery");
     }
     return Array.from(findings.values());

@@ -8,7 +8,6 @@ import { assembleTier4Context } from "../tiers/tier4/tier4-context";
 import type { Tier2Classification } from "../types";
 import {
   type Checkpoint,
-  deliveryReceipt,
   type Finding,
   missingDelivery,
   reviewFinding,
@@ -79,21 +78,27 @@ function reviewOutcome(
     if (analysis.corrections?.length && !alert) {
       return;
     }
-    if (!alert || delivered.has(alert.id)) {
+    if (!alert) {
       continue;
     }
-    const receipt = deliveryReceipt(alert);
-    if (
-      !(
-        receipt &&
-        revisions.permitsReplacement(analysis.corrections ?? [], receipt)
-      )
-    ) {
+    const receipt = revisions.replacementReceipt(
+      turn,
+      analysis.corrections ?? [],
+      response,
+      alert
+    );
+    if (!receipt) {
+      if (revisions.hasAudienceConflict(turn.utteranceId)) {
+        continue;
+      }
       return;
     }
-    if (sameDeliveryAudience(prior, receipt)) {
+    if (!delivered.has(alert.id) && sameDeliveryAudience(prior, receipt)) {
       findings.set(receipt.id, reviewFinding(alert, receipt));
     }
+  }
+  if (revisions.hasAudienceConflict(turn.utteranceId)) {
+    return { ...prior, findings: Array.from(findings.values()) };
   }
   const corrections =
     analysis.corrections?.map(({ claimIndex, utteranceId }) => ({
@@ -120,11 +125,12 @@ function nextCheckpoint(
       reason: "sealed_incomplete",
     };
   }
-  if (missingDelivery(outcome)) {
+  const conflict = revisions.hasAudienceConflict(row.utterance.utteranceId);
+  if (conflict || missingDelivery(outcome)) {
     return {
       version: 1,
       state: "unresolved",
-      reason: "sealed_delivery",
+      reason: conflict ? "replacement_audience" : "sealed_delivery",
       attempt,
       outcome,
     };

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Alert, AlertCategory } from "../../../alerts/types";
 import { createAlert } from "../../../alerts/types";
 import type { SpeakerIdentity } from "../../../transcript/utterances/types";
-import type { Outcome } from "../../live/checkpoints";
+import type { Outcome, Receipt } from "../../live/checkpoints";
 import { SILENT_COLLABORATOR_THRESHOLDS } from "../../speculative/types";
 import type { Tier4Response } from "../../types";
 
@@ -58,8 +58,20 @@ export function getCategoryThreshold(category: AlertCategory): number {
   );
 }
 
-// Stored IDs include the category. Recompute only with a prior route's
-// category to recognize the same rule and claim after a model retry.
+// The rule's evidence ID is stable across prompt positions. A later correction
+// can move the claim, so use the original turn, claim and category for lookup.
+export function sameRuleReceipt(
+  trigger: string,
+  route: Receipt,
+  response: Tier4Response
+) {
+  return (
+    !!response.guardrail &&
+    route.id ===
+      liveAlertId(trigger, response, route.category, route.claimIndex)
+  );
+}
+
 function changedRuleRoute(
   prior: Outcome,
   trigger: string,
@@ -72,7 +84,7 @@ function changedRuleRoute(
         route.claimIndex === response.claimIndex &&
         (route.category !== response.alertType ||
           route.targetUserId !== target) &&
-        route.id === liveAlertId(trigger, response, route.category)
+        sameRuleReceipt(trigger, route, response)
     )
   );
 }
@@ -149,11 +161,12 @@ export function buildAlertFromTier4Response(params: {
 function liveAlertId(
   trigger: string,
   response: Tier4Response,
-  category = response.alertType
+  category = response.alertType,
+  claimIndex = response.claimIndex
 ) {
   const key = JSON.stringify([
     trigger,
-    response.claimIndex,
+    claimIndex,
     category,
     response.evidenceId,
   ]);

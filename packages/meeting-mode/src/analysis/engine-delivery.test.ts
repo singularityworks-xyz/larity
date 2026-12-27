@@ -191,6 +191,86 @@ function ruleRisk(id: string, personal: boolean) {
   };
 }
 
+for (const mode of ["widen", "omit on retry", "keep private"] as const) {
+  test(`a new-turn rule replacement preserves its audience and independent siblings (${mode})`, async () => {
+    const { store, records } = recoveryFixtureStore();
+    const original = {
+      ...utterance(1, "We will deliver the deployment on Friday."),
+      channel: 0,
+    };
+    const edit = {
+      ...utterance(8, "Correction, we will deliver the deployment on Monday."),
+      channel: 0,
+    };
+    let edits = 0;
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: (context) => {
+          if (context.utterance === original.text) {
+            return Promise.resolve({
+              ...emptyDecision(),
+              responses: [ruleRisk("dates", true)],
+            });
+          }
+          const omitted = ++edits > 1 && mode === "omit on retry";
+          return Promise.resolve({
+            ...emptyDecision(),
+            incomplete: mode === "omit on retry" && !omitted,
+            corrections:
+              mode === "omit on retry" && !omitted
+                ? undefined
+                : context.correctionCandidates,
+            responses: omitted
+              ? []
+              : [
+                  {
+                    ...ruleRisk("dates", mode === "keep private"),
+                    claimIndex: 1,
+                  },
+                  { ...ruleRisk("approval", false), claimIndex: 1 },
+                ],
+          });
+        },
+      },
+      { analysisStore: store }
+    );
+    for (const turn of [original, edit]) {
+      f.engine.evaluateUtteranceQueued(turn);
+      await f.engine.waitForIdle(turn.sessionId);
+    }
+    f.engine.closeAll();
+    const routes = f.alerts.map((a) => [a.guardrail?.id, a.routing]);
+    const checkpoint = records.get(edit.utteranceId)?.checkpoint;
+    if (mode === "keep private") {
+      expect(routes).toEqual([
+        ["dates", "personal"],
+        ["dates", "personal"],
+        ["approval", "shared"],
+      ]);
+      const first = f.alerts[0];
+      if (!first) {
+        throw new Error("Expected a private warning");
+      }
+      expect(f.removed.map((alert) => alert.id)).toEqual([first.id]);
+      expect(checkpoint?.state).toBe("complete");
+    } else {
+      expect(routes).toEqual([
+        ["dates", "personal"],
+        ["approval", "shared"],
+      ]);
+      expect(f.removed).toEqual([]);
+      expect(checkpoint?.outcome?.corrections).toBeUndefined();
+      expect(checkpoint).toMatchObject({
+        state: "unresolved",
+        reason: "replacement_audience",
+        outcome: { delivered: [{ id: f.alerts[1]?.id }] },
+      });
+      expect(edits).toBe(1);
+    }
+  });
+}
+
 async function reviewRule(failure: boolean, changed: boolean) {
   const { store, records } = recoveryFixtureStore();
   const turn = utterance(101, "We will deliver the deployment this Friday.");

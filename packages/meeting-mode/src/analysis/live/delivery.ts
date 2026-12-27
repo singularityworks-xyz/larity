@@ -115,9 +115,10 @@ export class AlertDelivery {
   ) {
     const risks =
       analysis.responses ?? (analysis.response ? [analysis.response] : []);
+    const targets = analysis.corrections ?? [];
     return Promise.all(
       risks.map((risk) =>
-        this.publishLiveAlert(revisions, utterance, risk, queuedAtMs)
+        this.publishLiveAlert(revisions, utterance, risk, targets, queuedAtMs)
       )
     );
   }
@@ -126,6 +127,7 @@ export class AlertDelivery {
     revisions: LiveRevisions,
     utterance: Utterance,
     response: Tier4Response,
+    targets: ClaimReference[],
     queuedAtMs?: number
   ): Promise<LiveDelivery> {
     const delivery: LiveDelivery = {
@@ -144,6 +146,12 @@ export class AlertDelivery {
     });
     if (!alert) {
       return delivery;
+    }
+    if (
+      response.guardrail &&
+      !revisions.replacementReceipt(utterance, targets, response, alert)
+    ) {
+      return { ...delivery, failed: true };
     }
     try {
       if (
