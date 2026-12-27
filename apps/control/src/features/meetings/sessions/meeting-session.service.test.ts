@@ -22,12 +22,18 @@ const membership = {
   create: mock(async () => ({ role: "PARTICIPANT" })),
   update: mock(async () => ({})),
 };
+const cleanup = {
+  $queryRaw: mock(async () => [{ id: "meeting-2" }]),
+  meeting: { deleteMany: mock(async () => ({ count: 1 })) },
+};
 const prisma = {
   $transaction: async <T>(
-    fn: (tx: { meetingParticipant: typeof membership }) => Promise<T>
+    fn: (
+      tx: typeof cleanup & { meetingParticipant: typeof membership }
+    ) => Promise<T>
   ) => {
     try {
-      const result = await fn({ meetingParticipant: membership });
+      const result = await fn({ ...cleanup, meetingParticipant: membership });
       operations.push("commit");
       return result;
     } catch (error) {
@@ -174,8 +180,17 @@ describe("meeting session side effects", () => {
     await expect(
       meetingSessionService.startAdhoc({ clientId: "client-1" }, "host-1")
     ).rejects.toMatchObject({ code: "CAPACITY_UNAVAILABLE" });
-    expect(prisma.meeting.deleteMany).toHaveBeenCalledWith({
-      where: { id: "meeting-2", status: "SCHEDULED", runtime: null },
+    expect(cleanup.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(cleanup.meeting.deleteMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        id: "meeting-2",
+        runtime: null,
+        transcript: null,
+        importantPoints: { none: {} },
+        AND: [
+          expect.objectContaining({ id: "meeting-2", status: "SCHEDULED" }),
+        ],
+      }),
     });
     expect(redis.del).toHaveBeenCalledTimes(1);
   });

@@ -16,6 +16,7 @@ import type {
   UpdateMeetingInput,
 } from "./meeting.validator";
 import { meetingAccess } from "./meeting-access";
+import { deleteEmptyMeeting } from "./meeting-deletion";
 import { confirmContact } from "./speaker-confirmation";
 
 export class NotFoundError extends Error {
@@ -114,8 +115,8 @@ export const MeetingService = {
     });
   },
 
-  findAll(actorId: string, query?: MeetingQueryInput) {
-    return prisma.meeting.findMany({
+  async findAll(actorId: string, query?: MeetingQueryInput) {
+    const meetings = await prisma.meeting.findMany({
       omit: privateFields,
       where: {
         clientId: query?.clientId,
@@ -133,6 +134,11 @@ export const MeetingService = {
       },
       include: {
         client: { select: { id: true, name: true, slug: true } },
+        participants: {
+          where: { userId: actorId },
+          select: { userId: true },
+          take: 1,
+        },
         _count: {
           select: {
             participants: true,
@@ -146,6 +152,10 @@ export const MeetingService = {
       orderBy: { scheduledAt: "desc" },
       ...applyPagination(query),
     });
+    return meetings.map(({ participants, ...metadata }) => ({
+      ...metadata,
+      canReview: participants.length > 0,
+    }));
   },
 
   async update(
@@ -178,7 +188,7 @@ export const MeetingService = {
     if (!access?.canManage) {
       return null;
     }
-    return prisma.meeting.delete({ where: access.scope });
+    return deleteEmptyMeeting(access.scope);
   },
 
   async startMeeting(id: string, actorId: string | undefined) {

@@ -7,6 +7,7 @@ import { MeetingInsightsService } from "../../../apps/control/src/features/meeti
 import { TranscriptService } from "../../../apps/control/src/features/meetings/review/transcript.service";
 import { MeetingParticipantService as roster } from "../../../apps/control/src/features/meetings/sessions/meeting-participant.service";
 import { meetingSessionService } from "../../../apps/control/src/features/meetings/sessions/meeting-session.service";
+import { verifyDirectory } from "./directory";
 import { verifyRecords } from "./records";
 
 export async function verifyMembership({ sessionId, meetingId }, host) {
@@ -25,6 +26,12 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
       orgId: id === outsider ? other.id : host.orgId,
     })),
   });
+  const { clientId } = await prisma.meeting.findUniqueOrThrow({
+    where: { id: meetingId },
+    select: { clientId: true },
+  });
+  const moved = await verifyDirectory(clientId, host, peer, admin, outsider);
+  assert.equal(await MeetingService.delete(meetingId, host.id), false);
   const join = (id) => meetingSessionService.join(sessionId, id);
   const denied = (id) => assert.rejects(join(id), { code: "UNAUTHORIZED" });
   const invite = (id, role = "PARTICIPANT") =>
@@ -83,6 +90,7 @@ export async function verifyMembership({ sessionId, meetingId }, host) {
   await denied(peer);
   await checkPrivate(peer);
   assert.equal(await roster.findByMeeting(meetingId, peer), null);
+  await moved();
   console.log(
     "Verified scoped first joins, demotion, revocation, explicit readmission and organization transfer"
   );

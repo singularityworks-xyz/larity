@@ -43,6 +43,7 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   .get(
     "/",
     async ({ query, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
       if (!user?.id) {
         return missing(set);
       }
@@ -146,8 +147,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
     "/:id",
     async ({ params, set, user }) => {
       try {
-        if (!(await MeetingService.delete(params.id, user?.id))) {
+        const deleted = await MeetingService.delete(params.id, user?.id);
+        if (deleted === null) {
           return missing(set);
+        }
+        if (!deleted) {
+          set.status = 409;
+          return {
+            success: false,
+            error: "Only empty, unstarted meetings can be deleted",
+          };
         }
         return { success: true, message: "Meeting deleted" };
       } catch (e: unknown) {

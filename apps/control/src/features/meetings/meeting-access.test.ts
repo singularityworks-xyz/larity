@@ -14,7 +14,7 @@ const profile = {
   status: "SCHEDULED",
 };
 const create = mock(async () => ({ id }));
-const list = mock(async () => []);
+const list = mock(async () => [] as unknown[]);
 const change = mock(async () => ({ id }));
 const drop = mock(async () => ({ id }));
 const invite = mock(async () => ({ id }));
@@ -28,12 +28,22 @@ const find = mock(async () => ({
   ...profile,
   participants: existing.has(actor) ? [{ role: existing.get(actor) }] : [],
 }));
+const deletionOrder: string[] = [];
+const lock = mock(() => {
+  deletionOrder.push("lock");
+  return Promise.resolve([{ id }]);
+});
+const deleteEmpty = mock(() => {
+  deletionOrder.push("delete");
+  return Promise.resolve({ count: 1 });
+});
 const transaction = {
+  $queryRaw: lock,
   task: { create },
   decision: { create },
   openQuestion: { create },
   importantPoint: { create },
-  meeting: { update: change },
+  meeting: { update: change, deleteMany: deleteEmpty },
 };
 const prisma = {
   $queryRaw: mock(async () => []),
@@ -93,6 +103,9 @@ function request(method: string, path: string, body?: object) {
 }
 beforeEach(() => {
   actor = "host";
+  deletionOrder.length = 0;
+  lock.mockClear();
+  deleteEmpty.mockClear();
   for (const op of [create, list, drop, change, invite, transcript]) {
     op.mockClear();
   }
@@ -373,6 +386,83 @@ test("saved reviews do not reveal another meeting through the resolving decision
         openQuestions: expect.objectContaining({
           where: expect.objectContaining(visible),
         }),
+      }),
+    })
+  );
+});
+
+test("only an empty unstarted meeting can be deleted, after taking its row lock", async () => {
+  expect((await request("DELETE", `/${id}`)).status).toBe(200);
+  expect(deletionOrder).toEqual(["lock", "delete"]);
+  expect(lock).toHaveBeenCalledWith(
+    [
+      expect.stringContaining("FROM meetings WHERE id="),
+      expect.stringContaining("FOR UPDATE"),
+    ],
+    id
+  );
+  expect(deleteEmpty).toHaveBeenCalledWith({
+    where: expect.objectContaining({
+      id,
+      status: { in: ["SCHEDULED", "CANCELLED"] },
+      runtime: null,
+      startedAt: null,
+      endedAt: null,
+      transcript: null,
+      decisions: { none: {} },
+      tasks: { none: {} },
+      openQuestions: { none: {} },
+      importantPoints: { none: {} },
+      utterances: { none: {} },
+      AND: [
+        expect.objectContaining({
+          id,
+          participants: { some: { userId: "host", role: "HOST" } },
+        }),
+      ],
+    }),
+  });
+  expect(drop).not.toHaveBeenCalled();
+});
+test("an active, retained or concurrently changed meeting returns conflict without deleting any records", async () => {
+  deleteEmpty.mockResolvedValueOnce({ count: 0 });
+  expect((await request("DELETE", `/${id}`)).status).toBe(409);
+  expect(drop).not.toHaveBeenCalled();
+  actor = "peer";
+  expect((await request("DELETE", `/${id}`)).status).toBe(404);
+  expect(lock).toHaveBeenCalledTimes(1);
+});
+
+test("a meeting that disappeared before the lock is never deleted using the old authorization", async () => {
+  lock.mockResolvedValueOnce([]);
+  expect((await request("DELETE", `/${id}`)).status).toBe(409);
+  expect(deleteEmpty).not.toHaveBeenCalled();
+});
+
+test("list metadata discloses only whether this viewer can open a saved meeting", async () => {
+  actor = "peer";
+  list.mockResolvedValueOnce([
+    { id, participants: [{ userId: actor }] },
+    { id: "second", participants: [] },
+  ]);
+  const response = await request("GET", "/");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({
+    success: true,
+    data: [
+      { id, canReview: true },
+      { id: "second", canReview: false },
+    ],
+  });
+  expect(list).toHaveBeenCalledWith(
+    expect.objectContaining({
+      include: expect.objectContaining({
+        participants: {
+          where: { userId: actor },
+          select: { userId: true },
+          take: 1,
+        },
       }),
     })
   );

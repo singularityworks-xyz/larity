@@ -8,6 +8,7 @@ import {
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { prisma } from "../../../lib/prisma";
+import { deleteEmptyMeeting } from "../meeting-deletion";
 import { MeetingSessionError } from "./meeting-session.errors";
 import type {
   ActiveSession,
@@ -307,9 +308,7 @@ export const meetingSessionService = {
         error instanceof MeetingSessionError &&
         error.code === "CAPACITY_UNAVAILABLE"
       ) {
-        await prisma.meeting.deleteMany({
-          where: { id: meeting.id, status: "SCHEDULED", runtime: null },
-        });
+        await deleteEmptyMeeting({ id: meeting.id, status: "SCHEDULED" });
       }
       throw error;
     }
