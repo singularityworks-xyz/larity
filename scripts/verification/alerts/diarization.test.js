@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { scoreAssignment, scoreDiarization } from "./diarization.js";
+import {
+  scoreAssignment,
+  scoreDiarization,
+  scoreNamedSpeech,
+} from "./diarization.js";
 
 function fixture(labels) {
   const pcm = Buffer.alloc(32_000 * labels.length, 3);
@@ -95,4 +99,32 @@ test("reject a mismatched recording or overlapping reference periods", () => {
   ).toThrow();
   input.gallery.periods[1][0] = 1;
   expect(() => scoreDiarization(input)).toThrow();
+});
+
+test("named coverage uses the latest actual assignments without changing anonymous scoring", () => {
+  const input = fixture([1000, 1000, 1000, 1001]);
+  input.report.turns.forEach((t, i) => {
+    t.uid = String(i);
+    t.namedIndex = i === 1 ? 1000 : null;
+  });
+  input.report.turns.unshift({
+    ...input.report.turns[0],
+    revision: 2,
+    namedIndex: 1000,
+  });
+  const nominal = scoreAssignment(scoreDiarization(input), "A", 1000);
+  const applied = scoreAssignment(scoreNamedSpeech(input), "A", 1000);
+  expect(applied).toMatchObject({
+    correctMs: 2000,
+    incorrectMs: 0,
+    precision: 1,
+    recall: 1,
+  });
+  expect(nominal.incorrectMs).toBe(1000);
+  expect(scoreAssignment(scoreNamedSpeech(input), "B", 1001).missedMs).toBe(
+    2000
+  );
+  expect(() => scoreNamedSpeech(fixture([1000, 1000, 1000, 1001]))).toThrow();
+  input.report.turns[0].namedIndex = 1001;
+  expect(() => scoreNamedSpeech(input)).toThrow();
 });

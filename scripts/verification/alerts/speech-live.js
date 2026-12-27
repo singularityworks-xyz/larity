@@ -394,6 +394,7 @@ async function finalize(sessionId, base) {
     durationMs: t.lengthSamples / 16,
     speaker: t.speaker.type,
     diarization: t.speaker.diarizationIndices,
+    namedIndex: names?.namedIndex(t.speaker),
     findings: t.analysis?.outcome?.findings?.map((f) => ({
       category: f.category,
       description: f.description,

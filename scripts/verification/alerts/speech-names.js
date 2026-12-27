@@ -87,6 +87,10 @@ export function trackNames({ roster, expected, viewers, confirm }) {
       index,
       name,
       confidence,
+      withheld:
+        d.speaker.nameDisputed === true &&
+        confidence === 0 &&
+        name === "Unknown speaker",
       initiallyUnknown: prior ? prior.initiallyUnknown : confidence === 0,
     });
   }
@@ -100,6 +104,7 @@ export function trackNames({ roster, expected, viewers, confirm }) {
         const correct = group.filter(
           (t) => t.name === member.name && t.confidence === 1
         );
+        const withheld = group.filter((t) => t.withheld).length;
         const screen = screens.find(
           (panel) => panel.viewer === viewers.get(viewer)
         );
@@ -108,7 +113,8 @@ export function trackNames({ roster, expected, viewers, confirm }) {
           suggestions: Number(guesses.has(viewer)),
           corrected: correct.filter((t) => t.initiallyUnknown).length,
           subsequent: correct.filter((t) => !t.initiallyUnknown).length,
-          stale: group.length - correct.length,
+          withheld,
+          stale: group.length - correct.length - withheld,
           rendered: screen?.speakers.includes(member.name) ?? false,
         };
       });
@@ -139,5 +145,19 @@ export function trackNames({ roster, expected, viewers, confirm }) {
       );
     return { deliveryPassed, unexpected, observations };
   }
-  return { record, score, settled: () => Promise.all(pending) };
+  function namedIndex(speaker) {
+    const index = remoteIndex(speaker.speakerId);
+    return index !== null &&
+      speaker.confidence === 1 &&
+      !speaker.nameDisputed &&
+      people.some(
+        (person) =>
+          person.accepted &&
+          person.index === index &&
+          person.member.name === speaker.name
+      )
+      ? index
+      : null;
+  }
+  return { namedIndex, record, score, settled: () => Promise.all(pending) };
 }

@@ -106,6 +106,41 @@ export function scoreAssignment({ bySpeaker }, slot, index) {
   };
 }
 
+// Use the final saved contact on each turn. Counting all of a cluster
+// as named would miss cases where disputed speech was withheld.
+export function scoreNamedSpeech({ pcm, report, gallery }) {
+  const latest = new Map();
+  for (const t of report.turns) {
+    if (t.ch !== 1) {
+      continue;
+    }
+    assert(t.uid && Number.isSafeInteger(t.revision) && t.revision > 0);
+    assert(
+      t.namedIndex === null ||
+        (Number.isInteger(t.namedIndex) &&
+          t.namedIndex >= 1000 &&
+          t.namedIndex < 1999 &&
+          t.diarization?.length === 1 &&
+          t.diarization[0] === t.namedIndex),
+      "Missing or conflicting named-speaker observation"
+    );
+    if ((latest.get(t.uid)?.revision ?? 0) < t.revision) {
+      latest.set(t.uid, t);
+    }
+  }
+  const turns = [...latest.values()].map((t) => ({
+    ...t,
+    revision: 1,
+    diarization: t.namedIndex === null ? [] : [t.namedIndex],
+  }));
+  const { bySpeaker } = scoreDiarization({
+    pcm,
+    report: { ...report, turns },
+    gallery,
+  });
+  return { bySpeaker };
+}
+
 export function scoreDiarization({ pcm, report, gallery }) {
   assert.equal(report.profile, "reviewed-meeting");
   assert.equal(report.cases.length, 1);

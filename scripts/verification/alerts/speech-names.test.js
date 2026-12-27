@@ -98,3 +98,33 @@ test("never confirm a handoff, unexpected contact, wrong session or mismatched I
   expect(calls).toBe(0);
   expect(result(probe)).toMatchObject({ deliveryPassed: false, unexpected: 5 });
 });
+
+test("separates deliberately unidentified speech from stale names and verifies actual assignment per turn", async () => {
+  const probe = trackNames({
+    roster,
+    expected: [member.name],
+    viewers,
+    confirm: () => Promise.resolve(),
+  });
+  for (const who of viewers.keys()) {
+    probe.record(turn("1", "Speaker 4", 0), who, "s");
+    probe.record(guess, who, "s");
+    probe.record(turn("1", member.name, 1), who, "s");
+    probe.record(turn("2", member.name, 1), who, "s");
+    const disputed = turn("3", "Unknown speaker", 0);
+    disputed.speaker.nameDisputed = true;
+    probe.record(disputed, who, "s");
+  }
+  await probe.settled();
+  const r = result(probe);
+  expect(r.deliveryPassed).toBe(true);
+  expect(r.observations[0].channels[0]).toMatchObject({
+    withheld: 1,
+    stale: 0,
+    corrected: 1,
+    subsequent: 1,
+  });
+  expect(probe.namedIndex(turn("1", member.name, 1).speaker)).toBe(1003);
+  expect(probe.namedIndex(turn("2", wrong.name, 1).speaker)).toBeNull();
+  expect(probe.namedIndex(turn("3", "Unknown speaker", 0).speaker)).toBeNull();
+});
