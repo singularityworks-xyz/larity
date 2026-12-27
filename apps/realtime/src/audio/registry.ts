@@ -37,12 +37,17 @@ interface Active {
   heartbeat: ReturnType<typeof setInterval>;
   idle: ReturnType<typeof setTimeout>;
   lease: Lease;
+  ready: boolean;
   recording: Recording;
   renewing: boolean;
   timeline: AudioTimeline;
 }
 const active = new Map<string, Active>();
-const starting = new Map<string, Promise<boolean>>();
+let stopping = false;
+const starting = new Map<
+  string,
+  { promise: Promise<boolean>; drain: boolean }
+>();
 
 function host(sessionId: string) {
   const session = getSession(sessionId);
@@ -90,7 +95,12 @@ export function transcriptLease(id: string) {
 
 export function getRecording(id: string) {
   const item = active.get(id);
-  if (!item || item.closing || performance.now() >= item.deadline) {
+  if (
+    stopping ||
+    !item?.ready ||
+    item.closing ||
+    performance.now() >= item.deadline
+  ) {
     return;
   }
   return item;
@@ -108,13 +118,19 @@ async function heartbeat(id: string, item: Active) {
   item.renewing = true;
   try {
     const state = await renewOwnership(item.lease);
+    if (active.get(id) !== item) {
+      return;
+    }
     if (!state || performance.now() >= item.deadline) {
       throw new Error("Ownership changed");
     }
     item.deadline = start + 14_000;
-    if (state === "DRAINING" && !item.closing) {
+    if (state === "DRAINING" && !item.closing && !starting.get(id)?.drain) {
       host(id)?.close(1000, "Meeting ended");
-      await closeRecording(id);
+      // Keep renewing while delayed writes or transcript finalization drain.
+      closeRecording(id).catch((err) =>
+        log.error({ err, sessionId: id }, "Recording drain failed")
+      );
     }
   } catch (error) {
     lost(id, item, error);
@@ -123,12 +139,7 @@ async function heartbeat(id: string, item: Active) {
   }
 }
 
-async function acquire(id: string, scope: Scope, recovery: boolean) {
-  const start = performance.now();
-  const lease = await claimMeeting(scope, owner);
-  if (!lease) {
-    return false;
-  }
+async function openOwner(id: string, lease: Lease, start: number) {
   const client = createS3Client();
   try {
     const committed: [number, number] = [0, 0];
@@ -146,7 +157,8 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
       },
       (error) => {
         const current = active.get(id);
-        if (current?.lease === lease) {
+        // A close or shutdown flush owns its errors and waits for both channels.
+        if (current?.lease === lease && current.ready && !current.closing) {
           lost(id, current, error);
         }
       }
@@ -163,6 +175,7 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
       recording,
       timeline: new AudioTimeline(recording.cursors),
       deadline: start + 14_000,
+      ready: false,
       renewing: false,
       heartbeat: setInterval(() => heartbeat(id, item), 5000),
       idle: setTimeout(() => {
@@ -172,88 +185,139 @@ async function acquire(id: string, scope: Scope, recovery: boolean) {
       }, 30_000),
       destroy: () => client.destroy(),
     };
-    active.set(id, item);
-    if (recovery || lease.generation > 2) {
-      try {
-        if (!recovery && recording.state !== "DRAINING") {
-          sessionManager.reserveRemoteSpeakers(
-            id,
-            await reservedRemoteSpeakers(lease, id)
-          );
-        }
-        await resumeLiveAnalysis(id);
-      } catch (error) {
-        lost(id, item, error);
-        return false;
-      }
-      if (active.get(id) !== item) {
-        return false;
-      }
-    }
-    if (recovery || recording.state === "DRAINING") {
-      await closeRecording(id);
-      return false;
-    }
-    return true;
+    return item;
   } catch (err) {
     client.destroy();
     throw err;
   }
 }
 
-export function admitHost(id: string, scope: Scope) {
-  const existing = active.get(id);
-  if (existing) {
-    return Promise.resolve(
-      !!getRecording(id) &&
-        existing.lease.meetingId === scope.meetingId &&
-        existing.lease.orgId === scope.orgId
-    );
+async function acquire(id: string, scope: Scope, recovery: boolean) {
+  const start = performance.now();
+  const lease = await claimMeeting(scope, owner);
+  if (!lease) {
+    return false;
   }
-  const pending = starting.get(id);
-  if (pending) {
-    return pending;
+  const item = await openOwner(id, lease, start);
+  // Analysis restoration needs transcriptLease before audio can be admitted.
+  active.set(id, item);
+  const draining = recovery || item.recording.state === "DRAINING";
+  try {
+    if (!draining && lease.generation > 2) {
+      const count = await reservedRemoteSpeakers(lease, id);
+      if (active.get(id) !== item) {
+        return false;
+      }
+      sessionManager.reserveRemoteSpeakers(id, count);
+    }
+    if (recovery || lease.generation > 2) {
+      await resumeLiveAnalysis(id);
+    }
+    if (performance.now() >= item.deadline) {
+      throw new Error("Lease expired during restoration");
+    }
+  } catch (error) {
+    lost(id, item, error);
+    return false;
   }
-  const fresh = !sessionManager.hasSession(id);
+  if (active.get(id) !== item) {
+    return false;
+  }
+  if (draining || starting.get(id)?.drain) {
+    await finish(id, item);
+    return false;
+  }
+  item.ready = true;
+  return true;
+}
+
+function start(id: string, scope: Scope, recovery: boolean) {
+  const fresh = !(recovery || sessionManager.hasSession(id));
   if (fresh && !sessionManager.createSession(id)) {
     return Promise.resolve(false);
   }
-  const attempt = acquire(id, scope, false)
-    .catch((err) => {
-      log.error({ err, sessionId: id }, "Recording admission failed");
-      return false;
-    })
-    .then(async (ok) => {
-      if (!ok && fresh) {
+  async function initialize() {
+    let admitted = false;
+    try {
+      admitted = await acquire(id, scope, recovery);
+      return admitted;
+    } finally {
+      if (!admitted && fresh) {
         await sessionManager.closeSession(id);
       }
-      return ok;
-    })
-    .finally(() => starting.delete(id));
-  starting.set(id, attempt);
+    }
+  }
+  const attempt = initialize().finally(() => starting.delete(id));
+  starting.set(id, { promise: attempt, drain: recovery });
   return attempt;
+}
+
+export async function admitHost(id: string, scope: Scope) {
+  const pending = starting.get(id);
+  if (stopping || pending?.drain || active.get(id)?.closing) {
+    return false;
+  }
+  if (pending || !active.has(id)) {
+    try {
+      if (!(await (pending?.promise ?? start(id, scope, false)))) {
+        return false;
+      }
+    } catch (err) {
+      log.error({ err, sessionId: id }, "Recording admission failed");
+      return false;
+    }
+  }
+  const item = getRecording(id);
+  return (
+    !!item &&
+    item.lease.meetingId === scope.meetingId &&
+    item.lease.orgId === scope.orgId
+  );
 }
 
 export function closeRecording(id: string) {
   const item = active.get(id);
+  const pending = starting.get(id);
+  if (pending && !item?.ready && !item?.closing) {
+    pending.drain = true;
+    return pending.promise.then(() => undefined);
+  }
   if (!item) {
     return sessionManager.closeSession(id);
   }
-  item.closing ??= seal(item)
+  return finish(id, item);
+}
+
+function finish(id: string, item: Active) {
+  item.closing ??= seal(id, item)
     .then(() => releaseCommitments(id))
     .finally(() => release(id, item));
   return item.closing;
 }
-async function seal(item: Active) {
+async function seal(id: string, item: Active) {
   const { lease, recording } = item;
   if (!(await drainMeeting(lease))) {
     throw new Error("Owner lost before drain");
   }
-  const [finalSamples, ledger] = await Promise.all([
+  const [audio, ledger] = await Promise.allSettled([
     recording.flush(),
     item.finalize(),
   ]);
-  if (!(await sealMeeting(lease, { version: 1, finalSamples, ...ledger }))) {
+  if (audio.status === "rejected") {
+    throw audio.reason;
+  }
+  if (ledger.status === "rejected") {
+    throw ledger.reason;
+  }
+  if (
+    active.get(id) !== item ||
+    performance.now() >= item.deadline ||
+    !(await sealMeeting(lease, {
+      version: 1,
+      finalSamples: audio.value,
+      ...ledger.value,
+    }))
+  ) {
     throw new Error("Owner lost before seal");
   }
 }
@@ -285,18 +349,22 @@ export async function recover() {
     take: 20,
   });
   for (const row of abandoned) {
+    if (stopping) {
+      break;
+    }
     const id = row.sessionId;
     const orgId = row.meeting.client?.orgId;
     if (!(id && orgId) || active.has(id) || starting.has(id)) {
       continue;
     }
-    await acquire(id, { meetingId: row.meetingId, orgId }, true).catch((err) =>
+    await start(id, { meetingId: row.meetingId, orgId }, true).catch((err) =>
       log.error({ err, sessionId: id }, "Recording recovery failed")
     );
   }
 }
 
 export function startRecovery() {
+  stopping = false;
   const verify = createMembershipSweep();
   let checking: Promise<void> | undefined;
   let pending: Promise<void> | undefined;
@@ -311,17 +379,34 @@ export function startRecovery() {
       });
   }, 5000);
   return async () => {
+    stopping = true;
     clearInterval(timer);
     await Promise.all([pending, checking]);
-    await Promise.allSettled(starting.values());
-    await Promise.allSettled(
+    const restoring = await Promise.allSettled(
+      Array.from(starting.values(), ({ promise }) => promise)
+    );
+    const draining = await Promise.allSettled(
       Array.from(active, async ([id, item]) => {
+        item.ready = false;
         try {
-          await (item.closing ?? item.recording.flush());
+          if (!item.closing) {
+            await item.recording.flush();
+          }
         } finally {
-          release(id, item);
+          // A host disconnect or heartbeat may start a drain during the flush.
+          if (item.closing) {
+            await item.closing;
+          } else {
+            release(id, item);
+          }
         }
       })
     );
+    const failures = [...restoring, ...draining].flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : []
+    );
+    if (failures.length) {
+      throw new AggregateError(failures, "Recording shutdown failed");
+    }
   };
 }
