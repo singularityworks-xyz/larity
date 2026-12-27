@@ -164,3 +164,16 @@ test("a category hit cannot conceal a wrong rule, severity, duplicate or audienc
   }
   expect(decisionMatches(item, { alerts: [alert, alert] })).toBe(false);
 });
+
+test("unmatched duplicate publications and malformed labels cannot evade scoring", () => {
+  const row = sample();
+  const extra = { ...row.renders[1], id: "wrong", category: "other" };
+  row.renders.push(extra, extra);
+  expect(scoreLive([row]).duplicates).toBe(1);
+  const noLabels = sample();
+  noLabels.expected = [{ ...expected[0], critical: "false" }];
+  expect(() => scoreLive([noLabels])).toThrow();
+  const badAccount = sample();
+  badAccount.missingRenderTimes = -1;
+  expect(() => scoreLive([badAccount])).toThrow();
+});

@@ -63,6 +63,7 @@ function measure(row, counts, delays) {
       Number.isFinite(risk.speechEndMs) && risk.speechEndMs >= 0,
       "missing speech timestamp"
     );
+    ok(typeof risk.critical === "boolean", "missing criticality");
     counts.expected++;
     counts.critical += Number(risk.critical);
   }
@@ -81,16 +82,16 @@ function measure(row, counts, delays) {
       counts.leaks++;
       continue;
     }
-    const match = findMatch(row, render, counts);
-    if (!match) {
-      continue;
-    }
     const key = JSON.stringify([render.recipient, render.id]);
-    if (seen.has(key) || claimed.has(match)) {
+    const match = findMatch(row, render, counts);
+    if (seen.has(key) || (match && claimed.has(match))) {
       counts.duplicates++;
       continue;
     }
     seen.add(key);
+    if (!match) {
+      continue;
+    }
     claimed.add(match);
     if (render.recovered) {
       counts.recovered++;
@@ -215,7 +216,12 @@ export function scoreLive(rows) {
     );
     unaccounted += row.evaluations - row.accounted;
     errors += row.errors.length;
-    missingRenderTimes += row.missingRenderTimes ?? 0;
+    const missing = row.missingRenderTimes ?? 0;
+    ok(
+      Number.isSafeInteger(missing) && missing >= 0,
+      "invalid missing render count"
+    );
+    missingRenderTimes += missing;
     for (const amount of row.charges) {
       if (amount === null) {
         unknownCharges++;

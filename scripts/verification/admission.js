@@ -9,17 +9,24 @@ import {
 
 import { SQL } from "bun";
 import { admissionSql } from "../../infra/admission";
+import { releaseId } from "../../infra/platform";
+import {
+  groupedFixtureEnv,
+  simulatedProofForTests,
+} from "./alerts/admission-fixture";
 import { fixtureEnv, passingFixture } from "./readiness-fixture";
 
 const url = new URL(process.env.DATABASE_URL);
 assert.equal(url.hostname, "127.0.0.1");
 assert.equal(url.password, "fixture");
 assert.equal(process.env.LARITY_RELEASE, "fixture");
-async function apply(cap) {
+async function apply(cap, grouped = false) {
   const db = new SQL(process.env.DATABASE_URL, { max: 1 });
   try {
-    const raw = cap === 0 ? null : JSON.stringify(passingFixture(cap));
-    await db.unsafe(admissionSql(raw, fixtureEnv)).simple();
+    const generate = grouped ? simulatedProofForTests : passingFixture;
+    const raw = cap === 0 ? null : JSON.stringify(generate(cap));
+    const profile = grouped ? groupedFixtureEnv : fixtureEnv;
+    await db.unsafe(admissionSql(raw, profile)).simple();
   } finally {
     await db.close();
   }
@@ -33,6 +40,24 @@ for (const cap of [5, 10, 25, 50, 100, 0]) {
   });
   assert.equal(row.capacity, cap);
 }
+// Rehearse both directions with signed-file verification excluded. This
+// database is disposable and the observations are test-only synthetic data.
+for (const grouped of [true, false]) {
+  await apply(5, grouped);
+  const row = await prisma.meetingAdmission.findUniqueOrThrow({
+    where: { id: 1 },
+  });
+  assert.equal(row.capacity, 5);
+  assert.equal(
+    row.release,
+    releaseId(grouped ? groupedFixtureEnv : fixtureEnv)
+  );
+  await assert.rejects(apply(10, !grouped), /Wrong release/);
+  await apply(0);
+}
+console.log(
+  "Verified grouped admission pause and baseline rollback in fixture database"
+);
 const org = await prisma.org.create({
   data: { slug: "admission", name: "admission" },
 });

@@ -78,6 +78,14 @@ describe("live Tier 2 provider configuration", () => {
     );
   }
 
+  test("production rejects shadow mode because it suppresses live delivery", () => {
+    expect(
+      validateProvider("gemini", {
+        LIVE_ALERT_MODE: "shadow",
+      }).stderr.toString()
+    ).toContain("shadow");
+  });
+
   test("Gemini rollback needs neither Cloudflare nor General Compute", () => {
     expect(validateProvider("gemini").status).toBe(0);
   });

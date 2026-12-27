@@ -102,10 +102,19 @@ export const LIVE_CLASSIFIER_MODEL = EMBER_ENABLED
   ? EMBER_MODEL
   : GENERALCOMPUTE_TIER2_MODEL;
 
-export function validateEnv(): void {
+function validateAlertMode(): void {
   if (!["baseline", "shadow", "grouped"].includes(LIVE_ALERT_MODE)) {
     throw new Error("LIVE_ALERT_MODE must be baseline, shadow or grouped");
   }
+  if (process.env.NODE_ENV === "production" && LIVE_ALERT_MODE === "shadow") {
+    throw new Error(
+      "LIVE_ALERT_MODE=shadow disables alerts and is unsafe in production"
+    );
+  }
+}
+
+export function validateEnv(): void {
+  validateAlertMode();
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
   }
