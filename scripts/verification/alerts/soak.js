@@ -17,6 +17,7 @@ const seconds = Number(process.env.SOAK_SECONDS ?? 3600);
 const speed = Number(process.env.SOAK_SPEED ?? 1);
 const target = Number(process.env.SOAK_COUNT ?? 100);
 const render = process.argv.includes("--render");
+const faultInjection = !process.argv.includes("--healthy");
 const ramp = !process.argv.includes("--single");
 assert(Number.isInteger(seconds) && seconds >= 12 && seconds <= 7200);
 assert(Number.isInteger(speed) && speed >= 1 && speed <= 100);
@@ -204,9 +205,15 @@ function simulatedDecision(rooms) {
     invoke: async (prompt) => {
       const { request, seq, attempt, risks } = decodeRequest(rooms, prompt);
       request.starts++;
-      const injected = attempt === 1 && (seq + request.index) % 53 === 2;
-      const throttle = attempt === 1 && (seq * 3 + request.index) % 137 === 10;
-      const slow = request.index === 3 || (seq + 17 * request.index) % 30 === 8;
+      const injected =
+        faultInjection && attempt === 1 && (seq + request.index) % 53 === 2;
+      const throttle =
+        faultInjection &&
+        attempt === 1 &&
+        (seq * 3 + request.index) % 137 === 10;
+      const slow =
+        faultInjection &&
+        (request.index === 3 || (seq + 17 * request.index) % 30 === 8);
       const duration = slow
         ? 2750
         : 780 + ((seq * 79 + request.index * 151) % 700);
@@ -261,8 +268,10 @@ function engineFor(rooms, renderer, displays) {
         const r = rooms[Number(index)];
         const seq = Number(ordinal);
         r.classifiers++;
-        await wait(seq % 17 === 1 ? 2900 : 940 + ((seq * 31) % 600));
-        if (seq % 31 === 9) {
+        await wait(
+          faultInjection && seq % 17 === 1 ? 2900 : 940 + ((seq * 31) % 600)
+        );
+        if (faultInjection && seq % 31 === 9) {
           r.classifierFailures++;
           return { classification: null, usage: [] };
         }
@@ -424,7 +433,7 @@ async function stage(n, length, phase) {
         await sleep(Math.ceil(due - now()));
       }
       maxDrift = Math.max(maxDrift, now() - due);
-      if (second === Math.floor(length / 2) && n > 2) {
+      if (faultInjection && second === Math.floor(length / 2) && n > 2) {
         restart = rooms[2].id;
         engine.closeSession(restart);
         await engine.resumeAnalysis(restart);
@@ -481,6 +490,7 @@ async function stage(n, length, phase) {
     const result = {
       event: "stage",
       profile: "simulated-providers",
+      faultInjection,
       phase,
       n,
       speed,
@@ -535,6 +545,10 @@ for (const totals of reports) {
     "unresolved",
   ]) {
     assert.equal(totals[key], 0, key);
+  }
+  if (!faultInjection) {
+    assert.equal(totals.providerErrors, 0);
+    assert.equal(totals.classifierFailures, 0);
   }
   if (totals.displaySample) {
     assert.equal(totals.displaySample.displayedLive, totals.displaySample.live);
