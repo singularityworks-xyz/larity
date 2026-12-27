@@ -857,3 +857,11 @@ test("the transport proof can include exactly one deliberate receipt retry", () 
   report.soak.retryPackets = 2;
   expect(() => admit(report)).toThrow();
 });
+
+test("billing reconciliation rejects a half-cent mismatch even near a binary rounding boundary", () => {
+  const report = simulatedProofForTests();
+  report.totalUsd = 129.005;
+  expect(() => admit(report)).toThrow("Unreconciled test spend");
+  report.totalUsd = 129.004_99;
+  expect(() => admit(report)).not.toThrow();
+});

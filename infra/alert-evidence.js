@@ -25,8 +25,11 @@ function usd(value) {
 }
 
 function reconcile(actual, billed) {
+  // A half cent can round slightly down when subtracting two USD totals.
+  const tolerance = 0.005 - Number.EPSILON * Math.max(actual, billed);
   assert(
-    (actual === 0) === (billed === 0) && Math.abs(actual - billed) < 0.005,
+    actual === billed ||
+      (actual > 0 && billed > 0 && Math.abs(actual - billed) < tolerance),
     "Unreconciled test spend"
   );
 }
