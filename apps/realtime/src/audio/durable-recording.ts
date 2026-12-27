@@ -29,9 +29,18 @@ export async function openRecording(
   if (!checkpoint) {
     throw new Error("No active recording lease");
   }
+  const owner = new AbortController();
   const channel = (id: Channel, offset: bigint) =>
     new ChannelWriter(
-      { id, lease, client, bucket, onRecorded, onFailure },
+      {
+        id,
+        lease,
+        client,
+        bucket,
+        onRecorded,
+        onFailure,
+        signal: owner.signal,
+      },
       Number(offset)
     );
   const channels = [
@@ -39,6 +48,7 @@ export async function openRecording(
     channel(1, checkpoint.system),
   ] as const;
   return {
+    abort: () => owner.abort(),
     state: checkpoint.state,
     cursors: [
       Number(checkpoint.mic) / frameSamples,
@@ -74,6 +84,7 @@ interface Destination {
   lease: Lease;
   onFailure?: (error: Error) => void;
   onRecorded: (channel: Channel, nextSequence: number) => void;
+  signal: AbortSignal;
 }
 
 class ChannelWriter {
@@ -170,12 +181,13 @@ class ChannelWriter {
   }
 
   private async write(start: number, body: Buffer, missing: number) {
-    const { lease, id: channel, bucket, client } = this.destination;
+    const { lease, id: channel, bucket, client, signal } = this.destination;
     const end = start + body.length / frameBytes;
     if (body.length) {
       const objectKey = `${lease.orgId}/${lease.meetingId}/${lease.generation}/${channel}/${start}-${crypto.randomUUID()}.pcm16`;
-      await uploads.run(() =>
-        client.send(
+      await uploads.run(() => {
+        signal.throwIfAborted();
+        return client.send(
           new PutObjectCommand({
             Bucket: bucket,
             Key: objectKey,
@@ -183,32 +195,36 @@ class ChannelWriter {
             IfNoneMatch: "*",
             ContentType: "application/octet-stream",
           }),
-          { abortSignal: AbortSignal.timeout(10_000) }
-        )
-      );
-      const recorded = await commits.run(() =>
-        recordSegment(lease, {
+          {
+            abortSignal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          }
+        );
+      });
+      const recorded = await commits.run(() => {
+        signal.throwIfAborted();
+        return recordSegment(lease, {
           kind: "audio",
           objectKey,
           channel,
           offsetSamples: BigInt(start * frameSamples),
           lengthSamples: body.length / 2,
-        })
-      );
+        });
+      });
       if (!recorded) {
         throw new Error("Recording ownership changed");
       }
     }
     if (missing) {
-      const recorded = await commits.run(() =>
-        recordSegment(lease, {
+      const recorded = await commits.run(() => {
+        signal.throwIfAborted();
+        return recordSegment(lease, {
           kind: "gap",
           reason: "missing capture frames",
           channel,
           offsetSamples: BigInt(end * frameSamples),
           lengthSamples: missing * frameSamples,
-        })
-      );
+        });
+      });
       if (!recorded) {
         throw new Error("Gap ownership changed");
       }

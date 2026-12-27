@@ -12,6 +12,8 @@ const started = Promise.withResolvers<void>();
 const release = Promise.withResolvers<void>();
 let claims = 0;
 let destroyed = 0;
+let created = 0;
+const signals: AbortSignal[] = [];
 let renewals = 0;
 let stored = 0;
 let sealed = 0;
@@ -80,30 +82,37 @@ mock.module("@larity/db/meeting-runtime", () => ({
   },
 }));
 mock.module("@larity/infra/s3", () => ({
-  createS3Client: () => ({
-    send: async () => {
-      uploads++;
-      if (
-        (scenario === "one failed channel" ||
-          scenario === "failed shutdown upload" ||
-          scenario === "lease loss during end" ||
-          scenario === "failed audio end" ||
-          scenario === "failed incomplete end" ||
-          scenario === "leave during failed end") &&
-        uploads === 1
-      ) {
-        throw new Error("first upload failed");
-      }
-      started.resolve();
-      await release.promise;
-      if (scenario !== "lease loss during end") {
-        assert.equal(destroyed, 0);
-      }
-    },
-    destroy: () => {
-      destroyed++;
-    },
-  }),
+  createS3Client: () => {
+    created++;
+    return {
+      send: async (
+        _command: unknown,
+        { abortSignal }: { abortSignal: AbortSignal }
+      ) => {
+        signals.push(abortSignal);
+        uploads++;
+        if (
+          (scenario === "one failed channel" ||
+            scenario === "failed shutdown upload" ||
+            scenario === "lease loss during end" ||
+            scenario === "failed audio end" ||
+            scenario === "failed incomplete end" ||
+            scenario === "leave during failed end") &&
+          uploads === 1
+        ) {
+          throw new Error("first upload failed");
+        }
+        started.resolve();
+        await release.promise;
+        if (scenario !== "lease loss during end") {
+          assert.equal(destroyed, 0);
+        }
+      },
+      destroy: () => {
+        destroyed++;
+      },
+    };
+  },
   getS3Config: () => ({ bucket: "test" }),
   PutObjectCommand: class {},
 }));
@@ -208,6 +217,40 @@ async function sendAudioEnd(complete = true) {
 }
 
 switch (scenario) {
+  case "independent uploads": {
+    const other = { meetingId: "m2", orgId: "org-2" };
+    assert(await admitHost(id, scope));
+    assert(await admitHost("second", other));
+    const first = getRecording(id);
+    const second = getRecording("second");
+    assert(first && second);
+    assert.equal(created, 1);
+    first.recording.append(0, 0, Buffer.alloc(frameBytes));
+    second.recording.append(1, 0, Buffer.alloc(frameBytes));
+    const abandoned = assert.rejects(first.recording.flush());
+    const remaining = second.recording.flush();
+    await nextTurn();
+    assert.equal(uploads, 2);
+    lost(id, first, new Error("lost lease"));
+    assert.equal(destroyed, 0);
+    assert.deepEqual(
+      signals.map((s) => s.aborted),
+      [true, false]
+    );
+    release.resolve();
+    await abandoned;
+    await remaining;
+    assert.equal(stored, 1);
+    assert.equal(first.committed[0], 0);
+    assert.equal(second.committed[1], 1);
+    await closeRecording("second");
+    assert.equal(destroyed, 1);
+    assert(await admitHost("third", scope));
+    assert.equal(created, 2);
+    await closeRecording("third");
+    assert.equal(destroyed, 2);
+    break;
+  }
   case "failed audio end":
   case "failed incomplete end":
   case "leave during failed end": {
@@ -258,7 +301,7 @@ switch (scenario) {
     assert.deepEqual(closed, [1013]);
     release.resolve();
     await nextTurn();
-    assert.equal(stored, 1);
+    assert.equal(stored, 0);
     assert.deepEqual(recorded, []);
     assert.equal(sealed, 0);
     break;

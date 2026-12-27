@@ -151,14 +151,42 @@ async function heartbeat(id: string, item: Active) {
   }
 }
 
+// All recordings in this worker use the same storage configuration. Routes,
+// upload cancellation and ownership checks remain local to each lease.
+let storage:
+  | { client: ReturnType<typeof createS3Client>; bucket: string; users: number }
+  | undefined;
+function acquireStorage() {
+  if (!storage) {
+    const config = getS3Config();
+    storage = {
+      client: createS3Client(config),
+      bucket: config.bucket,
+      users: 0,
+    };
+  }
+  const current = storage;
+  current.users++;
+  return {
+    client: current.client,
+    bucket: current.bucket,
+    release() {
+      current.users--;
+      if (!current.users) {
+        storage = undefined;
+        current.client.destroy();
+      }
+    },
+  };
+}
 async function openOwner(id: string, lease: Lease, start: number) {
-  const client = createS3Client();
+  const shared = acquireStorage();
   try {
     const committed: [number, number] = [0, 0];
     const recording = await openRecording(
       lease,
-      client,
-      getS3Config().bucket,
+      shared.client,
+      shared.bucket,
       (channel, nextSequence) => {
         if (active.get(id)?.lease === lease) {
           committed[channel] = nextSequence;
@@ -194,11 +222,14 @@ async function openOwner(id: string, lease: Lease, start: number) {
           closeRecording(id).catch((error) => lost(id, item, error));
         }
       }, 30_000),
-      destroy: () => client.destroy(),
+      destroy: () => {
+        recording.abort();
+        shared.release();
+      },
     };
     return item;
   } catch (err) {
-    client.destroy();
+    shared.release();
     throw err;
   }
 }

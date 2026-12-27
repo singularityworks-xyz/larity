@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 for (const scenario of [
   "failed takeover",
   "parallel scopes",
+  "independent uploads",
   "restoring analysis",
   "abandoned meeting",
   "drain on takeover",
