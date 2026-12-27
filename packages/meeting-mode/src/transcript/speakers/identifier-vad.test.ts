@@ -109,3 +109,112 @@ test("an explicit remote role remains distinct from fallback channel attribution
     confidence: 1,
   });
 });
+
+function activity(
+  userId: string,
+  at: number,
+  type: VadSignal["type"] = "vad_speaking"
+): VadSignal {
+  return {
+    sessionId: "voice",
+    role: "participant",
+    userId,
+    clientSendTs: at,
+    serverReceiveTs: at,
+    type,
+  };
+}
+
+test("a silence edge after reconnect cannot assign an external voice to a teammate", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t, "vad_silence"));
+  expect(
+    id.tryLateIdentification([{ diarizationIndex: 1002, timestamp: t - 30 }])
+  ).toEqual([]);
+  expect(id.identifySpeakerForFinal(1002, t).userId).toBeUndefined();
+});
+
+test("conflicting activity received between a partial and its final leaves the voice unidentified", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.registerTeamMember("u2", "Bea", "participant");
+  id.processVadSignal(activity("u1", t));
+  id.processSttPartial(1002, t);
+  id.processVadSignal(activity("u2", t));
+  expect(id.identifySpeakerForFinal(1002, t).userId).toBeUndefined();
+  expect(id.getSpeakerMapping(1002)).toBeUndefined();
+});
+
+test("a provisional speaker cannot bypass the configured number of confirmations", () => {
+  const id = new SpeakerIdentifier("voice", { minConfirmationSignals: 2 });
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t));
+  id.processSttPartial(1002, t);
+  expect(id.identifySpeakerForFinal(1002, t).userId).toBeUndefined();
+  expect(id.identifySpeakerForFinal(1002, t + 500).userId).toBe("u1");
+});
+
+test("a sparse restore and subsequent join cannot share a teammate’s speaker identity", () => {
+  const t = Date.now();
+  const prior = new SpeakerIdentifier("voice");
+  prior.registerTeamMember("host", "Host", "host");
+  prior.registerTeamMember("u1", "Ada", "participant");
+  prior.processVadSignal(activity("u1", t));
+  const before = prior.identifySpeakerForFinal(1002, t);
+  expect(before.userId).toBe("u1");
+  const restored = new SpeakerIdentifier("voice");
+  restored.hydrate(prior.getAllMappings());
+  restored.registerTeamMember("u2", "Bea", "participant");
+  restored.processVadSignal(activity("u2", t + 3000));
+  const other = restored.identifySpeakerForFinal(1003, t + 3000);
+  expect(other.userId).toBe("u2");
+  expect(other.speakerId).not.toBe(before.speakerId);
+  expect(restored.getSpeakerMapping(1002)?.speaker.diarizationIndices).toEqual([
+    1002,
+  ]);
+});
+
+test("revisiting the same final during late VAD cannot count as a second confirmation", () => {
+  const id = new SpeakerIdentifier("voice", { minConfirmationSignals: 2 });
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(1002, t).userId).toBeUndefined();
+  expect(
+    id.tryLateIdentification([{ diarizationIndex: 1002, timestamp: t }])
+  ).toEqual([]);
+  expect(id.identifySpeakerForFinal(1002, t + 500).userId).toBe("u1");
+});
+
+test("a stale or malformed role change cannot take over an assigned voice or the microphone", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(1007, t).userId).toBe("u1");
+  for (const key of [
+    "invalid",
+    "spk_1002_old",
+    "spk_1007",
+    "spk_1008.0",
+    "spk_-1",
+    "spk_9999",
+  ]) {
+    id.changeParticipantRole(key, "EXTERNAL");
+  }
+  expect([...id.getAllMappings().keys()]).toEqual([1007]);
+  expect(id.identifySpeakerForFinal(1007, t + 500).userId).toBe("u1");
+});
+
+test("the roster name replaces the fallback ID when a join arrives after the first voice signal", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(1002, t).userId).toBe("u1");
+  id.registerTeamMember("u1", "Ada", "participant");
+  expect(id.identifySpeakerForFinal(1002, t + 200).name).toBe("Ada");
+});
