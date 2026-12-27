@@ -9,6 +9,7 @@ import { redis, redisKeys } from "@larity/db/redis";
 import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
+import { getMetricsSnapshot } from "@larity/stt/metrics";
 import { sleep } from "bun";
 import { AlertPublisher } from "meeting-mode";
 import {
@@ -452,12 +453,31 @@ async function verify(active, rounds, elapsed) {
       maxLagMs: Math.ceil(maxLag),
       peakRss,
       overloadRecovered: true,
+      ...rosterChecks(),
     })
   );
 }
 const stopRecovery = startRecovery();
+function rosterChecks() {
+  const { histograms, counters } = getMetricsSnapshot();
+  return {
+    recordingWaitMs: histograms["realtime.recording_wait_ms"],
+    rosterWaitMs: histograms["realtime.roster_wait_ms"],
+    rosterSqlMs: histograms["realtime.roster_sql_ms"],
+    rosterRooms: counters["realtime.roster_sessions_total"],
+    rosterQueries: counters["realtime.roster_queries_total"],
+    delayedChecks: counters["realtime.membership_sweep_unavailable_total"] ?? 0,
+    withheld: counters["realtime.alert_displays_withheld_total"] ?? 0,
+    timeouts: counters["realtime.alert_membership_unavailable_total"] ?? 0,
+  };
+}
 try {
   await run();
+} catch (error) {
+  console.error(
+    JSON.stringify({ failures, deliveries, maxLag, ...rosterChecks() })
+  );
+  throw error;
 } finally {
   for (const ws of peers) {
     ws.close();

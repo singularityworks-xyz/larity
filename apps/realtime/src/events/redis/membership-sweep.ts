@@ -1,31 +1,12 @@
-import { prisma } from "@larity/db/client";
 import { incrementCounter } from "@larity/stt/metrics";
 import { getAllSessionIds, getSession } from "../../sessions/session";
 import type { SessionConnection } from "../../transport/types";
-import type { Viewer } from "./alert-audience";
 import { disconnected, enforceGrant } from "./participant-access";
+import { type Roster, readRosters } from "./read-rosters";
 
-interface Member {
-  orgId: string;
-  roles: Partial<Record<string, Viewer["role"]>>;
-  sessionId: string;
-}
-type Load = (sessions: string[]) => Promise<Member[]>;
+type Load = (sessions: string[]) => Promise<Roster[]>;
 const stale = Symbol("roster unavailable");
-
-// Scope the read to locally connected rooms. A participant can still be
-// waiting for meeting_processed after recording ends.
-const members: Load = (sessions) => prisma.$queryRaw<Member[]>`
-  SELECT r."sessionId", c."orgId", jsonb_object_agg(u.id, p.role::text) AS roles
-  FROM meeting_runtimes r
-  JOIN meetings m ON m.id=r."meetingId"
-  JOIN clients c ON c.id=m."clientId"
-  JOIN meeting_participants p ON p."meetingId"=m.id
-  JOIN users u ON u.id=p."userId" AND u."orgId"=c."orgId"
-  WHERE r."sessionId" IN (SELECT jsonb_array_elements_text(${JSON.stringify(sessions)}::jsonb))
-    AND p.role IN ('HOST','PARTICIPANT')
-  GROUP BY r."sessionId", c."orgId"`;
-
+const members: Load = (sessions) => readRosters(sessions, false);
 interface Target {
   check?: symbol;
   connection: SessionConnection;
@@ -53,7 +34,7 @@ function snapshot() {
   return rooms;
 }
 
-function apply(rooms: ReturnType<typeof snapshot>, rows?: Member[]) {
+function apply(rooms: ReturnType<typeof snapshot>, rows?: Roster[]) {
   const allowed = new Map(rows?.map((row) => [row.sessionId, row]));
   for (const [id, targets] of rooms) {
     const room = allowed.get(id);

@@ -10,6 +10,9 @@ import {
 } from "@larity/db/meeting-runtime";
 import { PutObjectCommand, type S3Client } from "@larity/infra/s3";
 
+import { RecordingWrites } from "./recording-writes";
+
+const recordingWrites = new RecordingWrites(8);
 const batchFrames = 128;
 const maxPendingBatches = 8;
 
@@ -133,13 +136,15 @@ class ChannelWriter {
     this.frames = [];
     this.pending++;
     this.queue = this.queue
-      .then(async () => {
-        if (this.failure) {
-          return;
-        }
-        const next = await this.write(start, bytes, missing);
-        this.destination.onRecorded(this.destination.id, next);
-      })
+      .then(() =>
+        recordingWrites.run(async () => {
+          if (this.failure) {
+            return;
+          }
+          const next = await this.write(start, bytes, missing);
+          this.destination.onRecorded(this.destination.id, next);
+        })
+      )
       .catch((error: unknown) => {
         this.failure =
           error instanceof Error ? error : new Error("Recording commit failed");

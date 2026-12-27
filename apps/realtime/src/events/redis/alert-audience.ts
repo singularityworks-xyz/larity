@@ -1,9 +1,9 @@
-import { prisma } from "@larity/db/client";
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
 import { getConnection, getSession } from "../../sessions/session";
 import { sendSocketMessage } from "../../transport/outbound";
 import type { SessionEntry } from "../../transport/types";
+import { batchRosters } from "./read-rosters";
 
 const log = createRealtimeLogger("alert-audience");
 export interface Viewer {
@@ -16,15 +16,7 @@ export type ReadAudience = (sessionId: string) => Promise<Viewer[]>;
 
 // Recheck the same role and organization used for socket admission, including
 // the drain window when the final warnings may still be in flight.
-const readAudience: ReadAudience = (sessionId) => prisma.$queryRaw<Viewer[]>`
-  SELECT u.id AS "userId", u."orgId", p.role::text AS role
-  FROM meeting_runtimes r
-  JOIN meetings m ON m.id = r."meetingId"
-  JOIN clients c ON c.id = m."clientId"
-  JOIN meeting_participants p ON p."meetingId" = m.id
-  JOIN users u ON u.id = p."userId" AND u."orgId" = c."orgId"
-  WHERE r."sessionId" = ${sessionId}
-    AND r.state IN ('LIVE','DRAINING') AND p.role IN ('HOST','PARTICIPANT')`;
+const readAudience = batchRosters();
 
 // Keep only one outstanding lookup per room, even if the database stops
 // responding. A late grant must never release a stale warning.
