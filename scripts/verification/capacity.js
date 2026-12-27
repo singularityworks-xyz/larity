@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { alertAcknowledgement } from "@larity/contracts/alerts";
-import { encodeAudio } from "@larity/contracts/audio";
+import { encodeAudio, frameBytes } from "@larity/contracts/audio";
 import { prisma } from "@larity/db";
 import {
   MeetingCapacityError,
   reserveMeeting,
 } from "@larity/db/meeting-runtime";
 import { redis, redisKeys } from "@larity/db/redis";
-import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
+import { createS3Client } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
 import { getMetricsSnapshot } from "@larity/stt/metrics";
@@ -25,6 +25,7 @@ import {
 import { startServer } from "../../apps/realtime/src/server";
 import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
+import { checkReceipts, replayRecordings } from "./capacity-checks.js";
 
 const grouped = process.env.LIVE_ALERT_MODE === "grouped";
 const dropFirstAck = process.env.DROP_FIRST_ALERT_ACK === "1";
@@ -168,8 +169,15 @@ async function connect(room, index, url) {
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.type === "audio_recorded") {
-      if (index !== 0 || data.nextSequence <= room.acks[data.channel]) {
+      if (
+        index !== 0 ||
+        !(data.channel === 0 || data.channel === 1) ||
+        !Number.isSafeInteger(data.nextSequence) ||
+        data.nextSequence <= room.acks[data.channel] ||
+        data.nextSequence > room.speech[data.channel]
+      ) {
         failures++;
+        return;
       }
       room.acks[data.channel] = data.nextSequence;
     }
@@ -307,7 +315,7 @@ async function run() {
     )
   );
   const { rounds, elapsed } = await stream(active);
-  await verify(active, rounds, elapsed);
+  return verify(active, rounds, elapsed);
 }
 function warning(room, serial, targetUserId) {
   const routing = targetUserId ? "personal" : "shared";
@@ -353,6 +361,7 @@ async function stream(active) {
       await sleep(target - performance.now());
     }
     maxLag = Math.max(maxLag, performance.now() - target);
+    assert(maxLag < 1500, "Fixture fell behind the audio clock");
     pcm.writeUInt32LE(seq);
     for (const room of active) {
       pcm[4] = room.ordinal;
@@ -365,8 +374,10 @@ async function stream(active) {
       }
     }
     if (seq > 0 && seq % 9375 === 0) {
+      verifyDelivery(rounds);
       console.error(
         JSON.stringify({
+          phase: "stream",
           elapsedSeconds: Math.round((performance.now() - start) / 1000),
           audioFrames: seq * meetings * 2,
           deliveries,
@@ -396,28 +407,14 @@ async function stream(active) {
   }
   return { elapsed: performance.now() - start, rounds };
 }
-async function readBack(active) {
-  const store = createS3Client();
-  try {
-    for (const room of [active[0], active.at(-1)]) {
-      for (const channel of [0, 1]) {
-        const row = await prisma.recordingSegment.findFirstOrThrow({
-          where: { meetingId: room.meetingId, channel },
-          orderBy: { offsetSamples: "desc" },
-        });
-        const result = await store.send(
-          new GetObjectCommand({ Bucket: "verification", Key: row.objectKey })
-        );
-        const bytes = Buffer.from(await result.Body.transformToByteArray());
-        assert.equal(bytes.length, row.lengthSamples * 2);
-        assert.equal(bytes.readUInt32LE(bytes.length - 1024), frames - 1);
-        assert.equal(bytes.at(-1020), room.ordinal);
-        assert.equal(bytes.at(-1019), channel);
-      }
-    }
-  } finally {
-    store.destroy();
-  }
+function verifyDelivery(rounds) {
+  const checks = rosterChecks();
+  checkReceipts(
+    checks,
+    grouped ? rounds * meetings * people + deliveries : 0,
+    dropFirstAck
+  );
+  return checks;
 }
 async function verify(active, rounds, elapsed) {
   for (const room of active) {
@@ -440,17 +437,7 @@ async function verify(active, rounds, elapsed) {
   );
   const drainMs = Math.ceil(performance.now() - ending);
   assert(drainMs <= 3000);
-  assert.equal(skippedReceipt, dropFirstAck);
-  const checks = rosterChecks();
-  assert.equal(checks.receiptFailures, 0);
-  assert.equal(
-    checks.receipts,
-    grouped ? rounds * meetings * people + deliveries : 0
-  );
-  assert.equal(checks.receiptTimeouts, retryPackets);
-  if (dropFirstAck) {
-    assert(retryPackets >= 1);
-  }
+  const checks = verifyDelivery(rounds);
   assert.equal(deliveries, (rounds + people - 1) * meetings);
   for (const room of active) {
     assert.deepEqual(room.speech, [frames, frames]);
@@ -464,7 +451,9 @@ async function verify(active, rounds, elapsed) {
     peer.onclose = null;
   }
   await Promise.all(active.map((room) => closeRecording(room.id)));
-  await readBack(active);
+  for (const peer of peers) {
+    peer.close(1000, "Fixture complete");
+  }
   const sealed = await prisma.meetingRuntime.findMany({
     where: {
       sessionId: { in: active.map((room) => room.id) },
@@ -473,13 +462,7 @@ async function verify(active, rounds, elapsed) {
     select: { manifest: true },
   });
   assert.equal(sealed.length, meetings);
-  const persisted = await prisma.recordingSegment.aggregate({
-    where: { objectKey: { not: null } },
-    _count: true,
-    _sum: { lengthSamples: true },
-  });
-  assert.equal(persisted._sum.lengthSamples, frames * meetings * 2 * 512);
-
+  const segmentCount = await prisma.recordingSegment.count();
   for (const row of sealed) {
     assert.deepEqual(row.manifest.finalSamples, [frames * 512, frames * 512]);
   }
@@ -491,35 +474,49 @@ async function verify(active, rounds, elapsed) {
   );
 
   assert.equal(failures, 0);
-  assert(
-    maxLag < 1500 && percentile(0.95) <= 800,
-    "transport exceeded local fixture budgets"
-  );
+  assert(percentile(0.95) <= 800, "transport exceeded local fixture budgets");
   assert(elapsed >= seconds * 1000 && elapsed < seconds * 1050);
-  console.log(
-    JSON.stringify({
-      profile: "loopback-stub-speech",
-      meetings,
-      sockets: meetings * people,
-      seconds,
-      elapsedMs: Math.round(elapsed),
-      audioFrames: frames * 2 * meetings,
-      segments: persisted._count,
-      logicalPcmBytes: persisted._sum.lengthSamples * 2,
-      vad: rounds * meetings * people,
-      sharedDeliveries: rounds * meetings * people,
-      drainMs,
-      deliveries,
-      failures,
-      transport: grouped ? "grouped-receipts" : "redis",
-      publishToPersonalSocketP50Ms: percentile(0.5),
-      publishToPersonalSocketP95Ms: percentile(0.95),
-      maxLagMs: Math.ceil(maxLag),
-      peakRss,
-      overloadRecovered: true,
-      ...rosterChecks(),
-    })
-  );
+
+  // Read back only after stopping the load. Keep this work outside the timed
+  // socket, ACK and drain windows and require proof before reporting success.
+  const store = createS3Client();
+  let replay;
+  try {
+    replay = await replayRecordings({
+      active,
+      frames,
+      segments: prisma.recordingSegment,
+      store,
+      expectedCount: segmentCount,
+    });
+    assert.equal(replay.bytes, frames * meetings * 2 * frameBytes);
+  } finally {
+    store.destroy();
+  }
+  assert.equal(failures, 0);
+  return {
+    profile: "loopback-stub-speech",
+    meetings,
+    sockets: meetings * people,
+    seconds,
+    elapsedMs: Math.round(elapsed),
+    audioFrames: frames * 2 * meetings,
+    segments: segmentCount,
+    logicalPcmBytes: replay.bytes,
+    vad: rounds * meetings * people,
+    sharedDeliveries: rounds * meetings * people,
+    drainMs,
+    deliveries,
+    failures,
+    transport: grouped ? "grouped-receipts" : "redis",
+    publishToPersonalSocketP50Ms: percentile(0.5),
+    publishToPersonalSocketP95Ms: percentile(0.95),
+    maxLagMs: Math.ceil(maxLag),
+    peakRss,
+    overloadRecovered: true,
+    replay,
+    ...checks,
+  };
 }
 const stopRecovery = startRecovery();
 function rosterChecks() {
@@ -542,11 +539,18 @@ function rosterChecks() {
     timeouts: counters["realtime.alert_membership_unavailable_total"] ?? 0,
   };
 }
+let summary;
 try {
-  await run();
+  summary = await run();
 } catch (error) {
   console.error(
-    JSON.stringify({ failures, deliveries, maxLag, ...rosterChecks() })
+    JSON.stringify({
+      event: "failed",
+      failures: Math.max(1, failures),
+      deliveries,
+      maxLag,
+      ...rosterChecks(),
+    })
   );
   throw error;
 } finally {
@@ -558,4 +562,5 @@ try {
   await prisma.$disconnect();
   redis.disconnect();
 }
+console.log(JSON.stringify(summary));
 process.exit(0);

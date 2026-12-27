@@ -66,6 +66,9 @@ if [[ ${1:-} == capacity ]]; then
   # The default Compose fixtures share the Docker storage filesystem.
   free_kib=$("${stack[@]}" exec -T database df -Pk / | awk 'NR==2 { print $4 }')
   required_kib=$((MAX_CONNECTIONS * SECONDS_TO_RUN * 96 + 1048576))
+  # Allow a post-seal replay of every 128-frame object at 250 GETs/s.
+  objects=$((MAX_CONNECTIONS * 2 * ((SECONDS_TO_RUN * 1000 / 32 + 127) / 128)))
+  budget=$((SECONDS_TO_RUN + 300 + (objects + 249) / 250))
   if [[ ${COMPRESSED_FIXTURE:-0} == 1 ]]; then
     # Only for compressible test tones after a measured storage calibration.
     # Check the actual Docker filesystem throughout the run, even if Bun stalls.
@@ -73,7 +76,9 @@ if [[ ${1:-} == capacity ]]; then
     (( free_kib > floor_kib + 1024 * 1024 )) || { echo "Insufficient headroom" >&2; exit 1; }
     bun scripts/verification/capacity.js &
     runner=$!
-    deadline=$((SECONDS + SECONDS_TO_RUN + 300))
+    deadline=$((SECONDS + budget))
+    next_report=$SECONDS
+    low_kib=$free_kib
     while kill -0 "$runner" 2>/dev/null; do
       if (( SECONDS > deadline )); then
         echo "Recording exercise exceeded its wall-clock limit" >&2
@@ -84,18 +89,24 @@ if [[ ${1:-} == capacity ]]; then
         echo "Stopping recording exercise at the Docker free space limit or probe failure" >&2
         exit 1
       fi
+      if (( remaining < low_kib )); then low_kib=$remaining; fi
+      if (( SECONDS >= next_report )); then
+        printf '{"storageFreeKiB":%d,"storageLowKiB":%d,"storageStartKiB":%d}\n' "$remaining" "$low_kib" "$free_kib"
+        next_report=$((SECONDS + 60))
+      fi
       sleep 15
     done
     status=0
     wait "$runner" || status=$?
     unset runner
+    printf '{"storageLowKiB":%d,"storageStartKiB":%d}\n' "$low_kib" "$free_kib"
     exit "$status"
   fi
   if (( free_kib < required_kib )); then
     echo "Insufficient Docker storage for this recording exercise ($required_kib KiB required, $free_kib available)" >&2
     exit 1
   fi
-  bun scripts/verification/capacity.js
+  timeout --kill-after=10 "$budget" bun scripts/verification/capacity.js
   exit 0
 fi
 bun scripts/verification/domain.js
