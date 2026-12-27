@@ -53,6 +53,7 @@ const fixtureRedis = { set: async () => "OK", eval: async () => 1 };
 const geminiModule = `${root}/node_modules/@google/genai/dist/node/index.mjs`;
 mock.module(`${root}/packages/db/src/client.ts`, () => ({ prisma: fakeDb }));
 mock.module(`${root}/packages/db/redis/index.ts`, () => ({
+  redis: fixtureRedis,
   getRedisClient: () => fixtureRedis,
 }));
 mock.module(geminiModule, () => ({
