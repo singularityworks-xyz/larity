@@ -228,6 +228,7 @@ function engineFor(rooms, renderer, displays) {
   const byId = new Map(rooms.map((r) => [r.id, r]));
   return new MeetingPipelineEngine({
     liveAnalyzer: simulatedDecision(rooms),
+    liveCostPolicy: "meter",
     liveConcurrency: 2,
     recoveryDelayMs: Math.ceil(200 / speed),
     analysisStore: (id) => byId.get(id).store,

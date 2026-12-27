@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { cases, rules } from "./english.js";
+import { scoreLive } from "./score.js";
+import { sourceClip } from "./speech-fixture.js";
+import { costEstimate } from "./usage.js";
+
+export function readAudioReport(path) {
+  const lines = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.startsWith("LARITY_AUDIO "));
+  assert.equal(lines.length, 1, "Expected one completed replay");
+  return JSON.parse(lines[0].slice(13));
+}
+
+function verifiedRule(event) {
+  if (!(event.rule || event.ruleId)) {
+    return;
+  }
+  const rule = rules.find((r) => r.id === event.ruleId);
+  if (
+    rule &&
+    rule.name === event.rule &&
+    event.configured === rule.severity &&
+    event.scope === (rule.id === "legal" ? "client" : "organization") &&
+    event.severity ===
+      { BLOCK: "critical", WARNING: "high", INFO: "low" }[rule.severity]
+  ) {
+    return rule.id;
+  }
+  return "invalid";
+}
+
+function collectEvents(report, row, sources, strict) {
+  for (const e of report.events) {
+    if (e.type === "alert_retracted") {
+      row.withdrawals.push({ id: e.id, recipient: e.viewer });
+      continue;
+    }
+    assert.equal(e.type, "alert");
+    if (!Number.isFinite(e.renderMs)) {
+      row.missingRenderTimes++;
+      continue;
+    }
+    row.renders.push({
+      session: e.wrongSession ? "foreign" : row.session,
+      claim: sources.get(e.uid),
+      category: e.category,
+      recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
+      renderedMs: e.renderMs,
+      id: e.id,
+      ruleId: strict ? verifiedRule(e) : undefined,
+      recovered: e.recovered,
+    });
+  }
+}
+
+function collectExpected(report, fixtures, row, sources, strict) {
+  for (const [i, clip] of report.cases.entries()) {
+    assert(
+      Number.isFinite(clip.startMs) &&
+        clip.endMs > clip.startMs &&
+        clip.lastFrameMs >= clip.endMs
+    );
+    if (!Array.from(sources.values()).includes(clip.id)) {
+      row.evaluations++;
+    }
+    for (const risk of fixtures[i].expected) {
+      for (const recipient of risk.recipient === "team"
+        ? ["speaker", "teammate"]
+        : ["speaker"]) {
+        row.expected.push({
+          ...risk,
+          recipient,
+          claim: clip.id,
+          speechEndMs: clip.endMs,
+          ruleId: strict ? risk.ruleId : undefined,
+        });
+      }
+    }
+  }
+}
+
+// In the ten-clip fixture exactly one claim at most is labeled per clip.
+// No match by wall-clock proximity. A slow result belongs to its source turn.
+function observation(report, session, strict) {
+  const fixtures = cases.slice(0, 10);
+  assert.deepEqual(
+    report.cases.map((c) => c.id),
+    fixtures.map((c) => c.id)
+  );
+  assert(fixtures.every((c) => c.expected.length <= 1));
+  const sources = new Map();
+  const terminal = new Set(["complete", "filtered", "recovered", "unresolved"]);
+  const traced = new Set(report.traces.map((t) => t.uid));
+  let accounted = 0;
+  for (const turn of report.turns) {
+    if (sources.has(turn.uid)) {
+      continue;
+    }
+    const clip = sourceClip(report.cases, turn);
+    sources.set(turn.uid, clip?.id);
+    if (
+      report.mode === "grouped"
+        ? terminal.has(turn.state)
+        : traced.has(turn.uid)
+    ) {
+      accounted++;
+    }
+  }
+  const row = {
+    id: "ten-clips",
+    session,
+    expected: [],
+    renders: [],
+    withdrawals: [],
+    errors: report.faults,
+    charges: [null],
+    missingRenderTimes: 0,
+    evaluations: sources.size,
+    accounted,
+  };
+  collectExpected(report, fixtures, row, sources, strict);
+  collectEvents(report, row, sources, strict);
+  return row;
+}
+
+export function speechReport(reports) {
+  assert(reports.length);
+  const { mode, language, revision, reference } = reports[0];
+  const runs = [];
+  let routingErrors = 0;
+  for (const report of reports) {
+    assert.deepEqual(
+      [report.mode, report.language, report.revision, report.reference],
+      [mode, language, revision, reference],
+      "Mixed replay configurations"
+    );
+    routingErrors += report.events.filter(
+      (e) => e.wrongSession || e.wrongRecipient
+    ).length;
+    const cost = costEstimate({
+      seconds: report.frames * 0.032,
+      language: language ?? "multi",
+      counters: report.counters,
+    });
+    const events = report.events
+      .filter((e) => e.type === "alert")
+      .map((e) => {
+        const turn = report.turns.find((u) => u.uid === e.uid);
+        const clip = turn && sourceClip(report.cases, turn);
+        return {
+          source: clip?.id ?? null,
+          recipient: e.viewer,
+          category: e.category,
+          ruleId: verifiedRule(e),
+          recovered: e.recovered,
+          websocketMs: clip ? e.at - clip.endMs : null,
+          displayMs:
+            clip && Number.isFinite(e.renderMs)
+              ? e.renderMs - clip.endMs
+              : null,
+        };
+      });
+    runs.push({
+      integrity: report.integrity,
+      turns: report.turns.length,
+      lagMs: report.lagMs,
+      counters: report.counters,
+      cost,
+      events,
+    });
+  }
+  const score = (strict) =>
+    scoreLive(reports.map((r, i) => observation(r, String(i), strict)));
+  const only = score(false);
+  const live = score(true);
+  return {
+    mode,
+    language,
+    revision,
+    reference,
+    releaseEvidence: false,
+    routingErrors,
+    runs,
+    live,
+    categoryOnly: {
+      correct: only.correct,
+      expected: only.expected,
+      rendered: only.rendered,
+      recall: only.recall,
+      precision: only.precision,
+      p50: only.p50,
+      p95: only.p95,
+      early: only.early,
+      underTwoSeconds: only.underTwoSeconds,
+    },
+  };
+}
+if (import.meta.main) {
+  const result = speechReport(process.argv.slice(2).map(readAudioReport));
+  console.log(JSON.stringify(result, null, 2));
+  if (
+    !result.live.eligible ||
+    result.routingErrors ||
+    result.runs.some((r) => !Object.values(r.integrity).every(Boolean))
+  ) {
+    process.exitCode = 1;
+  }
+}
