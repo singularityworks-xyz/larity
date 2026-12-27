@@ -27,6 +27,10 @@ import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
 
 const grouped = process.env.LIVE_ALERT_MODE === "grouped";
+const dropFirstAck = process.env.DROP_FIRST_ALERT_ACK === "1";
+assert(!dropFirstAck || grouped);
+let skippedReceipt = false;
+let retryPackets = 0;
 const transport = grouped ? { publish: publishGroupedAlert } : redis;
 const meetings = Number(process.env.MAX_CONNECTIONS);
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
@@ -160,6 +164,7 @@ async function connect(room, index, url) {
   ws.onclose = () => {
     failures++;
   };
+  const recent = new Map();
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.type === "audio_recorded") {
@@ -171,12 +176,29 @@ async function connect(room, index, url) {
     if (data.type !== "alert") {
       return;
     }
-    receiveAlert(data, room, index, userId, ws);
+    receiveAlert(data, room, index, userId, ws, recent);
   };
   room.sockets[index] = ws;
   peers.push(ws);
 }
-function receiveAlert(data, room, index, userId, ws) {
+// This fixture advances one round after all ACKs. A viewer can receive one
+// personal and one shared item per round. Only an identical packet with a
+// new transport nonce may be retried. Any extra delivery still fails.
+function isRetry(data, recent) {
+  const previous = recent.get(data.routing);
+  if (previous?.id !== data.id) {
+    recent.set(data.routing, data);
+    return false;
+  }
+  const { deliveryId: priorId, ...priorBody } = previous;
+  const { deliveryId, ...body } = data;
+  assert.notEqual(deliveryId, priorId);
+  assert.deepEqual(body, priorBody);
+  recent.delete(data.routing);
+  retryPackets++;
+  return true;
+}
+function receiveAlert(data, room, index, userId, ws, recent) {
   if (data.sessionId !== room.id) {
     failures++;
     return;
@@ -184,6 +206,10 @@ function receiveAlert(data, room, index, userId, ws) {
   const receipt = alertAcknowledgement(data);
   if (grouped !== !!receipt) {
     failures++;
+    return;
+  }
+  if (receipt && isRetry(data, recent)) {
+    ws.send(JSON.stringify(receipt));
     return;
   }
   if (data.routing === "shared") {
@@ -209,7 +235,11 @@ function receiveAlert(data, room, index, userId, ws) {
     return;
   }
   if (receipt) {
-    ws.send(JSON.stringify(receipt));
+    if (dropFirstAck && !skippedReceipt) {
+      skippedReceipt = true;
+    } else {
+      ws.send(JSON.stringify(receipt));
+    }
   }
   room.pending.delete(data.id);
   latencies[Math.min(10_001, Math.ceil(performance.now() - at))]++;
@@ -410,6 +440,13 @@ async function verify(active, rounds, elapsed) {
   );
   const drainMs = Math.ceil(performance.now() - ending);
   assert(drainMs <= 3000);
+  assert.equal(skippedReceipt, dropFirstAck);
+  const checks = rosterChecks();
+  assert.equal(checks.receiptFailures, 0);
+  assert.equal(checks.receiptTimeouts, retryPackets);
+  if (dropFirstAck) {
+    assert(retryPackets >= 1);
+  }
   assert.equal(deliveries, (rounds + people - 1) * meetings);
   for (const room of active) {
     assert.deepEqual(room.speech, [frames, frames]);
@@ -484,6 +521,8 @@ const stopRecovery = startRecovery();
 function rosterChecks() {
   const { histograms, counters } = getMetricsSnapshot();
   return {
+    retryPackets,
+    skippedReceipt,
     receiptMs: histograms["realtime.alert_ack_ms"],
     receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
     receiptFailures: counters["realtime.alert_receipt_failed_total"] ?? 0,
