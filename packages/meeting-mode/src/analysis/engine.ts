@@ -630,6 +630,34 @@ export class MeetingPipelineEngine {
     return { revisions, candidates, recentUtterances };
   }
 
+  // The finalizer publishes a snapshot before the topic and embedding may
+  // have arrived. Rejoin only an exact version, after the live decision.
+  private withLateEnrichment(turn: Utterance): Utterance {
+    if (
+      !this.liveAnalyzer?.grouped ||
+      (turn.topicId && turn.embedding?.length)
+    ) {
+      return turn;
+    }
+    const match = this.finalizer
+      .getRecentUtterancesChronological(turn.sessionId, { limit: 48 })
+      .find(
+        (recent) =>
+          recent.utteranceId === turn.utteranceId &&
+          recent.revision === turn.revision &&
+          recent.sessionId === turn.sessionId &&
+          recent.text === turn.text
+      );
+    if (!match) {
+      return turn;
+    }
+    return {
+      ...turn,
+      topicId: turn.topicId ?? match.topicId,
+      embedding: turn.embedding?.length ? turn.embedding : match.embedding,
+    };
+  }
+
   private async commitRevisions(
     utterance: Utterance,
     revisions: LiveRevisions,
@@ -971,8 +999,18 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
+      const enriched = this.withLateEnrichment(utterance);
+      if (
+        enriched.topicId &&
+        !utterance.topicId &&
+        deliveries.some(
+          (item) => item.surfaced && item.category === "missing_clarity"
+        )
+      ) {
+        this.speakerStateTracker.recordClarity(sessionId, enriched.topicId);
+      }
       const speakerAlerts = await this.commitRevisions(
-        utterance,
+        enriched,
         revisions,
         changed,
         classification,

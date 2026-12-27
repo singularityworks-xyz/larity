@@ -1419,3 +1419,40 @@ test("grouped meetings meter every turn without silently reducing coverage after
   expect(await f.costManager.getSessionCost("live-test")).toBeGreaterThan(2.01);
   f.engine.closeAll();
 });
+
+test("late topic and vector results can enrich the ledger after delivery, only for this exact revision", async () => {
+  for (const same of [true, false]) {
+    const turn = {
+      ...utterance(1),
+      topicId: undefined,
+      revision: 1,
+      embedding: undefined,
+    };
+    const late = {
+      ...turn,
+      revision: same ? 1 : 2,
+      topicId: "late",
+      embedding: [0.7, 0.3],
+    };
+    const recent: Utterance[] = [];
+    const f = fixture(
+      { grouped: true, analyze: () => Promise.resolve(analysis()) },
+      recent,
+      undefined,
+      undefined,
+      () => {
+        recent.push(late);
+        return Promise.resolve();
+      }
+    );
+    await f.engine.evaluateUtterance(turn);
+    expect(f.alerts).toHaveLength(1);
+    expect(f.contexts[0]?.topicId).toBeUndefined();
+    expect(f.commits).toEqual(same ? ["Migration"] : []);
+    expect(f.persisted[0]).toMatchObject({
+      embedding: same ? [0.7, 0.3] : [],
+      topicId: same ? "late" : "general",
+    });
+    f.engine.closeAll();
+  }
+});
