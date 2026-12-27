@@ -1,5 +1,4 @@
 import { Elysia } from "elysia";
-import { requireAuth, requireOwnerOrAdmin } from "../../middleware/auth";
 import { ClientService } from "./client.service";
 import {
   clientIdSchema,
@@ -7,6 +6,7 @@ import {
   createClientSchema,
   updateClientSchema,
 } from "./client.validator";
+import { requireClientAccess } from "./client-access";
 import { ClientMemberService } from "./members/client-member.service";
 import {
   clientMemberIdSchema,
@@ -15,29 +15,19 @@ import {
 } from "./members/client-member.validator";
 
 export const clientsRoutes = new Elysia({ prefix: "/clients" })
-  .use(requireAuth)
+  .use(requireClientAccess)
   .get(
     "/",
-    async ({ query, user, set }) => {
-      const orgId = user?.orgId as string | undefined;
-      if (!orgId) {
-        set.status = 400;
-        return {
-          success: false,
-          error: "ORGANIZATION_REQUIRED",
-          message: "You must belong to an organization",
-        };
-      }
-
-      const clients = await ClientService.findAll({ ...query, orgId });
+    async ({ directory, query }) => {
+      const clients = await ClientService.findAll(directory, query);
       return { success: true, data: clients };
     },
     { query: clientQuerySchema }
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const client = await ClientService.findById(params.id);
+    async ({ directory, params, set }) => {
+      const client = await ClientService.findById(directory, params.id);
       if (!client) {
         set.status = 404;
         return { success: false, error: "Client not found" };
@@ -46,22 +36,31 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema }
   )
-  .use(requireOwnerOrAdmin)
+  .get(
+    "/:id/members",
+    async ({ directory, params }) => {
+      const members = await ClientMemberService.findByClient(
+        directory,
+        params.id
+      );
+      return { success: true, data: members };
+    },
+    { params: clientIdSchema }
+  )
+  .onBeforeHandle(({ directory, set }) => {
+    if (!directory.manager) {
+      set.status = 403;
+      return {
+        success: false,
+        error: "This action requires OWNER or ADMIN role",
+      };
+    }
+  })
   .post(
     "/",
-    async ({ body, user, set }) => {
+    async ({ directory, body, set }) => {
       try {
-        const orgId = user?.orgId as string | undefined;
-        if (!orgId) {
-          set.status = 400;
-          return {
-            success: false,
-            error: "ORGANIZATION_REQUIRED",
-            message: "You must belong to an organization",
-          };
-        }
-
-        const client = await ClientService.create({ ...body, orgId });
+        const client = await ClientService.create(directory, body);
         return { success: true, data: client };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -72,7 +71,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
             error: "Client with this slug already exists in the org",
           };
         }
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid org reference" };
         }
@@ -83,9 +82,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
-        const client = await ClientService.update(params.id, body);
+        const client = await ClientService.update(directory, params.id, body);
         return { success: true, data: client };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -107,9 +106,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ directory, params, set }) => {
       try {
-        await ClientService.delete(params.id);
+        await ClientService.delete(directory, params.id);
         return { success: true, message: "Client deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -122,19 +121,11 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema }
   )
-  .get(
-    "/:id/members",
-    async ({ params }) => {
-      const members = await ClientMemberService.findByClient(params.id);
-      return { success: true, data: members };
-    },
-    { params: clientIdSchema }
-  )
   .post(
     "/:id/members",
-    async ({ params, body, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
-        const member = await ClientMemberService.create({
+        const member = await ClientMemberService.create(directory, {
           ...body,
           clientId: params.id,
         });
@@ -148,7 +139,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
             error: "A contact with this email already exists for this client",
           };
         }
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid client reference" };
         }
@@ -162,9 +153,13 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/members/:id",
-    async ({ params, body, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
-        const member = await ClientMemberService.update(params.id, body);
+        const member = await ClientMemberService.update(
+          directory,
+          params.id,
+          body
+        );
         return { success: true, data: member };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -186,9 +181,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/members/:id",
-    async ({ params, set }) => {
+    async ({ directory, params, set }) => {
       try {
-        await ClientMemberService.delete(params.id);
+        await ClientMemberService.delete(directory, params.id);
         return { success: true, message: "Contact removed from client" };
       } catch (e: unknown) {
         const err = e as { code?: string };
