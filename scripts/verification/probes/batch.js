@@ -74,6 +74,7 @@ mockPackage("@larity/db/client", {
       update: async () => ({}),
       findFirstOrThrow: () => ({
         revision: 1,
+        state: "SEALED",
         deleteBy: new Date(Date.now() + 3_600_000),
         stages,
         manifest: { version: 1, finalSamples: [1, 1] },
@@ -167,6 +168,7 @@ mockPackage("@larity/stt", {
         {
           text: b[0] === 1 ? live.text : "Here is the offer.",
           speaker: 0,
+          confidence: 0.94,
           start: 0,
           end: 1,
         },

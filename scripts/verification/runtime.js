@@ -360,5 +360,7 @@ storage.destroy();
 console.log(
   "Verified scoped purge, orphan deletion, duplicate cleanup and adjacent prefix isolation"
 );
+const { verifySavedTranscript } = await import("./saved-transcript.js");
+await verifySavedTranscript(await create());
 await prisma.$disconnect();
 process.exit(0);
