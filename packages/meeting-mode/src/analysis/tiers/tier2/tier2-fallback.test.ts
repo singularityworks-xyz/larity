@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import OpenAI from "openai";
+import { getMetricsSnapshot } from "../../metrics";
 import type { Tier2Input } from "../../types";
 import { Tier2Classifier } from "./tier2";
 
@@ -75,4 +77,56 @@ describe("Tier2Classifier fallback", () => {
     expect(outcome.isFallback).toBe(false);
     expect(outcome.classification.intent).toBe("concern");
   });
+});
+
+test("malformed and empty classifier responses retain known provider usage without widening reasoning", async () => {
+  for (const text of [
+    "private-invalid-json",
+    "",
+    '{"intent":"private-invalid-schema"}',
+  ]) {
+    const provider = new Tier2Classifier({
+      invoke: () =>
+        Promise.resolve({ text, promptTokens: 121, completionTokens: 15 }),
+    });
+    const result = await provider.classify(makeInput());
+    expect(result).toMatchObject({
+      failure: "invalid_response",
+      isFallback: true,
+      promptTokens: 121,
+      completionTokens: 15,
+      shouldStopForDeepReasoning: true,
+      classification: { confidence: 0 },
+    });
+    expect(JSON.stringify(result)).not.toContain("private-invalid");
+  }
+});
+
+test("classify a timeout by the provider signal instead of elapsed time", async () => {
+  const timeouts = () =>
+    getMetricsSnapshot().counters["pipeline.tier2_timeouts_total"] ?? 0;
+  const before = timeouts();
+  for (const [failure, error] of [
+    [
+      "rate_limited",
+      Object.assign(new Error("private-error"), { status: 429 }),
+    ],
+    ["provider_error", new Error("private-error")],
+    ["timeout", new OpenAI.APIConnectionTimeoutError()],
+  ] as const) {
+    const provider = new Tier2Classifier({
+      timeoutMs: failure === "timeout" ? 3000 : 1,
+      invoke: async () => {
+        if (failure !== "timeout") {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        throw error;
+      },
+    });
+    const result = await provider.classify(makeInput());
+    expect(result.failure).toBe(failure);
+    expect(result.isFallback).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("private-error");
+  }
+  expect(timeouts() - before).toBe(1);
 });

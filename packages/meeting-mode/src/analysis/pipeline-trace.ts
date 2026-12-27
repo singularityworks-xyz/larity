@@ -30,6 +30,7 @@ export interface PipelineTracePayload {
   terminalLine: string;
   tier1?: Pick<Tier1Result, "technicalHit" | "blocklistHit" | "pricingHit">;
   tier2?: Pick<Tier2Classification, "intent" | "confidence"> & {
+    classifier?: PipelineEvaluationResult["classifierTrace"];
     riskSignalCount: number;
     stopDeepReason: boolean;
   };
@@ -167,6 +168,7 @@ export function buildPipelineTracePayload(
 
   const { tier1, tier2: t2, tier3 } = result;
   const tier2Trace = {
+    classifier: result.classifierTrace,
     intent: t2.intent,
     confidence: Math.round(t2.confidence * 100) / 100,
     riskSignalCount: t2.riskSignals.length,

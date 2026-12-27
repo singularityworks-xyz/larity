@@ -3,18 +3,30 @@ import { LIVE_CLASSIFIER_MODEL } from "../../env";
 import { createMeetingModeLogger } from "../../logger";
 import { incrementCounter } from "../metrics";
 import type { Tier2Classifier } from "../tiers/tier2/tier2";
-import type { Tier2Classification, Tier2Input } from "../types";
+import type { Tier2Classification, Tier2Input, Tier2Outcome } from "../types";
 import { LiveEvaluationScheduler } from "./live-scheduler";
 import type { LiveTier2Enricher } from "./tier2-enrichment";
 import { recordUsage } from "./usage";
 
 const log = createMeetingModeLogger("live-enrichment");
 
+export interface ClassifierTrace {
+  queueMs: number;
+  status: "ok" | NonNullable<Tier2Outcome["failure"]>;
+  tokens: { input: number; output: number } | null;
+}
+
+interface EnrichmentResult {
+  classification: Tier2Classification | null;
+  classifier?: ClassifierTrace;
+}
+
 interface Options {
   classifier: Tier2Classifier;
   concurrency: number;
   costs: CostManager;
   enricher?: LiveTier2Enricher;
+  grouped?: boolean;
   onDegraded?: (sessionId: string) => Promise<void>;
 }
 
@@ -30,14 +42,14 @@ export class LiveEnrichment {
   }
 
   start(input: Tier2Input, sessionId: string, signal: AbortSignal) {
-    const { promise, resolve } =
-      Promise.withResolvers<Tier2Classification | null>();
+    const queuedAt = performance.now();
+    const { promise, resolve } = Promise.withResolvers<EnrichmentResult>();
     const degraded = () => {
       if (!signal.aborted) {
         incrementCounter("pipeline.live_enrichment_unavailable_total");
         this.warn(sessionId);
       }
-      resolve(null);
+      resolve({ classification: null });
     };
     const accepted = this.scheduler.enqueue(
       sessionId,
@@ -45,11 +57,16 @@ export class LiveEnrichment {
         try {
           resolve(
             signal.aborted
-              ? null
-              : await this.classify(input, sessionId, signal)
+              ? { classification: null }
+              : await this.classify(
+                  input,
+                  sessionId,
+                  signal,
+                  performance.now() - queuedAt
+                )
           );
-        } catch (error) {
-          log.warn({ err: error }, "Live classification failed");
+        } catch {
+          log.warn("Live classification failed");
           degraded();
         }
       },
@@ -72,8 +89,9 @@ export class LiveEnrichment {
   private async classify(
     input: Tier2Input,
     sessionId: string,
-    signal: AbortSignal
-  ) {
+    signal: AbortSignal,
+    queueMs: number
+  ): Promise<EnrichmentResult> {
     const { enricher, classifier, costs } = this.options;
     if (enricher) {
       const outcome = await enricher.enrich(input, signal);
@@ -83,19 +101,34 @@ export class LiveEnrichment {
       if (!signal.aborted && (outcome.labelsOnly || !outcome.classification)) {
         this.warn(sessionId);
       }
-      return outcome.classification;
+      return { classification: outcome.classification };
     }
     const outcome = await classifier.classify(input, sessionId);
     incrementCounter("pipeline.live_classifier_requests_total");
     if (outcome.isFallback) {
       incrementCounter("pipeline.live_classifier_degraded_total");
     }
+    const inputTokens = outcome.promptTokens ?? 0;
+    const outputTokens = outcome.completionTokens ?? 0;
+    const tokens =
+      inputTokens > 0 && outcome.completionTokens !== undefined
+        ? { input: inputTokens, output: outputTokens }
+        : null;
+    incrementCounter(
+      "pipeline.live_classifier_unmetered_total",
+      tokens ? 0 : 1
+    );
     recordUsage(costs, sessionId, {
       source: "live_classifier",
       model: LIVE_CLASSIFIER_MODEL,
-      promptTokens: outcome.promptTokens ?? 0,
-      completionTokens: outcome.completionTokens ?? 0,
+      promptTokens: inputTokens,
+      completionTokens: outputTokens,
     });
-    return outcome.classification;
+    return {
+      classification: outcome.classification,
+      classifier: this.options.grouped
+        ? { queueMs, status: outcome.failure ?? "ok", tokens }
+        : undefined,
+    };
   }
 }

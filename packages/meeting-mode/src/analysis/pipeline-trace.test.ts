@@ -61,3 +61,66 @@ test("a grouped live abstention reports only bounded handoff diagnostics", async
   expect(stringifyPipelineTracePayload(payload)).not.toContain(turn.text);
   engine.closeAll();
 });
+
+test("a grouped classifier fallback retains metering and never hides a surfaced decision", async () => {
+  for (const mode of ["invalid_response", "provider_error", "ok"] as const) {
+    const { engine } = fixture(
+      {
+        grouped: true,
+        requiresClassification: true,
+        analyze: () => Promise.resolve({ ...analysis(), classification: null }),
+      },
+      {
+        enrichment: () =>
+          mode === "provider_error"
+            ? Promise.reject(new Error("private-classifier-error"))
+            : Promise.resolve({
+                text:
+                  mode === "ok"
+                    ? JSON.stringify(analysis().classification)
+                    : "private-invalid-json",
+                promptTokens: 71,
+                completionTokens: 8,
+              }),
+      }
+    );
+    const turn = utterance(0);
+    const result = await engine.evaluateUtterance(turn);
+    const payload = buildPipelineTracePayload(turn, result);
+    expect(payload.tier4?.surfaced).toBe(true);
+    expect(payload.tier2?.classifier?.status).toBe(mode);
+    expect(payload.tier2?.classifier?.tokens).toEqual(
+      mode === "provider_error" ? null : { input: 71, output: 8 }
+    );
+    expect(payload.tier2?.classifier?.queueMs).toBeGreaterThanOrEqual(0);
+    expect(stringifyPipelineTracePayload(payload)).not.toContain("private-");
+    engine.closeAll();
+  }
+});
+
+test("a billed empty response records its zero output and nonzero input", async () => {
+  const { engine } = fixture(
+    {
+      grouped: true,
+      requiresClassification: true,
+      analyze: () => Promise.resolve({ ...analysis(), classification: null }),
+    },
+    {
+      enrichment: () =>
+        Promise.resolve({ text: "", promptTokens: 71, completionTokens: 0 }),
+    }
+  );
+  try {
+    const turn = utterance(0);
+    const payload = buildPipelineTracePayload(
+      turn,
+      await engine.evaluateUtterance(turn)
+    );
+    expect(payload.tier2?.classifier).toMatchObject({
+      status: "invalid_response",
+      tokens: { input: 71, output: 0 },
+    });
+  } finally {
+    engine.closeAll();
+  }
+});

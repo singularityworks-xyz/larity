@@ -53,6 +53,12 @@ export function costEstimate({ seconds, language, counters }) {
       ? transport("unmetered_failures")
       : null,
     classifierRequests: counter("classifier_requests"),
+    classifierUnmeteredRequests: Object.hasOwn(
+      counters,
+      "pipeline.live_classifier_unmetered_total"
+    )
+      ? counter("classifier_unmetered")
+      : null,
     degradedClassifications: counter("classifier_degraded"),
     decisionUsd: usd(decision),
     classifierUsd: usd(classifier),

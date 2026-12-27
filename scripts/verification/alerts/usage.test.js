@@ -165,3 +165,28 @@ test("reported vector traffic separates failed calls from locally suppressed att
   const old = costEstimate({ seconds: 60, language: "en", counters: {} });
   expect(old.embeddingRequests).toBeNull();
 });
+
+test("unmetered classifier calls are explicit and older captures remain unknown", () => {
+  const request = {
+    seconds: 60,
+    language: "en",
+    counters: {
+      "pipeline.live_classifier_requests_total": 2,
+      "pipeline.live_classifier_input_tokens_total": 1_000_000,
+    },
+  };
+  expect(costEstimate(request).classifierUnmeteredRequests).toBeNull();
+  expect(
+    costEstimate({
+      ...request,
+      counters: {
+        ...request.counters,
+        "pipeline.live_classifier_unmetered_total": 1,
+      },
+    })
+  ).toMatchObject({
+    classifierUsd: 0.07,
+    classifierUnmeteredRequests: 1,
+    unmeteredRequestsUsd: null,
+  });
+});

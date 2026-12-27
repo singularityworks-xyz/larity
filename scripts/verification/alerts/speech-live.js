@@ -200,6 +200,7 @@ async function setup() {
       incomplete: d.tier4?.incomplete,
       ms: d.latencyMs,
       decisionTokens: d.tier4?.tokens,
+      classifier: d.tier2?.classifier,
       followUpTrace: d.tier4?.followUpTrace,
     });
   });

@@ -5,6 +5,7 @@ import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
 import type { AnalysisStore } from "./live/checkpoints";
+import type { ClassifierTrace } from "./live/enrichment";
 import type { FollowUpTrace } from "./live/follow-up";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import type { LiveTier2Enricher } from "./live/tier2-enrichment";
@@ -162,6 +163,7 @@ export interface Tier4EvaluationSummary {
 }
 
 export interface PipelineEvaluationResult {
+  classifierTrace?: ClassifierTrace;
   dropped: boolean;
   dropReason?: string;
   latencies: {

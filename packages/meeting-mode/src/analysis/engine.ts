@@ -62,6 +62,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       concurrency: deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
       costs: this.costManager,
       classifier: this.tier2,
+      grouped: this.liveAnalyzer.grouped,
       enricher: deps.liveTier2Enricher,
       onDegraded: deps.onLiveTier2Degraded,
     });
@@ -627,11 +628,13 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           };
       const enrichmentStart = performance.now();
       let tier2Ms: number | undefined;
+      let classifierTrace: PipelineEvaluationResult["classifierTrace"];
       const enrichment =
         runAnalysis && this.liveAnalyzer.requiresClassification
           ? this.enrichment.start(input, sessionId, signal).then((value) => {
               tier2Ms = performance.now() - enrichmentStart;
-              return value;
+              classifierTrace = value.classifier;
+              return value.classification;
             })
           : undefined;
       const analysis: LiveAnalysis = await decision;
@@ -717,6 +720,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         sessionCost,
         tier1,
         tier2: classification ?? unknown,
+        classifierTrace,
         tier3,
         tier4Response:
           analysis.responses?.[firstDelivered] ?? analysis.response,

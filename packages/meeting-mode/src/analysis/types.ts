@@ -128,6 +128,7 @@ export interface Tier1Result {
 export interface Tier2Outcome {
   classification: Tier2Classification;
   completionTokens?: number;
+  failure?: "invalid_response" | "provider_error" | "rate_limited" | "timeout";
   isFallback?: boolean;
   promptTokens?: number;
   shouldStopForDeepReasoning: boolean;

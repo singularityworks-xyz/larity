@@ -53,6 +53,19 @@ function reasoningEffort(): ReasoningEffort {
   return "low";
 }
 
+function providerFailure(error: unknown): NonNullable<Tier2Outcome["failure"]> {
+  if (
+    error instanceof OpenAI.APIConnectionTimeoutError ||
+    (error instanceof Error && error.name === "TimeoutError")
+  ) {
+    return "timeout";
+  }
+  if (error instanceof Error && "status" in error && error.status === 429) {
+    return "rate_limited";
+  }
+  return "provider_error";
+}
+
 export interface Tier2ClassifierOptions {
   invoke?: (input: Tier2Input, timeoutMs: number) => Promise<Tier2InvokeResult>;
   timeoutMs?: number;
@@ -93,7 +106,6 @@ export class Tier2Classifier {
   }
 
   async classify(input: Tier2Input, sessionId?: string): Promise<Tier2Outcome> {
-    const invokeStart = performance.now();
     try {
       const { text, promptTokens, completionTokens } = await this.invoke(
         input,
@@ -102,10 +114,7 @@ export class Tier2Classifier {
       const parsed = parseTier2Response(text);
       const validation = tier2ClassificationSchema.safeParse(parsed);
       if (!validation.success) {
-        log.warn(
-          { issues: validation.error.issues.map((issue) => issue.message) },
-          "Tier2 returned invalid schema"
-        );
+        log.warn("Tier2 returned an invalid response");
         if (sessionId) {
           publishSystemEvent(sessionId, {
             source: provider,
@@ -117,6 +126,7 @@ export class Tier2Classifier {
         }
         return {
           classification: fallbackClassification(),
+          failure: "invalid_response",
           isFallback: true,
           shouldStopForDeepReasoning: true,
           promptTokens: promptTokens || 0,
@@ -133,8 +143,9 @@ export class Tier2Classifier {
         completionTokens: completionTokens || 0,
       };
     } catch (error) {
-      log.warn({ err: error }, "Tier2 classification failed silently");
-      if (performance.now() - invokeStart >= this.timeoutMs * 0.9) {
+      const failure = providerFailure(error);
+      log.warn({ failure }, "Tier2 classification unavailable");
+      if (failure === "timeout") {
         incrementCounter("pipeline.tier2_timeouts_total");
       }
       if (sessionId) {
@@ -148,6 +159,7 @@ export class Tier2Classifier {
       }
       return {
         classification: fallbackClassification(),
+        failure,
         // See above: an unreachable classifier must not widen Tier 4.
         isFallback: true,
         shouldStopForDeepReasoning: true,
@@ -170,13 +182,9 @@ export class Tier2Classifier {
       timeout: timeoutMs,
     });
 
-    const text = completion.choices[0]?.message?.content;
-    if (!text?.trim()) {
-      throw new Error("Tier 2 returned empty content");
-    }
-
+    // A response can still carry billable usage when its content is empty.
     return {
-      text,
+      text: completion.choices[0]?.message?.content ?? "",
       promptTokens: completion.usage?.prompt_tokens ?? 0,
       completionTokens: completion.usage?.completion_tokens ?? 0,
     };
@@ -337,7 +345,7 @@ function shouldStopAtTier2(classification: Tier2Classification): boolean {
 function parseTier2Response(raw: string): unknown {
   let trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error("Tier2 returned empty response");
+    return;
   }
 
   if (trimmed.startsWith("```json")) {
@@ -350,7 +358,11 @@ function parseTier2Response(raw: string): unknown {
   }
   trimmed = trimmed.trim();
 
-  return JSON.parse(trimmed);
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return;
+  }
 }
 
 function nullableString(): { anyOf: [{ type: "string" }, { type: "null" }] } {
