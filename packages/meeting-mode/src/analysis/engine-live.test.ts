@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { AlertPublisher } from "../alerts/publisher";
 import type { Alert } from "../alerts/types";
 import type { Commitment } from "../commitment/types";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
+import { LiveRevisions, replaces } from "./live/revisions";
 import {
   createLiveTier2Enricher,
   type LiveTier2Enricher,
@@ -96,12 +98,13 @@ function analysis(): LiveAnalysis {
 }
 
 function fixture(
-  analyzer: LiveAnalyzer,
+  analyzer: LiveAnalyzer | undefined,
   history: Utterance[] = [],
   enrichment?: () => Promise<Tier2InvokeResult>,
   liveTier2Enricher?: LiveTier2Enricher
 ) {
   const alerts: Alert[] = [];
+  const removed: Alert[] = [];
   const commits: string[] = [];
   const persisted: unknown[] = [];
   const contexts: Tier4Context[] = [];
@@ -132,7 +135,7 @@ function fixture(
     ],
   }));
   const engine = new MeetingPipelineEngine({
-    liveAnalyzer: {
+    liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
       analyze: (context, input, signal) => {
         contexts.push(context);
@@ -173,6 +176,10 @@ function fixture(
     getContextPayload: async () => null,
     getKnownClientMembers: async () => [{ id: "client-1", name: "Grace" }],
     tier4Alerts: {
+      retract: (_sessionId, alert) => {
+        removed.push(alert);
+        return Promise.resolve();
+      },
       publish: (_sessionId, alert) => {
         alerts.push(alert);
         return Promise.resolve();
@@ -182,6 +189,7 @@ function fixture(
   return {
     engine,
     alerts,
+    removed,
     commits,
     persisted,
     contexts,
@@ -196,6 +204,25 @@ function fixture(
 }
 
 describe("single-call live pipeline", () => {
+  test("omitting the analyzer defaults to live even with the retired mode variable", async () => {
+    const previous = process.env.MEETING_PIPELINE_MODE;
+    process.env.MEETING_PIPELINE_MODE = "legacy";
+    try {
+      const { engine, costManager, tier4Invoke } = fixture(undefined);
+      costManager._seedCost("live-test", 2);
+      const result = await engine.evaluateUtterance(utterance(0));
+      expect(result.mode).toBe("live");
+      expect(result.runTier4).toBe(false);
+      expect(tier4Invoke).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.MEETING_PIPELINE_MODE;
+      } else {
+        process.env.MEETING_PIPELINE_MODE = previous;
+      }
+    }
+  });
+
   beforeEach(resetMetrics);
 
   test("retrieves org evidence before one analysis and preserves extraction fields", async () => {
@@ -488,4 +515,160 @@ describe("contradiction evidence prefilter", () => {
       true
     );
   });
+});
+
+test("live decisions proceed when optional retrieval embeddings stall", async () => {
+  const f = fixture({ analyze: async () => analysis() });
+  const turn = utterance(0);
+  turn.embedding = undefined;
+  turn.embeddingPromise = deferred<number[]>().promise;
+  await f.engine.evaluateUtterance(turn);
+  expect(f.alerts).toHaveLength(1);
+  expect(f.persisted[0]).toMatchObject({ statement: turn.text, embedding: [] });
+  f.engine.closeAll();
+}, 1000);
+
+test("a personal decision cannot name another user or fall back to shared", async () => {
+  const f = fixture({
+    analyze: () => {
+      const result = analysis();
+      if (result.response) {
+        result.response.targetUserId = "other";
+      }
+      return Promise.resolve(result);
+    },
+  });
+  await f.engine.evaluateUtterance(utterance(0));
+  const missing = utterance(1);
+  missing.speaker.userId = undefined;
+  await f.engine.evaluateUtterance(missing);
+  expect(f.alerts).toHaveLength(0);
+  f.engine.closeAll();
+});
+
+describe("explicit corrections", () => {
+  const prior = {
+    ...utterance(0, "Apply a 25% discount to this order."),
+    channel: 0,
+  };
+  const current = {
+    ...utterance(1, "Sorry, I meant 15% off the order."),
+    channel: 0,
+  };
+  test("requires a recent single claim and the same verified speaker", () => {
+    expect(replaces(current, prior)).toBe(true);
+    for (const change of [
+      { channel: 1 },
+      { sessionId: "other" },
+      { timestamp: 99_999 },
+      { speaker: { ...prior.speaker, userId: "bob" } },
+      { speaker: { ...prior.speaker, confidence: 0 } },
+      { text: "Sorry about the 25%." },
+      { text: "The next order gets 5%." },
+      { text: "Sorry, I meant 5 units." },
+    ]) {
+      expect(replaces({ ...current, ...change }, prior)).toBe(false);
+    }
+    expect(
+      replaces(current, {
+        ...prior,
+        text: "Give 25% off and publish the draft.",
+      })
+    ).toBe(false);
+  });
+  test("withdraws only the old ID while surfacing a still risky replacement", async () => {
+    const history: Utterance[] = [];
+    const f = fixture(
+      {
+        analyze: async () => ({
+          ...analysis(),
+          correctedUtteranceId: history[0]?.utteranceId,
+        }),
+      },
+      history
+    );
+    await f.engine.evaluateUtterance(prior);
+    history.push(prior);
+    await f.engine.evaluateUtterance(current);
+    expect(f.alerts).toHaveLength(2);
+    expect(f.removed).toEqual(f.alerts.slice(0, 1));
+    expect(f.alerts[1]?.id).not.toBe(f.alerts[0]?.id);
+  });
+  test("an earlier decision finishing last cannot resurrect a corrected warning", async () => {
+    const f = fixture({ analyze: async () => analysis() });
+    await f.engine.evaluateUtterance(prior);
+    const alert = f.alerts[0];
+    if (!alert) {
+      throw new Error("expected alert");
+    }
+    const revisions = new LiveRevisions();
+    const pub = {
+      publish: mock(async () => undefined),
+      retract: mock(async () => undefined),
+    };
+    await revisions.retract(pub, prior);
+    expect(await revisions.publish(pub, prior.sessionId, alert)).toBe(false);
+    expect(pub.publish).not.toHaveBeenCalled();
+    expect(
+      await revisions.publish(pub, prior.sessionId, {
+        ...alert,
+        category: "information_risk",
+      })
+    ).toBe(true);
+  });
+  test("waits for partial delivery before one retraction", async () => {
+    const f = fixture({ analyze: async () => analysis() });
+    await f.engine.evaluateUtterance(prior);
+    const alert = f.alerts[0];
+    if (!alert) {
+      throw new Error("expected alert");
+    }
+    const revisions = new LiveRevisions();
+    const calls: string[] = [];
+    const pub = {
+      publish: () => {
+        calls.push("publish");
+        return Promise.reject(new Error("failed route"));
+      },
+      retract: (_id: string, a: Alert) => {
+        calls.push(a.id);
+        return Promise.resolve();
+      },
+    };
+    const sent = revisions
+      .publish(pub, prior.sessionId, alert)
+      .catch(() => false);
+    await Promise.all([
+      sent,
+      revisions.retract(pub, prior),
+      revisions.retract(pub, prior),
+    ]);
+    expect(calls).toEqual(["publish", alert.id]);
+  });
+});
+
+test("a personal retraction delivers only the ID on the original channel", async () => {
+  const f = fixture({ analyze: async () => analysis() });
+  await f.engine.evaluateUtterance(utterance(0));
+  const alert = f.alerts[0];
+  if (!alert) {
+    throw new Error("expected alert");
+  }
+  const messages: { channel: string; message: string }[] = [];
+  const publisher = new AlertPublisher({
+    sessionId: "live-test",
+    redis: {
+      publish: (channel, message) => {
+        messages.push({ channel, message });
+        return Promise.resolve(1);
+      },
+    },
+  });
+  await publisher.publish(alert);
+  await publisher.retract(alert);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]?.channel).toBe(messages[0]?.channel);
+  expect(messages[1]?.message).toBe(
+    JSON.stringify({ type: "alert_retracted", id: alert.id })
+  );
 });

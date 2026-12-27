@@ -74,6 +74,7 @@ export class ConstraintLedger {
         );
         const mergedConstraint: Constraint = {
           ...existing,
+          severity: input.severity === "BLOCK" ? "BLOCK" : existing.severity,
           topicIds: mergedTopicIds,
           confidence: mergedConfidence,
           speaker: existing.speaker ?? input.speaker,
@@ -88,6 +89,7 @@ export class ConstraintLedger {
 
     const constraint: Constraint = {
       id: input.id ?? this.idFactory(),
+      severity: input.severity,
       type: input.type,
       value: input.value.trim(),
       source: input.source,
@@ -98,7 +100,9 @@ export class ConstraintLedger {
     };
 
     this.addToIndex(constraint);
-    await this.publishConstraintEvent(constraint);
+    if (input.source === "meeting") {
+      await this.publishConstraintEvent(constraint);
+    }
     await this.persistSnapshotAfterMutation();
     return constraint;
   }
@@ -282,6 +286,7 @@ function deserializeConstraint(candidate: unknown): Constraint {
 
   return {
     id: value.id,
+    severity: value.severity,
     type: value.type,
     value: value.value,
     source: value.source,

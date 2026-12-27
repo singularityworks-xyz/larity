@@ -47,6 +47,7 @@ export async function transcribeAudioBuffer(
       { data: buffer, contentType: mimeType },
       {
         model: "nova-3",
+        language: "multi",
         diarize: true,
         smart_format: true,
         utterances: true,

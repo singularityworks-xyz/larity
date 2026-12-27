@@ -8,6 +8,7 @@ interface UseAlertQueueResult {
   dismissAlert: (id: string) => void;
   exitingIds: Set<string>;
   pendingCount: number;
+  retractAlert: (id: string) => void;
   visibleAlerts: MeetingAlert[];
 }
 
@@ -48,6 +49,31 @@ export function useAlertQueue(
     []
   );
 
+  const withdrawn = useRef(new Set<string>());
+  const retractAlert = useCallback((id: string) => {
+    const ids = withdrawn.current;
+    ids.add(id);
+    const first = ids.values().next().value;
+    if (ids.size > 128 && first !== undefined) {
+      ids.delete(first);
+    }
+    for (const timers of [
+      autoDismissTimeoutsRef.current,
+      animTimeoutsRef.current,
+    ]) {
+      window.clearTimeout(timers.get(id));
+      timers.delete(id);
+    }
+    const keep = (a: MeetingAlert) => a.id !== id;
+    setQueue((prev) => prev.filter(keep));
+    setVisibleAlerts((prev) => prev.filter(keep));
+    setAlertHistory((prev) => prev.filter(keep));
+    setExitingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
   const dismissAlert = useCallback((id: string) => {
     setExitingIds((prev) => new Set([...prev, id]));
 
@@ -73,12 +99,15 @@ export function useAlertQueue(
   useEffect(() => {
     if (queue.length > 0 && visibleAlerts.length < maxVisible) {
       const nextAlert = queue[0];
-      if (!nextAlert) {
+      if (!nextAlert || withdrawn.current.has(nextAlert.id)) {
         return;
       }
-      setQueue((prev) => prev.slice(1));
+      setQueue((prev) => prev.filter((a) => a.id !== nextAlert.id));
       setVisibleAlerts((prev) => {
-        if (prev.some((a) => a.id === nextAlert.id)) {
+        if (
+          withdrawn.current.has(nextAlert.id) ||
+          prev.some((a) => a.id === nextAlert.id)
+        ) {
           return prev;
         }
 
@@ -109,6 +138,9 @@ export function useAlertQueue(
 
   const addAlert = useCallback(
     (alert: MeetingAlert) => {
+      if (withdrawn.current.has(alert.id)) {
+        return;
+      }
       setAlertHistory((prev) =>
         prev.some((a) => a.id === alert.id) ? prev : [alert, ...prev]
       );
@@ -169,6 +201,7 @@ export function useAlertQueue(
     alertHistory,
     dismissAlert,
     addAlert,
+    retractAlert,
     clearAll,
     pendingCount,
     exitingIds,

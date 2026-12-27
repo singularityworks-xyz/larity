@@ -16,33 +16,36 @@ export class PreMeetingBriefWorker extends BaseWorker {
     try {
       const brief =
         await AIBriefGeneratorService.generateAndSaveBrief(meetingId);
-      if (brief) {
-        const { prisma } = await import("@larity/db/client");
-        const meeting = await prisma.meeting.findUnique({
-          where: { id: meetingId },
-          include: {
-            participants: {
-              where: { role: "HOST" },
-              take: 1,
-            },
+      if (!brief) {
+        throw new Error(
+          "Brief is locked or its source changed. Retry generation."
+        );
+      }
+      const { prisma } = await import("@larity/db/client");
+      const meeting = await prisma.meeting.findUnique({
+        where: { id: meetingId },
+        include: {
+          participants: {
+            where: { role: "HOST" },
+            take: 1,
           },
-        });
+        },
+      });
 
-        const hostId = meeting?.participants[0]?.userId;
-        if (hostId) {
-          try {
-            const { publish } = await import("@larity/db/redis");
-            await publish(`user_notifications:${hostId}`, {
-              type: "PRE_MEETING_BRIEF_READY",
-              meetingId: meeting.id,
-              message: "Your AI pre-meeting brief is ready.",
-            });
-          } catch (error) {
-            this.log.warn(
-              { meetingId, error },
-              "Brief saved, but notification publish failed"
-            );
-          }
+      const hostId = meeting?.participants[0]?.userId;
+      if (hostId) {
+        try {
+          const { publish } = await import("@larity/db/redis");
+          await publish(`user_notifications:${hostId}`, {
+            type: "PRE_MEETING_BRIEF_READY",
+            meetingId: meeting.id,
+            message: "Your AI pre-meeting brief is ready.",
+          });
+        } catch (error) {
+          this.log.warn(
+            { meetingId, error },
+            "Brief saved, but notification publish failed"
+          );
         }
       }
 

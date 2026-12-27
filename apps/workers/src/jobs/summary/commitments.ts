@@ -1,10 +1,4 @@
-import { getRedisClient } from "@larity/db/redis";
-import { redisKeys } from "@larity/db/redis/keys";
-import {
-  createS3Client,
-  GetObjectCommand,
-  getS3Config,
-} from "@larity/infra/s3";
+import { prisma } from "@larity/db/client";
 import { unpackEmbeddingFromBase64 } from "meeting-mode";
 
 export interface RedisCommitment {
@@ -26,73 +20,23 @@ export interface RedisCommitment {
   utteranceId: string;
 }
 
-async function getCommitmentsFromS3(
-  orgId: string,
-  sessionId: string
-): Promise<RedisCommitment[] | null> {
-  const s3 = createS3Client();
-  const config = getS3Config();
-  const key = `${orgId}/${sessionId}/session_state.json`;
-
-  try {
-    const response = await s3.send(
-      new GetObjectCommand({
-        Bucket: config.bucket,
-        Key: key,
-      })
-    );
-
-    if (!response.Body) {
-      return null;
-    }
-
-    const bytes = await response.Body.transformToByteArray();
-    const payload = JSON.parse(new TextDecoder().decode(bytes));
-    return Array.isArray(payload.commitments) ? payload.commitments : null;
-  } catch (error) {
-    console.warn(`Failed to retrieve commitments from S3 (${key}):`, error);
-    return null;
-  } finally {
-    s3.destroy();
-  }
-}
-
 export async function getSessionCommitments(
   orgId: string,
   sessionId: string
 ): Promise<RedisCommitment[]> {
-  const redis = getRedisClient();
-
-  try {
-    const raw = await redis.get(redisKeys.meetingCommitment(sessionId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (error) {
-    console.warn("Failed to read meetingCommitment from Redis:", error);
+  const { manifest } = await prisma.meetingRuntime.findFirstOrThrow({
+    where: { sessionId, meeting: { client: { orgId } } },
+    select: { manifest: true },
+  });
+  if (
+    !manifest ||
+    typeof manifest !== "object" ||
+    !("commitments" in manifest) ||
+    !Array.isArray(manifest.commitments)
+  ) {
+    return [];
   }
-
-  try {
-    const raw = await redis.get(redisKeys.meetingLedgerSnapshot(sessionId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.commitments)) {
-        return parsed.commitments;
-      }
-    }
-  } catch (error) {
-    console.warn("Failed to read meetingLedgerSnapshot from Redis:", error);
-  }
-
-  const s3Commitments = await getCommitmentsFromS3(orgId, sessionId);
-  if (s3Commitments) {
-    return s3Commitments;
-  }
-
-  return [];
+  return manifest.commitments as unknown as RedisCommitment[];
 }
 
 export function getCommitmentEmbedding(commitment: RedisCommitment): number[] {

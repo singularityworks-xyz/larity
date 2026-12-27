@@ -18,11 +18,13 @@ export interface SpeakerIdentity {
 }
 
 export interface Utterance {
+  channel?: number;
   confidenceScore: number;
   duration: number;
   embedding?: number[];
   embeddingPromise?: Promise<number[] | undefined>;
   mergedCount: number;
+  revision?: number;
   sessionId: string;
   speaker: SpeakerIdentity;
   startOffset: number;

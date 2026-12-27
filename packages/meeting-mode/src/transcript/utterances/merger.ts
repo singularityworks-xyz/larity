@@ -1,3 +1,5 @@
+const syntheticPeriod = /([,;:])\.$/u;
+
 import { MERGE_GROUPING_MS } from "../../env";
 import type { Utterance } from "./types";
 
@@ -41,6 +43,16 @@ export class UtteranceMerger {
   }
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
+    if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
+      return false;
+    }
+    if (
+      prev.speaker.userId &&
+      next.speaker.userId &&
+      prev.speaker.userId !== next.speaker.userId
+    ) {
+      return false;
+    }
     if (prev.speaker.speakerId !== next.speaker.speakerId) {
       // Fallback: if speakerId differs because speaker identification
       // resolved between utterances (e.g. "spk_1" → "user123"), check
@@ -67,7 +79,7 @@ export class UtteranceMerger {
   }
 
   private merge(prev: Utterance, next: Utterance): Utterance {
-    const combinedText = `${prev.text.trimEnd()} ${next.text}`;
+    const combinedText = `${prev.text.trimEnd().replace(syntheticPeriod, "$1")} ${next.text}`;
 
     const totalWords = prev.wordCount + next.wordCount;
     const weightedConfidence =
@@ -77,12 +89,13 @@ export class UtteranceMerger {
           totalWords
         : (prev.confidenceScore + next.confidenceScore) / 2;
 
-    const gap =
-      (next.timestamp - (prev.timestamp + prev.duration * 1000)) / 1000;
-
-    const combinedDuration = prev.duration + Math.max(0, gap) + next.duration;
+    const combinedDuration = Math.max(
+      prev.duration,
+      next.startOffset - prev.startOffset + next.duration
+    );
 
     return {
+      channel: prev.channel,
       utteranceId: prev.utteranceId,
       sessionId: prev.sessionId,
       speaker: prev.speaker,
@@ -90,11 +103,10 @@ export class UtteranceMerger {
       timestamp: prev.timestamp,
       confidenceScore: Math.round(weightedConfidence * 100) / 100,
       startOffset: prev.startOffset,
-      duration: Math.round(combinedDuration * 100) / 100,
+      duration: combinedDuration,
       wordCount: totalWords,
       mergedCount: prev.mergedCount + next.mergedCount,
       topicId: prev.topicId,
-      embedding: prev.embedding,
     };
   }
 }

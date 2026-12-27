@@ -1,6 +1,7 @@
 import { checkRedisHealth, connectRedis } from "@larity/db/redis";
 import { Elysia } from "elysia";
 import { rootLogger } from "./logger";
+import { startDispatcher } from "./runtime/outbox";
 import {
   createRegisteredWorkers,
   type RegisteredWorker,
@@ -48,8 +49,9 @@ export async function startWorkersApp(): Promise<void> {
     registerWorker(worker);
   }
 
+  const stopDispatcher = startDispatcher();
   const app = new Elysia()
-    .get("/health", async () => {
+    .get("/health", async ({ set }) => {
       const redisHealth = await checkRedisHealth();
       const workerHealths = await Promise.all(
         activeWorkers.map(async (w) => {
@@ -66,6 +68,9 @@ export async function startWorkersApp(): Promise<void> {
         })
       );
       const allWorkersHealthy = workerHealths.every((h) => h.active);
+      if (!(redisHealth.healthy && allWorkersHealthy)) {
+        set.status = 503;
+      }
 
       return {
         status: redisHealth.healthy && allWorkersHealthy ? "ok" : "degraded",
@@ -87,6 +92,7 @@ export async function startWorkersApp(): Promise<void> {
     rootLogger.info({ signal }, "Received signal, shutting down workers...");
 
     app.stop();
+    await stopDispatcher();
 
     await Promise.all(activeWorkers.map((w) => w.close()));
 

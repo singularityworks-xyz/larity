@@ -49,6 +49,7 @@ function makeEngine(costManager: CostManager = new CostManager()): {
 } {
   const tier2Calls: number[] = [];
   const engine = new MeetingPipelineEngine({
+    offlineLegacyMode: true,
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

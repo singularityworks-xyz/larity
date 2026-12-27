@@ -16,11 +16,8 @@ describe("parseSttEnvelope", () => {
     });
   });
 
-  test("parses legacy final channels", () => {
-    expect(parseSttEnvelope("meeting.stt.s1")).toEqual({
-      sessionId: "s1",
-      type: "stt_final",
-    });
+  test("rejects legacy STT channels", () => {
+    expect(parseSttEnvelope("meeting.stt.s1")).toBeNull();
   });
 
   test("rejects non-STT and malformed channels", () => {

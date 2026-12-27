@@ -185,3 +185,29 @@ export const ReminderEntityType = {
 } as const
 
 export type ReminderEntityType = (typeof ReminderEntityType)[keyof typeof ReminderEntityType]
+
+
+export const RuntimeState = {
+  CREATED: 'CREATED',
+  LIVE: 'LIVE',
+  DRAINING: 'DRAINING',
+  SEALED: 'SEALED',
+  PROCESSING: 'PROCESSING',
+  READY: 'READY',
+  PARTIAL: 'PARTIAL',
+  FAILED: 'FAILED'
+} as const
+
+export type RuntimeState = (typeof RuntimeState)[keyof typeof RuntimeState]
+
+
+export const ProcessingStage = {
+  TRANSCRIBE_MIC: 'TRANSCRIBE_MIC',
+  TRANSCRIBE_SYSTEM: 'TRANSCRIBE_SYSTEM',
+  RECONCILE: 'RECONCILE',
+  SUMMARY: 'SUMMARY',
+  INDEX: 'INDEX',
+  CLEANUP: 'CLEANUP'
+} as const
+
+export type ProcessingStage = (typeof ProcessingStage)[keyof typeof ProcessingStage]

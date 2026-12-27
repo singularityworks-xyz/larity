@@ -13,8 +13,18 @@ import { tierContextForPromptPayload } from "./tier4-context";
 
 const log = createMeetingModeLogger("tier4-deep-reason");
 
+interface Tier4Invocation {
+  completionTokens: number;
+  promptTokens: number;
+  text: string;
+}
+
 export interface Tier4DeepReasonerOptions {
-  invoke?: (prompt: string, timeoutMs: number) => Promise<string>;
+  invoke?: (
+    prompt: string,
+    timeoutMs: number,
+    signal: AbortSignal
+  ) => Promise<string | Tier4Invocation>;
   timeoutMs?: number;
 }
 
@@ -205,25 +215,20 @@ export function geminiTier4StructuredSchema(): {
 }
 
 export class Tier4DeepReasoner {
-  private readonly ai: GoogleGenAI;
+  private readonly ai: GoogleGenAI | null;
   private readonly timeoutMs: number;
-  private lastPromptTokens = 0;
-  private lastCompletionTokens = 0;
-  private readonly invoke: (
-    prompt: string,
-    timeoutMs: number
-  ) => Promise<string>;
+  private readonly invoke: NonNullable<Tier4DeepReasonerOptions["invoke"]>;
 
   constructor(options: Tier4DeepReasonerOptions = {}) {
     this.ai = GEMINI_API_KEY
       ? new GoogleGenAI({ apiKey: GEMINI_API_KEY })
-      : (null as unknown as GoogleGenAI);
+      : null;
     this.timeoutMs = options.timeoutMs ?? GEMINI_TIER4_TIMEOUT_MS;
     if (options.invoke) {
       this.invoke = options.invoke;
     } else if (GEMINI_API_KEY) {
-      this.invoke = (prompt, timeoutMs) =>
-        this.invokeGeminiTier4(prompt, timeoutMs);
+      this.invoke = (prompt, _timeoutMs, signal) =>
+        this.invokeGeminiTier4(prompt, signal);
     } else {
       this.invoke = async () =>
         JSON.stringify({
@@ -250,10 +255,31 @@ export class Tier4DeepReasoner {
   }> {
     const prompt = buildTier4Prompt(context);
     const sessionId = context.sessionId;
+    const controller = new AbortController();
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    let promptTokens = 0;
+    let completionTokens = 0;
 
     try {
-      const raw = await this.invoke(prompt, this.timeoutMs);
-      const parsed = parseTierLikeJson(raw);
+      const deadline = new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+          reject(new Error("Tier4 Gemini timeout"));
+        }, this.timeoutMs);
+      });
+      const result = await Promise.race([
+        deadline,
+        this.invoke(prompt, this.timeoutMs, controller.signal),
+      ]);
+      const invocation =
+        typeof result === "string"
+          ? { text: result, promptTokens: 0, completionTokens: 0 }
+          : result;
+      promptTokens = invocation.promptTokens;
+      completionTokens = invocation.completionTokens;
+      const parsed = parseTierLikeJson(invocation.text);
       const validation = tier4ResponseSchema.safeParse(parsed);
       if (!validation.success) {
         log.warn(
@@ -271,24 +297,22 @@ export class Tier4DeepReasoner {
         }
         return {
           response: null,
-          promptTokens: this.lastPromptTokens || 0,
-          completionTokens: this.lastCompletionTokens || 0,
-          tokenCount:
-            (this.lastPromptTokens || 0) + (this.lastCompletionTokens || 0),
+          promptTokens,
+          completionTokens,
+          tokenCount: promptTokens + completionTokens,
         };
       }
       return {
         response: validation.data,
-        promptTokens: this.lastPromptTokens || 0,
-        completionTokens: this.lastCompletionTokens || 0,
-        tokenCount:
-          (this.lastPromptTokens || 0) + (this.lastCompletionTokens || 0),
+        promptTokens,
+        completionTokens,
+        tokenCount: promptTokens + completionTokens,
       };
     } catch (error) {
       log.warn({ err: error }, "Tier4 reasoning failed silently");
       if (sessionId) {
         const errMsg = error instanceof Error ? error.message : String(error);
-        const isTimeout = errMsg.toLowerCase().includes("timeout");
+        const isTimeout = timedOut || errMsg.toLowerCase().includes("timeout");
         if (isTimeout) {
           incrementCounter("pipeline.tier4_aborts_total");
         }
@@ -303,56 +327,41 @@ export class Tier4DeepReasoner {
       }
       return {
         response: null,
-        promptTokens: this.lastPromptTokens || 0,
-        completionTokens: this.lastCompletionTokens || 0,
-        tokenCount:
-          (this.lastPromptTokens || 0) + (this.lastCompletionTokens || 0),
+        promptTokens,
+        completionTokens,
+        tokenCount: promptTokens + completionTokens,
       };
-    }
-  }
-
-  private async invokeGeminiTier4(
-    prompt: string,
-    timeoutMs: number
-  ): Promise<string> {
-    const controller = new AbortController();
-    let timeoutHandle: NodeJS.Timeout | undefined;
-
-    try {
-      timeoutHandle = setTimeout(() => {
-        controller.abort();
-      }, timeoutMs);
-
-      const response = await this.ai.models.generateContent({
-        model: GEMINI_TIER4_MODEL,
-        contents: prompt,
-        config: {
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseSchema: geminiTier4StructuredSchema(),
-        },
-        signal: controller.signal,
-        // biome-ignore lint/suspicious/noExplicitAny: Gemini SDK signal type mismatch
-      } as any);
-
-      if (!response.text) {
-        throw new Error("Gemini tier4 returned empty content");
-      }
-
-      this.lastPromptTokens = response.usageMetadata?.promptTokenCount ?? 0;
-      this.lastCompletionTokens =
-        response.usageMetadata?.candidatesTokenCount ?? 0;
-
-      return response.text;
-    } catch (error) {
-      if (controller.signal.aborted) {
-        throw new Error("Tier4 Gemini timeout");
-      }
-      throw error;
     } finally {
       if (timeoutHandle) {
         clearTimeout(timeoutHandle);
       }
     }
+  }
+
+  private async invokeGeminiTier4(
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<Tier4Invocation> {
+    if (!this.ai) {
+      throw new Error("GEMINI_API_KEY not set");
+    }
+    const response = await this.ai.models.generateContent({
+      model: GEMINI_TIER4_MODEL,
+      contents: prompt,
+      config: {
+        abortSignal: signal,
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: geminiTier4StructuredSchema(),
+      },
+    });
+    if (!response.text) {
+      throw new Error("Gemini tier4 returned empty content");
+    }
+    return {
+      text: response.text,
+      promptTokens: response.usageMetadata?.promptTokenCount ?? 0,
+      completionTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
+    };
   }
 }

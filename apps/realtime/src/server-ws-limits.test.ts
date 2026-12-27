@@ -6,7 +6,7 @@ const PORT = 19_093;
 
 async function connectTestSocket(): Promise<WebSocket> {
   const ws = new WebSocket(
-    `ws://127.0.0.1:${PORT}/?sessionId=test-session-limits&userId=u1&role=host`
+    `ws://127.0.0.1:${PORT}/?sessionId=test-session-limits&userId=u1&role=participant&ticket=fixture`
   );
   ws.binaryType = "arraybuffer";
   await new Promise<void>((resolve, reject) => {
@@ -26,7 +26,10 @@ async function connectTestSocket(): Promise<WebSocket> {
 describe("realtime WS limits (P1.10)", () => {
   test("oversize binary frames are rejected (64 KB maxPayloadLength)", async () => {
     process.env.REALTIME_PORT = String(PORT);
-    app = await startServer();
+    app = await startServer(
+      () => Promise.resolve({ meetingId: "meeting", orgId: "org" }),
+      () => true
+    );
 
     const ws = await connectTestSocket();
     const closed = new Promise<number>((resolve) => {

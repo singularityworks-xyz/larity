@@ -1,7 +1,6 @@
 # Conversation alert pipeline
 
-`MEETING_PIPELINE_MODE=legacy` remains the default during rollout. Experimental
-`live` mode separates a compact, evidence-backed alert decision from detailed
+The default `live` mode separates a compact, evidence-backed alert decision from detailed
 classification and extraction.
 
 ```mermaid
@@ -68,11 +67,18 @@ userId is absent; two missing userIds do not establish identity.
 
 ## Coverage and lifecycle
 
-All twelve alert categories remain in the decision rubric, with existing confidence
-thresholds and routing. Agenda closeout stays with the existing meeting-end checks;
-it cannot be emitted as an ordinary mid-meeting decision. Repeated speaker-state
-patterns still use ordered classification updates, so those alerts can arrive later
-than an immediate contradiction decision.
+Live alerts require high or critical severity and the category confidence threshold.
+The live path accepts attributed contradictions, policy violations citing a rule,
+risky commitments, and material scope or information risks. Private alerts require
+the identified teammate. A missing recipient suppresses delivery. Speaker state
+still informs the next decision. A Redis publication count measures subscribed
+processes. Only the intended desktop can confirm a render.
+
+Each meeting admits two active evaluations by default and queues at most 16 more.
+Overflow increments `pipeline.live_queue_overflow_total`. The transcript remains
+available for post-meeting processing. After 150 ms without an embedding, retrieval
+reports unavailable. The ledger retains text even if no vector is available.
+The closing owner drains accepted decisions for up to three seconds.
 
 The prefilter drops empty/noise text, exact acknowledgments and exact normalized
 duplicates. It preserves short negations, Devanagari, changed prices, currencies,
@@ -82,9 +88,9 @@ can hide the very change a contradiction detector needs.
 Inference uses the configured `GEMINI_TIER4_TIMEOUT_MS` (1500 ms by default), with a
 local timeout race and correctly placed SDK abort signal in the new path. Closing
 a session suppresses late decisions and state writes. This deadline does not cover
-STT, retrieval, queueing or delivery. The legacy transport remains unchanged.
+STT, retrieval, queueing or delivery. Both decision paths enforce their inference deadline.
 
-The $2 hard session cost cap and $1.60 warning gate remain. At warning level,
+The cost gate stops new calls at $2 recorded usage. In-flight calls can still add spend. At warning level,
 structural or retrieved evidence is required. Compact decisions on ordinary
 substantive speech change the cost/coverage tradeoff from legacy classification
 gating; compare cost per meeting along with precision and recall.
@@ -93,14 +99,14 @@ gating; compare cost per meeting along with precision and recall.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MEETING_PIPELINE_MODE` | `legacy` | `live` opts into compact decisions + parallel extraction |
+| `LIVE_AI_PROVIDER` | Unset | `meta` selects Ember for both live calls. Leave `LIVE_TIER2_PROVIDER` unset in this mode. The retired `MEETING_PIPELINE_MODE` has no effect. |
 | `LIVE_PIPELINE_CONCURRENCY` | `2` | Overlapping evaluations per session, clamped to 1–4 |
 | `GEMINI_TIER4_MODEL` | Repo: `gemini-3.5-flash-lite` | Decision model / legacy final reasoner |
 | `GEMINI_TIER4_TIMEOUT_MS` | `1500` | Decision inference deadline |
 | `LIVE_TIER2_PROVIDER` | `generalcompute` | `clef` enables Clef-flash labels + Gemini extraction. `gemini` runs Gemini-only enrichment and provides a rollback independent of General Compute. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN` | Unset | Required for the Clef live provider |
-| `GENERALCOMPUTE_*` | Existing values | Required for legacy mode or the General Compute live provider |
-| `SPECULATIVE_ENABLED` | `false` | Legacy partial classification; unused in live mode |
+| `GENERALCOMPUTE_*` | Existing values | Required when General Compute handles live extraction |
+| `SPECULATIVE_ENABLED` | `false` | Optional preloading only on the Ember path. No early alert decisions. |
 
 The active deployment was verified separately: `larity-prod` runs in Mumbai,
 `asia-south1-a`, and its worker currently configures `gemini-3.1-flash-lite`.

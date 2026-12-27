@@ -5,11 +5,6 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-export const ACOUSTIC_BLEED_TIMEOUT_MS = parsePositiveInt(
-  process.env.ACOUSTIC_BLEED_TIMEOUT_MS,
-  5000
-);
-
 export const MERGE_GROUPING_MS = parsePositiveInt(
   process.env.MERGE_GROUPING_MS ?? process.env.MERGE_GAP_MS,
   5000
@@ -41,6 +36,10 @@ export const PIPELINE_TRACE_PRETTY_JSON =
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 export const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+export const EMBER_MODEL = "muse-ember-1.1";
+export const EMBER_ENABLED = process.env.LIVE_AI_PROVIDER === "meta";
+export const META_API_KEY = process.env.META_API_KEY || "";
+export const META_BASE_URL = "https://api.meta.ai/v1";
 export const GENERALCOMPUTE_API_KEY = process.env.GENERALCOMPUTE_API_KEY || "";
 export const GENERALCOMPUTE_BASE_URL =
   process.env.GENERALCOMPUTE_BASE_URL || "https://api.generalcompute.com/v1";
@@ -60,9 +59,6 @@ export const GENERALCOMPUTE_TIER2_TIMEOUT_MS =
 
 export const TIER2_REASONING_EFFORT =
   process.env.TIER2_REASONING_EFFORT || "low";
-
-export const MEETING_PIPELINE_MODE =
-  process.env.MEETING_PIPELINE_MODE === "live" ? "live" : "legacy";
 
 const liveTier2Provider = process.env.LIVE_TIER2_PROVIDER;
 const CLOUDFLARE_ACCOUNT_ID_PATTERN = /^[a-f\d]{32}$/i;
@@ -98,17 +94,25 @@ export const SPECULATIVE_ENABLED =
   process.env.SPECULATIVE_ENABLED === "true" ||
   process.env.SPECULATIVE_ENABLED === "1";
 
+export const LIVE_DECISION_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GEMINI_TIER4_MODEL;
+export const LIVE_CLASSIFIER_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GENERALCOMPUTE_TIER2_MODEL;
+
 export function validateEnv(): void {
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
   }
-  if (
-    MEETING_PIPELINE_MODE === "live" &&
-    liveTier2Provider &&
-    liveTier2Provider !== LIVE_TIER2_PROVIDER
-  ) {
+  if (liveTier2Provider && liveTier2Provider !== LIVE_TIER2_PROVIDER) {
     throw new Error(
       "LIVE_TIER2_PROVIDER must be generalcompute, gemini, or clef"
+    );
+  }
+  if (EMBER_ENABLED && LIVE_TIER2_PROVIDER !== "generalcompute") {
+    throw new Error(
+      "LIVE_AI_PROVIDER=meta selects Ember for both decisions and classification. Unset LIVE_TIER2_PROVIDER."
     );
   }
   const isDev = process.env.NODE_ENV !== "production";
@@ -123,9 +127,12 @@ export function validateEnv(): void {
       );
     }
   }
+  if (EMBER_ENABLED && !META_API_KEY) {
+    throw new Error("META_API_KEY is required for LIVE_AI_PROVIDER=meta");
+  }
   if (
-    (MEETING_PIPELINE_MODE === "legacy" ||
-      LIVE_TIER2_PROVIDER === "generalcompute") &&
+    !EMBER_ENABLED &&
+    LIVE_TIER2_PROVIDER === "generalcompute" &&
     !GENERALCOMPUTE_API_KEY
   ) {
     if (isDev) {
@@ -139,7 +146,6 @@ export function validateEnv(): void {
     }
   }
   if (
-    MEETING_PIPELINE_MODE === "live" &&
     LIVE_TIER2_PROVIDER === "clef" &&
     !(
       CLOUDFLARE_ACCOUNT_ID_PATTERN.test(CLOUDFLARE_ACCOUNT_ID) &&

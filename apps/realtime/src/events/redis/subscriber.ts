@@ -7,7 +7,6 @@ import {
   handleProcessedChannel,
   handleSystemEventChannel,
 } from "./meeting-forwarding";
-import { handleSttChannel } from "./stt-forwarding";
 
 const log = createRealtimeLogger("subscriber");
 const pipelineTraceLog = createRealtimeLogger("pipeline-trace");
@@ -19,8 +18,6 @@ function pipelineTracePrettyLogsEnabled(): boolean {
 
 let subscriber: Redis | null = null;
 
-const REALTIME_CONTROL_PATTERN = "realtime.*";
-
 export function sessionChannels(sessionId: string): string[] {
   return [
     redisKeys.meetingUtterance(sessionId),
@@ -28,9 +25,6 @@ export function sessionChannels(sessionId: string): string[] {
     redisKeys.meetingAlertShared(sessionId),
     `meeting.ledger.${sessionId}`,
     `meeting.pipeline.${sessionId}`,
-    redisKeys.meetingSttFinal(sessionId),
-    redisKeys.meetingSttPartial(sessionId),
-    redisKeys.meetingSttLegacy(sessionId),
     redisKeys.meetingProcessingComplete(sessionId),
     `meeting.speaker_identity_guessed.${sessionId}`,
     redisKeys.meetingSystemEvent(sessionId),
@@ -111,14 +105,12 @@ export async function unsubscribeSession(sessionId: string): Promise<void> {
 /**
  * Start the Redis subscriber to listen for meeting events.
  *
- * P5.2: only the `realtime.*` control wildcard is global. Every `meeting.*`
- * stream is subscribed per session on first connection (see
- * `subscribeSession`), so an instance never receives — and never warns
- * about — another instance's sessions.
+ * Meeting output streams are subscribed per session on first connection.
+ * Raw input events are delivered to the local meeting runtime directly.
  */
-export async function startSubscriber(): Promise<void> {
+export function startSubscriber(): Promise<void> {
   if (subscriber) {
-    return;
+    return Promise.resolve();
   }
 
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -132,18 +124,13 @@ export async function startSubscriber(): Promise<void> {
     log.info("Redis subscriber connected");
   });
 
-  await subscriber.psubscribe(REALTIME_CONTROL_PATTERN);
-  log.info(
-    { pattern: REALTIME_CONTROL_PATTERN },
-    "Pattern subscribed to realtime control events"
-  );
-
   subscriber.on("message", (channel, message) => {
     handleMessage(channel, channel, message);
   });
   subscriber.on("pmessage", (pattern, channel, message) => {
     handleMessage(pattern, channel, message);
   });
+  return Promise.resolve();
 }
 
 function handleMessage(
@@ -161,10 +148,6 @@ function handleMessage(
 
     if (channel.startsWith("meeting.system_event.")) {
       handleSystemEventChannel(channel, message);
-      return;
-    }
-
-    if (handleSttChannel(channel, message)) {
       return;
     }
 

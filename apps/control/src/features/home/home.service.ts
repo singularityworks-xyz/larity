@@ -135,6 +135,14 @@ export const HomeService = {
     const openCommitments = await prisma.importantPoint.findMany({
       where: {
         category: "COMMITMENT",
+        AND: [
+          {
+            OR: [
+              { commitmentStatus: null },
+              { commitmentStatus: { in: ["tentative", "confirmed"] } },
+            ],
+          },
+        ],
         speakerId: userId,
       },
       orderBy: { createdAt: "desc" },
@@ -153,7 +161,14 @@ export const HomeService = {
         let commitmentsCaptured = 0;
         try {
           commitmentsCaptured = await prisma.importantPoint.count({
-            where: { meetingId: m.id, category: "COMMITMENT" },
+            where: {
+              meetingId: m.id,
+              category: "COMMITMENT",
+              OR: [
+                { commitmentStatus: null },
+                { commitmentStatus: { in: ["tentative", "confirmed"] } },
+              ],
+            },
           });
         } catch {
           commitmentsCaptured = 0;

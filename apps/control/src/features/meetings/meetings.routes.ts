@@ -1,6 +1,9 @@
 import { Elysia } from "elysia";
-import { AIBriefGeneratorService } from "meeting-mode";
-import { prisma } from "../../lib/prisma";
+import {
+  AIBriefGeneratorService,
+  BriefForbiddenError,
+  BriefNotFoundError,
+} from "meeting-mode";
 import { requireAuth } from "../../middleware/auth";
 import {
   ForbiddenError,
@@ -57,23 +60,29 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   .get(
     "/:id/brief",
     async ({ params, user, set }) => {
-      const meeting = await prisma.meeting.findUnique({
-        where: { id: params.id },
-        select: { preMeetingBrief: true },
-      });
-      if (!meeting) {
-        set.status = 404;
-        return { success: false, error: "Meeting not found" };
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
       }
-      if (meeting.preMeetingBrief) {
-        return { success: true, data: meeting.preMeetingBrief };
+      let brief: Awaited<
+        ReturnType<typeof AIBriefGeneratorService.generateAndSaveBrief>
+      >;
+      try {
+        brief = await AIBriefGeneratorService.generateAndSaveBrief(
+          params.id,
+          user.id
+        );
+      } catch (error) {
+        if (error instanceof BriefNotFoundError) {
+          set.status = 404;
+          return { success: false, error: "Meeting not found" };
+        }
+        if (error instanceof BriefForbiddenError) {
+          set.status = 403;
+          return { success: false, error: "Forbidden" };
+        }
+        throw error;
       }
-
-      const brief = await AIBriefGeneratorService.generateAndSaveBrief(
-        params.id,
-        user?.id
-      );
-
       if (!brief) {
         set.status = 202;
         return { success: false, error: "Brief generation in progress" };
@@ -396,9 +405,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/reprocess",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
+      }
       try {
-        const result = await MeetingService.reprocessMeeting(params.id);
+        const result = await MeetingService.reprocessMeeting(
+          params.id,
+          user.id
+        );
         return { success: true, data: result };
       } catch (error) {
         set.status = 400;

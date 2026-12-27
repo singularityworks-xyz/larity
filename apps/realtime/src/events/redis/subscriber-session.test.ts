@@ -45,7 +45,7 @@ describe("per-session subscriptions (P5.2)", () => {
     resetSubscriptions();
   });
 
-  test("sessionChannels covers every former global pattern + legacy STT", () => {
+  test("sessionChannels covers meeting output streams", () => {
     const channels = sessionChannels("s1");
     expect(channels).toEqual([
       "meeting.utterance.s1",
@@ -53,9 +53,6 @@ describe("per-session subscriptions (P5.2)", () => {
       "meeting.alert.s1.shared",
       "meeting.ledger.s1",
       "meeting.pipeline.s1",
-      "meeting.stt.final.s1",
-      "meeting.stt.partial.s1",
-      "meeting.stt.s1",
       "meeting.processed.s1",
       "meeting.speaker_identity_guessed.s1",
       "meeting.system_event.s1",
@@ -73,7 +70,7 @@ describe("per-session subscriptions (P5.2)", () => {
 
     const subscribes = client.calls.filter((c) => c.kind === "subscribe");
     expect(subscribes).toHaveLength(2);
-    expect(subscribes[0]?.targets).toHaveLength(11);
+    expect(subscribes[0]?.targets).toHaveLength(8);
     const psubscribes = client.calls.filter((c) => c.kind === "psubscribe");
     expect(psubscribes).toHaveLength(2);
     expect(psubscribes[0]?.targets).toEqual(["meeting.alert.s1.user.*"]);
@@ -90,7 +87,7 @@ describe("per-session subscriptions (P5.2)", () => {
 
     const unsubscribes = client.calls.filter((c) => c.kind === "unsubscribe");
     expect(unsubscribes).toHaveLength(1);
-    expect(unsubscribes[0]?.targets).toHaveLength(11);
+    expect(unsubscribes[0]?.targets).toHaveLength(8);
     const punsubscribes = client.calls.filter((c) => c.kind === "punsubscribe");
     expect(punsubscribes).toHaveLength(1);
     expect(punsubscribes[0]?.targets).toEqual(["meeting.alert.s1.user.*"]);

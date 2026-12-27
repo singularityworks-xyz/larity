@@ -17,6 +17,7 @@ export type ConstraintSource = (typeof constraintSources)[number];
 export interface Constraint {
   confidence: number;
   id: string;
+  severity?: string;
   source: ConstraintSource;
   speaker?: SpeakerIdentity;
   topicIds: string[];
@@ -28,6 +29,7 @@ export interface Constraint {
 export interface ConstraintInsertInput {
   confidence: number;
   id?: string;
+  severity?: string;
   source: ConstraintSource;
   speaker?: SpeakerIdentity;
   topicIds?: string[];

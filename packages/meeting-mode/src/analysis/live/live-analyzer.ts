@@ -34,6 +34,7 @@ interface Invocation {
 export interface LiveAnalysis {
   classification: Tier2Classification | null;
   completionTokens: number;
+  correctedUtteranceId?: string;
   promptTokens: number;
   response: Tier4Response | null;
 }

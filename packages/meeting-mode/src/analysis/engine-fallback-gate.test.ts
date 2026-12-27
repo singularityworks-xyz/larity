@@ -46,6 +46,7 @@ function makeEngine(
   tier4Invoke: () => Promise<string>
 ): MeetingPipelineEngine {
   return new MeetingPipelineEngine({
+    offlineLegacyMode: true,
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

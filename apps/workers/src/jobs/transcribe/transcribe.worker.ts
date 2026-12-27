@@ -2,7 +2,6 @@ import { prisma } from "@larity/db/client";
 import { getRedisClient } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import {
-  audioCleanupQueue,
   clientPersonaQueue,
   summaryQueue,
   type TranscribeJobData,
@@ -39,32 +38,45 @@ interface NormalizedUtterance {
 
 const WHITESPACE_REGEX = /\s+/;
 
+const wordBoundary = /\s+/;
 const MAX_TIME_WINDOW_NANOS = 1_000_000_000_000;
 
-async function fetchRedisState(
+async function fetchTranscriptState(
   redis: Redis,
+  meetingId: string,
   sessionId: string,
   log: WorkerLogger
 ): Promise<{
   liveUtterances: Utterance[];
   sessionState: SessionSpeakerStatePayload;
 }> {
-  log.info({ sessionId }, "Fetching live transcript from Redis");
-  const liveUtterancesJson = await redis.lrange(
-    `meeting.utterance.${sessionId}`,
-    0,
-    -1
-  );
-
-  const liveUtterances = liveUtterancesJson
-    .map((json: string) => {
-      try {
-        return JSON.parse(json) as Utterance;
-      } catch {
-        return null;
-      }
+  const turns = await prisma.canonicalTurn.findMany({
+    where: { meetingId, runtime: { sessionId } },
+    orderBy: [{ turnId: "asc" }, { revision: "desc" }],
+    distinct: ["turnId"],
+  });
+  const liveUtterances = turns
+    .map((turn): Utterance => {
+      const { speechTimestamp, ...speaker } =
+        turn.speaker as unknown as Utterance["speaker"] & {
+          speechTimestamp: number;
+        };
+      return {
+        utteranceId: turn.turnId,
+        revision: turn.revision,
+        sessionId,
+        channel: turn.channel,
+        startOffset: Number(turn.offsetSamples) / 16_000,
+        duration: turn.lengthSamples / 16_000,
+        text: turn.text,
+        timestamp: speechTimestamp,
+        speaker,
+        wordCount: turn.text.split(wordBoundary).length,
+        mergedCount: 1,
+        confidenceScore: 0,
+      };
     })
-    .filter((u: Utterance | null): u is Utterance => u !== null);
+    .sort((a, b) => a.startOffset - b.startOffset);
 
   const stateKey = redisKeys.meetingSessionState(sessionId);
   const sessionStateJson = await redis.get(stateKey);
@@ -133,7 +145,7 @@ export class TranscribeWorker extends BaseWorker<
   protected async process(
     job: Job<TranscribeJobData, { success: boolean }>
   ): Promise<{ success: boolean }> {
-    const { sessionId, orgId, meetingId, s3Prefix } = job.data;
+    const { sessionId, orgId, meetingId } = job.data;
 
     this.log.info(
       { jobId: job.id, sessionId, meetingId },
@@ -148,13 +160,21 @@ export class TranscribeWorker extends BaseWorker<
     await setJobStatus(sessionId, "transcribe", "processing");
 
     try {
-      const { ch0Result, ch1Result } = await fetchAndTranscribeAudio(
-        s3Prefix,
-        this.log
-      );
+      const result = await fetchAndTranscribeAudio(job.data);
+      if (!result) {
+        const meeting = await prisma.meeting.findUnique({
+          where: { id: meetingId, client: { orgId } },
+          select: { speakerMappings: true },
+        });
+        await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
+        await setJobStatus(sessionId, "transcribe", "done");
+        return { success: true };
+      }
+      const { ch0Result, ch1Result, revision } = result;
 
-      const { liveUtterances, sessionState } = await fetchRedisState(
+      const { liveUtterances, sessionState } = await fetchTranscriptState(
         redis,
+        meetingId,
         sessionId,
         this.log
       );
@@ -224,51 +244,22 @@ export class TranscribeWorker extends BaseWorker<
         })
       );
 
-      await this.saveTranscriptToPostgres(meetingId, mergedUtterances);
-
-      await setJobStatus(sessionId, "transcribe", "done");
+      await this.saveTranscriptToPostgres(
+        meetingId,
+        mergedUtterances,
+        revision
+      );
 
       this.log.info({ meetingId }, "Chaining summary extraction job");
       await enqueueTranscriptionSummary(summaryQueue, {
+        revision,
         sessionId,
         orgId,
         meetingId,
       });
 
-      if (meeting?.speakerMappings) {
-        const mappings = meeting.speakerMappings as Record<string, string>;
-        const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
-        for (const memberId of uniqueMemberIds) {
-          this.log.info(
-            { meetingId, clientMemberId: memberId },
-            "Chaining client persona extraction job"
-          );
-          await clientPersonaQueue.add(
-            "client.personaExtraction",
-            {
-              meetingId,
-              clientMemberId: memberId,
-            },
-            {
-              jobId: `client.personaExtraction:${meetingId}:${memberId}`,
-            }
-          );
-        }
-      }
-
-      this.log.info({ sessionId }, "Scheduling audio cleanup job (3-hour TTL)");
-      await audioCleanupQueue.add(
-        "meeting.cleanupAudio",
-        {
-          sessionId,
-          orgId,
-          s3Prefix,
-        },
-        {
-          delay: 3 * 60 * 60 * 1000,
-        }
-      );
-
+      await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
+      await setJobStatus(sessionId, "transcribe", "done");
       return { success: true };
     } catch (error) {
       this.log.error({ err: error }, "TranscribeWorker failed");
@@ -277,9 +268,32 @@ export class TranscribeWorker extends BaseWorker<
     }
   }
 
+  private async enqueuePersonas(meetingId: string, speakerMappings: unknown) {
+    if (speakerMappings) {
+      const mappings = speakerMappings as Record<string, string>;
+      const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
+      for (const memberId of uniqueMemberIds) {
+        this.log.info(
+          { meetingId, clientMemberId: memberId },
+          "Chaining client persona extraction job"
+        );
+        await clientPersonaQueue.add(
+          "client.personaExtraction",
+          {
+            meetingId,
+            clientMemberId: memberId,
+          },
+          {
+            jobId: `client.personaExtraction-${meetingId}-${memberId}`,
+          }
+        );
+      }
+    }
+  }
   private async saveTranscriptToPostgres(
     meetingId: string,
-    mergedUtterances: NormalizedUtterance[]
+    mergedUtterances: NormalizedUtterance[],
+    revision: number
   ): Promise<void> {
     const durationSec =
       mergedUtterances.length > 0
@@ -299,21 +313,40 @@ export class TranscribeWorker extends BaseWorker<
       "Saving refined transcript to Postgres"
     );
 
-    await prisma.transcript.upsert({
-      where: { meetingId },
-      create: {
-        meetingId,
-        content: JSON.stringify(mergedUtterances),
-        format: "NORMALIZED",
-        duration: Math.round(durationSec),
-        wordCount: totalWords,
-      },
-      update: {
-        content: JSON.stringify(mergedUtterances),
-        format: "NORMALIZED",
-        duration: Math.round(durationSec),
-        wordCount: totalWords,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.meetingRuntime.update({
+        where: {
+          meetingId,
+          revision,
+          state: { in: ["SEALED", "PROCESSING", "PARTIAL"] },
+        },
+        data: { state: "PROCESSING" },
+      });
+      await tx.transcript.upsert({
+        where: { meetingId },
+        create: {
+          meetingId,
+          content: JSON.stringify(mergedUtterances),
+          format: "NORMALIZED",
+          duration: Math.round(durationSec),
+          wordCount: totalWords,
+        },
+        update: {},
+      });
+      await tx.meetingStage.updateMany({
+        where: {
+          meetingId,
+          revision,
+          stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
+        },
+        data: { finishedAt: new Date() },
+      });
+      const key = { meetingId, revision, stage: "SUMMARY" as const };
+      await tx.meetingStage.upsert({
+        where: { meetingId_revision_stage: key },
+        create: { ...key, dispatch: { create: {} } },
+        update: {},
+      });
     });
   }
 }

@@ -1,10 +1,6 @@
 import { prisma } from "@larity/db/client";
-import {
-  connectRedis,
-  disconnectRedis,
-  getRedisClient,
-  publishSystemEvent,
-} from "@larity/db/redis";
+import { type Lease, recordTurn } from "@larity/db/meeting-runtime";
+import { getRedisClient, publishSystemEvent } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
 import { AlertPublisher } from "./alerts/publisher";
@@ -21,7 +17,6 @@ import { PreFilter } from "./analysis/pre-filter";
 import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
 import { requestClefTier2 } from "./analysis/tiers/tier2/clef";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
-import { Tier4DeepReasoner } from "./analysis/tiers/tier4/tier4";
 import { CommitmentManager } from "./commitment/manager";
 import { ConstraintManager } from "./constraint/manager";
 import type { PreloadedContextPayload } from "./constraint/types";
@@ -30,10 +25,11 @@ import {
   CLEF_TIER2_MODEL,
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AUTH_TOKEN,
+  EMBER_ENABLED,
   GEMINI_TIER4_MODEL,
-  GENERALCOMPUTE_TIER2_MODEL,
+  LIVE_CLASSIFIER_MODEL,
+  LIVE_DECISION_MODEL,
   LIVE_TIER2_PROVIDER,
-  MEETING_PIPELINE_MODE,
   validateEnv,
 } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
@@ -41,18 +37,17 @@ import { rootLogger } from "./logger";
 import { SpeakerManager } from "./transcript/speakers/manager";
 import { UtteranceFinalizer } from "./transcript/utterances/finalizer";
 
-const UTTERANCE_CACHE_TTL = 7 * 24 * 60 * 60;
 const METRICS_DUMP_INTERVAL_MS = 30_000;
 
 function assertModelPricing(): void {
-  const models = [GEMINI_TIER4_MODEL];
-  if (
-    MEETING_PIPELINE_MODE === "legacy" ||
-    LIVE_TIER2_PROVIDER === "generalcompute"
-  ) {
-    models.push(GENERALCOMPUTE_TIER2_MODEL);
-  } else if (LIVE_TIER2_PROVIDER === "clef") {
-    models.push(CLEF_TIER2_MODEL);
+  const models = [LIVE_DECISION_MODEL];
+  if (EMBER_ENABLED || LIVE_TIER2_PROVIDER === "generalcompute") {
+    models.push(LIVE_CLASSIFIER_MODEL);
+  } else {
+    models.push(GEMINI_TIER4_MODEL);
+    if (LIVE_TIER2_PROVIDER === "clef") {
+      models.push(CLEF_TIER2_MODEL);
+    }
   }
   for (const model of models) {
     if (!hasPricingForModel(model)) {
@@ -64,10 +59,7 @@ function assertModelPricing(): void {
 }
 
 function createConfiguredLiveTier2Enricher() {
-  if (
-    MEETING_PIPELINE_MODE !== "live" ||
-    LIVE_TIER2_PROVIDER === "generalcompute"
-  ) {
+  if (EMBER_ENABLED || LIVE_TIER2_PROVIDER === "generalcompute") {
     return;
   }
   return createLiveTier2Enricher({
@@ -91,58 +83,42 @@ let pipelineEngine: MeetingPipelineEngine | null = null;
 let costManager: CostManager | null = null;
 
 const alertPublisherCache = new Map<string, AlertPublisher>();
+let metricsTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function shutdown(signal: string): Promise<void> {
-  rootLogger.info({ signal }, "Received signal, shutting down...");
-
-  try {
-    if (finalizer) {
-      await finalizer.closeAll();
-    }
-    if (commitmentManager) {
-      await commitmentManager.closeAll();
-    }
-    if (constraintManager) {
-      await constraintManager.closeAll();
-    }
-    alertPublisherCache.clear();
-    if (pipelineEngine) {
-      pipelineEngine.closeAll();
-    }
-
-    await stopSubscriber();
-    await disconnectRedis();
-
-    rootLogger.info("Shutdown complete");
-    process.exit(0);
-  } catch (error) {
-    rootLogger.error({ err: error }, "Error during shutdown");
-    process.exit(1);
+  rootLogger.info({ signal }, "Stopping meeting mode");
+  if (metricsTimer) {
+    clearInterval(metricsTimer);
   }
+  metricsTimer = undefined;
+  stopSubscriber();
+  if (finalizer) {
+    await finalizer.closeAll();
+  }
+  if (commitmentManager) {
+    await commitmentManager.closeAll();
+  }
+  if (constraintManager) {
+    await constraintManager.closeAll();
+  }
+  alertPublisherCache.clear();
+  pipelineEngine?.closeAll();
+  finalizer = null;
+  speakerManager = null;
+  commitmentManager = null;
+  constraintManager = null;
+  pipelineEngine = null;
+  costManager = null;
 }
 
-export async function startMeetingModeService(): Promise<void> {
+export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
   rootLogger.info("Starting Larity Meeting Mode service...");
-
-  try {
-    validateEnv();
-    assertModelPricing();
-    rootLogger.info("Environment variables validated");
-  } catch (error) {
-    rootLogger.fatal({ err: error }, "Environment validation failed");
-    process.exit(1);
-  }
-
-  const connected = await connectRedis();
-  if (!connected) {
-    rootLogger.fatal("Failed to connect to Redis. Exiting.");
-    process.exit(1);
-  }
+  validateEnv();
+  assertModelPricing();
 
   const redisClient = getRedisClient();
   if (!redisClient) {
-    rootLogger.fatal("Redis client is not available. Exiting.");
-    process.exit(1);
+    throw new Error("Redis client is not available");
   }
 
   speakerManager = new SpeakerManager();
@@ -160,6 +136,39 @@ export async function startMeetingModeService(): Promise<void> {
       hset: (key, field, value) => redisClient.hset(key, field, value),
     },
     {
+      generation: (id) => leaseFor(id).generation,
+      persist: (turn) => {
+        const lease = leaseFor(turn.sessionId);
+        if (
+          !(
+            turn.utteranceId.startsWith(
+              `${turn.sessionId}:${lease.generation}:`
+            ) && turn.revision
+          ) ||
+          turn.channel === undefined
+        ) {
+          throw new Error("Invalid transcript owner or revision");
+        }
+        const { speaker } = turn;
+        let kind = "unknown";
+        if (speaker.confidence > 0) {
+          if (speaker.type === "EXTERNAL") {
+            kind = "external";
+          } else if (speaker.userId) {
+            kind = "team";
+          }
+        }
+        return recordTurn(lease, {
+          sessionId: turn.sessionId,
+          turnId: turn.utteranceId,
+          revision: turn.revision,
+          channel: turn.channel,
+          offsetSamples: Math.round(turn.startOffset * 16_000),
+          lengthSamples: Math.max(1, Math.round(turn.duration * 16_000)),
+          text: turn.text,
+          speaker: { ...speaker, kind, speechTimestamp: turn.timestamp },
+        });
+      },
       topicManager: {
         enableAsyncSummarization: false,
       },
@@ -174,8 +183,7 @@ export async function startMeetingModeService(): Promise<void> {
     preFilter: new PreFilter(),
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
-    liveAnalyzer:
-      MEETING_PIPELINE_MODE === "live" ? new LiveDecisionAnalyzer() : undefined,
+    liveAnalyzer: new LiveDecisionAnalyzer(),
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),
     onLiveTier2Degraded: (sessionId) =>
       publishSystemEvent(sessionId, {
@@ -185,8 +193,10 @@ export async function startMeetingModeService(): Promise<void> {
         message:
           "Meeting detail extraction was unavailable for a recent utterance. Live alert checks can continue.",
       }),
-    tier4: new Tier4DeepReasoner(),
     tier4Alerts: {
+      retract: async (sessionId, alert) => {
+        await alertPublisherCache.get(sessionId)?.retract(alert);
+      },
       publish: async (sessionId: string, alert: Alert) => {
         let pub = alertPublisherCache.get(sessionId);
         if (!pub) {
@@ -201,47 +211,6 @@ export async function startMeetingModeService(): Promise<void> {
     },
     onPipelineSessionClosed: (sessionId) => {
       alertPublisherCache.delete(sessionId);
-    },
-    onUtteranceRetracted: (sessionId, utteranceId) => {
-      const key = `meeting.utterance.${sessionId}`;
-      (async () => {
-        try {
-          const list = await redisClient.lrange(key, 0, -1);
-          for (let i = list.length - 1; i >= 0; i--) {
-            const item = list[i];
-            if (!item) {
-              continue;
-            }
-            try {
-              const parsed = JSON.parse(item) as { utteranceId?: string };
-              if (parsed.utteranceId === utteranceId) {
-                await redisClient.lrem(key, -1, item);
-                rootLogger.info(
-                  { sessionId, utteranceId },
-                  "Retracted duplicate utterance from Redis list"
-                );
-
-                const retractEvent = {
-                  utteranceId,
-                  retracted: true,
-                };
-                await redisClient.publish(
-                  `meeting.utterance.${sessionId}`,
-                  JSON.stringify(retractEvent)
-                );
-                break;
-              }
-            } catch {
-              // Ignore corrupt entries
-            }
-          }
-        } catch (err) {
-          rootLogger.error(
-            { err, sessionId, utteranceId },
-            "Failed to retract utterance from Redis"
-          );
-        }
-      })();
     },
     getContextPayload: async (sessionId) => {
       const payload = await redisClient.get(
@@ -303,43 +272,10 @@ export async function startMeetingModeService(): Promise<void> {
     },
   });
 
-  finalizer.onUtterancePublished(async (utterance, options) => {
-    if (!pipelineEngine) {
-      return;
+  finalizer.onUtterancePublished((utterance, options) => {
+    if (!pipelineEngine || options?.republish) {
+      return Promise.resolve();
     }
-
-    const key = `meeting.utterance.${utterance.sessionId}`;
-    const payload = JSON.stringify(utterance, (k, val) =>
-      k === "embeddingPromise" ? undefined : val
-    );
-
-    if (options?.republish) {
-      try {
-        const list = await redisClient.lrange(key, 0, -1);
-        const index = list.findIndex((item: string) => {
-          try {
-            return (
-              (JSON.parse(item) as { utteranceId?: string }).utteranceId ===
-              utterance.utteranceId
-            );
-          } catch {
-            return false;
-          }
-        });
-        if (index >= 0) {
-          await redisClient.lset(key, index, payload);
-        } else {
-          await redisClient.rpush(key, payload);
-        }
-      } catch (err) {
-        rootLogger.error(
-          { err, sessionId: utterance.sessionId },
-          "Failed to replace re-identified utterance in Redis"
-        );
-      }
-      return;
-    }
-
     pipelineEngine.evaluateUtteranceQueued(utterance, (utt, evaluation) => {
       publishPipelineEvaluationTrace(redisClient, utt, evaluation).catch(
         (err: unknown) => {
@@ -352,20 +288,10 @@ export async function startMeetingModeService(): Promise<void> {
       return Promise.resolve();
     });
 
-    try {
-      const multi = redisClient.multi();
-      multi.rpush(key, payload);
-      multi.expire(key, UTTERANCE_CACHE_TTL);
-      await multi.exec();
-    } catch (err) {
-      rootLogger.error(
-        { err, sessionId: utterance.sessionId },
-        "Failed to cache live utterance in Redis"
-      );
-    }
+    return Promise.resolve();
   });
 
-  await startSubscriber(
+  startSubscriber(
     finalizer,
     speakerManager,
     redisClient as unknown as Parameters<typeof startSubscriber>[2],
@@ -375,16 +301,13 @@ export async function startMeetingModeService(): Promise<void> {
   );
   rootLogger.info("Utterance Finalizer is running");
 
-  const metricsTimer = setInterval(() => {
+  metricsTimer = setInterval(() => {
     rootLogger.info(
       { metrics: getMetricsSnapshot() },
       "Latency metrics snapshot"
     );
   }, METRICS_DUMP_INTERVAL_MS);
   metricsTimer.unref();
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   rootLogger.info("Ready to process STT results");
 }

@@ -12,7 +12,6 @@ import type { PredictivePreloader } from "./speculative/predictive-preloader";
 import type { SpeculativeProcessor } from "./speculative/processor";
 import type { Tier1StructuralDetector } from "./tiers/tier1/tier1";
 import type { Tier2Classifier } from "./tiers/tier2/tier2";
-import type { Tier2SemanticCache } from "./tiers/tier2/tier2-cache";
 import type { Tier3SearchEngine } from "./tiers/tier3/tier3";
 import type { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 import type {
@@ -24,6 +23,7 @@ import type {
 
 export interface Tier4AlertsPublisher {
   publish(sessionId: string, alert: Alert): Promise<void>;
+  retract?(sessionId: string, alert: Alert): Promise<void>;
 }
 
 export interface PipelineFinalizerAdapter {
@@ -110,6 +110,8 @@ export interface PipelineEngineDependencies {
   liveAnalyzer?: LiveAnalyzer;
   liveConcurrency?: number;
   liveTier2Enricher?: LiveTier2Enricher;
+  /** Offline comparison only; production always uses the live analyzer. */
+  offlineLegacyMode?: true;
   onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
@@ -117,14 +119,12 @@ export interface PipelineEngineDependencies {
     index: string,
     memberId: string
   ) => void;
-  onUtteranceRetracted?: (sessionId: string, utteranceId: string) => void;
   predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;
   speakerStateTracker?: SpeakerStateTracker;
   speculativeProcessor?: SpeculativeProcessor;
   tier1?: Tier1StructuralDetector;
   tier2?: Tier2Classifier;
-  tier2Cache?: Tier2SemanticCache;
   tier3?: Tier3SearchEngine;
   tier4?: Tier4DeepReasoner;
   tier4Alerts?: Tier4AlertsPublisher;
@@ -150,7 +150,6 @@ export interface PipelineEvaluationResult {
     pipelineBudgetMs: number;
   };
   mode?: "live" | "legacy";
-  retractUtteranceId?: string;
   runTier4: boolean;
   sessionCost?: number;
   speakerPriority?: "high" | "standard" | "low";

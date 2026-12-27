@@ -1,0 +1,56 @@
+use super::ring::SpscRing;
+use screencapturekit::prelude::*;
+use std::sync::Arc;
+use std::thread::Thread;
+
+pub struct SystemCapture(SCStream);
+
+impl Drop for SystemCapture {
+    fn drop(&mut self) {
+        let _ = self.0.stop_capture();
+    }
+}
+
+pub fn start(ring: Arc<SpscRing>, worker: Thread) -> Result<SystemCapture, String> {
+    let content = SCShareableContent::get().map_err(|e| e.to_string())?;
+    let display = content
+        .displays()
+        .into_iter()
+        .next()
+        .ok_or("No display available for system audio")?;
+    let filter = SCContentFilter::create()
+        .with_display(&display)
+        .with_excluding_windows(&[])
+        .build();
+    let config = SCStreamConfiguration::new()
+        .with_width(2)
+        .with_height(2)
+        .with_captures_audio(true)
+        .with_excludes_current_process_audio(true)
+        .with_sample_rate(48000)
+        .with_channel_count(1);
+
+    let mut stream = SCStream::new(&filter, &config);
+    // Subscribe only to audio. ScreenCaptureKit supplies mono Float32 PCM.
+    stream
+        .add_output_handler(
+            move |sample: CMSampleBuffer, _kind: SCStreamOutputType| {
+                let Some(buffers) = sample.audio_buffer_list() else {
+                    return;
+                };
+                let Some(buffer) = buffers.get(0) else { return };
+                let mut scratch = [0.0_f32; 512];
+                for piece in buffer.data().as_chunks::<4>().0.chunks(scratch.len()) {
+                    for (out, bytes) in scratch.iter_mut().zip(piece) {
+                        *out = f32::from_le_bytes(*bytes);
+                    }
+                    ring.push(&scratch[..piece.len()]);
+                }
+                worker.unpark();
+            },
+            SCStreamOutputType::Audio,
+        )
+        .ok_or("Cannot attach system audio output")?;
+    stream.start_capture().map_err(|e| e.to_string())?;
+    Ok(SystemCapture(stream))
+}

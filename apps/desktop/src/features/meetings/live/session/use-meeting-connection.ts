@@ -19,7 +19,6 @@ interface UseMeetingConnectionOptions {
   streamingClient: AudioStreamingClient;
   syncFrameMetrics: () => void;
   userId: string;
-  wsBaseUrl: string;
 }
 
 export function useMeetingConnection({
@@ -39,7 +38,6 @@ export function useMeetingConnection({
   streamingClient,
   syncFrameMetrics,
   userId,
-  wsBaseUrl,
 }: UseMeetingConnectionOptions): void {
   useEffect(() => {
     if (!sessionId) {
@@ -60,7 +58,6 @@ export function useMeetingConnection({
       clientName: clientDisplayName,
       meetingTitle: meetingDisplayTitle,
       startedAt: meetingStartedAtMs,
-      wsBaseUrl,
       userId,
     }).catch(() => undefined);
 
@@ -104,6 +101,5 @@ export function useMeetingConnection({
     streamingClient,
     syncFrameMetrics,
     userId,
-    wsBaseUrl,
   ]);
 }

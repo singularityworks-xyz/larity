@@ -40,6 +40,7 @@ function makeEngine(opts: {
     Promise.resolve([{ id: "c1", name: "Client One" }])
   );
   const engine = new MeetingPipelineEngine({
+    offlineLegacyMode: true,
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

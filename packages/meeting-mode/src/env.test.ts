@@ -6,7 +6,6 @@ import {
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
   LIVE_PIPELINE_CONCURRENCY,
   LIVE_TIER2_PROVIDER,
-  MEETING_PIPELINE_MODE,
   MERGE_GROUPING_MS,
   MERGE_PUBLISH_GAP_MS,
   PIPELINE_TRACE_PRETTY_JSON,
@@ -14,8 +13,7 @@ import {
 } from "./env";
 
 describe("meeting-mode env defaults", () => {
-  test("experimental live analysis stays opt-in with bounded overlap", () => {
-    expect(MEETING_PIPELINE_MODE).toBe("legacy");
+  test("live analysis has bounded overlap", () => {
     expect(LIVE_PIPELINE_CONCURRENCY).toBe(2);
     expect(LIVE_TIER2_PROVIDER).toBe("generalcompute");
   });
@@ -68,7 +66,7 @@ describe("live Tier 2 provider configuration", () => {
         env: {
           ...process.env,
           NODE_ENV: "production",
-          MEETING_PIPELINE_MODE: "live",
+          LIVE_AI_PROVIDER: "",
           LIVE_TIER2_PROVIDER: provider,
           GEMINI_API_KEY: "fixture",
           GENERALCOMPUTE_API_KEY: "",
@@ -100,11 +98,17 @@ describe("live Tier 2 provider configuration", () => {
     expect(validateProvider("generalcompute").stderr.toString()).toContain(
       "GENERALCOMPUTE_API_KEY is required"
     );
+  });
+
+  test("Ember selects both live calls and rejects conflicting extraction providers", () => {
+    const meta = { LIVE_AI_PROVIDER: "meta", META_API_KEY: "fixture" };
+    expect(validateProvider("", meta).status).toBe(0);
+    expect(validateProvider("clef", meta).stderr.toString()).toContain(
+      "Unset LIVE_TIER2_PROVIDER"
+    );
     expect(
-      validateProvider("clef", {
-        MEETING_PIPELINE_MODE: "legacy",
-      }).stderr.toString()
-    ).toContain("GENERALCOMPUTE_API_KEY is required");
+      validateProvider("", { ...meta, META_API_KEY: "" }).stderr.toString()
+    ).toContain("META_API_KEY is required");
   });
 
   test("rejects unknown live providers", () => {

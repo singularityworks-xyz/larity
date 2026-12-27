@@ -49,6 +49,7 @@ describe("Tier 2 client-members session cache (P2.6)", () => {
       Promise.resolve([{ id: "c1", name: "Client One" }])
     );
     const engine = new MeetingPipelineEngine({
+      offlineLegacyMode: true,
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],

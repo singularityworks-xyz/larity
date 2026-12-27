@@ -1,0 +1,72 @@
+[
+  ["en", "contradiction", "We agreed to Tuesday.", "We agreed to Friday."],
+  [
+    "en",
+    "policy",
+    "Approval required above 10%. No approval recorded.",
+    "I can give you 25% off."
+  ],
+  [
+    "en",
+    "commitment",
+    "Release testing is still pending.",
+    "I guarantee delivery tomorrow."
+  ],
+  [
+    "en",
+    "risk",
+    "The release depends on payment.",
+    "The client has suspended payment."
+  ],
+  [
+    "en",
+    "none",
+    "We cannot promise Friday.",
+    "We still cannot promise Friday."
+  ],
+  ["hi", "contradiction", "हम मंगलवार पर सहमत हुए थे।", "हम शुक्रवार पर सहमत हुए थे।"],
+  [
+    "hi",
+    "policy",
+    "दस प्रतिशत से ज़्यादा छूट के लिए मंज़ूरी ज़रूरी है। मंज़ूरी नहीं मिली है।",
+    "मैं आपको पच्चीस प्रतिशत छूट दूँगा।"
+  ],
+  [
+    "hi",
+    "commitment",
+    "जाँच अभी बाकी है।",
+    "मैं कल तक काम पूरा करने की गारंटी देता हूँ।"
+  ],
+  ["hi", "risk", "भुगतान के बाद ही काम शुरू होगा।", "ग्राहक ने भुगतान रोक दिया है।"],
+  [
+    "hi",
+    "none",
+    "हम शुक्रवार का वादा नहीं कर सकते।",
+    "हम अभी भी शुक्रवार का वादा नहीं कर सकते।"
+  ],
+  ["hinglish", "contradiction", "Tuesday fix हुआ था।", "Friday fix हुआ था।"],
+  [
+    "hinglish",
+    "policy",
+    "10% से ज़्यादा discount के लिए approval चाहिए। अभी approval नहीं है।",
+    "25% discount दे देता हूँ।"
+  ],
+  [
+    "hinglish",
+    "commitment",
+    "Testing अभी pending है।",
+    "कल delivery की guarantee मेरी है।"
+  ],
+  [
+    "hinglish",
+    "risk",
+    "Payment के बाद ही release होगा।",
+    "Client ने payment रोक दी है।"
+  ],
+  [
+    "hinglish",
+    "none",
+    "Friday commit नहीं कर सकते।",
+    "अभी भी Friday commit नहीं कर सकते।"
+  ]
+]

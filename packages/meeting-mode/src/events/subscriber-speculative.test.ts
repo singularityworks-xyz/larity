@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SttResult } from "../../../stt/src/types";
+import type { SttResult } from "@larity/stt";
 import type { MeetingPipelineEngine } from "../analysis/engine";
 import { SPECULATIVE_ENABLED } from "../env";
 import type { SpeakerIdentifier } from "../transcript/speakers/identifier";

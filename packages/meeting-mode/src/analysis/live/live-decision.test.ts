@@ -136,3 +136,151 @@ describe("bounded alert decisions", () => {
     expect(result.response?.alertType).toBe("self_contradiction");
   });
 });
+
+test("only material risks with valid evidence can surface", () => {
+  const ctx = context();
+  const decision = {
+    alertType: "policy_violation" as const,
+    confidence: 0.99,
+    severity: "critical" as const,
+    evidenceId: "current",
+  };
+  expect(buildDecisionAlert(ctx, decision)).toBeNull();
+  ctx.relevantConstraints.push({
+    id: "nda",
+    source: "preloaded",
+    type: "legal",
+    topicIds: [],
+    confidence: 1,
+    value: "Do not disclose pricing",
+  });
+  expect(
+    buildDecisionAlert(ctx, { ...decision, evidenceId: "constraint:nda" })
+      ?.routing
+  ).toBe("shared");
+  for (const alertType of [
+    "missing_clarity",
+    "tone_warning",
+    "client_disengagement",
+    "undiscussed_agenda",
+    "pressure_detected",
+  ] as const) {
+    expect(buildDecisionAlert(ctx, { ...decision, alertType })).toBeNull();
+  }
+  expect(
+    buildDecisionAlert(ctx, {
+      ...decision,
+      alertType: "risky_commitment",
+      severity: "low",
+    })
+  ).toBeNull();
+  ctx.speaker.userId = undefined;
+  expect(
+    buildDecisionAlert(ctx, { ...decision, alertType: "risky_commitment" })
+  ).toBeNull();
+});
+
+test("two unknown voices do not prove a client backtracked", () => {
+  const ctx = context();
+  const anonymous = {
+    ...ctx.speaker,
+    userId: undefined,
+    type: "EXTERNAL" as const,
+    speakerId: "spk_1999",
+    confidence: 0,
+  };
+  ctx.speaker = anonymous;
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("Missing fixture");
+  }
+  prior.speaker = anonymous;
+  expect(
+    buildDecisionAlert(ctx, {
+      alertType: "client_backtrack",
+      confidence: 1,
+      severity: "critical",
+      evidenceId: "utterance:s:0",
+    })
+  ).toBeNull();
+});
+
+describe("Ember live evidence", () => {
+  const evaluate = async (
+    evidenceId: string,
+    alertType = "self_contradiction"
+  ) => {
+    const ctx = context();
+    let request = "";
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      invoke: (prompt) => {
+        request = prompt;
+        return Promise.resolve({
+          text: JSON.stringify({
+            alertType,
+            severity: "high",
+            confidence: 0.96,
+            evidenceId,
+          }),
+          promptTokens: 100,
+          completionTokens: 30,
+        });
+      },
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    return { request: JSON.parse(request), result };
+  };
+  test("keeps the current statement separate from historical risks and restores the prior speaker", async () => {
+    const { request, result } = await evaluate("1");
+    expect(request.CURRENT.text).toBe("We cannot deliver until June");
+    expect(request.history.map((row: { text: string }) => row.text)).toEqual([
+      "We promise delivery in May",
+    ]);
+    expect(result.response?.surfaceReason).toContain("delivery in May");
+    expect(result.response?.targetUserId).toBe("ada");
+    expect(result.promptTokens).toBe(100);
+  });
+  test("rejects current, noncanonical and unknown references for contradictions", async () => {
+    for (const id of ["0", "01", "1e0", "20", "-1", "utterance:s:0"]) {
+      expect((await evaluate(id)).result.response).toBeNull();
+    }
+  });
+  test("a prior utterance cannot authorize a policy warning", async () => {
+    expect(
+      (await evaluate("1", "policy_violation")).result.response
+    ).toBeNull();
+  });
+});
+
+test("repair references resolve only to canonical earlier utterance IDs", async () => {
+  for (const id of ["1", "01", "0", "2", "1e0", null]) {
+    const ctx = context();
+    ctx.utterance = "Sorry, I meant 8%.";
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      invoke: () =>
+        Promise.resolve({
+          text: JSON.stringify({
+            alertType: "none",
+            severity: "low",
+            confidence: 1,
+            evidenceId: null,
+            corrects: id,
+          }),
+          promptTokens: 1,
+          completionTokens: 1,
+        }),
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    expect(result.correctedUtteranceId).toBe(id === "1" ? "s:0" : undefined);
+  }
+});

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SttResult } from "../../../../stt/src/types";
+import type { SttResult } from "@larity/stt";
 import { getMetricsSnapshot, resetMetrics } from "../../analysis/metrics";
 import { UtteranceFinalizer } from "./finalizer";
 
@@ -67,6 +67,7 @@ describe("UtteranceFinalizer publish-path metrics", () => {
     );
 
     expect(published.length).toBe(1);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(topicDeltas).toEqual([
       {
         type: "utterance_topic",

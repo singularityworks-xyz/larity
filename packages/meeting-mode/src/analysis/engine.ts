@@ -3,8 +3,9 @@ import { createAlert } from "../alerts/types";
 import type { PreloadedContextPayload } from "../constraint/types";
 import { CostManager } from "../cost/manager";
 import {
-  GEMINI_TIER4_MODEL,
-  GENERALCOMPUTE_TIER2_MODEL,
+  EMBER_ENABLED,
+  LIVE_CLASSIFIER_MODEL,
+  LIVE_DECISION_MODEL,
   LIVE_PIPELINE_CONCURRENCY,
 } from "../env";
 import { createMeetingModeLogger } from "../logger";
@@ -28,8 +29,10 @@ import {
 } from "./evaluation-gates";
 import { evaluateLegacyReasoning } from "./legacy-reasoning";
 import { LiveCommitOrder } from "./live/commit-order";
-import type { LiveAnalyzer } from "./live/live-analyzer";
+import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
+import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
+import { LiveRevisions, replaces } from "./live/revisions";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
 import { SpeakerStateTracker } from "./speaker-state/tracker";
@@ -43,7 +46,6 @@ import {
   textMatchesTier1PricingPath,
 } from "./tiers/tier1/tier1";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
-import { Tier2SemanticCache } from "./tiers/tier2/tier2-cache";
 import { Tier3SearchEngine } from "./tiers/tier3/tier3";
 import type { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 import { buildAlertFromTier4Response } from "./tiers/tier4/tier4-alert";
@@ -91,7 +93,6 @@ export class MeetingPipelineEngine {
   >;
   private readonly tier4?: Tier4DeepReasoner;
   private readonly tier4Alerts?: Tier4AlertsPublisher;
-  private readonly tier2Cache: Tier2SemanticCache;
   private readonly costManager: CostManager;
   private readonly speakerStateTracker: SpeakerStateTracker;
   private readonly getTopics: NonNullable<
@@ -104,7 +105,6 @@ export class MeetingPipelineEngine {
     PipelineEngineDependencies["getKnownClientMembers"]
   >;
   private readonly onSpeakerIdentityGuessed?: PipelineEngineDependencies["onSpeakerIdentityGuessed"];
-  private readonly onUtteranceRetracted?: PipelineEngineDependencies["onUtteranceRetracted"];
   private readonly speculativeProcessor: SpeculativeProcessor;
   private readonly predictivePreloader: PredictivePreloader;
   private readonly onPipelineSessionClosed?: (sessionId: string) => void;
@@ -114,6 +114,7 @@ export class MeetingPipelineEngine {
   private readonly liveTier2Enricher?: PipelineEngineDependencies["liveTier2Enricher"];
   private readonly onLiveTier2Degraded?: PipelineEngineDependencies["onLiveTier2Degraded"];
   private readonly liveScheduler: LiveEvaluationScheduler;
+  private readonly revisions = new Map<string, LiveRevisions>();
   private readonly liveCommitOrder = new LiveCommitOrder();
   private readonly sessionControllers = new Map<string, AbortController>();
   private readonly hydrationTasks = new Map<string, Promise<void>>();
@@ -123,7 +124,9 @@ export class MeetingPipelineEngine {
     this.tier1 = deps.tier1 ?? new Tier1StructuralDetector();
     this.tier2 = deps.tier2 ?? new Tier2Classifier();
     this.tier3 = deps.tier3 ?? new Tier3SearchEngine();
-    this.liveAnalyzer = deps.liveAnalyzer;
+    this.liveAnalyzer = deps.offlineLegacyMode
+      ? undefined
+      : (deps.liveAnalyzer ?? new LiveDecisionAnalyzer());
     this.liveTier2Enricher = deps.liveTier2Enricher;
     this.onLiveTier2Degraded = deps.onLiveTier2Degraded;
     this.liveScheduler = new LiveEvaluationScheduler(
@@ -137,7 +140,6 @@ export class MeetingPipelineEngine {
       deps.getCurrentTopicLabel ?? (async () => undefined);
     this.tier4 = deps.tier4;
     this.tier4Alerts = deps.tier4Alerts;
-    this.tier2Cache = deps.tier2Cache ?? new Tier2SemanticCache();
     this.costManager = deps.costManager ?? new CostManager();
     this.speakerStateTracker =
       deps.speakerStateTracker ?? new SpeakerStateTracker();
@@ -145,7 +147,6 @@ export class MeetingPipelineEngine {
     this.getAgendaItems = deps.getAgendaItems ?? (() => []);
     this.getKnownClientMembers = deps.getKnownClientMembers ?? (async () => []);
     this.onSpeakerIdentityGuessed = deps.onSpeakerIdentityGuessed;
-    this.onUtteranceRetracted = deps.onUtteranceRetracted;
     this.speculativeProcessor =
       deps.speculativeProcessor ??
       new SpeculativeProcessor({
@@ -175,7 +176,7 @@ export class MeetingPipelineEngine {
     if (this.liveAnalyzer) {
       const enqueuePerf = PERF.now();
       const queuedAtMs = Date.now();
-      this.liveScheduler.enqueue(sessionId, async () => {
+      const accepted = this.liveScheduler.enqueue(sessionId, async () => {
         recordHistogram("pipeline.queue_wait_ms", PERF.now() - enqueuePerf);
         try {
           const result = await this.evaluateUtterance(utterance, {
@@ -189,6 +190,9 @@ export class MeetingPipelineEngine {
           );
         }
       });
+      if (!accepted) {
+        incrementCounter("pipeline.live_queue_overflow_total");
+      }
       return;
     }
     const enqueuePerf = PERF.now();
@@ -228,13 +232,6 @@ export class MeetingPipelineEngine {
     const decision = this.preFilter.evaluate(utterance);
     const preFilterMs = PERF.now() - preFilterStart;
 
-    if (decision.retractUtteranceId && this.onUtteranceRetracted) {
-      this.onUtteranceRetracted(
-        utterance.sessionId,
-        decision.retractUtteranceId
-      );
-    }
-
     return {
       ...decision,
       preFilterMs,
@@ -265,7 +262,6 @@ export class MeetingPipelineEngine {
       return {
         dropped: true,
         dropReason: preFilterResult.reason,
-        retractUtteranceId: preFilterResult.retractUtteranceId,
         runTier4: false,
         tier4Outcome: { invoked: false },
         speakerPriority,
@@ -456,7 +452,6 @@ export class MeetingPipelineEngine {
 
     return {
       dropped: false,
-      retractUtteranceId: preFilterResult.retractUtteranceId,
       tier1,
       tier2: tier2.classification,
       tier2StopDeepReasoning: tier2.shouldStopForDeepReasoning,
@@ -478,6 +473,25 @@ export class MeetingPipelineEngine {
         pipelineBudgetMs: totalMs,
       },
     };
+  }
+
+  async drain(sessionId: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.waitForIdle(sessionId),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            incrementCounter("pipeline.drain_timeout_total");
+            this.sessionControllers.get(sessionId)?.abort();
+            this.liveScheduler.closeSession(sessionId);
+            resolve();
+          }, 3000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async waitForIdle(sessionId: string): Promise<void> {
@@ -507,7 +521,6 @@ export class MeetingPipelineEngine {
       mode: "live",
       dropped: signal.aborted || preFilter.dropped,
       dropReason: signal.aborted ? "session_closed" : preFilter.reason,
-      retractUtteranceId: preFilter.retractUtteranceId,
       runTier4: false,
       tier4Outcome: { invoked: false },
       latencies: {
@@ -519,6 +532,8 @@ export class MeetingPipelineEngine {
       return emptyResult();
     }
 
+    const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
+    this.revisions.set(sessionId, revisions);
     // Capture history before inference; a slow request must not see later speech.
     const recentUtterances = this.finalizer
       .getRecentUtterancesChronological(sessionId, {
@@ -528,29 +543,32 @@ export class MeetingPipelineEngine {
       .filter(
         (u) =>
           u.utteranceId !== utterance.utteranceId &&
+          !revisions.superseded(u.utteranceId) &&
           u.timestamp <= utterance.timestamp
       )
       .map((u) => ({ ...u, speaker: { ...u.speaker } }));
     const commit = this.liveCommitOrder.begin(sessionId);
     try {
       const retrievalStart = PERF.now();
-      await Promise.all([
+      const [, , topicLabel] = await Promise.all([
         this.ensureSessionHydrated(sessionId),
-        this.ensureUtteranceEmbedding(utterance),
+        this.ensureUtteranceEmbedding(utterance, 150),
+        this.getCurrentTopicLabel(sessionId, utterance.topicId),
       ]);
       if (signal.aborted) {
         return emptyResult();
       }
       const payload = this.sessions.get(sessionId)?.contextPayload ?? null;
       const tier1 = this.tier1.detect(utterance);
-      const [tier3, topicLabel, sessionCost] = await Promise.all([
+      const [tier3, sessionCost] = await Promise.all([
         this.tier3.evaluate(
           utterance,
           payload,
           this.commitmentManager,
-          this.finalizer.getRecentEmbeddings(sessionId, 10)
+          recentUtterances
+            .flatMap((u) => (u.embedding ? [u.embedding] : []))
+            .slice(-10)
         ),
-        this.getCurrentTopicLabel(sessionId, utterance.topicId),
         this.costManager.getSessionCost(sessionId),
       ]);
       const retrievalMs = PERF.now() - retrievalStart;
@@ -597,55 +615,48 @@ export class MeetingPipelineEngine {
           .filter(
             (c) =>
               c.utteranceId !== utterance.utteranceId &&
+              !revisions.superseded(c.utteranceId) &&
               c.timestamp <= utterance.timestamp
           ),
         allConstraints: this.constraintManager.getAll(sessionId),
         speakerStates: this.speakerStateTracker.getSummaries(sessionId),
       });
-      const enrichment = this.startLiveEnrichment(
-        runAnalysis,
-        input,
-        sessionId,
-        signal
-      );
       const analysisStart = PERF.now();
-      const analysis =
+      const decision =
         runAnalysis && this.liveAnalyzer
-          ? await this.liveAnalyzer.analyze(context, input, signal)
+          ? this.liveAnalyzer.analyze(context, input, signal)
           : {
               classification: null,
               response: null,
               promptTokens: 0,
               completionTokens: 0,
             };
+      const enrichment = this.startLiveEnrichment(
+        runAnalysis,
+        input,
+        sessionId,
+        signal
+      );
+      const analysis = await decision;
       const analysisMs = PERF.now() - analysisStart;
       if (runAnalysis) {
         recordHistogram("pipeline.analysis_ms", analysisMs);
       }
-      if (analysis.promptTokens || analysis.completionTokens) {
-        incrementCounter(
-          "pipeline.tier4_gemini_input_tokens_total",
-          analysis.promptTokens
-        );
-        incrementCounter(
-          "pipeline.tier4_gemini_output_tokens_total",
-          analysis.completionTokens
-        );
-        this.costManager
-          .recordCost(
-            sessionId,
-            analysis.promptTokens,
-            analysis.completionTokens,
-            GEMINI_TIER4_MODEL
-          )
-          .catch((error) =>
-            log.warn({ err: error }, "Live analysis cost recording failed")
-          );
+      this.recordDecisionCost(sessionId, analysis);
+      if (signal.aborted) {
+        return emptyResult();
       }
+      await this.retractCorrection(
+        revisions,
+        utterance,
+        recentUtterances.at(-1),
+        analysis
+      );
       if (signal.aborted) {
         return emptyResult();
       }
       const surfaced = await this.publishLiveAlert(
+        revisions,
         utterance,
         analysis.response,
         queuedAtMs
@@ -671,7 +682,6 @@ export class MeetingPipelineEngine {
       return {
         mode: "live",
         dropped: false,
-        retractUtteranceId: preFilter.retractUtteranceId,
         runTier4: runAnalysis,
         sessionCost,
         tier1,
@@ -689,6 +699,29 @@ export class MeetingPipelineEngine {
       };
     } finally {
       commit.release();
+    }
+  }
+
+  private recordDecisionCost(sessionId: string, analysis: LiveAnalysis) {
+    if (analysis.promptTokens || analysis.completionTokens) {
+      incrementCounter(
+        "pipeline.tier4_gemini_input_tokens_total",
+        analysis.promptTokens
+      );
+      incrementCounter(
+        "pipeline.tier4_gemini_output_tokens_total",
+        analysis.completionTokens
+      );
+      this.costManager
+        .recordCost(
+          sessionId,
+          analysis.promptTokens,
+          analysis.completionTokens,
+          LIVE_DECISION_MODEL
+        )
+        .catch((error) =>
+          log.warn({ err: error }, "Live analysis cost recording failed")
+        );
     }
   }
 
@@ -750,7 +783,7 @@ export class MeetingPipelineEngine {
           sessionId,
           outcome.promptTokens ?? 0,
           outcome.completionTokens ?? 0,
-          GENERALCOMPUTE_TIER2_MODEL
+          LIVE_CLASSIFIER_MODEL
         )
         .catch((error) =>
           log.warn({ err: error }, "Enrichment cost recording failed")
@@ -759,7 +792,25 @@ export class MeetingPipelineEngine {
     });
   }
 
+  private async retractCorrection(
+    revisions: LiveRevisions,
+    utterance: Utterance,
+    prior: Utterance | undefined,
+    analysis: LiveAnalysis
+  ) {
+    if (
+      prior &&
+      this.tier4Alerts &&
+      analysis.correctedUtteranceId === prior.utteranceId &&
+      replaces(utterance, prior)
+    ) {
+      await revisions
+        .retract(this.tier4Alerts, prior)
+        .catch((error) => log.warn({ err: error }, "Live retraction failed"));
+    }
+  }
   private async publishLiveAlert(
+    revisions: LiveRevisions,
     utterance: Utterance,
     response: Tier4Response | null,
     queuedAtMs?: number
@@ -777,7 +828,11 @@ export class MeetingPipelineEngine {
       return false;
     }
     try {
-      await this.tier4Alerts.publish(utterance.sessionId, alert);
+      if (
+        !(await revisions.publish(this.tier4Alerts, utterance.sessionId, alert))
+      ) {
+        return false;
+      }
       if (queuedAtMs !== undefined) {
         recordHistogram(
           "pipeline.utterance_to_alert_ms",
@@ -800,7 +855,7 @@ export class MeetingPipelineEngine {
     await this.constraintManager.processUtterance(utterance).catch((error) => {
       log.warn({ err: error }, "Live constraint update failed");
     });
-    if (classification) {
+    if (classification && !signal.aborted) {
       await this.applyTier2SideEffects(utterance, classification, signal);
     }
     const speakerClassification = classification ?? fallback;
@@ -825,6 +880,9 @@ export class MeetingPipelineEngine {
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {
     if (this.liveAnalyzer) {
+      if (EMBER_ENABLED) {
+        await this.ensureSessionHydrated(partial.sessionId);
+      }
       return;
     }
     await this.ensureSessionHydrated(partial.sessionId);
@@ -926,10 +984,16 @@ export class MeetingPipelineEngine {
     this.sessionControllers.delete(sessionId);
     this.hydrationTasks.delete(sessionId);
     this.liveScheduler.closeSession(sessionId);
+    this.revisions.get(sessionId)?.close();
+    this.revisions.delete(sessionId);
     this.liveCommitOrder.closeSession(sessionId);
     this.preFilter.closeSession(sessionId);
+    this.costManager
+      .closeSession(sessionId)
+      .catch((err: unknown) =>
+        log.error({ err, sessionId }, "Usage cleanup failed")
+      );
     this.tier1.closeSession(sessionId);
-    this.tier2Cache.closeSession(sessionId);
     this.speakerStateTracker.closeSession(sessionId);
     this.evaluationChains.delete(sessionId);
     this.evaluationDepth.delete(sessionId);
@@ -949,7 +1013,6 @@ export class MeetingPipelineEngine {
     this.liveCommitOrder.closeAll();
     this.preFilter.closeAll();
     this.tier1.closeAll();
-    this.tier2Cache.closeAll();
     this.speakerStateTracker.closeAll();
     this.evaluationChains.clear();
     this.evaluationDepth.clear();
@@ -966,12 +1029,7 @@ export class MeetingPipelineEngine {
     if (signal?.aborted) {
       return;
     }
-    const { sessionId, text, embedding, topicId } = utterance;
-
-    if (embedding && embedding.length > 0) {
-      this.tier2Cache.set(sessionId, embedding, text, classification);
-    }
-
+    const { sessionId, embedding, topicId } = utterance;
     if (classification.topicDelta && topicId) {
       await this.finalizer.applyTier2TopicDelta(
         sessionId,
@@ -992,30 +1050,7 @@ export class MeetingPipelineEngine {
     shouldStopForDeepReasoning: boolean;
     tier2CacheHit?: boolean;
   }> {
-    const { embedding, sessionId, text } = utterance;
-
-    if (embedding && embedding.length > 0) {
-      const cached = this.tier2Cache.get(sessionId, embedding, text);
-      if (cached) {
-        log.info(
-          { sessionId, utteranceId: utterance.utteranceId },
-          "Tier2 cache hit — skipping LLM invocation"
-        );
-        if (cached.topicDelta && utterance.topicId) {
-          await this.finalizer.applyTier2TopicDelta(
-            sessionId,
-            utterance.topicId,
-            cached.topicDelta
-          );
-        }
-        return {
-          classification: cached,
-          shouldStopForDeepReasoning: false,
-          tier2CacheHit: true,
-        };
-      }
-    }
-
+    const { sessionId, text } = utterance;
     const recentSameSpeaker = this.finalizer.getRecentSameSpeakerText(
       sessionId,
       utterance.speaker.speakerId,
@@ -1051,7 +1086,7 @@ export class MeetingPipelineEngine {
           sessionId,
           tier2.promptTokens || 0,
           tier2.completionTokens || 0,
-          GENERALCOMPUTE_TIER2_MODEL
+          LIVE_CLASSIFIER_MODEL
         )
         .catch((err) =>
           log.warn(
@@ -1098,14 +1133,6 @@ export class MeetingPipelineEngine {
       return;
     }
 
-    if (!embedding || embedding.length === 0) {
-      log.debug(
-        { utteranceId: utterance.utteranceId },
-        "Skipping commitment write: no embedding available"
-      );
-      return;
-    }
-
     const type =
       tier2.classification.commitmentType ??
       (tier2.classification.intent === "decision" ? "scope" : "general");
@@ -1119,7 +1146,7 @@ export class MeetingPipelineEngine {
         type,
         timestamp: utterance.timestamp,
         utteranceId: utterance.utteranceId,
-        embedding,
+        embedding: embedding ?? [],
         extractedData: {
           deadline: tier2.classification.extractedData.deadline,
           quantity: tier2.classification.extractedData.quantity,
@@ -1212,7 +1239,10 @@ export class MeetingPipelineEngine {
     }
   }
 
-  private async ensureUtteranceEmbedding(utterance: Utterance): Promise<void> {
+  private async ensureUtteranceEmbedding(
+    utterance: Utterance,
+    budgetMs?: number
+  ): Promise<void> {
     if (utterance.embedding && utterance.embedding.length > 0) {
       return;
     }
@@ -1220,14 +1250,26 @@ export class MeetingPipelineEngine {
       return;
     }
 
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const resolved = await utterance.embeddingPromise;
+      const resolved = budgetMs
+        ? await Promise.race([
+            utterance.embeddingPromise,
+            new Promise<undefined>((resolve) => {
+              timer = setTimeout(() => {
+                incrementCounter("pipeline.embedding_deadline_total");
+                resolve(undefined);
+              }, budgetMs);
+            }),
+          ])
+        : await utterance.embeddingPromise;
       if (resolved && resolved.length > 0) {
         utterance.embedding = resolved;
       }
     } catch {
       /* tiers tolerate missing embeddings */
     } finally {
+      clearTimeout(timer);
       utterance.embeddingPromise = undefined;
     }
   }

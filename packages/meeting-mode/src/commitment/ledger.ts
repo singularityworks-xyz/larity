@@ -38,7 +38,7 @@ const allowedStatusTransitions: Record<
 };
 
 interface SnapshotCommitment extends Omit<Commitment, "embedding"> {
-  embeddingBase64: string;
+  embeddingBase64: string | null;
 }
 
 interface LedgerSnapshot {
@@ -289,6 +289,10 @@ export class CommitmentLedger {
   }
 
   private addToInMemoryIndex(commitment: Commitment): void {
+    if (!commitment.embedding.length) {
+      this.commitments.set(commitment.id, commitment);
+      return;
+    }
     const vectorId = this.nextVectorId;
     this.nextVectorId += 1;
 
@@ -335,7 +339,9 @@ export class CommitmentLedger {
       savedAt: this.now(),
       commitments: this.getAll().map((commitment) => ({
         ...stripEmbedding(commitment),
-        embeddingBase64: packEmbeddingToBase64(commitment.embedding),
+        embeddingBase64: commitment.embedding.length
+          ? packEmbeddingToBase64(commitment.embedding)
+          : null,
       })),
     };
 
@@ -452,7 +458,10 @@ function deserializeSnapshotCommitment(serialized: unknown): Commitment {
     status: (candidate.status ?? "tentative") as Commitment["status"],
     timestamp: candidate.timestamp ?? 0,
     utteranceId: candidate.utteranceId ?? "",
-    embedding: unpackEmbeddingFromBase64(candidate.embeddingBase64),
+    embedding:
+      candidate.embeddingBase64 === null
+        ? []
+        : unpackEmbeddingFromBase64(candidate.embeddingBase64),
     relatedCommitments: candidate.relatedCommitments ?? [],
     extractedData: candidate.extractedData,
     contradicts: candidate.contradicts,
