@@ -6,7 +6,7 @@ import { claimSpans } from "./claims";
 import { MAX_LIVE_RISKS } from "./risk-batch";
 
 const log = createMeetingModeLogger("alert-recovery");
-const MAX_PENDING = 128;
+export const MAX_PENDING = 128;
 export const LAST_ATTEMPT = 3;
 
 export interface DeferredTurn {

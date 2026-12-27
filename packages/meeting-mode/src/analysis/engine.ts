@@ -163,43 +163,54 @@ export class MeetingPipelineEngine extends PipelineRuntime {
   }
 
   async drain(sessionId: string) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        this.waitForIdle(sessionId),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(() => {
-            incrementCounter("pipeline.drain_timeout_total");
-            this.sessionControllers.get(sessionId)?.abort();
-            this.liveScheduler.closeSession(sessionId);
-            this.enrichment.scheduler.closeSession(sessionId);
-            this.recoveries.get(sessionId)?.close();
-            this.recoveries.delete(sessionId);
-            resolve();
-          }, 3000);
-        }),
-      ]);
-      const state = this.sessions.get(sessionId);
-      if (
-        state?.lastClassified &&
-        !this.sessionControllers.get(sessionId)?.signal.aborted
-      ) {
-        const utterance = state.lastClassified;
-        state.lastClassified = undefined;
-        await this.delivery.publishSpeakerAlerts(utterance, true, {
-          signal: this.sessionControllers.get(sessionId)?.signal,
-          saveSignal: this.recoveries.get(sessionId)?.saveSignal,
-        });
+    const controller = this.getSessionController(sessionId);
+    const { signal } = controller;
+    if (signal.aborted) {
+      return;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const stopped = () => resolve();
+    signal.addEventListener("abort", stopped, { once: true });
+    const timer = setTimeout(() => {
+      if (this.sessionControllers.get(sessionId) !== controller) {
+        return;
       }
+      incrementCounter("pipeline.drain_timeout_total");
+      controller.abort();
+      this.liveScheduler.closeSession(sessionId);
+      this.enrichment.scheduler.closeSession(sessionId);
+      this.recoveries.get(sessionId)?.close();
+      this.recoveries.delete(sessionId);
+    }, 3000);
+    try {
+      await Promise.race([this.finishSignals(sessionId, signal), promise]);
     } finally {
       clearTimeout(timer);
+      signal.removeEventListener("abort", stopped);
     }
   }
 
+  private async finishSignals(sessionId: string, signal: AbortSignal) {
+    const signals = this.recoveries.get(sessionId)?.signals;
+    await this.waitForIdle(sessionId);
+    const state = this.sessions.get(sessionId);
+    if (state?.lastClassified && !signal.aborted) {
+      const utterance = state.lastClassified;
+      state.lastClassified = undefined;
+      await this.delivery.publishSpeakerAlerts(utterance, true, {
+        signal,
+        signals,
+      });
+    }
+    await signals?.flush();
+    signals?.report();
+  }
+
   async waitForIdle(sessionId: string): Promise<void> {
+    const recovery = this.recoveries.get(sessionId);
     await this.liveScheduler.waitForIdle(sessionId);
     await this.enrichment.scheduler.waitForIdle(sessionId);
-    await this.recoveries.get(sessionId)?.idle();
+    await recovery?.idle();
   }
 
   private captureHistory(utterance: Utterance) {
@@ -752,7 +763,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     }
     return this.delivery.publishSpeakerAlerts(utterance, false, {
       signal,
-      saveSignal: this.recoveries.get(utterance.sessionId)?.saveSignal,
+      signals: this.recoveries.get(utterance.sessionId)?.signals,
     });
   }
 

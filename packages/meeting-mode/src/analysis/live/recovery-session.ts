@@ -26,6 +26,7 @@ import {
   type RecoveryBatch,
 } from "./recovery";
 import type { LiveRevisions } from "./revisions";
+import { SignalJournal } from "./signal-journal";
 
 const log = createMeetingModeLogger("recovery-session");
 interface Options {
@@ -90,12 +91,16 @@ export class RecoverySession {
   private restored?: Promise<void>;
   readonly history: Utterance[] = [];
 
-  get saveSignal() {
-    return this.options.store.saveSignal;
-  }
+  readonly signals?: SignalJournal;
 
   constructor(options: Options) {
     this.options = options;
+    if (options.store.saveSignal) {
+      this.signals = new SignalJournal(
+        options.store.saveSignal,
+        options.signal
+      );
+    }
     this.lane = new LiveRecovery({
       sessionId: options.sessionId,
       delayMs: options.delayMs,
@@ -489,8 +494,10 @@ export class RecoverySession {
       await Promise.all(this.writes);
     }
     await this.lane.idle();
+    await this.signals?.flush();
   }
   close() {
+    this.signals?.report();
     this.lane.close();
     this.live.clear();
     this.findings.clear();

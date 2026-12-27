@@ -13,10 +13,11 @@ import type { SpeakerStateTracker } from "../speaker-state/tracker";
 import type { SpeakerStateAlert } from "../speaker-state/types";
 import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
 import type { Tier4Response } from "../types";
-import type { AnalysisStore, SpeakerSignal } from "./checkpoints";
+import type { SpeakerSignal } from "./checkpoints";
 import type { ClaimReference } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
 import { type LiveRevisions, replaces } from "./revisions";
+import { retryOnce, type SignalJournal } from "./signal-journal";
 
 const log = createMeetingModeLogger("alert-delivery");
 
@@ -28,19 +29,8 @@ interface DeliveryOptions {
 }
 
 interface SpeakerDelivery {
-  saveSignal?: AnalysisStore["saveSignal"];
   signal?: AbortSignal;
-}
-
-async function withRetry<T>(send: () => Promise<T>, signal?: AbortSignal) {
-  try {
-    return await send();
-  } catch (error) {
-    if (signal?.aborted) {
-      throw error;
-    }
-    return await send();
-  }
+  signals?: SignalJournal;
 }
 
 interface Correction {
@@ -172,7 +162,7 @@ export class AlertDelivery {
   async publishSpeakerAlerts(
     utterance: Utterance,
     isMeetingEnd = false,
-    { signal, saveSignal }: SpeakerDelivery = {}
+    { signal, signals }: SpeakerDelivery = {}
   ): Promise<number> {
     if (signal?.aborted) {
       return 0;
@@ -207,31 +197,24 @@ export class AlertDelivery {
           };
           // A speaker notice may be produced after the paid decision has
           // settled. Record it independently before the first publish.
-          if (
-            saveSignal &&
-            !(await withRetry(
-              () => saveSignal(utterance, alert.id, notice),
-              signal
-            ))
-          ) {
+          if (signals && !(await signals.save(utterance, alert.id, notice))) {
             incrementCounter("pipeline.speaker_signal_fenced_total");
             return;
           }
           if (signal?.aborted) {
             return;
           }
-          await withRetry(
+          await retryOnce(
             () => publisher.publish(utterance.sessionId, alert),
             signal
           );
           published += 1;
           if (
-            saveSignal &&
-            !(await withRetry(
-              () =>
-                saveSignal(utterance, alert.id, { ...notice, delivered: true }),
-              signal
-            ))
+            signals &&
+            !(await signals.save(utterance, alert.id, {
+              ...notice,
+              delivered: true,
+            }))
           ) {
             incrementCounter("pipeline.speaker_signal_fenced_total");
           }

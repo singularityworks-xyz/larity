@@ -70,11 +70,12 @@ export interface StoredAnalysis {
   checkpoint: Checkpoint;
   utterance: Utterance;
 }
+export type SignalSource = Pick<Utterance, "sessionId" | "utteranceId">;
 export interface AnalysisStore {
   load: (pendingOnly?: boolean) => Promise<StoredAnalysis[]>;
   save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
   saveSignal?: (
-    turn: Utterance,
+    turn: SignalSource,
     id: string,
     signal: SpeakerSignal
   ) => Promise<boolean>;
