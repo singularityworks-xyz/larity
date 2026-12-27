@@ -652,6 +652,7 @@ model CanonicalTurn {
   lengthSamples Int
   speaker       Json
   text          String
+  analysis      Json?
   evidence      TurnEvidence[]
 
   @@id([meetingId, turnId, revision])

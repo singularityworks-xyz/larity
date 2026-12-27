@@ -3,10 +3,12 @@ import { prisma } from "@larity/db";
 import {
   claimMeeting,
   drainMeeting,
+  readTurnAnalysis,
   recordingCheckpoint,
   recordSegment,
   recordTurn,
   renewMeeting,
+  saveTurnAnalysis,
   sealMeeting,
 } from "@larity/db/meeting-runtime";
 
@@ -47,7 +49,27 @@ try {
     text: "कल तक",
     speaker: { kind: "unknown" },
   };
-  await Promise.all([recordTurn(first, turn), recordTurn(first, turn)]);
+  await Promise.all([
+    recordTurn(first, turn, true),
+    recordTurn(first, turn, true),
+  ]);
+  const read = (lease) => readTurnAnalysis(lease, sessionId);
+  const [created] = await read(first);
+  deepStrictEqual(created.analysis, {
+    version: 1,
+    state: "pending",
+    attempt: 0,
+  });
+  const delayed = { state: "deferred", attempt: 1, reason: "overflow" };
+  const write = (lease, checkpoint, id = sessionId) =>
+    saveTurnAnalysis(lease, id, turn.turnId, checkpoint);
+  strictEqual(await write(first, delayed), true);
+  strictEqual(await write(first, delayed), true);
+  strictEqual(await write(first, { ...delayed, reason: "conflict" }), false);
+  strictEqual(await write(first, { ...delayed, attempt: 2 }, "other"), false);
+  await rejects(readTurnAnalysis(first, "other"), /lease lost/);
+  await recordTurn(first, turn, true);
+  deepStrictEqual((await read(first))[0].analysis, { ...delayed, version: 1 });
   await rejects(
     recordTurn(first, { ...turn, text: "conflict" }),
     /Conflicting/
@@ -76,6 +98,22 @@ try {
   strictEqual(await renewMeeting(first), false);
   const second = await claimMeeting(scope, "replacement");
   strictEqual(second.generation, 2);
+  strictEqual(await write(first, { state: "complete", attempt: 2 }), false);
+  await rejects(read(first), /lease lost/);
+  const restored = await read(second);
+  strictEqual(restored.length, 1);
+  strictEqual(restored[0].analysis.state, "deferred");
+  strictEqual(restored[0].analysis.attempt, 1);
+  strictEqual(restored[0].text, turn.text);
+  strictEqual(
+    (await readTurnAnalysis(second, sessionId, turn.turnId)).length,
+    0
+  );
+  const done = { state: "recovered", attempt: 2 };
+  strictEqual(await write(second, done), true);
+  strictEqual(await write(second, delayed), false);
+  strictEqual(await write(second, { ...delayed, attempt: 3 }), false);
+  deepStrictEqual((await read(second))[0].analysis, { ...done, version: 1 });
   await rejects(recordTurn(first, { ...turn, revision: 3 }), /lease lost/);
   strictEqual(await drainMeeting(first), false);
   strictEqual(await drainMeeting(second), true);

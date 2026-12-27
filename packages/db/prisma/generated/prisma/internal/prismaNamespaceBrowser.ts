@@ -444,7 +444,8 @@ export const CanonicalTurnScalarFieldEnum = {
   offsetSamples: 'offsetSamples',
   lengthSamples: 'lengthSamples',
   speaker: 'speaker',
-  text: 'text'
+  text: 'text',
+  analysis: 'analysis'
 } as const
 
 export type CanonicalTurnScalarFieldEnum = (typeof CanonicalTurnScalarFieldEnum)[keyof typeof CanonicalTurnScalarFieldEnum]

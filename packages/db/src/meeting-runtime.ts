@@ -324,7 +324,11 @@ interface TranscriptRevision {
 }
 
 // Serialize with takeover and seal. A retried revision must match every field.
-export function recordTurn(lease: Lease, turn: TranscriptRevision) {
+export function recordTurn(
+  lease: Lease,
+  turn: TranscriptRevision,
+  trackAnalysis = false
+) {
   const { sessionId, ...values } = turn;
   const data = {
     ...values,
@@ -356,7 +360,80 @@ export function recordTurn(lease: Lease, turn: TranscriptRevision) {
     if (values.revision !== (latest?.revision ?? 0) + 1) {
       throw new Error("Transcript revision gap");
     }
-    await tx.canonicalTurn.create({ data });
+    const analysis =
+      trackAnalysis && turn.revision === 1
+        ? { version: 1, state: "pending", attempt: 0 }
+        : undefined;
+    await tx.canonicalTurn.create({ data: { ...data, analysis } });
+  });
+}
+
+export interface TurnCheckpoint {
+  attempt: number;
+  outcome?: Prisma.InputJsonObject;
+  reason?: string;
+  state: "deferred" | "filtered" | "complete" | "recovered" | "unresolved";
+}
+
+// Serialize with owner handoff and seal. The original speech owns the job,
+// even if diarization later appends a corrected speaker revision.
+export async function saveTurnAnalysis(
+  lease: Lease,
+  sessionId: string,
+  turnId: string,
+  checkpoint: TurnCheckpoint
+): Promise<boolean> {
+  if (!Number.isSafeInteger(checkpoint.attempt) || checkpoint.attempt < 1) {
+    throw new Error("Invalid analysis attempt");
+  }
+  const snapshot = JSON.stringify({ ...checkpoint, version: 1 });
+  const changed = await prisma.$executeRaw`WITH current_owner AS (
+    SELECT r."meetingId" FROM meeting_runtimes r WHERE ${owned(lease)}
+      AND r."sessionId"=${sessionId} AND r.state IN ('LIVE','DRAINING') FOR SHARE
+  )
+  UPDATE canonical_turns t SET analysis=${snapshot}::jsonb
+  FROM current_owner r WHERE t."meetingId"=r."meetingId"
+    AND t."turnId"=${turnId} AND t.revision=1
+    AND (t.analysis=${snapshot}::jsonb OR (
+      t.analysis->>'state' IN ('pending','deferred')
+      AND (t.analysis->>'attempt')::integer < ${checkpoint.attempt}
+    ))`;
+  return changed === 1;
+}
+
+export function readTurnAnalysis(
+  lease: Lease,
+  sessionId: string,
+  after?: string
+) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<
+      Array<{ meetingId: string }>
+    >`SELECT r."meetingId"
+      FROM meeting_runtimes r WHERE ${owned(lease)}
+      AND r."sessionId"=${sessionId} AND r.state IN ('LIVE','DRAINING') FOR SHARE`;
+    if (!locked.length) {
+      throw new Error("Analysis lease lost");
+    }
+    return tx.canonicalTurn.findMany({
+      where: {
+        meetingId: lease.meetingId,
+        revision: 1,
+        analysis: { not: Prisma.DbNull },
+        turnId: after === undefined ? undefined : { gt: after },
+      },
+      orderBy: { turnId: "asc" },
+      take: 128,
+      select: {
+        turnId: true,
+        channel: true,
+        offsetSamples: true,
+        lengthSamples: true,
+        text: true,
+        speaker: true,
+        analysis: true,
+      },
+    });
   });
 }
 
