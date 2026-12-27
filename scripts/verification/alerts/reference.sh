@@ -30,4 +30,8 @@ sed -i '
 /return this.tier2.classify(input, sessionId).then((outcome) => {/a\      incrementCounter("pipeline.live_classifier_requests_total"); if (outcome.isFallback) incrementCounter("pipeline.live_classifier_degraded_total"); incrementCounter("pipeline.live_classifier_input_tokens_total",outcome.promptTokens ?? 0); incrementCounter("pipeline.live_classifier_output_tokens_total",outcome.completionTokens ?? 0);
 ' "$tmp/packages/meeting-mode/src/analysis/engine.ts"
 export LIVE_ALERT_MODE=baseline DEEPGRAM_STREAM_LANGUAGE=multi REPLAY_REFERENCE="$ref"
-timeout -k 10 205 bun "$tmp/scripts/verification/alerts/speech-live.js" "$1"
+if [[ ${2:-} == --meeting ]]; then
+  timeout -k 10 3680 bun "$tmp/scripts/verification/alerts/speech-live.js" "$1" --meeting "${3:?Pass approved SHA-256}"
+else
+  timeout -k 10 205 bun "$tmp/scripts/verification/alerts/speech-live.js" "$1"
+fi
