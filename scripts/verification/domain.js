@@ -13,7 +13,7 @@ import {
 } from "@larity/db/meeting-runtime";
 
 import { analysisStore } from "../../packages/meeting-mode/src/analysis/live/checkpoints";
-import { verifyHistoryProbe } from "./alerts/memory";
+import { verifyHistoryProbe, verifyLiveContext } from "./alerts/memory";
 import { verifyReview } from "./alerts/review";
 import { verifySealed } from "./alerts/sealed";
 
@@ -45,6 +45,7 @@ try {
   strictEqual(await renewMeeting(first), true);
   const sessionId = crypto.randomUUID();
   await prisma.meetingRuntime.update({ where, data: { sessionId } });
+  await verifyLiveContext({ ...scope, sessionId, clientId: client.id });
   const turn = {
     sessionId,
     turnId: "t",

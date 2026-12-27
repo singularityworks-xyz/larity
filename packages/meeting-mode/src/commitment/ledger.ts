@@ -275,6 +275,7 @@ export class CommitmentLedger {
     const snapshot = parsed as Partial<LedgerSnapshot>;
 
     if (
+      snapshot?.version !== SNAPSHOT_VERSION ||
       snapshot.sessionId !== this.sessionId ||
       !Array.isArray(snapshot.commitments)
     ) {

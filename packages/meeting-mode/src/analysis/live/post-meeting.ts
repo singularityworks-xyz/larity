@@ -5,7 +5,7 @@ import {
 } from "@larity/db/meeting-runtime";
 import { getRedisClient } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
-import { z } from "zod";
+import { parseMeetingContext } from "../../constraint/context";
 import type { PreloadedContextPayload } from "../../constraint/types";
 import { createMeetingModeLogger } from "../../logger";
 import { type StoredAnalysis, storedAnalysis } from "./checkpoints";
@@ -14,50 +14,15 @@ import { LiveDecisionAnalyzer } from "./live-decision";
 import { needsReview, settleAnalysis } from "./sealed";
 
 const log = createMeetingModeLogger("post-meeting-review");
-const point = z.object({
-  id: z.string(),
-  content: z.string(),
-  createdAt: z.number(),
-});
-const strings = z.array(z.string());
-const originalContext = z.object({
-  version: z.literal(1),
-  loadedAt: z.number(),
-  sessionId: z.string(),
-  meetingId: z.string(),
-  orgId: z.string(),
-  clientId: z.string(),
-  openDecisions: z.array(point.extend({ title: z.string(), tags: strings })),
-  knownConstraints: z.array(point),
-  priorCommitments: z.array(point),
-  clientNameList: strings,
-  calendarAgendaItems: strings,
-  keywordBlocklists: strings,
-  activePolicyGuardrails: z.array(
-    z.object({
-      id: z.string(),
-      clientId: z.string().nullable(),
-      description: z.string(),
-      name: z.string(),
-      ruleType: z.string(),
-      severity: z.string(),
-      keywords: strings,
-      pattern: z.string().nullable(),
-      isActive: z.boolean().optional(),
-    })
-  ),
-});
-
 async function contextForReview(
-  sessionId: string
+  scope: SummaryScope
 ): Promise<PreloadedContextPayload | null> {
+  const { sessionId } = scope;
   try {
     const text = await getRedisClient()?.get(
       redisKeys.meetingContext(sessionId)
     );
-    return text
-      ? (originalContext.safeParse(JSON.parse(text)).data ?? null)
-      : null;
+    return text ? parseMeetingContext(text, scope) : null;
   } catch {
     log.warn({ sessionId }, "Original meeting context unavailable for review");
     return null;
@@ -91,7 +56,7 @@ export async function settleSealedMeeting(
   }
   const payload =
     options.payload === undefined && attempts.size > 0
-      ? await contextForReview(scope.sessionId)
+      ? await contextForReview(scope)
       : (options.payload ?? null);
   let analyzer = options.analyzer;
   const result = await settleAnalysis({

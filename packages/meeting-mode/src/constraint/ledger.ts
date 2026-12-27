@@ -165,7 +165,11 @@ export class ConstraintLedger {
     }
 
     const snapshot = parsed as Partial<ConstraintLedgerSnapshot>;
-    if (!Array.isArray(snapshot.constraints)) {
+    if (
+      snapshot?.version !== SNAPSHOT_VERSION ||
+      snapshot.sessionId !== this.sessionId ||
+      !Array.isArray(snapshot.constraints)
+    ) {
       return { loaded: 0, skipped: 0 };
     }
 

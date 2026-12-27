@@ -1,7 +1,6 @@
 import { prisma } from "@larity/db/client";
 import { type Lease, recordTurn } from "@larity/db/meeting-runtime";
 import { getRedisClient, publishSystemEvent } from "@larity/db/redis";
-import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
 import { AlertPublisher } from "./alerts/publisher";
 import type { Alert } from "./alerts/types";
@@ -19,8 +18,8 @@ import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
 import { requestClefTier2 } from "./analysis/tiers/tier2/clef";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
 import { CommitmentManager } from "./commitment/manager";
+import { loadMeetingContext } from "./constraint/context";
 import { ConstraintManager } from "./constraint/manager";
-import type { PreloadedContextPayload } from "./constraint/types";
 import { CostManager, hasPricingForModel } from "./cost/manager";
 import {
   CLEF_TIER2_MODEL,
@@ -237,30 +236,19 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
       alertPublisherCache.delete(sessionId);
     },
     getContextPayload: async (sessionId) => {
-      const payload = await redisClient.get(
-        redisKeys.meetingContext(sessionId)
-      );
-      if (!payload) {
-        return null;
+      const payload = await loadMeetingContext(redisClient, sessionId);
+      if (!payload && LIVE_ALERT_MODE === "grouped") {
+        throw new Error("Live policy context unavailable");
       }
-
-      try {
-        return JSON.parse(payload) as PreloadedContextPayload;
-      } catch {
-        rootLogger.warn({ sessionId }, "Invalid meeting context payload");
-        return null;
-      }
+      return payload;
     },
     getTopics: (sessionId) => finalizer?.getTopics(sessionId) ?? [],
     getCurrentTopicLabel: async (sessionId, topicId) =>
       finalizer?.getTopicLabel(sessionId, topicId),
     getKnownClientMembers: async (sessionId) => {
       try {
-        const sessionKey = redisKeys.meetingSession(sessionId);
-        const meetingId =
-          (await redisClient.hget(sessionKey, "meetingId")) || sessionId;
-        const meeting = await prisma.meeting.findUnique({
-          where: { id: meetingId },
+        const meeting = await prisma.meeting.findFirst({
+          where: { runtime: { sessionId } },
           select: {
             client: {
               select: { members: { select: { id: true, name: true } } },
