@@ -514,11 +514,14 @@ export class DeepgramConnection {
     start: number,
     duration: number
   ) {
-    const partialText = this.transcript.partialText(transcript);
+    const diarizationIndex = this.computeDiarizationIndex(alternative);
+    const partialText = this.transcript.partialText(
+      transcript,
+      diarizationIndex
+    );
     if (this.cue?.partial(partialText, start + duration)) {
       this.requestFinal();
     }
-    const diarizationIndex = this.computeDiarizationIndex(alternative);
     const range = this.samples.range(start, duration);
     const anchorBaseMs = this.captureAnchor();
 

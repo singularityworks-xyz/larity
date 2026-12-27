@@ -31,9 +31,16 @@ export function endpointWindow(text: string, words: number) {
   return promiseFragment.test(raw) ? 1650 : 650;
 }
 
+// All unassigned system voices share one fallback. Unlike an authenticated
+// host microphone, it cannot establish continuity across provider endpoints.
+export function unassignedRemote(turn: Utterance) {
+  return turn.speaker.diarizationIndices.includes(1999);
+}
+
 export function continuesPending(turn: Utterance, result: SttResult) {
   if (
     turn.channel !== result.channel ||
+    unassignedRemote(turn) ||
     result.diarizationIndex < 0 ||
     !turn.speaker.diarizationIndices.includes(result.diarizationIndex)
   ) {

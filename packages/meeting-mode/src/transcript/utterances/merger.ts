@@ -2,6 +2,7 @@ const syntheticPeriod = /([,;:])\.$/u;
 
 import { startsSpeakerStatement } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
+import { unassignedRemote } from "./endpoint";
 import type { Utterance } from "./types";
 
 export class UtteranceMerger {
@@ -44,7 +45,12 @@ export class UtteranceMerger {
   }
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
-    if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
+    if (
+      prev.channel !== next.channel ||
+      next.startOffset < prev.startOffset ||
+      unassignedRemote(prev) ||
+      unassignedRemote(next)
+    ) {
       return false;
     }
     // Preserve the point where a name was asserted or disputed, even

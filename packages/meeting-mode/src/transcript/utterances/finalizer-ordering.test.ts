@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SttResult } from "@larity/stt";
 import { getMetricsSnapshot, resetMetrics } from "../../analysis/metrics";
+import { SpeakerIdentifier } from "../speakers/identifier";
 import { continuesPending, endpointWindow } from "./endpoint";
 import { UtteranceFinalizer } from "./finalizer";
 import { createUnidentifiedSpeaker } from "./types";
@@ -249,3 +250,69 @@ test("a repair without its value can continue only on the same voice and channel
   expect(endpointWindow("Sorry, I meant 8%.", 4)).toBe(0);
   expect(endpointWindow("I'm sorry.", 2)).toBe(0);
 });
+
+test("an unassigned system voice cannot extend another unknown speaker's repair window", () => {
+  const pending = {
+    channel: 1,
+    sessionId: "test-session",
+    confidenceScore: 1,
+    duration: 1,
+    mergedCount: 1,
+    speaker: createUnidentifiedSpeaker(1999),
+    startOffset: 0,
+    text: "Offer 25% off.",
+    timestamp: 1000,
+    utteranceId: "a",
+    wordCount: 3,
+  };
+  const other = {
+    ...makeFinal(1999, "Sorry, I meant", 2100),
+    channel: 1,
+    isFinal: false,
+    start: 1.1,
+  };
+  expect(continuesPending(pending, other)).toBe(false);
+});
+
+for (const { first, second, channel, merge } of [
+  { first: 1999, second: 1999, channel: 1, merge: false },
+  { first: 1000, second: 1001, channel: 1, merge: false },
+  { first: 1000, second: 1000, channel: 1, merge: true },
+  { first: 999, second: 999, channel: 0, merge: true },
+]) {
+  test(`correction following a held amount on voices ${first} and ${second} stays in ${merge ? "one turn" : "two turns"}`, async () => {
+    const texts: string[] = [];
+    const f = new UtteranceFinalizer(
+      { hset: async () => 0, publish: async () => 1 },
+      {
+        adaptive: true,
+        dependencies: {
+          ...finalizerDependencies,
+          embedder: { embed: async () => [1] },
+        },
+      }
+    );
+    const id = new SpeakerIdentifier("test-session");
+    id.registerTeamMember("owner", "Host", "host");
+    f.registerSpeakerIdentifier("test-session", id);
+    f.onUtterancePublished((turn) => {
+      texts.push(turn.text);
+      return Promise.resolve();
+    });
+    const now = Date.now() - 5000;
+    const offer = "Offer 25% off.";
+    const correction = "Sorry, I meant 5%.";
+    await f.process({ ...makeFinal(first, offer, now), channel });
+    await f.process({
+      ...makeFinal(second, correction, now + 1100),
+      channel,
+      start: 1.1,
+    });
+    const beforeClose = [...texts];
+    await f.closeSession("test-session");
+    expect(beforeClose).toEqual(merge ? [] : [offer]);
+    expect(texts).toEqual(
+      merge ? [`${offer} ${correction}`] : [offer, correction]
+    );
+  });
+}

@@ -35,7 +35,12 @@ export class TranscriptAccumulator {
     return this.text;
   }
 
-  partialText(text: string): string {
+  partialText(text: string, index: number): string {
+    // An interim can belong to the next voice. Leave the previous final
+    // buffered until a confirmed speaker boundary or endpoint arrives.
+    if (this.changesSpeaker(index)) {
+      return text;
+    }
     return this.text && !text.startsWith(this.text)
       ? `${this.text} ${text}`
       : text;

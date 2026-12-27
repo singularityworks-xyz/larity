@@ -110,6 +110,53 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
 
   afterEach(() => unsubscribe());
 
+  test("a buffered correction stays with its speaker across another person's interim speech", async () => {
+    const conn = new DeepgramConnection("test-session", 1);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    const say = (
+      speaker: number,
+      transcript: string,
+      start: number,
+      final: boolean,
+      endpoint: boolean
+    ) =>
+      socket.emit("message", {
+        ...finalResult(start, 0.25),
+        is_final: final,
+        speech_final: endpoint,
+        channel: {
+          alternatives: [
+            {
+              transcript,
+              words: [{ speaker, word: transcript, start, end: start + 0.25 }],
+            },
+          ],
+        },
+      });
+
+    say(0, "Offer 25% off.", 0, true, true);
+    say(1, "Sorry.", 0.25, true, false);
+    say(1, "I meant", 0.5, false, false);
+    say(0, "Okay", 0.5, false, false);
+    say(0, "Okay.", 0.5, true, true);
+    await tick(5);
+    expect(
+      published.map(({ result }) => [
+        result.diarizationIndex,
+        result.isFinal,
+        result.transcript,
+      ])
+    ).toEqual([
+      [1000, true, "Offer 25% off."],
+      [1001, false, "Sorry. I meant"],
+      [1000, false, "Okay"],
+      [1001, true, "Sorry."],
+      [1000, true, "Okay."],
+    ]);
+  });
   test("empty endpoint delivers previously finalized speech exactly once", async () => {
     const conn = new DeepgramConnection("test-session", 0);
     const pending = conn.sendAudio(Buffer.alloc(1024));
