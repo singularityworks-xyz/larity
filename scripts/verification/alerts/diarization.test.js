@@ -6,6 +6,7 @@ import {
   scoreNamedSpeech,
   scoreSpeakerReplay,
 } from "./diarization.js";
+import { scoreSpeakerBoundaries } from "./speaker-boundaries.js";
 
 function fixture(labels) {
   const pcm = Buffer.alloc(32_000 * labels.length, 3);
@@ -161,4 +162,147 @@ test("a delivery pass cannot hide a missing introduction or relabel a contested 
   expect(() => scoreSpeakerReplay(input, ["A", "A"])).toThrow();
   expect(() => scoreSpeakerReplay(input, ["A"])).toThrow();
   expect(() => scoreSpeakerReplay(input, ["A", "C"])).toThrow();
+});
+
+const privateData = /private|secret|1062|1010|1005/;
+function boundaryCase(clusters = [1062, 1010, 1062, 1005, 1005]) {
+  const input = fixture(clusters);
+  input.gallery.periods = [
+    [0, 1, "X"],
+    [1, 2, "Y"],
+    [2, 5, "Z"],
+  ];
+  input.report.names = { observations: [{ index: 1062 }, { index: 1010 }] };
+  input.report.turns.forEach((t, i) => {
+    t.uid = `private-${i}`;
+    const index = t.diarization[0];
+    t.namedIndex = [1062, 1010].includes(index) ? index : null;
+  });
+  return input;
+}
+test("boundary review reports observed names independently without suppressing a turn", () => {
+  const input = boundaryCase();
+  const prior = scoreNamedSpeech(input);
+  const result = scoreSpeakerBoundaries(input, ["X", "Y"]);
+  expect(result).toMatchObject({
+    releaseEvidence: false,
+    assignments: [
+      {
+        label: "X",
+        before: scoreAssignment(prior, "X", 1062),
+        flaggedTurns: 1,
+        flaggedCorrectMs: 0,
+        flaggedIncorrectMs: 1000,
+        fractionOfIncorrectFlagged: 1,
+        minWaitMs: 2000,
+        maxWaitMs: 2000,
+      },
+      {
+        label: "Y",
+        before: scoreAssignment(prior, "Y", 1010),
+        flaggedTurns: 0,
+        flaggedCorrectMs: 0,
+        flaggedIncorrectMs: 0,
+        fractionOfIncorrectFlagged: null,
+        minWaitMs: null,
+        maxWaitMs: null,
+      },
+    ],
+  });
+  expect(scoreNamedSpeech(input)).toEqual(prior);
+  expect(JSON.stringify(result)).not.toMatch(privateData);
+});
+test("a real short interjection can look exactly like an attribution error", () => {
+  const input = boundaryCase();
+  input.gallery.periods.splice(2, 1, [2, 3, "X"], [3, 5, "Z"]);
+  expect(
+    scoreSpeakerBoundaries(input, ["X", "Y"]).assignments[0]
+  ).toMatchObject({
+    before: { correctMs: 2000, incorrectMs: 0 },
+    flaggedTurns: 1,
+    flaggedCorrectMs: 1000,
+    flaggedIncorrectMs: 0,
+    fractionOfIncorrectFlagged: null,
+  });
+});
+test("unflagged mixed turns separate scored voice from untrimmed gallery overlap", () => {
+  const input = boundaryCase([1062, 1062, 1062, 1005, 1005]);
+  input.report.names.observations.pop();
+  for (const [boundary, voiced] of [
+    [2.5, 1],
+    [2.1, 0],
+  ]) {
+    input.gallery.periods = [
+      [0, boundary, "X"],
+      [boundary, 5, "Z"],
+    ];
+    const [row] = scoreSpeakerBoundaries(input, ["X"]).assignments;
+    expect(row.flaggedTurns).toBe(0);
+    expect(row.unflaggedMixedVoicedTurns).toBe(voiced);
+    expect(row.unflaggedMixedGalleryTurns).toBe(1);
+    expect(row.unflaggedMixedGalleryIncorrectMs).toBe(row.before.incorrectMs);
+    expect(row.before.incorrectMs).toBeGreaterThan(0);
+  }
+});
+test("flagging needs a previous and isolated name, continuous onset and a longer first run of an unseen cluster", () => {
+  for (const clusters of [
+    [1062, 1010, 1062, 1010, 1010],
+    [1062, 1010, 1062, 1005, 1010],
+    [1062, 1010, 1062, 1062, 1005],
+    [1004, 1010, 1062, 1005, 1005],
+    [1062, 1999, 1062, 1005, 1005],
+  ]) {
+    const input = boundaryCase(clusters);
+    expect(
+      scoreSpeakerBoundaries(input, ["X", "Y"]).assignments[0].flaggedTurns
+    ).toBe(0);
+  }
+  const input = boundaryCase();
+  input.report.turns[1].durationMs -= 1 / 16;
+  expect(
+    scoreSpeakerBoundaries(input, ["X", "Y"]).assignments[0].flaggedTurns
+  ).toBe(1);
+  input.report.turns[1].durationMs -= 1;
+  expect(
+    scoreSpeakerBoundaries(input, ["X", "Y"]).assignments[0].flaggedTurns
+  ).toBe(0);
+});
+test("latest withheld revision and missing introductions stay unnamed, and slots must be unique letters", () => {
+  const input = boundaryCase();
+  input.report.turns.unshift({
+    ...input.report.turns[2],
+    revision: 2,
+    namedIndex: null,
+  });
+  input.report.names.observations[1].index = null;
+  input.report.turns.find((t) => t.namedIndex === 1010).namedIndex = null;
+  const result = scoreSpeakerBoundaries(input, ["X", "Y"]);
+  expect(result.assignments[0]).toMatchObject({
+    flaggedTurns: 0,
+    before: { assignedMs: 1000 },
+  });
+  expect(result.assignments[1]).toMatchObject({
+    flaggedTurns: 0,
+    before: { assignedMs: 0, missedMs: 1000 },
+  });
+  for (const labels of [["X", "X"], ["X"], ["X", "private"]]) {
+    expect(() => scoreSpeakerBoundaries(input, labels)).toThrow();
+  }
+});
+
+test("an unscored flag does not imply a correct or incorrect name", () => {
+  const input = boundaryCase();
+  input.gallery.periods = [
+    [0, 1, "X"],
+    [1, 2, "Y"],
+    [3, 5, "Z"],
+  ];
+  const [review] = scoreSpeakerBoundaries(input, ["X", "Y"]).assignments;
+  expect(review).toMatchObject({
+    flaggedTurns: 1,
+    unscoredFlaggedTurns: 1,
+    flaggedCorrectMs: 0,
+    flaggedIncorrectMs: 0,
+    fractionOfIncorrectFlagged: null,
+  });
 });

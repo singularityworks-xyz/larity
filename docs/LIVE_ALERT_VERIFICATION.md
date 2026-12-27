@@ -94,6 +94,14 @@ With [embeddings deliberately unavailable](../.audit/alerts/engineering-review-o
 
 Three [paired complex speech trials](../.audit/alerts/complex-speech.json) exposed both a precision problem and a latency problem. Grouped delivery matched all 12 intended risks, added three unwanted clarity prompts and reached every required screen within two seconds for five risks. [Earlier silence triggers](../.audit/alerts/silence-endpoints.json) did not improve the median and one changed a percentage in the transcript. Keep those triggers disabled.
 
+Use the [name boundary diagnostic](../scripts/verification/alerts/speaker-boundaries.js) to identify turns worth listening to after a replay. Run it on the same private inputs and anonymous letters used by the name check.
+
+```sh
+bun scripts/verification/alerts/speaker-boundaries.js "$log" "$pcm" "$gallery" A
+```
+
+It checks an abrupt return to an earlier speaker followed by a longer contribution from a new voice. The report separates correct, incorrect and unscored speech on flagged turns. The flag requires future speech. An actual interjection can have the same timing, so this diagnostic never changes a speaker or routes an alert.
+
 ## Recovery and capacity checks
 
 - Run `bash scripts/verification/services.sh` against disposable local services to exercise lease loss, replay, durable writes, rollback, revoked membership, corrections after closure, immutable manifests and cleanup.

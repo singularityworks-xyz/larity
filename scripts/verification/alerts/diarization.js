@@ -69,6 +69,7 @@ function measure(row, turns, t, step, clusters) {
   row.clusters[cluster] = (row.clusters[cluster] ?? 0) + step;
   row.coveredMs += step;
   clusters.add(cluster);
+  return active[0];
 }
 function blank() {
   return {
@@ -108,7 +109,7 @@ export function scoreAssignment({ bySpeaker }, slot, index) {
 
 // Use the final saved contact on each turn. Counting all of a cluster
 // as named would miss cases where disputed speech was withheld.
-export function scoreNamedSpeech({ pcm, report, gallery }) {
+export function latestNamedTurns(report) {
   const latest = new Map();
   for (const t of report.turns) {
     if (t.ch !== 1) {
@@ -128,20 +129,27 @@ export function scoreNamedSpeech({ pcm, report, gallery }) {
       latest.set(t.uid, t);
     }
   }
-  const turns = [...latest.values()].map((t) => ({
+  return [...latest.values()];
+}
+
+export function scoreNamedSpeech({ pcm, report, gallery }, onCovered) {
+  const turns = latestNamedTurns(report).map((t) => ({
     ...t,
     revision: 1,
     diarization: t.namedIndex === null ? [] : [t.namedIndex],
   }));
-  const { bySpeaker } = scoreDiarization({
-    pcm,
-    report: { ...report, turns },
-    gallery,
-  });
+  const { bySpeaker } = scoreDiarization(
+    {
+      pcm,
+      report: { ...report, turns },
+      gallery,
+    },
+    onCovered
+  );
   return { bySpeaker };
 }
 
-export function scoreDiarization({ pcm, report, gallery }) {
+export function scoreDiarization({ pcm, report, gallery }, onCovered) {
   assert.equal(report.profile, "reviewed-meeting");
   assert.equal(report.cases.length, 1);
   assert.equal(createHash("sha256").update(pcm).digest("hex"), report.digest);
@@ -171,7 +179,10 @@ export function scoreDiarization({ pcm, report, gallery }) {
     const last = Math.round(end * 1000) - edge;
     for (let t = Math.round(start * 1000) + edge; t <= last; t += step) {
       if (audible(pcm, t, step, minRms)) {
-        measure(row, turns, t + origin, step, clusters);
+        const turn = measure(row, turns, t + origin, step, clusters);
+        if (turn) {
+          onCovered?.(turn.uid, id, step);
+        }
       }
     }
   }
