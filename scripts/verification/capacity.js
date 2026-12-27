@@ -10,7 +10,7 @@ import { redis, redisKeys } from "@larity/db/redis";
 import { createS3Client } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
-import { getMetricsSnapshot } from "@larity/stt/metrics";
+import { getMetricsSnapshot, recordHistogram } from "@larity/stt/metrics";
 import { sleep } from "bun";
 import { AlertPublisher } from "meeting-mode";
 import {
@@ -364,6 +364,7 @@ async function stream(active) {
           failures,
           maxLagMs: Math.ceil(maxLag),
           rss: process.memoryUsage.rss(),
+          ...membershipTimings(getMetricsSnapshot()),
         })
       );
     }
@@ -500,10 +501,33 @@ async function verify(active, rounds, elapsed) {
   };
 }
 const stopRecovery = startRecovery();
+// Unlike audio lag, this probe never waits for a receipt or a DB read.
+const probeEveryMs = 100;
+let previousTick = performance.now();
+const loopProbe = setInterval(() => {
+  const now = performance.now();
+  recordHistogram(
+    "capacity.loop_lag_ms",
+    Math.max(0, now - previousTick - probeEveryMs)
+  );
+  previousTick = now;
+}, probeEveryMs);
+function membershipTimings({ counters, histograms }) {
+  return {
+    loopLagMs: histograms["capacity.loop_lag_ms"],
+    sweepMs: histograms["realtime.membership_sweep_ms"],
+    renewMs: histograms["realtime.lease_renew_ms"],
+    sweepTimeouts: counters["realtime.membership_sweep_timeout_total"] ?? 0,
+    sweepErrors: counters["realtime.membership_sweep_error_total"] ?? 0,
+    sweepBusy: counters["realtime.membership_sweep_busy_total"] ?? 0,
+  };
+}
+
 function rosterChecks() {
   const { histograms, counters } = getMetricsSnapshot();
   return {
     ...personal.metrics(),
+    ...membershipTimings({ counters, histograms }),
     receipts: counters["realtime.alert_ack_total"] ?? 0,
     receiptMs: histograms["realtime.alert_ack_ms"],
     receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
@@ -540,6 +564,7 @@ try {
   for (const ws of peers) {
     ws.close();
   }
+  clearInterval(loopProbe);
   server.stop();
   await stopRecovery();
   await prisma.$disconnect();

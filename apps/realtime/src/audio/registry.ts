@@ -9,6 +9,7 @@ import {
 } from "@larity/db/meeting-runtime";
 import { createS3Client, getS3Config } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
+import { recordHistogram } from "@larity/stt/metrics";
 import {
   abandonLiveAnalysis,
   releaseCommitments,
@@ -164,6 +165,7 @@ async function heartbeat(id: string, item: Active) {
   item.renewing = true;
   try {
     const state = await renewOwnership(item.lease);
+    recordHistogram("realtime.lease_renew_ms", performance.now() - start);
     if (active.get(id) !== item) {
       return;
     }

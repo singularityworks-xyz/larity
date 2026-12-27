@@ -1,4 +1,4 @@
-import { incrementCounter } from "@larity/stt/metrics";
+import { incrementCounter, recordHistogram } from "@larity/stt/metrics";
 import { getAllSessionIds, getSession } from "../../sessions/session";
 import type { SessionConnection } from "../../transport/types";
 import { disconnected, enforceGrant } from "./participant-access";
@@ -72,34 +72,44 @@ export function createMembershipSweep(load: Load = members, timeoutMs = 500) {
       return;
     }
     if (busy) {
+      incrementCounter("realtime.membership_sweep_unavailable_total");
+      incrementCounter("realtime.membership_sweep_busy_total");
       apply(rooms);
       return;
     }
     busy = true;
+    const started = performance.now();
+    const expires = started + timeoutMs;
+    const timeout = new Error("Membership check timed out");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const expires = performance.now() + timeoutMs;
       const request = Promise.resolve()
         .then(() => load([...rooms.keys()]))
         .finally(() => {
           busy = false;
         });
       const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Membership check timed out")),
-          timeoutMs
-        );
+        timer = setTimeout(() => reject(timeout), timeoutMs);
       });
       const rows = await Promise.race([request, deadline]);
       if (performance.now() >= expires) {
-        throw new Error("Membership check timed out");
+        throw timeout;
       }
       apply(rooms, rows);
-    } catch {
+    } catch (error) {
       incrementCounter("realtime.membership_sweep_unavailable_total");
+      incrementCounter(
+        error === timeout
+          ? "realtime.membership_sweep_timeout_total"
+          : "realtime.membership_sweep_error_total"
+      );
       apply(rooms);
     } finally {
       clearTimeout(timer);
+      recordHistogram(
+        "realtime.membership_sweep_ms",
+        performance.now() - started
+      );
     }
   };
 }

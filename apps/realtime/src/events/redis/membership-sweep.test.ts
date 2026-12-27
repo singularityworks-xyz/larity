@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import { getMetricsSnapshot, resetMetrics } from "@larity/stt/metrics";
 import {
   addConnection,
   broadcast,
@@ -265,5 +266,35 @@ test("a sweep that settles after its deadline before timers run cannot release s
     expect(one.sent).toEqual(["fresh"]);
   } finally {
     performance.now = now;
+  }
+});
+
+test("a blocked event loop and a failed roster query leave distinct evidence", async () => {
+  resetMetrics();
+  socket();
+  const clock = performance.now;
+  let time = 20;
+  let queryFails = true;
+  const tick = createMembershipSweep(async () => {
+    await Promise.resolve();
+    if (queryFails) {
+      throw new Error("roster unavailable");
+    }
+    time += 652;
+    return [];
+  });
+  try {
+    performance.now = () => time;
+    await tick();
+    queryFails = false;
+    await tick();
+    const { counters, histograms } = getMetricsSnapshot();
+    expect(counters["realtime.membership_sweep_unavailable_total"]).toBe(2);
+    expect(counters["realtime.membership_sweep_error_total"]).toBe(1);
+    expect(counters["realtime.membership_sweep_timeout_total"]).toBe(1);
+    expect(histograms["realtime.membership_sweep_ms"]?.max).toBe(652);
+  } finally {
+    performance.now = clock;
+    resetMetrics();
   }
 });
