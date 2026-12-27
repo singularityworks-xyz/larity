@@ -301,3 +301,25 @@ test("audience members must refer to the same warning and source timestamp", () 
   row.expectedWithdrawals[1].id = "different-id";
   expect(() => admit(report)).toThrow();
 });
+
+test("sign-off only permits the measured speech endpoint mode", () => {
+  const enabled = { ...env, DEEPGRAM_CUE_ENDPOINTS: "true" };
+  const disabled = { ...env, DEEPGRAM_CUE_ENDPOINTS: "false" };
+  expect(releaseId(env)).toBe(releaseId(disabled));
+  expect(releaseId(enabled)).not.toBe(releaseId(disabled));
+  expect(() => releaseId({ ...env, DEEPGRAM_CUE_ENDPOINTS: "on" })).toThrow();
+  const report = simulatedProofForTests();
+  expect(() => admissionSql(JSON.stringify(report), enabled)).toThrow();
+  report.release = releaseId(enabled);
+  expect(admissionSql(JSON.stringify(report), enabled)).toContain("capacity=5");
+  for (const slot of ["shared", "realtime-a"]) {
+    for (const app of render(slot, enabled).items.filter(
+      (i) => i.kind === "Deployment" && i.metadata.name !== "edge"
+    )) {
+      expect(app.spec.template.spec.containers[0].env).toContainEqual({
+        name: "DEEPGRAM_CUE_ENDPOINTS",
+        value: "true",
+      });
+    }
+  }
+});

@@ -34,10 +34,14 @@ export function alertSettings(env) {
       "Explicitly select Meta and English for the grouped release"
     );
   }
-  for (const [key, value] of Object.entries(grouped)) {
+  const settings = { ...grouped };
+  if (env.DEEPGRAM_CUE_ENDPOINTS === "true") {
+    settings.DEEPGRAM_CUE_ENDPOINTS = "true";
+  }
+  for (const [key, value] of Object.entries(settings)) {
     if (env[key] && env[key] !== value) {
       throw new Error(`Unverified grouped configuration for ${key}`);
     }
   }
-  return { ...grouped };
+  return settings;
 }
