@@ -177,6 +177,10 @@ export function closingCommitments(sessionId: string) {
   return commitmentManagerRef?.getAll(sessionId) ?? [];
 }
 
+export function closingRevisions(sessionId: string) {
+  return commitmentManagerRef?.getRevisions(sessionId) ?? [];
+}
+
 export function releaseCommitments(sessionId: string) {
   commitmentManagerRef?.release(sessionId);
 }

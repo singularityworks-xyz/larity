@@ -6,6 +6,7 @@ import { check } from "../check.js";
 const src = `${process.cwd()}/apps/realtime/src`;
 mock.module("meeting-mode", () => ({
   closingCommitments: () => [],
+  closingRevisions: () => [{ utteranceId: "u", remaining: "current" }],
   releaseCommitments: () => true,
 }));
 const active = new Set();
@@ -38,7 +39,10 @@ mock.module("@larity/db/meeting-runtime", () => ({
   recordSegment: (_lease, segment) => records.push(segment),
   renewOwnership: () => "LIVE",
   drainMeeting: () => true,
-  sealMeeting: () => ++seals,
+  sealMeeting: (_lease, manifest) => {
+    strictEqual(manifest.revisions?.[0]?.remaining, "current");
+    return ++seals;
+  },
 }));
 mock.module(`${src}/events/redis/subscriber.ts`, () => ({
   subscribeSession: () => Promise.resolve(),

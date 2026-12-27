@@ -254,6 +254,7 @@ export async function sealMeeting(
     version: 1;
     finalSamples: [number, number];
     commitments?: unknown[];
+    revisions?: unknown[];
   }
 ) {
   if (

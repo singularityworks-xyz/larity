@@ -1,5 +1,5 @@
 import { prisma } from "@larity/db/client";
-import { unpackEmbeddingFromBase64 } from "meeting-mode";
+import { type ClaimRevision, unpackEmbeddingFromBase64 } from "meeting-mode";
 
 export interface RedisCommitment {
   embedding?: number[];
@@ -20,10 +20,10 @@ export interface RedisCommitment {
   utteranceId: string;
 }
 
-export async function getSessionCommitments(
+export async function getSessionLedger(
   orgId: string,
   sessionId: string
-): Promise<RedisCommitment[]> {
+): Promise<{ commitments: RedisCommitment[]; revisions: ClaimRevision[] }> {
   const { manifest } = await prisma.meetingRuntime.findFirstOrThrow({
     where: { sessionId, meeting: { client: { orgId } } },
     select: { manifest: true },
@@ -34,9 +34,16 @@ export async function getSessionCommitments(
     !("commitments" in manifest) ||
     !Array.isArray(manifest.commitments)
   ) {
-    return [];
+    return { commitments: [], revisions: [] };
   }
-  return manifest.commitments as unknown as RedisCommitment[];
+  const revisions =
+    "revisions" in manifest && Array.isArray(manifest.revisions)
+      ? manifest.revisions
+      : [];
+  return {
+    commitments: manifest.commitments as unknown as RedisCommitment[],
+    revisions: revisions as unknown as ClaimRevision[],
+  };
 }
 
 export function getCommitmentEmbedding(commitment: RedisCommitment): number[] {

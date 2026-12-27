@@ -147,22 +147,37 @@ mock.module(`${worker}/runtime/gemini.ts`, () => ({
   },
 }));
 mock.module(`${source}/commitments.ts`, () => ({
-  getSessionCommitments: async () => [],
+  getSessionLedger: async () => ({
+    commitments: [],
+    revisions: [
+      {
+        original: utterances[0].text,
+        remaining: "",
+        startOffset: 0,
+        duration: 8,
+        channel: 0,
+      },
+    ],
+  }),
   getCommitmentEmbedding: () => [],
 }));
 mock.module(`${source}/extraction-llm.ts`, () => ({
-  extractInsightsFromTranscriptChunk: async () => ({
-    decisions: [
-      { title: "Delivery", content: "Delivery Friday", tags: [] },
-      { title: "Delivery", content: "Delivery Friday", tags: [] },
-    ],
-    tasks: [{ title: "Send proposal", priority: "MEDIUM" }],
-    openQuestions: [],
-    importantPoints: [
-      { content: "Check date with client", category: "RISK" },
-      { content: "Check date with client", category: "RISK" },
-    ],
-  }),
+  extractInsightsFromTranscriptChunk: (text) => {
+    expect(text).not.toContain(utterances[0].text);
+    expect(text).toContain(utterances[1].text);
+    return Promise.resolve({
+      decisions: [
+        { title: "Delivery", content: "Delivery Friday", tags: [] },
+        { title: "Delivery", content: "Delivery Friday", tags: [] },
+      ],
+      tasks: [{ title: "Send proposal", priority: "MEDIUM" }],
+      openQuestions: [],
+      importantPoints: [
+        { content: "Check date with client", category: "RISK" },
+        { content: "Check date with client", category: "RISK" },
+      ],
+    });
+  },
 }));
 mock.module(`${source}/final-analysis-llm.ts`, () => ({
   generateMeetingAnalysis: async () => ({}),

@@ -27,7 +27,7 @@ interface Active {
   committed: [number, number];
   deadline: number;
   destroy: () => void;
-  finalize: () => Promise<unknown[]>;
+  finalize: () => ReturnType<typeof finalizeSession>;
   heartbeat: ReturnType<typeof setInterval>;
   idle: ReturnType<typeof setTimeout>;
   lease: Lease;
@@ -225,11 +225,11 @@ async function seal(item: Active) {
   if (!(await drainMeeting(lease))) {
     throw new Error("Owner lost before drain");
   }
-  const [finalSamples, commitments] = await Promise.all([
+  const [finalSamples, ledger] = await Promise.all([
     recording.flush(),
     item.finalize(),
   ]);
-  if (!(await sealMeeting(lease, { version: 1, finalSamples, commitments }))) {
+  if (!(await sealMeeting(lease, { version: 1, finalSamples, ...ledger }))) {
     throw new Error("Owner lost before seal");
   }
 }
