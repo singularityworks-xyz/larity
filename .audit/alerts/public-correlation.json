@@ -1,0 +1,222 @@
+{
+  "releaseEvidence": false,
+  "scope": "One public engineering review replayed four times, with a temporary directory and a simulated confirmation. These are repeated measurements of the same meeting. Gallery activity may lag speech and is an imperfect proxy for overlap or identity.",
+  "measurement": "Use the highest remote revision per turn. Remove 1,504 ms of playback padding. Compare the approved identity to fixed reference A using 200 ms audible windows with RMS at least 328 and 1.5 s excluded on both sides of each gallery period. The 4,106 sampled windows total 821.2 s, including 214.2 s for A. Wrong turns include any incorrect sample. Missing and ambiguous windows never count as correct.",
+  "storedFinals": "All 801 latest remote observations match the independently exported timing, role, cluster and name flags. The approved cluster and applied labels agreed in every run. Each had one matching full introduction and zero explicit conflicts.",
+  "offlineSimulation": "Compare fbf974dd and 9e2f2e98 using each run's latest remote turns and the same cached remote Deepgram multilingual v1 and v2 batches, five chunks each, 3,698 words split into 301 or 307 segments by the production parser. Keep the original 75% overlap and unique confirmed slot rule. The analysis combines saved live observations with a local simulation of archive processing. No historical VAD, microphone or per-turn dispute metadata was supplied. The report showed zero stale or withheld approved labels.",
+  "patchEffect": "Across all eight paired recomputations, the dispute change altered zero assignments, lost zero correct milliseconds and removed zero incorrect milliseconds. The replay contains no conflicting explicit self-introduction to exercise suspension.",
+  "liveTuning": "Counterfactual mask only. On a return to the already known cluster X after a different cluster Y, require X-Y-X in consecutive final turns, Y at most 1 s, returning X at most 2 s and a gap at the return boundary within one 16 kHz sample. No new recipient, future turn or inference is used. This has no lookahead requirement. No production latency measurement is implied.",
+  "liveTuningLimit": "The 100 ms edge sensitivity removes 200 ms of correctly named speech in two runs. Short-return tuning does not support changing the live default.",
+  "windows": "The fixed 167.566\u2013169.566 s reversal window had 8/8 stable samples from C labeled A on all four runs. It produced one stored review finding on run 5 only. The two frozen follow-up windows at 230.686\u2013236.544 s and 1,240.374\u20131,244.256 s matched A on 13/13 and 9/9 samples in every run. The timing mask would hide the misapplied reversal name and preserve both expected trigger labels in all runs. This scores trigger attribution, not the semantic accuracy of the warnings.",
+  "runs": [
+    {
+      "run": 4,
+      "revision": "a3227349",
+      "final": {
+        "turns": 197,
+        "named": 56,
+        "anyWrong": 6,
+        "unscoredNamed": 11,
+        "correctMs": 209600,
+        "incorrectMs": 12800,
+        "missedMs": 4600,
+        "precision": 0.94245,
+        "recall": 0.97852
+      },
+      "offlineSimulation": {
+        "v1": {
+          "turns": 301,
+          "named": 63,
+          "anyWrong": 8,
+          "unscoredNamed": 16,
+          "correctMs": 135800,
+          "incorrectMs": 9800,
+          "missedMs": 78400,
+          "precision": 0.93269,
+          "recall": 0.63399
+        },
+        "v2": {
+          "turns": 307,
+          "named": 67,
+          "anyWrong": 7,
+          "unscoredNamed": 19,
+          "correctMs": 144600,
+          "incorrectMs": 9800,
+          "missedMs": 69600,
+          "precision": 0.93653,
+          "recall": 0.67507
+        }
+      },
+      "shortReturnSimulation": {
+        "withheld": 2,
+        "unscoredWithheld": 0,
+        "wrongRemovedMs": 2600,
+        "correctRemovedMs": 0,
+        "incorrectMs": 10200,
+        "wrongTurns": 4,
+        "precision": 0.95359,
+        "edge100msWrongRemovedMs": 3800,
+        "edge100msCorrectRemovedMs": 0
+      },
+      "reviewFindingsAtReversal": 0,
+      "uniqueSharedAlertsAtFollowUps": [1, 1]
+    },
+    {
+      "run": 5,
+      "revision": "845f1b7c",
+      "final": {
+        "turns": 202,
+        "named": 58,
+        "anyWrong": 7,
+        "unscoredNamed": 13,
+        "correctMs": 211200,
+        "incorrectMs": 10800,
+        "missedMs": 3000,
+        "precision": 0.95135,
+        "recall": 0.98599
+      },
+      "offlineSimulation": {
+        "v1": {
+          "turns": 301,
+          "named": 61,
+          "anyWrong": 7,
+          "unscoredNamed": 16,
+          "correctMs": 136400,
+          "incorrectMs": 7600,
+          "missedMs": 77800,
+          "precision": 0.94722,
+          "recall": 0.63679
+        },
+        "v2": {
+          "turns": 307,
+          "named": 66,
+          "anyWrong": 7,
+          "unscoredNamed": 18,
+          "correctMs": 145600,
+          "incorrectMs": 8000,
+          "missedMs": 68600,
+          "precision": 0.94792,
+          "recall": 0.67974
+        }
+      },
+      "shortReturnSimulation": {
+        "withheld": 3,
+        "unscoredWithheld": 1,
+        "wrongRemovedMs": 2600,
+        "correctRemovedMs": 0,
+        "incorrectMs": 8200,
+        "wrongTurns": 5,
+        "precision": 0.96263,
+        "edge100msWrongRemovedMs": 3800,
+        "edge100msCorrectRemovedMs": 200
+      },
+      "reviewFindingsAtReversal": 1,
+      "uniqueSharedAlertsAtFollowUps": [1, 1]
+    },
+    {
+      "run": 6,
+      "revision": "439b8cb0",
+      "final": {
+        "turns": 203,
+        "named": 58,
+        "anyWrong": 7,
+        "unscoredNamed": 13,
+        "correctMs": 211200,
+        "incorrectMs": 10800,
+        "missedMs": 3000,
+        "precision": 0.95135,
+        "recall": 0.98599
+      },
+      "offlineSimulation": {
+        "v1": {
+          "turns": 301,
+          "named": 61,
+          "anyWrong": 7,
+          "unscoredNamed": 16,
+          "correctMs": 136400,
+          "incorrectMs": 7600,
+          "missedMs": 77800,
+          "precision": 0.94722,
+          "recall": 0.63679
+        },
+        "v2": {
+          "turns": 307,
+          "named": 66,
+          "anyWrong": 7,
+          "unscoredNamed": 18,
+          "correctMs": 145600,
+          "incorrectMs": 8000,
+          "missedMs": 68600,
+          "precision": 0.94792,
+          "recall": 0.67974
+        }
+      },
+      "shortReturnSimulation": {
+        "withheld": 3,
+        "unscoredWithheld": 1,
+        "wrongRemovedMs": 2600,
+        "correctRemovedMs": 0,
+        "incorrectMs": 8200,
+        "wrongTurns": 5,
+        "precision": 0.96263,
+        "edge100msWrongRemovedMs": 3800,
+        "edge100msCorrectRemovedMs": 200
+      },
+      "reviewFindingsAtReversal": 0,
+      "uniqueSharedAlertsAtFollowUps": [1, 0]
+    },
+    {
+      "run": 7,
+      "revision": "16f24ac2",
+      "final": {
+        "turns": 199,
+        "named": 53,
+        "anyWrong": 7,
+        "unscoredNamed": 11,
+        "correctMs": 211000,
+        "incorrectMs": 15200,
+        "missedMs": 3200,
+        "precision": 0.9328,
+        "recall": 0.98506
+      },
+      "offlineSimulation": {
+        "v1": {
+          "turns": 301,
+          "named": 63,
+          "anyWrong": 7,
+          "unscoredNamed": 15,
+          "correctMs": 154800,
+          "incorrectMs": 7600,
+          "missedMs": 59400,
+          "precision": 0.9532,
+          "recall": 0.72269
+        },
+        "v2": {
+          "turns": 307,
+          "named": 66,
+          "anyWrong": 6,
+          "unscoredNamed": 17,
+          "correctMs": 156800,
+          "incorrectMs": 7600,
+          "missedMs": 57400,
+          "precision": 0.95377,
+          "recall": 0.73203
+        }
+      },
+      "shortReturnSimulation": {
+        "withheld": 1,
+        "unscoredWithheld": 0,
+        "wrongRemovedMs": 1600,
+        "correctRemovedMs": 0,
+        "incorrectMs": 13600,
+        "wrongTurns": 6,
+        "precision": 0.93945,
+        "edge100msWrongRemovedMs": 1800,
+        "edge100msCorrectRemovedMs": 0
+      },
+      "reviewFindingsAtReversal": 0,
+      "uniqueSharedAlertsAtFollowUps": [1, 1]
+    }
+  ],
+  "latestRunLoss": "Of 56.2 s of correct final attribution missing from the v1 simulation on the newest run, 41.6 s fell in segments covering multiple live voices, 12.8 s lacked matching batch audio intervals, and 1.8 s had overlapping batch intervals. All 7.6 s of remaining wrong attribution were already wrong on the live final."
+}
