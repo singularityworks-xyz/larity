@@ -101,7 +101,8 @@ function fixture(
   analyzer: LiveAnalyzer | undefined,
   history: Utterance[] = [],
   enrichment?: () => Promise<Tier2InvokeResult>,
-  liveTier2Enricher?: LiveTier2Enricher
+  liveTier2Enricher?: LiveTier2Enricher,
+  onPublish?: (alert: Alert) => Promise<void>
 ) {
   const alerts: Alert[] = [];
   const removed: Alert[] = [];
@@ -182,7 +183,7 @@ function fixture(
       },
       publish: (_sessionId, alert) => {
         alerts.push(alert);
-        return Promise.resolve();
+        return onPublish?.(alert) ?? Promise.resolve();
       },
     },
   });
@@ -671,4 +672,84 @@ test("a personal retraction delivers only the ID on the original channel", async
   expect(messages[1]?.message).toBe(
     JSON.stringify({ type: "alert_retracted", id: alert.id })
   );
+});
+
+test("delivers every supported risk once with independent stable IDs", async () => {
+  const date = analysis().response;
+  if (!date) {
+    throw new Error("expected test response");
+  }
+  const f = fixture({
+    analyze: async () => ({
+      ...analysis(),
+      responses: [
+        { ...date, claimIndex: 0, evidenceId: "utterance:1" },
+        {
+          ...date,
+          claimIndex: 1,
+          evidenceId: "current",
+          alertType: "risky_commitment" as const,
+        },
+      ],
+    }),
+  });
+  const turn = utterance(
+    0,
+    "We changed delivery to June. We promise a free migration."
+  );
+  const result = await f.engine.evaluateUtterance(turn);
+  expect(f.alerts.map((a) => a.category)).toEqual([
+    "self_contradiction",
+    "risky_commitment",
+  ]);
+  expect(new Set(f.alerts.map((a) => a.id)).size).toBe(2);
+  expect(result.tier4Outcome?.deliveries?.map((d) => d.surfaced)).toEqual([
+    true,
+    true,
+  ]);
+  expect(f.persisted).toHaveLength(1);
+});
+
+test("a failed delivery cannot hide a sibling or change its ID on replay", async () => {
+  const date = analysis().response;
+  if (!date) {
+    throw new Error("missing response");
+  }
+  const run = async () => {
+    const f = fixture(
+      {
+        analyze: async () => ({
+          ...analysis(),
+          responses: [
+            { ...date, claimIndex: 0, evidenceId: "utterance:1" },
+            {
+              ...date,
+              claimIndex: 1,
+              evidenceId: "current",
+              alertType: "risky_commitment",
+            },
+          ],
+        }),
+      },
+      [],
+      undefined,
+      undefined,
+      (alert) =>
+        alert.claimIndex === 0
+          ? Promise.reject(new Error("route down"))
+          : Promise.resolve()
+    );
+    const result = await f.engine.evaluateUtterance(
+      utterance(1, "We changed delivery to June. We promise a free migration.")
+    );
+    expect(result.tier4Outcome?.deliveries?.map((d) => d.surfaced)).toEqual([
+      false,
+      true,
+    ]);
+    expect(result.tier4Outcome?.surfaced).toBe(true);
+    expect(result.tier4Response?.alertType).toBe("risky_commitment");
+    f.engine.closeAll();
+    return f.alerts.map((a) => a.id);
+  };
+  expect(await run()).toEqual(await run());
 });

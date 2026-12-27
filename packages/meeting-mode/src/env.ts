@@ -36,6 +36,7 @@ export const PIPELINE_TRACE_PRETTY_JSON =
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 export const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+export const LIVE_ALERT_MODE = process.env.LIVE_ALERT_MODE || "baseline";
 export const EMBER_MODEL = "muse-ember-1.1";
 export const EMBER_ENABLED = process.env.LIVE_AI_PROVIDER === "meta";
 export const META_API_KEY = process.env.META_API_KEY || "";
@@ -102,6 +103,9 @@ export const LIVE_CLASSIFIER_MODEL = EMBER_ENABLED
   : GENERALCOMPUTE_TIER2_MODEL;
 
 export function validateEnv(): void {
+  if (!["baseline", "shadow", "grouped"].includes(LIVE_ALERT_MODE)) {
+    throw new Error("LIVE_ALERT_MODE must be baseline, shadow or grouped");
+  }
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
   }

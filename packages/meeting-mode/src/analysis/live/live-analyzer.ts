@@ -35,8 +35,10 @@ export interface LiveAnalysis {
   classification: Tier2Classification | null;
   completionTokens: number;
   correctedUtteranceId?: string;
+  incomplete?: boolean;
   promptTokens: number;
   response: Tier4Response | null;
+  responses?: Tier4Response[];
 }
 
 export interface LiveAnalyzer {

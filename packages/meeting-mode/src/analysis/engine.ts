@@ -4,6 +4,7 @@ import type { PreloadedContextPayload } from "../constraint/types";
 import { CostManager } from "../cost/manager";
 import {
   EMBER_ENABLED,
+  LIVE_ALERT_MODE,
   LIVE_CLASSIFIER_MODEL,
   LIVE_DECISION_MODEL,
   LIVE_PIPELINE_CONCURRENCY,
@@ -14,6 +15,7 @@ import type { Utterance } from "../transcript/utterances/types";
 import type {
   CommitmentManagerAdapter,
   ConstraintManagerAdapter,
+  LiveDelivery,
   PipelineEngineDependencies,
   PipelineEvaluationResult,
   PipelineFinalizerAdapter,
@@ -637,7 +639,7 @@ export class MeetingPipelineEngine {
         sessionId,
         signal
       );
-      const analysis = await decision;
+      const analysis: LiveAnalysis = await decision;
       const analysisMs = PERF.now() - analysisStart;
       if (runAnalysis) {
         recordHistogram("pipeline.analysis_ms", analysisMs);
@@ -655,12 +657,14 @@ export class MeetingPipelineEngine {
       if (signal.aborted) {
         return emptyResult();
       }
-      const surfaced = await this.publishLiveAlert(
+      const deliveries = await this.publishLiveAlerts(
         revisions,
         utterance,
-        analysis.response,
+        analysis,
         queuedAtMs
       );
+      const firstDelivered = deliveries.findIndex((d) => d.surfaced);
+      const surfaced = firstDelivered >= 0;
       await commit.ready;
       if (signal.aborted) {
         return emptyResult();
@@ -687,8 +691,15 @@ export class MeetingPipelineEngine {
         tier1,
         tier2: classification ?? unknown,
         tier3,
-        tier4Response: analysis.response,
-        tier4Outcome: { invoked: runAnalysis, surfaced, latencyMs: analysisMs },
+        tier4Response:
+          analysis.responses?.[firstDelivered] ?? analysis.response,
+        tier4Outcome: {
+          invoked: runAnalysis,
+          surfaced,
+          latencyMs: analysisMs,
+          deliveries,
+          incomplete: analysis.incomplete,
+        },
         latencies: {
           preFilterMs: preFilter.preFilterMs,
           retrievalMs,
@@ -812,14 +823,34 @@ export class MeetingPipelineEngine {
         .catch((error) => log.warn({ err: error }, "Live retraction failed"));
     }
   }
+  private publishLiveAlerts(
+    revisions: LiveRevisions,
+    utterance: Utterance,
+    analysis: LiveAnalysis,
+    queuedAtMs?: number
+  ) {
+    const risks =
+      analysis.responses ?? (analysis.response ? [analysis.response] : []);
+    return Promise.all(
+      risks.map((risk) =>
+        this.publishLiveAlert(revisions, utterance, risk, queuedAtMs)
+      )
+    );
+  }
+
   private async publishLiveAlert(
     revisions: LiveRevisions,
     utterance: Utterance,
-    response: Tier4Response | null,
+    response: Tier4Response,
     queuedAtMs?: number
-  ): Promise<boolean> {
-    if (!(response && this.tier4Alerts)) {
-      return false;
+  ): Promise<LiveDelivery> {
+    const delivery: LiveDelivery = {
+      category: response.alertType,
+      claimIndex: response.claimIndex,
+      surfaced: false,
+    };
+    if (!this.tier4Alerts || LIVE_ALERT_MODE === "shadow") {
+      return delivery;
     }
     const alert = buildAlertFromTier4Response({
       response,
@@ -828,13 +859,13 @@ export class MeetingPipelineEngine {
       topicId: utterance.topicId,
     });
     if (!alert) {
-      return false;
+      return delivery;
     }
     try {
       if (
         !(await revisions.publish(this.tier4Alerts, utterance.sessionId, alert))
       ) {
-        return false;
+        return delivery;
       }
       if (queuedAtMs !== undefined) {
         recordHistogram(
@@ -842,10 +873,12 @@ export class MeetingPipelineEngine {
           Date.now() - queuedAtMs
         );
       }
-      return true;
+      return { ...delivery, surfaced: true, alertId: alert.id };
     } catch (error) {
+      delivery.failed = true;
+      incrementCounter("pipeline.live_publish_failed_total");
       log.warn({ err: error }, "Live alert publication failed");
-      return false;
+      return delivery;
     }
   }
 
@@ -923,7 +956,11 @@ export class MeetingPipelineEngine {
       false
     );
 
-    if (alerts.length === 0 || !this.tier4Alerts) {
+    if (
+      alerts.length === 0 ||
+      !this.tier4Alerts ||
+      LIVE_ALERT_MODE === "shadow"
+    ) {
       return 0;
     }
 

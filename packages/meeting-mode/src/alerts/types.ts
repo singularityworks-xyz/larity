@@ -22,6 +22,7 @@ export type AlertStatus = "pending" | "shown" | "dismissed" | "expired";
 
 export interface Alert {
   category: AlertCategory;
+  claimIndex?: number;
   confidence: number;
   expiresAt?: number;
   id: string;

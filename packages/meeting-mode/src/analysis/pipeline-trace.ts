@@ -41,6 +41,8 @@ export interface PipelineTracePayload {
     ledgerMatchCount: number;
   };
   tier4?: {
+    deliveries?: import("./engine-types").LiveDelivery[];
+    incomplete?: boolean;
     invoked: boolean;
     surfaced?: boolean;
     ms?: number;
@@ -122,6 +124,8 @@ function assembleTier4Trace(result: PipelineEvaluationResult): Tier4TraceSnap {
 
   const base: Tier4TraceSnap = {
     invoked: t4Outcome?.invoked ?? false,
+    deliveries: t4Outcome?.deliveries,
+    incomplete: t4Outcome?.incomplete,
     surfaced: t4Outcome?.surfaced,
     ms:
       typeof t4Outcome?.latencyMs === "number"

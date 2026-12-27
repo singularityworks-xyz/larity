@@ -284,3 +284,102 @@ test("repair references resolve only to canonical earlier utterance IDs", async 
     expect(result.correctedUtteranceId).toBe(id === "1" ? "s:0" : undefined);
   }
 });
+
+describe("independent claim decisions", () => {
+  function evaluateBatch(
+    risks: unknown[],
+    provider: "meta" | "gemini" = "meta"
+  ) {
+    const ctx = context();
+    ctx.utterance = "We cannot deliver until June. Give the hotel 15% off.";
+    ctx.relevantConstraints = [
+      {
+        id: "preloaded-guardrail-rate",
+        type: "policy",
+        value: "Discount approval: No discounts above 10%",
+        source: "preloaded",
+        severity: "BLOCK",
+        confidence: 1,
+        topicIds: [],
+      },
+    ];
+    const analyzer = new LiveDecisionAnalyzer({
+      provider,
+      grouped: true,
+      invoke: async () => ({
+        text: JSON.stringify({ risks }),
+        promptTokens: 45,
+        completionTokens: 18,
+      }),
+    });
+    return analyzer.analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+  }
+  const date = {
+    kind: "self_contradiction",
+    severity: "high",
+    confidence: 0.96,
+    claim: 0,
+    ref: 1,
+  };
+  const discount = {
+    kind: "policy_violation",
+    severity: "critical",
+    confidence: 0.95,
+    claim: 1,
+    ref: 2,
+  };
+  test("keeps distinct claims and evidence without leaking a personal sibling", async () => {
+    for (const provider of ["gemini", "meta"] as const) {
+      const result = await evaluateBatch([date, discount], provider);
+      expect(result.responses?.map((r) => r.alertType)).toEqual([
+        "self_contradiction",
+        "policy_violation",
+      ]);
+      expect(result.responses?.[0]).toMatchObject({
+        routing: "personal",
+        targetUserId: "ada",
+        claimIndex: 0,
+      });
+      expect(result.responses?.[1]).toMatchObject({
+        routing: "shared",
+        claimIndex: 1,
+      });
+      expect(result.responses?.[1]?.surfaceReason).not.toContain("June");
+      expect(result.responses?.[0]?.surfaceReason).not.toContain("hotel");
+      expect(result.promptTokens).toBe(45);
+    }
+  });
+  test("isolates malformed, duplicate, out-of-bounds and unsupported siblings", async () => {
+    const result = await evaluateBatch([
+      date,
+      date,
+      { ...discount, claim: 2 },
+      { ...discount, ref: 0 },
+      { ...date, confidence: 0.25 },
+      { kind: "invented" },
+    ]);
+    expect(result.responses?.map((r) => r.alertType)).toEqual([
+      "self_contradiction",
+    ]);
+    expect(result.incomplete).toBe(true);
+  });
+  test("keeps separate statements of the same kind and rejects forged references", async () => {
+    const promise = { ...date, kind: "risky_commitment", ref: 0 };
+    const result = await evaluateBatch([
+      promise,
+      { ...promise, claim: 1 },
+      { ...promise, ref: 1 },
+    ]);
+    expect(result.responses?.map((r) => r.claimIndex)).toEqual([0, 1]);
+    expect(result.incomplete).toBe(true);
+  });
+  test("reports capacity overflow instead of treating a truncated list as complete", async () => {
+    const result = await evaluateBatch(new Array(15).fill(date));
+    expect(result.incomplete).toBe(true);
+    expect(result.responses).toHaveLength(1);
+  });
+});

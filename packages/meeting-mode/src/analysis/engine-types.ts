@@ -130,7 +130,17 @@ export interface PipelineEngineDependencies {
   tier4Alerts?: Tier4AlertsPublisher;
 }
 
+export interface LiveDelivery {
+  alertId?: string;
+  category: Tier4Response["alertType"];
+  claimIndex?: number;
+  failed?: boolean;
+  surfaced: boolean;
+}
+
 export interface Tier4EvaluationSummary {
+  deliveries?: LiveDelivery[];
+  incomplete?: boolean;
   invoked: boolean;
   latencyMs?: number;
   surfaced?: boolean;

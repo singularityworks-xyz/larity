@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Alert, AlertCategory } from "../../../alerts/types";
 import { createAlert } from "../../../alerts/types";
 import type { SpeakerIdentity } from "../../../transcript/utterances/types";
@@ -87,7 +88,15 @@ export function buildAlertFromTier4Response(params: {
 
   const title = TIER4_CATEGORY_TITLE[category];
 
+  const identity =
+    response.claimIndex === undefined
+      ? {}
+      : {
+          id: liveAlertId(triggerUtteranceId, response),
+          claimIndex: response.claimIndex,
+        };
   return createAlert({
+    ...identity,
     category,
     severity: response.severity,
     speaker,
@@ -105,4 +114,14 @@ export function buildAlertFromTier4Response(params: {
     status: "pending",
     timestamp: Date.now(),
   });
+}
+
+function liveAlertId(trigger: string, response: Tier4Response) {
+  const key = JSON.stringify([
+    trigger,
+    response.claimIndex,
+    response.alertType,
+    response.evidenceId,
+  ]);
+  return `alert_${createHash("sha256").update(key).digest("base64url").slice(0, 24)}`;
 }

@@ -159,7 +159,7 @@ async function replayDecision(analyzer, item) {
     elapsed,
     prompt: result.promptTokens,
     completion: result.completionTokens,
-    failed: result.failed || !(result.response || result.responses),
+    failed: result.incomplete || !(result.response || result.responses),
     alerts: alerts.map((a) => ({
       category: a.category,
       recipient: a.routing === "personal" ? a.targetUserId : "team",
