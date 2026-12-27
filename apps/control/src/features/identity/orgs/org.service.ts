@@ -14,7 +14,7 @@ export const OrgService = {
       });
 
       await tx.user.update({
-        where: { id: creatorUserId },
+        where: { id: creatorUserId, orgId: null },
         data: {
           orgId: org.id,
           role: "OWNER",
@@ -25,9 +25,9 @@ export const OrgService = {
     });
   },
 
-  findById(id: string) {
+  findById(id: string, actorId: string) {
     return prisma.org.findUnique({
-      where: { id },
+      where: { id, users: { some: { id: actorId } } },
       include: {
         _count: {
           select: { users: true, clients: true, policyGuardrails: true },
@@ -36,9 +36,9 @@ export const OrgService = {
     });
   },
 
-  findBySlug(slug: string) {
+  findBySlug(slug: string, actorId: string) {
     return prisma.org.findUnique({
-      where: { slug },
+      where: { slug, users: { some: { id: actorId } } },
       include: {
         _count: {
           select: { users: true, clients: true },
@@ -47,9 +47,10 @@ export const OrgService = {
     });
   },
 
-  findAll(query?: { slug?: string }) {
+  findAll(actorId: string, query?: { slug?: string }) {
     return prisma.org.findMany({
       where: {
+        users: { some: { id: actorId } },
         slug: query?.slug,
       },
       include: {
@@ -61,16 +62,16 @@ export const OrgService = {
     });
   },
 
-  update(id: string, data: UpdateOrgInput) {
+  update(id: string, data: UpdateOrgInput, actorId: string) {
     return prisma.org.update({
-      where: { id },
+      where: { id, users: { some: { id: actorId, role: "OWNER" } } },
       data,
     });
   },
 
-  delete(id: string) {
+  delete(id: string, actorId: string) {
     return prisma.org.delete({
-      where: { id },
+      where: { id, users: { some: { id: actorId, role: "OWNER" } } },
     });
   },
 

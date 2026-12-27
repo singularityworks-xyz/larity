@@ -1,11 +1,37 @@
 import { prisma } from "../../../lib/prisma";
 import type { CreateUserInput, UpdateUserInput } from "./user.validator";
 
+const memberOf = (id: string) => ({ users: { some: { id } } });
+
+async function managerScope(actorId: string) {
+  const actor = await prisma.user.findUnique({
+    where: { id: actorId },
+    select: { orgId: true, role: true },
+  });
+  if (!(actor?.orgId && (actor.role === "OWNER" || actor.role === "ADMIN"))) {
+    return null;
+  }
+  return {
+    orgId: actor.orgId,
+    org: { users: { some: { id: actorId, role: actor.role } } },
+  };
+}
+
 export const UserService = {
-  create(data: CreateUserInput) {
+  async create(data: CreateUserInput, actorId: string) {
+    const scope = await managerScope(actorId);
+    const { orgId, ...profile } = data;
+    if (
+      !scope ||
+      profile.role === "OWNER" ||
+      (orgId && orgId !== scope.orgId)
+    ) {
+      return null;
+    }
     return prisma.user.create({
       data: {
-        ...data,
+        ...profile,
+        org: { connect: { id: scope.orgId, ...scope.org } },
         emailVerified: false,
       },
       include: {
@@ -14,9 +40,9 @@ export const UserService = {
     });
   },
 
-  findById(id: string) {
+  findById(id: string, actorId: string) {
     return prisma.user.findUnique({
-      where: { id },
+      where: id === actorId ? { id } : { id, org: memberOf(actorId) },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -29,18 +55,19 @@ export const UserService = {
     });
   },
 
-  findByEmail(email: string) {
+  findByEmail(email: string, actorId: string) {
     return prisma.user.findUnique({
-      where: { email },
+      where: { email, org: memberOf(actorId) },
       include: {
         org: { select: { id: true, name: true, slug: true } },
       },
     });
   },
 
-  findAll(query?: { orgId?: string; role?: string }) {
+  findAll(actorId: string, query?: { orgId?: string; role?: string }) {
     return prisma.user.findMany({
       where: {
+        org: memberOf(actorId),
         orgId: query?.orgId,
         role: query?.role as "OWNER" | "ADMIN" | "MEMBER" | undefined,
       },
@@ -54,9 +81,18 @@ export const UserService = {
     });
   },
 
-  update(id: string, data: UpdateUserInput) {
+  async update(id: string, data: UpdateUserInput, actorId: string) {
+    // Email belongs to the authenticated account. Ownership is only granted
+    // when the user creates their organization.
+    if (data.email || data.role === "OWNER" || (id === actorId && data.role)) {
+      return null;
+    }
+    const scope = id === actorId ? null : await managerScope(actorId);
+    if (id !== actorId && !scope) {
+      return null;
+    }
     return prisma.user.update({
-      where: { id },
+      where: scope ? { id, ...scope, role: { not: "OWNER" } } : { id },
       data,
       include: {
         org: { select: { id: true, name: true, slug: true } },
@@ -64,15 +100,19 @@ export const UserService = {
     });
   },
 
-  delete(id: string) {
+  async delete(id: string, actorId: string) {
+    const scope = await managerScope(actorId);
+    if (id === actorId || !scope) {
+      return null;
+    }
     return prisma.user.delete({
-      where: { id },
+      where: { id, ...scope, role: { not: "OWNER" } },
     });
   },
 
-  getClientAssignments(email: string) {
+  getClientAssignments(email: string, actorId: string) {
     return prisma.clientMember.findMany({
-      where: { email },
+      where: { email, client: { org: memberOf(actorId) } },
       include: {
         client: {
           select: {
