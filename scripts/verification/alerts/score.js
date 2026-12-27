@@ -44,6 +44,8 @@ function tally() {
 function findMatch(row, render, counts) {
   const matching = row.expected.filter(
     (r) =>
+      r.turnId === render.turnId &&
+      r.replacesId === render.replacesId &&
       r.claim === render.claim &&
       r.category === render.category &&
       r.ruleId === render.ruleId
@@ -127,7 +129,12 @@ function measure(row, counts, delays, issues) {
 function collectIssues({ expected, renders }, displayed, issues) {
   const groups = new Map();
   for (const risk of expected) {
-    const key = JSON.stringify([risk.category, risk.claim, risk.ruleId]);
+    const key = JSON.stringify([
+      risk.turnId,
+      risk.category,
+      risk.claim,
+      risk.ruleId,
+    ]);
     const group = groups.get(key) ?? { critical: risk.critical, views: [] };
     ok(group.critical === risk.critical, "inconsistent criticality");
     group.views.push(displayed.get(risk));
@@ -162,7 +169,7 @@ function issueStats({ expected, delays }) {
 function auditWithdrawals(row) {
   const pending = new Set(
     (row.expectedWithdrawals ?? []).map((w) =>
-      JSON.stringify([w.id, w.recipient])
+      JSON.stringify([w.turnId, w.id, w.recipient])
     )
   );
   ok(
@@ -171,7 +178,7 @@ function auditWithdrawals(row) {
   );
   let wrong = 0;
   for (const w of row.withdrawals) {
-    if (!pending.delete(JSON.stringify([w.id, w.recipient]))) {
+    if (!pending.delete(JSON.stringify([w.turnId, w.id, w.recipient]))) {
       wrong++;
     }
   }
@@ -288,7 +295,8 @@ export function scoreLive(rows, onIssue) {
       "invalid missing render count"
     );
     missingRenderTimes += missing;
-    for (const amount of row.charges) {
+    for (const charge of row.charges) {
+      const amount = charge?.usd ?? charge;
       if (amount === null) {
         unknownCharges++;
       } else {

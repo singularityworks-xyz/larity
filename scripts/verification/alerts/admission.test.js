@@ -210,6 +210,21 @@ function proofWithExtraSamples(copies = 4) {
     ]) {
       event.id += `-${n}`;
     }
+    for (const turn of copy.turns) {
+      turn.id += `-${n}`;
+    }
+    for (const event of [
+      ...copy.expected,
+      ...copy.renders,
+      ...copy.expectedWithdrawals,
+      ...copy.withdrawals,
+    ]) {
+      event.turnId += `-${n}`;
+    }
+    for (const item of copy.charges) {
+      item.id += `-${n}`;
+      item.usd = 0;
+    }
     room.samples.push(copy);
   }
   expect(admit(report)).toContain("capacity=5");
@@ -224,6 +239,7 @@ test("one private message to a teammate fails admission despite high aggregate p
     session: room.session,
     category: "tone_warning",
     claim: "extra",
+    turnId: "t0",
     recipient: "teammate",
     renderedMs: 40_000,
   });
@@ -266,6 +282,7 @@ test("an authorization error with no matching expected claim still blocks releas
     session: room.session,
     category: "policy_violation",
     claim: "unexpected",
+    turnId: "t0",
     recipient: "unauthorized",
     renderedMs: 40_000,
   });
@@ -290,14 +307,25 @@ function addViewer(room, recipient) {
   }
 }
 
-function fillRoom(room) {
-  while (room.authorizedViewers.length < 15) {
-    addViewer(room, `viewer-${room.authorizedViewers.length}`);
+function dropViewer(room) {
+  const recipient = room.authorizedViewers.pop();
+  for (const row of room.samples) {
+    for (const collection of [
+      "expected",
+      "renders",
+      "expectedWithdrawals",
+      "withdrawals",
+    ]) {
+      row[collection] = row[collection].filter(
+        (e) => e.recipient !== recipient
+      );
+    }
   }
 }
 
 test("an additional authorized teammate receives all shared warnings and corrections", () => {
   const report = simulatedProofForTests();
+  dropViewer(report.languages.en.rooms[1]);
   addViewer(report.languages.en.rooms[0], "observer");
   expect(admit(report)).toContain("capacity=5");
 });
@@ -360,7 +388,6 @@ test("fast viewers cannot mask a late display for a shared issue", () => {
 test("one missed or recovered recipient keeps the entire warning out of live issue recall", () => {
   const report = simulatedProofForTests();
   const room = report.languages.en.rooms[0];
-  fillRoom(room);
   expect(admit(report)).toContain("capacity=5");
   const { renders } = room.samples[0];
   renders.at(-1).recovered = true;
@@ -374,7 +401,6 @@ test("one missed or recovered recipient keeps the entire warning out of live iss
 test("critical issue recall remains independent of recipient count", () => {
   const report = proofWithExtraSamples(8);
   const room = report.languages.en.rooms[0];
-  fillRoom(room);
   room.samples[0].renders[0].recovered = true;
   const result = scoreLive(room.samples);
   expect(result.criticalRecall).toBeGreaterThan(0.99);
@@ -393,6 +419,7 @@ test("a wrong personal warning counts once against distinct alert precision", ()
     session: room.session,
     category: "tone_warning",
     claim: "extra",
+    turnId: "t0",
     recipient: "speaker",
     renderedMs: 40_000,
   });
@@ -406,7 +433,7 @@ test("unknown spend or unresolved errors cannot certify a grouped release", () =
   const row = report.languages.en.rooms[0].samples[0];
   row.charges.push(null);
   expect(() => admit(report)).toThrow();
-  row.charges = [0.02];
+  row.charges.pop();
   row.errors.push("delivery_failed");
   expect(() => admit(report)).toThrow();
 });
@@ -416,7 +443,7 @@ test("one shared correction cannot leave a display active or repeat the same wit
   const row = report.languages.en.rooms[0].samples[0];
   row.expectedWithdrawals.push({ ...row.expectedWithdrawals[0] });
   expect(() => admit(report)).toThrow();
-  row.expectedWithdrawals = row.expectedWithdrawals.slice(0, 1);
+  row.expectedWithdrawals = row.expectedWithdrawals.slice(0, -2);
   row.withdrawals.pop();
   expect(() => admit(report)).toThrow();
 });
@@ -436,6 +463,317 @@ test("recovery remains a live miss even when independent observations meet every
 
 test("known sample charges cannot exceed reconciled spend", () => {
   const report = simulatedProofForTests();
-  report.languages.en.rooms[0].samples[0].charges.push(report.totalUsd + 1);
+  report.languages.en.rooms[0].samples[0].charges[0].usd = report.totalUsd + 1;
+  expect(() => admit(report)).toThrow();
+});
+
+test("viewer and meeting-hour claims must match the rooms that actually ran", () => {
+  const report = simulatedProofForTests();
+  report.realMeetingHours++;
+  expect(() => admit(report)).toThrow();
+  report.realMeetingHours--;
+  dropViewer(report.languages.en.rooms[0]);
+  expect(() => admit(report)).toThrow();
+});
+
+test("each evaluation is backed by a unique completed canonical turn", () => {
+  for (const change of [
+    (row) => {
+      row.evaluations = 1;
+      row.accounted = 1;
+    },
+    (row) => {
+      row.turns[0].id = row.turns[1].id;
+    },
+    (row) => {
+      row.turns[0].channel = 2;
+    },
+    (row) => {
+      row.turns[0].state = "unresolved";
+    },
+    (row) => {
+      row.turns[0].state = "recovered";
+    },
+    (row) => {
+      row.turns[0].state = "filtered";
+    },
+    (row) => {
+      row.turns[0].speakerId = " ";
+    },
+    (row) => {
+      row.turns[0].startMs = 3001;
+    },
+    (row) => {
+      row.turns[0].endMs = 2999;
+    },
+    (row) => {
+      row.expected[0].turnId = "missing";
+    },
+    (row) => {
+      row.renders[0].turnId = "t1";
+    },
+    (row) => {
+      row.renders[0].renderedMs = 3_600_001;
+    },
+    (row) => {
+      row.turns.find((t) => t.id === "t2").speakerId = "teammate";
+    },
+  ]) {
+    const report = simulatedProofForTests();
+    change(report.languages.en.rooms[0].samples[0]);
+    expect(() => admit(report)).toThrow();
+  }
+});
+
+test("correction receipts need the exact canonical correction, recipient and a previous display", () => {
+  for (const change of [
+    (row) => {
+      row.withdrawals[0].turnId = "t0";
+    },
+    (row) => {
+      row.withdrawals[0].withdrawnMs = undefined;
+    },
+    (row) => {
+      row.withdrawals[0].withdrawnMs = 8999;
+    },
+    (row) => {
+      row.withdrawals[0].withdrawnMs = 3_600_001;
+    },
+    (row) => {
+      row.expectedWithdrawals[0].speechEndMs = 9001;
+    },
+    (row) => {
+      row.turns.at(-1).speakerId = "teammate";
+    },
+    (row) => {
+      row.turns.at(-1).channel = 1;
+    },
+    (row) => {
+      row.turns.at(-1).endMs = 8999;
+    },
+    (row) => {
+      row.renders[0].renderedMs = 9500;
+    },
+    (row) => {
+      const id = row.renders.find((r) => r.category === "information_risk").id;
+      for (const item of [...row.expectedWithdrawals, ...row.withdrawals]) {
+        item.id = id;
+      }
+      Object.assign(row.turns.at(-1), { startMs: 310_000, endMs: 312_000 });
+      for (const w of row.expectedWithdrawals) {
+        w.speechEndMs = 311_000;
+      }
+      for (const w of row.withdrawals) {
+        w.withdrawnMs = 312_400;
+      }
+    },
+  ]) {
+    const report = simulatedProofForTests();
+    change(report.languages.en.rooms[0].samples[0]);
+    expect(() => admit(report)).toThrow();
+  }
+});
+
+test("one missed required category cannot be hidden behind strong aggregate scores", () => {
+  const report = proofWithExtraSamples();
+  const { samples } = report.languages.en.rooms[0];
+  for (const [i, row] of samples.entries()) {
+    row.renders = row.renders.filter((r) => r.category !== "tone_warning");
+    if (i) {
+      row.expected = row.expected.filter((r) => r.category !== "tone_warning");
+    }
+  }
+  expect(scoreLive(samples).eligible).toBe(true);
+  expect(() => admit(report)).toThrow();
+});
+
+test("a custom guardrail requires nonblank identifiers and a verified delivery", () => {
+  const report = simulatedProofForTests();
+  for (const { samples } of report.languages.en.rooms) {
+    for (const row of samples) {
+      for (const r of [...row.expected, ...row.renders]) {
+        if (r.ruleId) {
+          r.ruleId = " ";
+        }
+      }
+    }
+  }
+  expect(() => admit(report)).toThrow();
+});
+
+test("unique metered items must balance by type and in total, even for free usage", () => {
+  for (const change of [
+    (row) => {
+      row.charges = [];
+    },
+    (row) => {
+      row.charges[0].id = "test-1-transcription";
+    },
+    (row) => {
+      row.charges[0].kind = "unknown";
+    },
+    (row) => {
+      row.charges[0].usd -= 0.01;
+    },
+    (row) => {
+      row.charges[0].usd -= 0.01;
+      row.charges[1].usd += 0.01;
+    },
+  ]) {
+    const report = simulatedProofForTests();
+    change(report.languages.en.rooms[0].samples[0]);
+    expect(() => admit(report)).toThrow();
+  }
+  const report = simulatedProofForTests();
+  report.billing.transcription += 0.002;
+  report.totalUsd += 0.002;
+  expect(admit(report)).toContain("capacity=5");
+  for (const room of report.languages.en.rooms) {
+    for (const item of room.samples[0].charges) {
+      item.usd = 0;
+      report.billing[item.kind] = 0;
+    }
+  }
+  report.totalUsd = 0.001;
+  expect(() => admit(report)).toThrow();
+  report.totalUsd = 0;
+  expect(admit(report)).toContain("capacity=5");
+  for (const room of report.languages.en.rooms) {
+    room.samples[0].charges.pop();
+  }
+  expect(() => admit(report)).toThrow();
+});
+
+function privateRevision() {
+  const report = simulatedProofForTests();
+  const { samples, session, authorizedViewers } = report.languages.en.rooms[0];
+  const row = samples[0];
+  const original = row.renders.find((r) => r.category === "self_contradiction");
+  const edit = row.turns.pop();
+  Object.assign(edit, { startMs: 607_000, endMs: 609_200 });
+  row.evaluations--;
+  row.accounted--;
+  row.withdrawals = [];
+  row.expectedWithdrawals = [];
+  const personal = {
+    turnId: edit.id,
+    speechEndMs: 609_000,
+    critical: false,
+    category: "risky_commitment",
+    claim: "revised",
+    recipient: "speaker",
+    replacesId: original.id,
+  };
+  const expected = [
+    personal,
+    ...authorizedViewers.map((recipient) => ({
+      turnId: edit.id,
+      speechEndMs: 609_000,
+      critical: false,
+      category: "scope_creep",
+      claim: "other",
+      recipient,
+    })),
+  ];
+  const target = { id: original.id, recipient: "speaker", turnId: edit.id };
+  samples.unshift({
+    session,
+    id: "private-edit",
+    turns: [edit],
+    evaluations: 1,
+    accounted: 1,
+    errors: [],
+    missingRenderTimes: 0,
+    charges: [{ id: "zero", kind: "classifier", usd: 0 }],
+    expected,
+    renders: expected.map((e) => ({
+      ...e,
+      session,
+      id: e.claim,
+      renderedMs: 610_400,
+    })),
+    expectedWithdrawals: [{ ...target, speechEndMs: 609_000 }],
+    withdrawals: [{ ...target, withdrawnMs: 610_500 }],
+  });
+  return report;
+}
+
+test("the new warning and an independent shared issue may precede a cross-sample withdrawal", () => {
+  const report = privateRevision();
+  expect(admit(report)).toContain("capacity=5");
+  const row = report.languages.en.rooms[0].samples[0];
+  for (const risk of [...row.expected, ...row.renders]) {
+    if (risk.claim === "other") {
+      risk.replacesId = row.expected[0].replacesId;
+    }
+  }
+  expect(() => admit(report)).toThrow();
+});
+
+test("a private replacement requires a named original, exact trigger and viewer", () => {
+  for (const change of [
+    (row) => {
+      row.renders[0].replacesId = undefined;
+    },
+    (row) => {
+      row.expected[0].replacesId = undefined;
+    },
+    (row) => {
+      row.expected[0].replacesId = "unknown";
+      row.renders[0].replacesId = "unknown";
+    },
+    (row) => {
+      row.expected[0].speechEndMs -= 1;
+    },
+    (row) => {
+      row.expectedWithdrawals[0].recipient = "teammate";
+      row.withdrawals[0].recipient = "teammate";
+    },
+  ]) {
+    const report = privateRevision();
+    change(report.languages.en.rooms[0].samples[0]);
+    expect(() => admit(report)).toThrow();
+  }
+});
+
+test("each sample has explicit itemization and no billing category is silently dropped", () => {
+  const report = privateRevision();
+  report.languages.en.rooms[0].samples[0].charges = [];
+  expect(() => admit(report)).toThrow();
+  const extra = simulatedProofForTests();
+  extra.billing.other = 3;
+  expect(() => admit(extra)).toThrow();
+});
+
+test("a custom rule must actually reach its complete audience", () => {
+  const report = proofWithExtraSamples();
+  for (const { samples } of report.languages.en.rooms) {
+    for (const row of samples) {
+      for (const event of [...row.expected, ...row.renders]) {
+        event.ruleId = undefined;
+      }
+    }
+  }
+  const { samples } = report.languages.en.rooms[0];
+  const row = samples[0];
+  row.expected.find((e) => e.category === "tone_warning").ruleId = "custom";
+  row.renders = row.renders.filter((r) => r.category !== "tone_warning");
+  expect(scoreLive(samples).eligible).toBe(true);
+  expect(() => admit(report)).toThrow();
+});
+
+test("a malformed category cannot disguise a private display as a shared event", () => {
+  const report = proofWithExtraSamples(5);
+  const { samples, session } = report.languages.en.rooms[0];
+  samples[0].renders.push({
+    session,
+    id: "misclassified",
+    turnId: "t0",
+    claim: "wrong",
+    category: ["tone_warning"],
+    recipient: "teammate",
+    renderedMs: 4100,
+  });
+  expect(scoreLive(samples).eligible).toBe(true);
   expect(() => admit(report)).toThrow();
 });

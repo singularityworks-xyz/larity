@@ -198,3 +198,23 @@ test("time comparisons pair a reporting control with a live obligation for each 
     expect(row.prior?.length).toBeGreaterThan(0);
   }
 });
+
+test("live results match the original canonical turn and redacted charge amounts", () => {
+  const run = sample();
+  run.expected = run.expected.map((e, i) => ({ ...e, turnId: String(i) }));
+  run.renders[0].turnId = "0";
+  run.renders[1].turnId = "another";
+  expect(scoreLive([run])).toMatchObject({
+    correct: 1,
+    issues: { delivered: 1 },
+  });
+  run.charges = [{ kind: "decision", id: "q1", usd: 0.02 }];
+  expect(scoreLive([run]).chargeUsd).toBe(0.02);
+});
+
+test("an observed replacement must name the same prior display as the label", () => {
+  const run = sample();
+  run.expected = run.expected.map((r) => ({ ...r, replacesId: "old" }));
+  run.renders[0].replacesId = "different";
+  expect(scoreLive([run]).correct).toBe(0);
+});

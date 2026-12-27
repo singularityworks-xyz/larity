@@ -11,19 +11,42 @@ export const groupedFixtureEnv = {
   DEEPGRAM_STREAM_LANGUAGE: "en",
   LIVE_AI_PROVIDER: "meta",
 };
-function syntheticRoom(n) {
+function syntheticRoom(n, billing) {
   const session = `test-${n}`;
-  const expected = Object.keys(alertPriority).flatMap((category, index) =>
-    (personalCategory(category) ? ["speaker"] : ["speaker", "teammate"]).map(
-      (recipient) => ({
-        category,
-        recipient,
-        claim: `c${index}`,
-        speechEndMs: 3000 + index * 300_000,
-        critical: index === 0,
-        ruleId: index === 0 ? "rule" : undefined,
-      })
-    )
+  const authorizedViewers = [
+    "speaker",
+    "teammate",
+    ...Array.from({ length: 13 }, (_, i) => `viewer-${i + 2}`),
+  ];
+  const turns = [];
+  const expected = Object.keys(alertPriority).flatMap(
+    (category, index, all) => {
+      // Keep fixtures small while exercising all categories in the first room.
+      if (n && index && index !== all.length - 1) {
+        return [];
+      }
+      const speechEndMs = 3000 + index * 300_000;
+      const turnId = `t${index}`;
+      turns.push({
+        id: turnId,
+        speakerId: "speaker",
+        channel: 0,
+        startMs: speechEndMs - 2000,
+        endMs: speechEndMs + 500,
+        state: "complete",
+      });
+      return (personalCategory(category) ? ["speaker"] : authorizedViewers).map(
+        (recipient) => ({
+          category,
+          recipient,
+          turnId,
+          claim: `c${index}`,
+          speechEndMs,
+          critical: index === 0,
+          ruleId: index === 0 ? "rule" : undefined,
+        })
+      );
+    }
   );
   const renders = expected.map((r) => ({
     ...r,
@@ -31,27 +54,49 @@ function syntheticRoom(n) {
     id: `${session}-${r.claim}`,
     renderedMs: r.speechEndMs + 1400,
   }));
-  const withdrawn = [
-    { id: renders[0].id, recipient: "speaker" },
-    { id: renders[1].id, recipient: "teammate" },
-  ];
+  turns.push({
+    id: "edit",
+    speakerId: "speaker",
+    channel: 0,
+    startMs: 7000,
+    endMs: 9300,
+    state: "complete",
+  });
+  const withdrawn = renders
+    .filter(({ claim }) => claim === "c0")
+    .map(({ id, recipient }) => ({
+      id,
+      recipient,
+      turnId: "edit",
+      speechEndMs: 9000,
+    }));
   return {
     session,
-    authorizedViewers: ["speaker", "teammate"],
+    authorizedViewers,
     startMs: 100,
     endMs: 3_600_100,
     samples: [
       {
         session,
         id: "mixed",
+        turns,
         expected,
         renders,
         expectedWithdrawals: withdrawn,
-        withdrawals: withdrawn.map((v) => ({ ...v })),
+        withdrawals: withdrawn.map(({ id, recipient, turnId }) => ({
+          id,
+          recipient,
+          turnId,
+          withdrawnMs: 9400,
+        })),
         errors: [],
-        charges: [],
-        evaluations: 1800,
-        accounted: 1800,
+        charges: Object.entries(billing).map(([kind, amount]) => ({
+          id: `${session}-${kind}`,
+          kind,
+          usd: amount / 100,
+        })),
+        evaluations: turns.length,
+        accounted: turns.length,
         missingRenderTimes: 0,
       },
     ],
@@ -84,7 +129,9 @@ export function simulatedProofForTests(capacity = 5) {
       clock: "last-word-to-desktop",
       labelsSha256: "c".repeat(64),
       referenceLabelsSha256: "c".repeat(64),
-      rooms: Array.from({ length: 100 }, (_, i) => syntheticRoom(i)),
+      rooms: Array.from({ length: 100 }, (_, i) =>
+        syntheticRoom(i, report.billing)
+      ),
     },
   };
   return report;
