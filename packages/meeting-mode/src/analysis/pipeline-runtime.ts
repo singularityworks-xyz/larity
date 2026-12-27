@@ -1,4 +1,7 @@
-import { directoryMatch, remoteIndex } from "@larity/contracts/speakers";
+import {
+  directoryMatch,
+  unconfirmedRemoteIndex,
+} from "@larity/contracts/speakers";
 import type { PreloadedContextPayload } from "../constraint/types";
 import { CostManager } from "../cost/manager";
 import { createMeetingModeLogger } from "../logger";
@@ -104,26 +107,12 @@ export abstract class PipelineRuntime {
   }
 
   protected suggestSpeaker({ sessionId, channel, speaker, text }: Utterance) {
-    if (
-      !this.onSpeakerIdentityGuessed ||
-      speaker.nameDisputed ||
-      channel !== 1 ||
-      speaker.type !== "EXTERNAL" ||
-      speaker.userId ||
-      speaker.isCurrentUser ||
-      speaker.confidence > 0
-    ) {
+    if (!this.onSpeakerIdentityGuessed || channel !== 1) {
       return;
     }
     const session = this.sessions.get(sessionId);
-    const index = remoteIndex(speaker.speakerId);
-    if (
-      !session ||
-      index === null ||
-      speaker.diarizationIndices.length !== 1 ||
-      speaker.diarizationIndices[0] !== index ||
-      session.suggestedVoices.has(index)
-    ) {
+    const index = unconfirmedRemoteIndex(speaker);
+    if (!session || index === null || session.suggestedVoices.has(index)) {
       return;
     }
     const match = directoryMatch(text, session.knownClientMembers);

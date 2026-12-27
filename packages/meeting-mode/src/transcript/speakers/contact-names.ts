@@ -40,7 +40,7 @@ function beforeIntroduction(turns: Utterance[], name: string) {
     turns.filter(
       (turn) =>
         turn.channel === 1 &&
-        !turn.speaker.confidence &&
+        (!turn.speaker.confidence || turn.speaker.name !== name) &&
         turn.startOffset < (starts.get(turn.speaker.speakerId) ?? 0)
     )
   );

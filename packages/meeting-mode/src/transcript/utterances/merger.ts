@@ -1,6 +1,6 @@
 const syntheticPeriod = /([,;:])\.$/u;
 
-import { introduction } from "@larity/contracts/speakers";
+import { startsSpeakerStatement } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
 import type { Utterance } from "./types";
 
@@ -47,11 +47,11 @@ export class UtteranceMerger {
     if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
       return false;
     }
-    // A lowercase name can still match the roster. Keep the introduction
-    // boundary so a confirmation cannot relabel the previous turn.
+    // Preserve the point where a name was asserted or disputed, even
+    // if the host confirms the contact after these two turns arrived.
     if (
       prev.speaker.nameDisputed !== next.speaker.nameDisputed ||
-      (next.channel === 1 && introduction(next.text))
+      (next.channel === 1 && startsSpeakerStatement(next.text))
     ) {
       return false;
     }

@@ -1,3 +1,17 @@
+export type SpeakerType = "TEAM" | "EXTERNAL";
+
+export interface SpeakerIdentity {
+  confidence: number;
+  diarizationIndices: number[];
+  isCurrentUser: boolean;
+  isHost?: boolean;
+  name: string;
+  nameDisputed?: boolean;
+  speakerId: string;
+  type: SpeakerType;
+  userId?: string;
+}
+
 const remote = /^(?:spk_)?(1\d{3})$/u;
 
 // The system-audio channel starts at 1000. Index 1999 is the shared
@@ -14,14 +28,38 @@ export function speakerLabel(index: number) {
   return `Speaker ${index >= 1000 ? index - 999 : index + 1}`;
 }
 
+// Marking the role as external sets confidence to one, even if the voice
+// still only has a numbered label. A contact always requires separate approval.
+export function unconfirmedRemoteIndex(speaker: SpeakerIdentity) {
+  const index = remoteIndex(speaker.speakerId);
+  if (
+    index === null ||
+    speaker.type !== "EXTERNAL" ||
+    speaker.userId ||
+    speaker.isCurrentUser ||
+    speaker.nameDisputed ||
+    speaker.diarizationIndices?.length !== 1 ||
+    speaker.diarizationIndices[0] !== index
+  ) {
+    return null;
+  }
+  return speaker.confidence === 0 || speaker.name === speakerLabel(index)
+    ? index
+    : null;
+}
+
 const greeting =
   /^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?:[ ,]+(?:all|everyone|everybody|team|folks))?[\s,.!]+/iu;
-const intro = /^(?:my name is|i am|i['’]m)\s+/iu;
+const intro = /^(?:my name(?: is|['’]s)|i am|i['’]m)\s+/iu;
 const demonstrative = /^this is\s+/iu;
 const speaking = /^([^.!?,:;]{1,75}?)\s+speaking(?=$|[.,!])/iu;
-const ending = /[.,!;:]|\s+(?:from|with|here|calling|and)\b/iu;
+const ending =
+  /[.,!;:]|\s+(?:from|with|here|calling|and)\b|\s+speaking(?=$|[.,!])/iu;
 const correction =
-  /\b(?:sorry|correction|i meant|actually|rather|(?:i am|i['’]m)(?!\s+(?:here|calling|joining|from|with|on|working|looking|responsible)\b)|my name is|not)\b/iu;
+  /\b(?:sorry|correction|i meant|actually|rather|(?:i am|i['’]m)(?!\s+(?:here|calling|joining|from|with|on|working|looking|responsible)\b)|my name(?: is|['’]s))\b/iu;
+const negation = /^[^.!?]*\bnot\b|[.!?]\s*not\b/iu;
+const denial =
+  /^(?:no,?\s+)?(?:(?:i am|i['’]m|my name is|my name['’]s)\s+not|my name isn['’]t)\s+([^.!?,:;]{1,75})(?=$|[.,!;:])/iu;
 const token = /^\p{L}[\p{L}\p{M}'’-]{0,35}$/u;
 const capitalized = /^\p{Lu}[\p{Ll}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u;
 const nonName =
@@ -40,12 +78,16 @@ export function introduction(text: string) {
   const asSpeaker = speaking.exec(body)?.[1];
   const lead =
     intro.exec(body)?.[0] ??
-    (body === source ? undefined : demonstrative.exec(body)?.[0]);
+    (body !== source || asSpeaker ? demonstrative.exec(body)?.[0] : undefined);
   if (!(lead || asSpeaker)) {
     return;
   }
   const remaining = lead ? body.slice(lead.length) : body;
-  if (correction.test(remaining) || remaining.startsWith("?")) {
+  if (
+    correction.test(remaining) ||
+    negation.test(remaining) ||
+    remaining.startsWith("?")
+  ) {
     return;
   }
   const name = (lead ? remaining.split(ending, 1)[0] : asSpeaker)?.trim();
@@ -75,15 +117,31 @@ export function introduction(text: string) {
   return { name: parts.join(" "), hint, asserted };
 }
 
+function deniedName(text: string) {
+  return denial.exec(text.trim().replace(greeting, ""))?.[1]?.trim();
+}
+
+// Keep a denial visible when approval arrives after the next final.
+// Ordinary negations like “I'm not sure” are not speaker boundaries.
+export function startsSpeakerStatement(text: string) {
+  return (
+    !!introduction(text) ||
+    !!deniedName(text)
+      ?.split(space)
+      .every((word) => capitalized.test(word))
+  );
+}
+
 // Contradictory speech can suspend an existing name. Only a matching
 // full introduction can restore it. Neither outcome selects a new contact.
 export function spokenNameEvidence(text: string, confirmed: string) {
   const intro = introduction(text);
+  const expected = normalized(confirmed);
   if (!intro) {
-    return;
+    const denied = deniedName(text);
+    return denied && normalized(denied) === expected ? "different" : undefined;
   }
   const spoken = normalized(intro.name);
-  const expected = normalized(confirmed);
   if (spoken === expected) {
     return spoken.includes(" ") ? "same" : undefined;
   }

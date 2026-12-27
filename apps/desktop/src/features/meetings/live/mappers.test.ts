@@ -171,3 +171,25 @@ test("speech gives an unconfirmed hint, confirmation replaces it and different r
   expect(revised[0]?.speakerName).toBe("Sam Baker");
   expect(revised[0]?.nameHint).toBeUndefined();
 });
+
+test("an external role permits an introduction hint and a disputed name suppresses it", () => {
+  const raw = makeBackendUtterance();
+  const speaker = {
+    ...raw.speaker,
+    confidence: 1,
+    name: "Speaker 3",
+    speakerId: "spk_1002",
+    diarizationIndices: [1002],
+  };
+  const intro = { ...raw, text: "Hi, I'm Sam Baker.", speaker };
+  expect(mapBackendUtteranceToLive(intro).nameHint).toBe("Sam Baker");
+  const disputed = {
+    ...speaker,
+    name: "Unknown speaker",
+    confidence: 0,
+    nameDisputed: true,
+  };
+  expect(
+    mapBackendUtteranceToLive({ ...intro, speaker: disputed }).nameHint
+  ).toBeUndefined();
+});

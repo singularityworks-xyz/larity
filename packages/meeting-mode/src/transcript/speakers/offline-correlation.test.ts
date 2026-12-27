@@ -150,3 +150,25 @@ test("older saved turns without dispute metadata stay unnamed until a matching f
   );
   expect(correlate([conflict, turn(1001)])?.clientMemberId).toBe("b");
 });
+
+test("confirming a role or a different name does not make earlier speech belong to a later introduction", () => {
+  const intro = { ...turn(1000, 25), text: "My name is Ada Grey." };
+  for (const name of ["Speaker 1", "Speaker 1001", "Ali Brown"]) {
+    const earlier = turn(1000);
+    earlier.speaker = { ...earlier.speaker, name, confidence: 1 };
+    expect(correlate([earlier, intro])?.clientMemberId).toBeUndefined();
+  }
+});
+
+test("an explicit denial blocks later archive attribution until the same full name is reintroduced", () => {
+  const denial = { ...turn(1000, 1), text: "I'm not Ada Grey." };
+  const reintroduction = { ...turn(1000, 6), text: "My name is Ada Grey." };
+  expect(correlate([denial, turn(1000)])?.clientMemberId).toBeUndefined();
+  expect(correlate([denial, reintroduction, turn(1000)])?.clientMemberId).toBe(
+    "a"
+  );
+  expect(
+    correlate([{ ...denial, text: "I'm not Ada Grey's manager." }, turn(1000)])
+      ?.clientMemberId
+  ).toBe("a");
+});

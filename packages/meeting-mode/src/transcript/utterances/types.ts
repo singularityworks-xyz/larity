@@ -1,24 +1,6 @@
-import { speakerLabel } from "@larity/contracts/speakers";
+import { type SpeakerIdentity, speakerLabel } from "@larity/contracts/speakers";
 
-export type SpeakerType = "TEAM" | "EXTERNAL";
-
-export interface SpeakerIdentity {
-  confidence: number;
-
-  diarizationIndices: number[];
-
-  isCurrentUser: boolean;
-
-  isHost?: boolean;
-
-  name: string;
-  nameDisputed?: boolean;
-  speakerId: string;
-
-  type: SpeakerType;
-
-  userId?: string;
-}
+export type { SpeakerIdentity, SpeakerType } from "@larity/contracts/speakers";
 
 export interface Utterance {
   channel?: number;

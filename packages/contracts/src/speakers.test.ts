@@ -5,6 +5,7 @@ import {
   remoteIndex,
   speakerLabel,
   spokenNameEvidence,
+  startsSpeakerStatement,
 } from "./speakers";
 
 const roster = [
@@ -141,4 +142,57 @@ test("a direct full-name introduction anchors a roster confirmation without a gr
   ]) {
     expect(spokenNameEvidence(text, "Avery Shah")).toBeUndefined();
   }
+});
+
+test("an explicit denial suspends the exact confirmed name without assigning another contact", () => {
+  const confirmed = "Avery Lane";
+  for (const text of [
+    "I'm not Avery Lane.",
+    "No, I am not Avery Lane. My name is Avery Shah.",
+    "My name isn't Avery Lane.",
+    "My name is not Avery Lane, it's Avery Shah.",
+    "Hi, I’m not Avery Lane!",
+  ]) {
+    expect(directoryMatch(text, roster)).toBeUndefined();
+    expect(spokenNameEvidence(text, confirmed)).toBe("different");
+  }
+  for (const text of [
+    "I'm not Avery Shah.",
+    "I am not Avery Lane's manager.",
+    "I'm not Avery Lane?",
+    "You said 'I'm not Avery Lane.'",
+    "My name is not Avery Lane Junior.",
+    "I'm not Avery.",
+    "We did not invite Avery Lane.",
+  ]) {
+    expect(spokenNameEvidence(text, confirmed)).toBeUndefined();
+  }
+});
+test("natural full introductions remain valid before ordinary follow-up sentences", () => {
+  for (const text of [
+    "My name's Avery Lane.",
+    "Hello, my name’s Avery Lane.",
+    "Hello, this is Avery Lane speaking.",
+    "This is Avery Lane speaking.",
+    "I am Avery Lane. We do not have a delivery date.",
+    "My name is Avery Lane. Our next meeting is not confirmed.",
+  ]) {
+    expect(directoryMatch(text, roster)?.id).toBe("a");
+    expect(spokenNameEvidence(text, "Avery Shah")).toBe("different");
+  }
+  for (const text of [
+    "My name's Avery Lane. Actually, I'm Avery Shah.",
+    "I'm Avery Lane. Not Avery Shah.",
+    "My name's Avery Lane, not Avery Shah.",
+    "Avery Lane speaking?",
+    "This is Avery Lane.",
+  ]) {
+    expect(directoryMatch(text, roster)).toBeUndefined();
+  }
+});
+
+test("ordinary negation does not split a continuing turn", () => {
+  expect(startsSpeakerStatement("I am not sure.")).toBe(false);
+  expect(startsSpeakerStatement("My name isn't Avery Lane.")).toBe(true);
+  expect(startsSpeakerStatement("I'm not Avery Lane?")).toBe(false);
 });

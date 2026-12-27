@@ -304,3 +304,47 @@ for (const intro of [
     ]);
   });
 }
+
+test("a denial survives speech merging and late confirmation until a full reintroduction", async () => {
+  const session = "test-session";
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    { dependencies: finalizerDependencies, mergerGroupingMs: 400 }
+  );
+  const identifier = new SpeakerIdentifier(session);
+  finalizer.registerSpeakerIdentifier(session, identifier);
+  const latest = new Map<string, string>();
+  finalizer.onUtterancePublished((turn) => {
+    latest.set(turn.utteranceId, turn.speaker.name);
+    return Promise.resolve();
+  });
+  const origin = Date.now() - 12_000;
+  const say = (start: number, text: string) =>
+    finalizer.process({
+      ...makeFinal(1000, text),
+      start,
+      speechTimestamp: origin + start * 1000,
+    });
+  await say(0, "Hi, my name's Avery Shah.");
+  await say(1.05, "I'm not Avery Shah.");
+  await say(3, "I'm following up about the schedule.");
+  const mappings = readSpeakerMappings({ "1000": "a" }, [
+    { id: "a", name: "Avery Shah" },
+  ]);
+  identifier.hydrate(mappings);
+  await finalizer.processRetroactiveIdentification(
+    session,
+    1000,
+    identifier.identifySpeakerForFinal(1000, origin + 4000)
+  );
+  await say(5, "I have another question.");
+  await say(7, "Hello, this is Avery Shah speaking.");
+  await finalizer.closeSession(session);
+  expect([...latest.values()]).toEqual([
+    "Avery Shah",
+    "Unknown speaker",
+    "Unknown speaker",
+    "Unknown speaker",
+    "Avery Shah",
+  ]);
+});

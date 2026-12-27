@@ -1,7 +1,9 @@
 import {
+  type SpeakerIdentity as BackendSpeaker,
   introduction,
   remoteIndex,
   speakerLabel,
+  unconfirmedRemoteIndex,
 } from "@larity/contracts/speakers";
 import type {
   CommitmentStatus,
@@ -11,17 +13,6 @@ import type {
   LiveUtterance,
   SpeakerSide,
 } from "./types";
-
-interface BackendSpeaker {
-  confidence: number;
-  diarizationIndices: number[];
-  isCurrentUser: boolean;
-  isHost?: boolean;
-  name: string;
-  speakerId: string;
-  type: "TEAM" | "EXTERNAL";
-  userId?: string;
-}
 
 interface BackendUtterance {
   confidenceScore: number;
@@ -139,14 +130,7 @@ export function mapBackendUtteranceToLive(
 ): LiveUtterance {
   const { speaker } = utterance;
   const self = isViewer(speaker, viewerId);
-  const index = remoteIndex(speaker.speakerId);
-  const anonymous =
-    speaker.type === "EXTERNAL" &&
-    !speaker.userId &&
-    speaker.confidence === 0 &&
-    index !== null &&
-    speaker.diarizationIndices?.length === 1 &&
-    speaker.diarizationIndices[0] === index;
+  const anonymous = unconfirmedRemoteIndex(speaker) !== null;
   return {
     id: utterance.utteranceId,
     speakerId: speaker.speakerId,
