@@ -156,6 +156,7 @@ const identity = z.object({
   type: z.enum(["TEAM", "EXTERNAL"]),
   confidence: z.number().min(0).max(1),
   name: z.string(),
+  nameDisputed: z.boolean().optional(),
   isCurrentUser: z.boolean(),
   isHost: z.boolean().optional(),
   diarizationIndices: z.array(z.number()),

@@ -11,7 +11,11 @@ import { createMeetingModeLogger } from "../../logger";
 import { type StoredAnalysis, storedAnalysis } from "./checkpoints";
 import type { LiveAnalyzer } from "./live-analyzer";
 import { LiveDecisionAnalyzer } from "./live-decision";
-import { needsReview, settleAnalysis } from "./sealed";
+import {
+  needsReview,
+  permitsCommitmentRecovery,
+  settleAnalysis,
+} from "./sealed";
 
 const log = createMeetingModeLogger("post-meeting-review");
 async function contextForReview(
@@ -33,6 +37,10 @@ export async function settleSealedMeeting(
   scope: SummaryScope,
   options: {
     analyzer?: LiveAnalyzer;
+    onCommitmentSource?: (
+      turn: StoredAnalysis["utterance"],
+      eligible: boolean
+    ) => void;
     payload?: PreloadedContextPayload | null;
   } = {}
 ) {
@@ -93,6 +101,13 @@ export async function settleSealedMeeting(
       );
     },
   });
+  // Pass only source evidence to the authorized worker. Keep private review
+  // descriptions and receipt audiences out of the summary and its logs.
+  if (options.onCommitmentSource) {
+    for (const row of rows) {
+      options.onCommitmentSource(row.utterance, permitsCommitmentRecovery(row));
+    }
+  }
   const { revisions, ...counts } = result;
   const stats = {
     ...counts,

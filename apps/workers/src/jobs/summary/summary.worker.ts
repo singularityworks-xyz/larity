@@ -11,6 +11,7 @@ import {
 } from "../../runtime/job-status";
 import { BaseWorker } from "../../runtime/worker";
 import { chunkUtterances } from "./chunking";
+import { reconcileCommitments } from "./commitment-recovery";
 import {
   getCommitmentEmbedding,
   getSessionLedger,
@@ -345,12 +346,8 @@ export class SummaryWorker extends BaseWorker<
   ) {
     const WINDOW_SIZE_SEC = 15 * 60;
     const OVERLAP_SEC = 2 * 60;
-    const { commitments, revisions } = await getSessionLedger(
-      orgId,
-      sessionId,
-      revision
-    );
-    const current = applyClaimRevisions(utterances, revisions);
+    const ledger = await getSessionLedger(orgId, sessionId, revision);
+    const current = applyClaimRevisions(utterances, ledger.revisions);
     if (current.unmatched.length) {
       this.log.warn(
         { meetingId, count: current.unmatched.length },
@@ -439,11 +436,22 @@ export class SummaryWorker extends BaseWorker<
     const tasks = deduplicateItems(rawTasks);
     const openQuestions = deduplicateItems(rawQuestions);
 
-    // The live ledger owns commitment status. A paraphrase from extraction
-    // cannot revive a superseded promise as a second, unversioned point.
-    const importantPoints = deduplicateItems(rawPoints).filter(
-      (p) => !commitments.length || p.category !== "COMMITMENT"
+    const {
+      importantPoints,
+      commitments,
+      stats: commitmentRecovery,
+    } = reconcileCommitments(
+      ledger,
+      deduplicateItems(rawPoints),
+      current.utterances,
+      new Set(meeting.participants.flatMap((p) => (p.userId ? [p.userId] : [])))
     );
+    if (commitmentRecovery?.unverified) {
+      this.log.warn(
+        { meetingId, commitmentRecovery },
+        "Some extracted commitments lack unique eligible evidence"
+      );
+    }
 
     this.log.info(
       {
@@ -451,6 +459,7 @@ export class SummaryWorker extends BaseWorker<
         tasks: tasks.length,
         questions: openQuestions.length,
         points: importantPoints.length,
+        commitmentRecovery,
       },
       "Deduplication completed"
     );
@@ -536,6 +545,7 @@ export class SummaryWorker extends BaseWorker<
                 tasks,
                 openQuestions,
                 importantPoints,
+                commitmentRecovery,
                 commitments: commitments.map(
                   ({
                     embedding: _vector,
@@ -607,12 +617,17 @@ export class SummaryWorker extends BaseWorker<
             select: { transcriptEvidence: true },
           });
           const evidence = new Set(saved.map((p) => p.transcriptEvidence));
+          // Existing points may be human-edited. Keep inferred additions in
+          // the revision draft when the worker no longer owns the point set.
+          const live = new Set(ledger.commitments.map((c) => c.utteranceId));
           await persistCommitmentsTx(
             tx,
             meeting.clientId,
             meetingId,
             commitmentsWithEmbeddings.filter(
-              ({ c }) => !evidence.has(c.utteranceId)
+              ({ c }) =>
+                !evidence.has(c.utteranceId) &&
+                (!hasPoints || live.has(c.utteranceId))
             ),
             resolveUserOrParticipant
           );

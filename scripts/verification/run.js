@@ -20,6 +20,9 @@ const cases = {
   "transcribe-probe.case": 2,
 };
 const target = process.argv.includes("--target");
+if (target) {
+  cases["grounded-commitments.case"] = 3;
+}
 if (
   await bunFile(
     "packages/meeting-mode/src/analysis/live/tier2-enrichment.ts"

@@ -2,6 +2,7 @@ import { prisma } from "@larity/db/client";
 import {
   type ClaimRevision,
   settleSealedMeeting,
+  type Utterance,
   unpackEmbeddingFromBase64,
 } from "meeting-mode";
 
@@ -23,6 +24,12 @@ export interface RedisCommitment {
   topicId: string;
   type: string;
   utteranceId: string;
+}
+
+export interface SessionLedger {
+  commitments: RedisCommitment[];
+  revisions: ClaimRevision[];
+  sources?: { turn: Utterance; eligible: boolean }[];
 }
 
 export function projectLedger(
@@ -58,7 +65,7 @@ export async function getSessionLedger(
   orgId: string,
   sessionId: string,
   revision: number
-): Promise<{ commitments: RedisCommitment[]; revisions: ClaimRevision[] }> {
+): Promise<SessionLedger> {
   const { manifest, meetingId, meeting } =
     await prisma.meetingRuntime.findFirstOrThrow({
       where: { sessionId, meeting: { client: { orgId } } },
@@ -80,14 +87,19 @@ export async function getSessionLedger(
   if (process.env.LIVE_ALERT_MODE !== "grouped") {
     return { commitments, revisions };
   }
-  const review = await settleSealedMeeting({
-    orgId,
-    sessionId,
-    meetingId,
-    clientId: meeting.clientId,
-    revision,
-  });
-  return projectLedger(commitments, [...revisions, ...review.revisions]);
+  const sources: NonNullable<SessionLedger["sources"]> = [];
+  const review = await settleSealedMeeting(
+    { orgId, sessionId, meetingId, clientId: meeting.clientId, revision },
+    {
+      onCommitmentSource(turn, eligible) {
+        sources.push({ turn, eligible });
+      },
+    }
+  );
+  return {
+    ...projectLedger(commitments, [...revisions, ...review.revisions]),
+    sources,
+  };
 }
 
 export function getCommitmentEmbedding(commitment: RedisCommitment): number[] {

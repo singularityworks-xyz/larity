@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { PreloadedContextPayload } from "../../constraint/types";
 import type { StoredAnalysis } from "./checkpoints";
 import { LiveDecisionAnalyzer } from "./live-decision";
-import { settleAnalysis } from "./sealed";
+import { permitsCommitmentRecovery, settleAnalysis } from "./sealed";
 
 function entry(
   n: number,
@@ -317,4 +317,49 @@ test("a pending sealed turn and an interrupted live claim finish against their o
     ["t2", "recovered", 3],
   ]);
   expect(source.checkpoint.outcome?.findings?.[0]?.targetUserId).toBe("ada");
+});
+
+test("only unflagged settled evidence can become a new shared commitment", () => {
+  const verified = entry(1, "We will deliver next week.", "complete");
+  expect(permitsCommitmentRecovery(verified)).toBe(true);
+  for (const state of [
+    "filtered",
+    "pending",
+    "deferred",
+    "unresolved",
+  ] as const) {
+    expect(permitsCommitmentRecovery(entry(2, "Private", state))).toBe(false);
+  }
+  const receipt = {
+    category: "risky_commitment" as const,
+    claimIndex: 0,
+    id: "private",
+    targetUserId: "ada",
+  };
+  for (const outcome of [
+    { delivered: [receipt] },
+    { undelivered: [receipt] },
+    { findings: [{ ...receipt, description: "private" }] },
+    { withdrawalPending: true },
+    { withdrawalRoutes: [{ ...receipt, utteranceId: "earlier" }] },
+    { corrections: [{ utteranceId: "earlier", claimIndex: 0 }] },
+  ]) {
+    expect(
+      permitsCommitmentRecovery({
+        ...verified,
+        checkpoint: { ...verified.checkpoint, outcome },
+      })
+    ).toBe(false);
+  }
+  const recovered = entry(3, "We will call.", "recovered");
+  expect(permitsCommitmentRecovery(recovered)).toBe(true);
+  recovered.checkpoint.signals = {
+    s: {
+      key: "private",
+      category: "tone_warning",
+      targetUserId: "ada",
+      delivered: true,
+    },
+  };
+  expect(permitsCommitmentRecovery(recovered)).toBe(false);
 });

@@ -128,6 +128,24 @@ function unfinished({ checkpoint }: StoredAnalysis) {
   return checkpoint.state === "pending" || checkpoint.state === "deferred";
 }
 
+// A summary commitment is shared. Never repurpose a flagged, unresolved or
+// revised turn as a new commitment, even when a delivery later succeeded.
+export function permitsCommitmentRecovery({ checkpoint }: StoredAnalysis) {
+  const { state, outcome, signals } = checkpoint;
+  return (
+    (state === "complete" || state === "recovered") &&
+    !(
+      outcome?.delivered?.length ||
+      outcome?.undelivered?.length ||
+      outcome?.findings?.length ||
+      outcome?.withdrawalPending ||
+      outcome?.withdrawalRoutes?.length ||
+      outcome?.corrections?.length ||
+      Object.keys(signals ?? {}).length
+    )
+  );
+}
+
 // The live queue may exhaust its retries during a provider interruption.
 // A failed review writes sealed_incomplete, which is terminal across restarts.
 export function needsReview(row: StoredAnalysis) {

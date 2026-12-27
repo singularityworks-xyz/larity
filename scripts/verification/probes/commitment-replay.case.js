@@ -241,13 +241,17 @@ test("only grouped jobs project recovered corrections from the scheduled review"
   process.env.LIVE_ALERT_MODE = "grouped";
   try {
     const ledger = await getSessionLedger("o", "s", 1);
-    expect(settleSealedMeeting).toHaveBeenCalledWith({
-      orgId: "o",
-      sessionId: "s",
-      meetingId: "m",
-      clientId: "c",
-      revision: 1,
-    });
+    expect(settleSealedMeeting).toHaveBeenCalledWith(
+      {
+        orgId: "o",
+        sessionId: "s",
+        meetingId: "m",
+        clientId: "c",
+        revision: 1,
+      },
+      { onCommitmentSource: expect.any(Function) }
+    );
+    expect(ledger.sources).toEqual([]);
     expect(ledger.commitments).toEqual([]);
     expect(commitments).toHaveLength(1);
   } finally {
