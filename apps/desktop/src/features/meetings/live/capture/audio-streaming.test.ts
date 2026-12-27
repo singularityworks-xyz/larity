@@ -502,3 +502,51 @@ test("an old meeting drain cannot end, approve or change the warning of a new so
     client.disconnect();
   }
 });
+
+function retrySchedule(role: "host" | "participant", established: boolean) {
+  const realTimer = globalThis.setTimeout;
+  let waitMs = 0;
+  let next: (() => void) | undefined;
+  installManualSocket();
+  const client = new AudioStreamingClient({
+    role,
+    wsBaseUrl: "ws://localhost:9001",
+  });
+  try {
+    // Execute only each socket's final scheduled callback. Closing the socket
+    // cancels the handshake timer before scheduling its next attempt.
+    globalThis.setTimeout = ((fn: () => void, ms: number) => {
+      waitMs = ms;
+      next = fn;
+      return 0;
+    }) as unknown as typeof setTimeout;
+    client.connect("one");
+    if (established) {
+      manualSockets[0]?.open();
+    }
+    const backoff: number[] = [];
+    for (let index = 0; index < 11; index++) {
+      next = undefined;
+      manualSockets[index]?.onclose?.({ code: 1006 });
+      const retry = next as (() => void) | undefined;
+      if (!retry) {
+        break;
+      }
+      backoff.push(waitMs);
+      retry();
+    }
+    return backoff;
+  } finally {
+    globalThis.setTimeout = realTimer;
+    client.disconnect();
+  }
+}
+
+test("an interrupted host gets eight quick retry opportunities while the server holds its place", () => {
+  const waits = retrySchedule("host", true);
+  expect(waits).toHaveLength(10);
+  expect(waits.slice(0, 8).reduce((a, b) => a + b, 0)).toBeLessThan(30_000);
+  expect(waits.every((d) => d >= 1000)).toBe(true);
+  expect(retrySchedule("participant", true)[4]).toBeGreaterThanOrEqual(16_000);
+  expect(retrySchedule("host", false)[4]).toBeGreaterThanOrEqual(16_000);
+});

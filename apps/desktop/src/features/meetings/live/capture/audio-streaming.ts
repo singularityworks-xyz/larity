@@ -4,6 +4,7 @@ import {
   decodeAudio,
   encodeAudio,
   frameBytes,
+  hostReconnectWindowMs,
 } from "@larity/contracts/audio";
 import { WS_URL } from "../../../../lib/env";
 import { createLogger } from "../../../../lib/logger";
@@ -65,7 +66,7 @@ const DEFAULT_WS_URL = WS_URL;
 const DEFAULT_USER_ID = "desktop-host";
 const DEFAULT_BACKPRESSURE_THRESHOLD = 64 * 1024;
 // Two channels at 32 ms per frame, bounded to about 30 seconds.
-const DEFAULT_MAX_PENDING_FRAMES = 1876;
+const DEFAULT_MAX_PENDING_FRAMES = 2 * Math.ceil(hostReconnectWindowMs / 32);
 const WS_AUDIO_TAG_MIC = 0;
 const WS_AUDIO_TAG_SYS = 1;
 const LEGACY_AUDIO_FRAME_TAG = WS_AUDIO_TAG_SYS;
@@ -157,6 +158,7 @@ export class AudioStreamingClient {
     this.recording = new RecordingBuffer(this.maxPendingFrames);
     this.warning = "";
     this.reconnectAttempts = 0;
+    this.resumeHostUntil = 0;
     this.streamStarted = false;
   }
 
@@ -181,6 +183,7 @@ export class AudioStreamingClient {
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
+  private resumeHostUntil = 0;
   private currentSessionId: string | null = null;
   private isExplicitlyDisconnected = false;
   private readonly maxReconnectAttempts = 10;
@@ -231,7 +234,6 @@ export class AudioStreamingClient {
     this.currentSessionId = sessionId;
     this.isExplicitlyDisconnected = false;
     this.clearReconnectTimer();
-    this.clearFlushTimer();
 
     if (
       this.socket?.readyState === WebSocket.OPEN ||
@@ -241,6 +243,7 @@ export class AudioStreamingClient {
       return;
     }
 
+    this.clearFlushTimer();
     let url: string;
     try {
       url = buildRealtimeSocketUrl(
@@ -268,12 +271,15 @@ export class AudioStreamingClient {
       }
     }, 6000);
 
+    let openedHost = false;
     ws.onopen = () => {
       clearTimeout(handshake);
       this.log.info("WebSocket connected");
       if (this.socket === ws) {
         this.warning = "";
         this.reconnectAttempts = 0;
+        this.resumeHostUntil = 0;
+        openedHost = this.role === "host";
         if (this.currentSessionId) {
           this.flushPending(this.currentSessionId);
           this.ensureFlushTimer();
@@ -293,6 +299,9 @@ export class AudioStreamingClient {
         this.warning =
           "Realtime socket closed unexpectedly. Attempting to reconnect...";
         this.socket = null;
+        if (openedHost) {
+          this.resumeHostUntil = performance.now() + hostReconnectWindowMs;
+        }
         this.metrics.framesDropped += this.recording.rewind();
         this.scheduleReconnect();
       } else {
@@ -374,9 +383,16 @@ export class AudioStreamingClient {
       return;
     }
 
+    // Bound backoff only during active host recovery. Keep jitter above the
+    // cap so hosts that went offline together do not retry in lockstep.
+    const exponential = this.baseReconnectDelayMs * 2 ** this.reconnectAttempts;
+    const resuming =
+      this.role === "host" && performance.now() < this.resumeHostUntil;
+    const wait = resuming
+      ? Math.min(exponential, hostReconnectWindowMs / 10)
+      : exponential;
     const delay = Math.min(
-      this.baseReconnectDelayMs * 2 ** this.reconnectAttempts +
-        Math.random() * 1000,
+      wait + Math.random() * 1000,
       this.maxReconnectDelayMs
     );
 

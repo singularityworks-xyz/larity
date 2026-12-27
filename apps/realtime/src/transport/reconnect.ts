@@ -1,3 +1,4 @@
+import { hostReconnectWindowMs } from "@larity/contracts/audio";
 import type { RealtimeSocket } from "./types";
 
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -19,6 +20,6 @@ export function waitForHost(ws: RealtimeSocket, close: () => void) {
       pending.delete(sessionId);
       close();
     }
-  }, 30_000);
+  }, hostReconnectWindowMs);
   pending.set(sessionId, timer);
 }

@@ -1,5 +1,7 @@
 // A packet belongs to the authenticated socket's meeting and lease.
 // High bit marks sequenced PCM16. All integer fields are little endian.
+// Wait for the host before sealing an unexpectedly disconnected meeting.
+export const hostReconnectWindowMs = 30_000;
 export const frameSamples = 512;
 export const frameBytes = frameSamples * 2;
 export const headerBytes = 13;
