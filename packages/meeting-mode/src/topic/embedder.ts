@@ -1,66 +1,107 @@
 import { GoogleGenAI } from "@google/genai";
+import { incrementCounter } from "../analysis/metrics";
 import { GEMINI_API_KEY } from "../env";
 import { createMeetingModeLogger } from "../logger";
 
 const log = createMeetingModeLogger("topic-embedder");
+const embeddingTimeoutMs = 1500;
+const retryFallbackMs = 60_000;
+const duration = /^(\d+(?:\.\d+)?)s$/u;
 
-const EMBEDDING_TIMEOUT_MS = 1500;
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Embedding timed out after ${timeoutMs}ms`)),
-      timeoutMs
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => {
-    if (timer) {
-      clearTimeout(timer);
+function retryDelayMs(message: string) {
+  try {
+    const details: unknown = JSON.parse(message)?.error?.details;
+    if (Array.isArray(details)) {
+      for (const detail of details) {
+        if (detail?.["@type"] !== "type.googleapis.com/google.rpc.RetryInfo") {
+          continue;
+        }
+        const seconds = Number(duration.exec(detail.retryDelay)?.[1]);
+        if (Number.isFinite(seconds) && seconds > 0 && seconds <= 86_400) {
+          return Math.ceil(seconds * 1000);
+        }
+      }
     }
-  });
+  } catch {
+    // SDK errors can also contain plain text.
+  }
+  return retryFallbackMs;
+}
+
+// Both callers use the same project and embedding model. A refusal must
+// pause both without blocking transcript publication or saving speech.
+export class EmbeddingQuota {
+  private until = 0;
+  private readonly now: () => number;
+  constructor(now: () => number = Date.now) {
+    this.now = now;
+  }
+  paused() {
+    return this.now() < this.until;
+  }
+  pause(message: string) {
+    this.until = Math.max(this.until, this.now() + retryDelayMs(message));
+  }
+}
+
+const projectQuota = new EmbeddingQuota();
+type Embed = (text: string, signal: AbortSignal) => Promise<number[]>;
+function googleEmbedding(): Embed {
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  return async (text, signal) => {
+    const response = await ai.models.embedContent({
+      model: "gemini-embedding-2-preview",
+      contents: text,
+      config: { outputDimensionality: 768, abortSignal: signal },
+    });
+    return response.embeddings?.[0]?.values ?? [];
+  };
 }
 
 export class GoogleGenAIEmbedder {
-  private readonly ai: GoogleGenAI;
-  private readonly model = "gemini-embedding-2-preview";
-  private readonly outputDimensionality = 768;
-
-  constructor() {
-    this.ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  private readonly request: Embed;
+  private readonly quota: EmbeddingQuota;
+  constructor(request = googleEmbedding(), quota = projectQuota) {
+    this.request = request;
+    this.quota = quota;
   }
-
-  async embed(
-    text: string,
-    timeoutMs = EMBEDDING_TIMEOUT_MS
-  ): Promise<number[]> {
+  async embed(text: string, timeoutMs = embeddingTimeoutMs): Promise<number[]> {
+    if (this.quota.paused()) {
+      incrementCounter("pipeline.embedding_cooldown_total");
+      throw new Error("Embedding temporarily paused");
+    }
+    incrementCounter("pipeline.embedding_requests_total");
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const response = await withTimeout(
-        this.ai.models.embedContent({
-          model: this.model,
-          contents: text,
-          config: {
-            outputDimensionality: this.outputDimensionality,
-          },
+      const values = await Promise.race([
+        this.request(text, controller.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error("Embedding deadline"));
+            controller.abort();
+          }, timeoutMs);
         }),
-        timeoutMs
-      );
-
-      if (
-        !response.embeddings ||
-        response.embeddings.length === 0 ||
-        !response.embeddings[0]?.values
-      ) {
-        throw new Error("Empty embedding returned from Gemini API");
+      ]);
+      if (!values.length) {
+        throw new Error("Empty embedding");
       }
-
-      return response.embeddings[0].values as number[];
+      return values;
     } catch (error) {
-      log.error(
-        { err: error, textPrefix: text.slice(0, 50) },
-        "Failed to embed text"
-      );
-      throw error;
+      incrementCounter("pipeline.embedding_errors_total");
+      if (error instanceof Error && "status" in error && error.status === 429) {
+        this.quota.pause(error.message);
+        incrementCounter("pipeline.embedding_rate_limits_total");
+        log.warn("Embedding request rate limited");
+        throw new Error("Embedding rate limited");
+      }
+      // Provider errors can echo the transcript or request details.
+      if (controller.signal.aborted) {
+        throw new Error(`Embedding timed out after ${timeoutMs}ms`);
+      }
+      throw new Error("Embedding unavailable");
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
