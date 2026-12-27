@@ -1,3 +1,5 @@
+import { queryClient } from "./query";
+
 const SESSION_TOKEN_KEY = "larity.session-token";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -11,6 +13,7 @@ export function getStoredSessionToken(): string | null {
 }
 
 export function storeSessionToken(token: string): boolean {
+  queryClient.clear();
   try {
     localStorage.setItem(SESSION_TOKEN_KEY, token);
     return true;
@@ -20,6 +23,7 @@ export function storeSessionToken(token: string): boolean {
 }
 
 export function clearStoredSessionToken(): void {
+  queryClient.clear();
   try {
     localStorage.removeItem(SESSION_TOKEN_KEY);
   } catch {

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { viewerQuery } from "../../lib/query";
+import { useAuthSession } from "../auth/use-session";
 
 export interface Meeting {
   client?: {
@@ -24,8 +26,9 @@ export interface Meeting {
 }
 
 export function useMeetings(filters?: { clientId?: string }) {
+  const viewer = useAuthSession().user;
   return useQuery({
-    queryKey: ["meetings", filters],
+    ...viewerQuery(["meetings", filters], viewer),
     queryFn: () => {
       const params = new URLSearchParams();
       if (filters?.clientId) {

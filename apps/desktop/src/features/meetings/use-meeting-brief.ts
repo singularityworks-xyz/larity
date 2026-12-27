@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { viewerQuery } from "../../lib/query";
+import { useAuthSession } from "../auth/use-session";
 
 export interface MeetingBrief {
   commitments: {
@@ -14,11 +16,15 @@ export interface MeetingBrief {
 }
 
 export function useMeetingBrief(meetingId: string | undefined) {
+  const viewer = useAuthSession().user;
   return useQuery({
-    queryKey: ["meetings", meetingId, "brief"],
+    ...viewerQuery(
+      ["meetings", meetingId, "brief"],
+      viewer,
+      Boolean(meetingId)
+    ),
     queryFn: (): Promise<MeetingBrief> =>
       api.get<MeetingBrief>(`/meetings/${meetingId}/brief`),
-    enabled: !!meetingId,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     retry: 1,
