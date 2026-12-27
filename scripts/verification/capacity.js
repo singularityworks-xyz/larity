@@ -443,6 +443,10 @@ async function verify(active, rounds, elapsed) {
   assert.equal(skippedReceipt, dropFirstAck);
   const checks = rosterChecks();
   assert.equal(checks.receiptFailures, 0);
+  assert.equal(
+    checks.receipts,
+    grouped ? rounds * meetings * people + deliveries : 0
+  );
   assert.equal(checks.receiptTimeouts, retryPackets);
   if (dropFirstAck) {
     assert(retryPackets >= 1);
@@ -523,6 +527,7 @@ function rosterChecks() {
   return {
     retryPackets,
     skippedReceipt,
+    receipts: counters["realtime.alert_ack_total"] ?? 0,
     receiptMs: histograms["realtime.alert_ack_ms"],
     receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
     receiptFailures: counters["realtime.alert_receipt_failed_total"] ?? 0,

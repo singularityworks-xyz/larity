@@ -111,13 +111,14 @@ async function setup() {
   await connectRedis();
   await startSubscriber();
   // The pinned reference predates client receipts and uses its Redis publisher.
-  const transport = env.REPLAY_REFERENCE
-    ? undefined
-    : (
-        await import(
-          "../../../apps/realtime/src/events/redis/meeting-forwarding"
-        )
-      ).publishGroupedAlert;
+  const transport =
+    env.LIVE_ALERT_MODE === "grouped"
+      ? (
+          await import(
+            "../../../apps/realtime/src/events/redis/meeting-forwarding"
+          )
+        ).publishGroupedAlert
+      : undefined;
   startMeetingModeService(transcriptLease, transport);
   subscribeLocalEvents((channel, message) => {
     if (channel.startsWith("meeting.stt.")) {
@@ -478,7 +479,16 @@ async function finalize(sessionId, base) {
           t.ch === channel && t.text.trim() && sourceClip(report.cases, t) === c
       )
   );
+  const receipts =
+    report.transcriptionCounters["realtime.alert_ack_total"] ?? 0;
+  const uniquePackets = new Set(
+    report.events.map((e) => JSON.stringify([e.viewer, e.type, e.id]))
+  );
   report.integrity = {
+    receipts:
+      env.LIVE_ALERT_MODE !== "grouped" ||
+      (receipts === uniquePackets.size &&
+        !report.transcriptionCounters["realtime.alert_receipt_failed_total"]),
     durable,
     recorded,
     isolated: !report.events.some((e) => e.wrongSession || e.wrongRecipient),

@@ -108,6 +108,7 @@ export function offerAlert(
     state.pending.delete(key);
     if (result === "accepted") {
       remember(state, key);
+      incrementCounter("realtime.alert_ack_total");
       recordHistogram("realtime.alert_ack_ms", performance.now() - started);
     } else if (result === "timeout") {
       incrementCounter("realtime.alert_ack_timeout_total");

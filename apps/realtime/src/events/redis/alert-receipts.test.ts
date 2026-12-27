@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import { getMetricsSnapshot, resetMetrics } from "@larity/stt/metrics";
 import {
   acknowledgeAlert,
   addConnection,
@@ -62,6 +63,7 @@ beforeEach(reset);
 const send = (load = all, timeout = 10) =>
   publishGroupedAlert(channel, message, load, timeout);
 test("every authorized viewer must confirm the exact event, separately from its withdrawal", async () => {
+  resetMetrics();
   const own = connect("host"),
     other = connect("peer");
   expect(await send()).toBe(2);
@@ -72,6 +74,7 @@ test("every authorized viewer must confirm the exact event, separately from its 
   expect(await publishGroupedAlert(channel, removal, all, 10)).toBe(2);
   expect(own.events.map((p) => p.type)).toEqual(["alert", "alert_retracted"]);
   expect(own.events[0]?.deliveryId).not.toBe(own.events[1]?.deliveryId);
+  expect(getMetricsSnapshot().counters["realtime.alert_ack_total"]).toBe(4);
 });
 test("an unconfirmed shared delivery retries once after reauthorization, then fails without duplicating confirmed viewers", async () => {
   const own = connect("host"),
