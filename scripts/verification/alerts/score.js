@@ -223,6 +223,7 @@ function meetsTargets(result) {
     !result.leaks &&
     !result.wrongRecipient &&
     !result.unaccounted &&
+    !result.unresolved &&
     !result.missingRenderTimes
   );
 }
@@ -271,6 +272,7 @@ export function scoreLive(rows, onIssue) {
   let wrongWithdrawals = 0,
     missedWithdrawals = 0,
     unaccounted = 0,
+    unresolved = 0,
     errors = 0,
     chargeUsd = 0,
     unknownCharges = 0,
@@ -288,6 +290,12 @@ export function scoreLive(rows, onIssue) {
       "invalid accounting"
     );
     unaccounted += row.evaluations - row.accounted;
+    const failed = row.unresolved ?? 0;
+    ok(
+      Number.isSafeInteger(failed) && failed >= 0 && failed <= row.accounted,
+      "invalid unresolved count"
+    );
+    unresolved += failed;
     errors += row.errors.length;
     const missing = row.missingRenderTimes ?? 0;
     ok(
@@ -315,6 +323,7 @@ export function scoreLive(rows, onIssue) {
     wrongWithdrawals,
     missedWithdrawals,
     unaccounted,
+    unresolved,
     missingRenderTimes,
     errors,
     chargeUsd,

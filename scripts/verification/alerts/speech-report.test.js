@@ -63,6 +63,7 @@ test("a shared event uses separate display times, late and recovered alerts are 
   row.events[0].renderMs = undefined;
   row.events[1].renderMs += 1010;
   row.events[2].recovered = true;
+  row.events[3].at -= 1500;
   row.events[3].renderMs -= 1500;
   expect(speechReport([row]).live).toMatchObject({
     correct: 4,
@@ -120,6 +121,7 @@ test("every audience must see the same risk before it counts as one fully displa
 });
 test("an early, replayed or cross-session display earns no end-to-end credit", () => {
   const report = sample();
+  report.events[1].at -= 1500;
   report.events[1].renderMs -= 1500;
   report.events[4].recovered = true;
   report.events[6].wrongSession = true;
@@ -214,6 +216,7 @@ test("timing follows the last required viewer, separates repetitions and exclude
 
 test("only credited issues contribute timings and strict and category-only scores stay separate", () => {
   const row = timedSample();
+  row.events[0].at -= 1200;
   row.events[0].renderMs -= 1200;
   row.events[1].ruleId = "other";
   row.events[3].recovered = true;
@@ -346,4 +349,42 @@ test("frame measurements supersede the estimated offset and reject unknown or pa
   expect(() => speechReport([row])).toThrow();
   row.frames = 100;
   expect(speechReport([row]).riskPhrase).toBeUndefined();
+});
+
+test("a non-live turn cannot earn live credit even when a packet omits its recovery flag", () => {
+  for (const state of ["recovered", "filtered", "unresolved"]) {
+    const row = sample();
+    row.turns.find((t) => t.uid === "hotel").state = state;
+    const { live, categoryOnly } = speechReport([row]);
+    expect(live.issues.delivered).toBe(3);
+    expect(categoryOnly.issues.delivered).toBe(3);
+    expect(live.eligible).toBe(false);
+  }
+});
+
+test("a turn that never completed blocks replay eligibility even on a negative clip", () => {
+  const row = sample();
+  row.turns[0].state = "unresolved";
+  expect(speechReport([row]).live).toMatchObject({
+    eligible: false,
+    unresolved: 1,
+    unaccounted: 0,
+  });
+});
+
+test("display before receipt or without a receipt clock cannot improve live latency", () => {
+  for (const at of [
+    undefined,
+    -1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    48_000,
+  ]) {
+    const row = sample();
+    row.events[1].at = at;
+    expect(speechReport([row]).live).toMatchObject({
+      eligible: false,
+      issues: { delivered: 3 },
+    });
+  }
 });

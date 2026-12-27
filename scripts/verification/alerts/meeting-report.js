@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { personalCategory } from "@larity/contracts/alerts";
 import { distribution } from "./soak-metrics.js";
-import { readAudioReport } from "./speech-report.js";
+import { hasDisplayTiming, readAudioReport } from "./speech-report.js";
 import { costEstimate } from "./usage.js";
 
 function counts(values) {
@@ -13,12 +14,12 @@ function counts(values) {
 function issueSummary(events, turns, origin) {
   const event = events[0];
   const source = turns.get(event.uid);
-  const delivered = events.filter((e) => Number.isFinite(e.renderMs));
+  const delivered = events.filter(hasDisplayTiming);
   return {
     category: event.category,
     severity: event.severity,
     routing: event.routing,
-    recovered: !!event.recovered,
+    recovered: source?.state === "recovered" || !!event.recovered,
     sourceStartMs: source ? Math.round(source.startMs - origin) : null,
     sourceEndMs: source
       ? Math.round(source.startMs + source.durationMs - origin)
@@ -46,11 +47,27 @@ export function meetingReport(report) {
     const group = byIssue.get(event.id) ?? [];
     if (group.some((prior) => prior.viewer === event.viewer)) {
       duplicateDeliveries++;
+      continue;
     }
     group.push(event);
     byIssue.set(event.id, group);
   }
-  const rendered = alerts.filter((e) => Number.isFinite(e.renderMs));
+  const rendered = [];
+  let missingDisplays = 0;
+  for (const group of byIssue.values()) {
+    const pending = new Set(
+      personalCategory(group[0].category)
+        ? ["speaker"]
+        : ["speaker", "teammate"]
+    );
+    for (const event of group.filter(hasDisplayTiming)) {
+      rendered.push(event);
+      if (!(event.wrongSession || event.wrongRecipient)) {
+        pending.delete(event.viewer);
+      }
+    }
+    missingDisplays += pending.size;
+  }
   const original = Array.from(turns.values());
   const decisions = report.traces.filter((tr) => tr.invoked);
   return {
@@ -80,7 +97,7 @@ export function meetingReport(report) {
       .length,
     duplicateDeliveries,
     displays: rendered.length,
-    missingDisplays: alerts.length - rendered.length,
+    missingDisplays,
     socketToRenderMs: distribution(rendered.map((e) => e.renderMs - e.at)),
     cost: costEstimate({
       seconds: report.frames * 0.032,

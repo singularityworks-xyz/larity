@@ -75,3 +75,19 @@ test("exposes lost displays, duplicates, wrong recipients and unmatched withdraw
   expect(result.withdrawals).toBe(1);
   expect(result.releaseEvidence).toBe(false);
 });
+
+test("a lost shared packet counts as a missing viewer even when every observed packet painted", () => {
+  const row = sample();
+  row.events.pop();
+  const report = meetingReport(row);
+  expect(report.displays).toBe(1);
+  expect(report.missingDisplays).toBe(1);
+  row.events.push({ ...row.events[0] });
+  expect(meetingReport(row).missingDisplays).toBe(1);
+  row.events.pop();
+  Object.assign(row.events[0], {
+    category: "risky_commitment",
+    routing: "personal",
+  });
+  expect(meetingReport(row).missingDisplays).toBe(0);
+});

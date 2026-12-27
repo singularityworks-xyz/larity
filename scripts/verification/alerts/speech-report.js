@@ -31,6 +31,17 @@ function verifiedRule(event) {
   return "invalid";
 }
 
+// Receipt and browser clocks are rounded independently to milliseconds.
+export function hasDisplayTiming({ at, renderMs }) {
+  return (
+    Number.isFinite(at) &&
+    at >= 0 &&
+    Number.isFinite(renderMs) &&
+    renderMs >= 0 &&
+    renderMs + 1 >= at
+  );
+}
+
 function collectEvents(report, row, sources, strict) {
   for (const [eventIndex, e] of report.events.entries()) {
     if (e.type === "alert_retracted") {
@@ -38,20 +49,22 @@ function collectEvents(report, row, sources, strict) {
       continue;
     }
     assert.equal(e.type, "alert");
-    if (!Number.isFinite(e.renderMs)) {
+    if (!hasDisplayTiming(e)) {
       row.missingRenderTimes++;
       continue;
     }
+    const source = sources.get(e.uid);
+    const recovered = source?.state === "recovered";
     row.renders.push({
       eventIndex,
       session: e.wrongSession ? "foreign" : row.session,
-      claim: sources.get(e.uid),
+      claim: recovered || source?.state === "complete" ? source?.id : undefined,
       category: e.category,
       recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
       renderedMs: e.renderMs,
       id: e.id,
       ruleId: strict ? verifiedRule(e) : undefined,
-      recovered: e.recovered,
+      recovered: recovered || e.recovered,
     });
   }
 }
@@ -63,7 +76,7 @@ function collectExpected(report, fixtures, row, sources, strict) {
         clip.endMs > clip.startMs &&
         clip.lastFrameMs >= clip.endMs
     );
-    if (!Array.from(sources.values()).includes(clip.id)) {
+    if (!Array.from(sources.values()).some((source) => source.id === clip.id)) {
       row.evaluations++;
     }
     for (const risk of fixtures[i].expected) {
@@ -95,12 +108,17 @@ function observation(report, session, strict) {
   const terminal = new Set(["complete", "filtered", "recovered", "unresolved"]);
   const traced = new Set(report.traces.map((t) => t.uid));
   let accounted = 0;
+  let unresolved = 0;
   for (const turn of report.turns) {
     if (sources.has(turn.uid)) {
       continue;
     }
     const clip = sourceClip(report.cases, turn);
-    sources.set(turn.uid, clip?.id);
+    const state = report.mode === "grouped" ? turn.state : "complete";
+    sources.set(turn.uid, { id: clip?.id, state });
+    if (state === "unresolved") {
+      unresolved++;
+    }
     if (
       report.mode === "grouped"
         ? terminal.has(turn.state)
@@ -120,6 +138,7 @@ function observation(report, session, strict) {
     missingRenderTimes: 0,
     evaluations: sources.size,
     accounted,
+    unresolved,
   };
   collectExpected(report, fixtures, row, sources, strict);
   collectEvents(report, row, sources, strict);
@@ -237,12 +256,10 @@ export function speechReport(reports) {
           recipient: e.viewer,
           category: e.category,
           ruleId: verifiedRule(e),
-          recovered: e.recovered,
-          websocketMs: clip ? e.at - clip.endMs : null,
+          recovered: turn?.state === "recovered" || e.recovered,
+          websocketMs: clip && Number.isFinite(e.at) ? e.at - clip.endMs : null,
           displayMs:
-            clip && Number.isFinite(e.renderMs)
-              ? e.renderMs - clip.endMs
-              : null,
+            clip && hasDisplayTiming(e) ? e.renderMs - clip.endMs : null,
         };
       });
     runs.push({
