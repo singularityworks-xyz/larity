@@ -258,7 +258,8 @@ export class MeetingPipelineEngine {
                     release();
                   }
                 : undefined,
-              early
+              early,
+              !!admission?.priority
             );
             ticket?.finish(result);
             await afterEvaluate?.(utterance, result);
@@ -999,7 +1000,8 @@ export class MeetingPipelineEngine {
     utterance: Utterance,
     queuedAtMs?: number,
     onDecision?: (result: LiveResult) => void,
-    filtered?: PreFilterDecision & { preFilterMs: number }
+    filtered?: PreFilterDecision & { preFilterMs: number },
+    urgent = false
   ): Promise<PipelineEvaluationResult> {
     const start = PERF.now();
     const { sessionId } = utterance;
@@ -1049,7 +1051,7 @@ export class MeetingPipelineEngine {
       const analysisStart = PERF.now();
       const decision =
         runAnalysis && this.liveAnalyzer
-          ? this.liveAnalyzer.analyze(context, input, signal)
+          ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
           : {
               classification: null,
               response: null,

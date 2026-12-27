@@ -797,3 +797,105 @@ describe("bounded background checks", () => {
     }
   });
 });
+
+describe("bounded retries on urgent live decisions", () => {
+  function exercise(
+    error: Error,
+    options: {
+      priority?: boolean;
+      repeat?: boolean;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+    } = {}
+  ) {
+    const ctx = context();
+    let attempts = 0;
+    const analyzer = new LiveDecisionAnalyzer({
+      provider: "meta",
+      grouped: true,
+      timeoutMs: options.timeoutMs ?? 3500,
+      invoke: () => {
+        attempts++;
+        if (options.repeat || attempts === 1) {
+          return Promise.reject(error);
+        }
+        return Promise.resolve({
+          text: '{"risks":[]}',
+          promptTokens: 76,
+          completionTokens: 8,
+        });
+      },
+    });
+    const run = () =>
+      analyzer.analyze(
+        ctx,
+        {
+          utterance: ctx.utterance,
+          speaker: ctx.speaker,
+          recentSameSpeaker: [],
+        },
+        options.signal ?? new AbortController().signal,
+        options.priority === false ? undefined : { urgent: true }
+      );
+    return { run, attempts: () => attempts };
+  }
+  const unavailable = Object.assign(new Error("unavailable"), { status: 503 });
+  test("one transient refusal can succeed in the original deadline with only returned usage", async () => {
+    const call = exercise(unavailable);
+    const result = await call.run();
+    expect(call.attempts()).toBe(2);
+    expect(result.incomplete).not.toBe(true);
+    expect(result.promptTokens).toBe(76);
+    expect(result.completionTokens).toBe(8);
+  });
+  test("failed retries still mark the evaluation incomplete for durable recovery", async () => {
+    const call = exercise(Object.assign(new Error("busy"), { status: 429 }), {
+      repeat: true,
+    });
+    expect((await call.run()).incomplete).toBe(true);
+    expect(call.attempts()).toBe(2);
+  });
+  test("never retries ordinary or background work, invalid requests, quota exhaustion, or an insufficient deadline", async () => {
+    for (const call of [
+      exercise(unavailable, { priority: false }),
+      exercise(unavailable, { timeoutMs: 400 }),
+      exercise(Object.assign(new Error("bad auth"), { status: 401 })),
+      exercise(
+        Object.assign(new Error("quota"), {
+          status: 429,
+          code: "insufficient_quota",
+        })
+      ),
+      exercise(
+        Object.assign(new Error("overloaded"), {
+          status: 503,
+          headers: new Headers({ "x-should-retry": "false" }),
+        })
+      ),
+      exercise(new SyntaxError("bad JSON")),
+    ]) {
+      expect((await call.run()).incomplete).toBe(true);
+      expect(call.attempts()).toBe(1);
+    }
+  });
+  test("honors provider cooldown on subsequent work when a live retry cannot fit", async () => {
+    const call = exercise(
+      Object.assign(new Error("busy"), {
+        status: 429,
+        headers: new Headers({ "Retry-After": "8" }),
+      })
+    );
+    expect((await call.run()).incomplete).toBe(true);
+    expect((await call.run()).incomplete).toBe(true);
+    expect(call.attempts()).toBe(1);
+  });
+  test("aborting a meeting during backoff prevents the delayed provider invocation", async () => {
+    const controller = new AbortController();
+    const call = exercise(unavailable, { signal: controller.signal });
+    const pending = call.run();
+    setTimeout(() => controller.abort(), 15);
+    expect((await pending).incomplete).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(call.attempts()).toBe(1);
+  });
+});

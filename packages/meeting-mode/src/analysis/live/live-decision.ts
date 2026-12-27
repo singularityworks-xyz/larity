@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { type ClaimSpan, claimSpans } from "./claims";
+import { DecisionRequests } from "./decision-requests";
 import { type FollowUp, followUpCandidate } from "./follow-up";
 import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
@@ -498,6 +499,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   private readonly ember: boolean;
   private readonly invoke: DecisionInvoke;
   private readonly timeoutMs: number;
+  private readonly requests = new DecisionRequests();
 
   constructor(
     options: {
@@ -682,7 +684,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   async analyze(
     context: Tier4Context,
     _input: Tier2Input,
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: { urgent: boolean }
   ): Promise<LiveAnalysis> {
     const empty: LiveAnalysis = {
       classification: null,
@@ -696,6 +699,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
+    const deadline = performance.now() + this.timeoutMs;
     const timer = setTimeout(cancel, this.timeoutMs);
     let rejectAbort: (() => void) | undefined;
     let usage = { promptTokens: 0, completionTokens: 0 };
@@ -715,8 +719,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       const prompt = spans
         ? groupedPrompt(context, evidence, spans, this.ember, followUp)
         : singlePrompt(context, evidence, this.ember);
-      const result = await Promise.race([
-        aborted,
+      const invoke = () =>
         this.invoke(
           prompt,
           controller.signal,
@@ -724,7 +727,17 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
             ? !!context.correctionCandidates?.length
             : repair.test(context.utterance),
           !!followUp
-        ),
+        );
+      const result = await Promise.race([
+        aborted,
+        this.ember && this.grouped
+          ? this.requests.run(
+              invoke,
+              controller.signal,
+              deadline,
+              options?.urgent ?? false
+            )
+          : invoke(),
       ]);
       usage = result;
       const value: unknown = JSON.parse(result.text);

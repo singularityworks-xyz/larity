@@ -216,9 +216,9 @@ function simulatedDecision(rooms) {
         if (throttle) {
           request.rateLimits++;
         }
-        throw new Error(
-          throttle ? "Injected throttling" : "Injected unavailability"
-        );
+        throw Object.assign(new Error("Injected provider refusal"), {
+          status: throttle ? 429 : 503,
+        });
       }
       const text = JSON.stringify({ risks });
       const usage = {
@@ -233,7 +233,7 @@ function simulatedDecision(rooms) {
   return {
     grouped: true,
     requiresClassification: true,
-    analyze(context, input, signal) {
+    analyze(context, input, signal, options) {
       const r = rooms[Number(pattern.exec(context.utterance)?.[1])];
       if (
         r.id !== context.sessionId ||
@@ -242,7 +242,7 @@ function simulatedDecision(rooms) {
       ) {
         r.violations++;
       }
-      return analyzer.analyze(context, input, signal);
+      return analyzer.analyze(context, input, signal, options);
     },
   };
 }

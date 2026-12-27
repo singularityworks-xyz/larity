@@ -49,7 +49,8 @@ export interface LiveAnalyzer {
   analyze(
     context: Tier4Context,
     input: Tier2Input,
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: { urgent: boolean }
   ): Promise<LiveAnalysis>;
   readonly grouped?: boolean;
   readonly requiresClassification?: boolean;

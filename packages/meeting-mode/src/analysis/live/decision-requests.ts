@@ -1,0 +1,109 @@
+import { incrementCounter } from "../metrics";
+
+const retryable = new Set([429, 500, 502, 503, 504]);
+const minimumAttemptMs = 1000;
+
+function cooldown(headers: Headers | undefined) {
+  const raw = headers?.get("retry-after");
+  const milliseconds = Number(headers?.get("retry-after-ms"));
+  let delay = 0;
+  if (raw) {
+    const seconds = Number(raw);
+    delay = Number.isFinite(seconds)
+      ? seconds * 1000
+      : Date.parse(raw) - Date.now();
+  }
+  return Math.max(
+    0,
+    Number.isFinite(delay) ? delay : 0,
+    Number.isFinite(milliseconds) ? milliseconds : 0
+  );
+}
+
+function refusal(error: unknown) {
+  if (
+    !(
+      error instanceof Error &&
+      "status" in error &&
+      typeof error.status === "number" &&
+      retryable.has(error.status)
+    )
+  ) {
+    return;
+  }
+  const headers =
+    "headers" in error && error.headers instanceof Headers
+      ? error.headers
+      : undefined;
+  const quota = "code" in error && error.code === "insufficient_quota";
+  return {
+    pause: cooldown(headers),
+    retry: !quota && headers?.get("x-should-retry") !== "false",
+    backoff: error.status === 429 ? 300 : 100,
+  };
+}
+
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, Math.ceil(ms));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+// One shared provider client per analyzer. Honor a server-requested pause
+// across sessions and recovery calls without holding a live slot indefinitely.
+export class DecisionRequests {
+  private resumeAt = 0;
+
+  async run<T>(
+    invoke: () => Promise<T>,
+    signal: AbortSignal,
+    deadline: number,
+    urgent: boolean
+  ) {
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      if (performance.now() < this.resumeAt) {
+        incrementCounter("pipeline.decision_cooldown_total");
+        throw new Error("Decision provider cooling down");
+      }
+      incrementCounter("pipeline.decision_requests_total");
+      if (attempt) {
+        incrementCounter("pipeline.decision_retries_total");
+      }
+      try {
+        return await invoke();
+      } catch (error) {
+        incrementCounter("pipeline.decision_unmetered_failures_total");
+        const policy = refusal(error);
+        if (!policy) {
+          throw error;
+        }
+        const now = performance.now();
+        this.resumeAt = Math.max(this.resumeAt, now + policy.pause);
+        const delay =
+          Math.max(policy.backoff, this.resumeAt - now) + Math.random() * 100;
+        if (
+          attempt ||
+          !urgent ||
+          !policy.retry ||
+          deadline - now < delay + minimumAttemptMs
+        ) {
+          throw error;
+        }
+        await wait(delay, signal);
+        if (deadline - performance.now() < minimumAttemptMs) {
+          throw error;
+        }
+      }
+    }
+  }
+}
