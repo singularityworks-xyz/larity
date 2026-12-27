@@ -103,3 +103,21 @@ test("unknown formats, unfinished analysis and wrong-speaker revisions cannot si
     )
   ).toEqual({ incomplete: true, findings: [] });
 });
+test("an unconfirmed withdrawal cannot suppress independently verified siblings or expose private feedback", () => {
+  const stuck = {
+    ...row,
+    analysis: {
+      ...row.analysis,
+      state: "unresolved",
+      reason: "closed_withdrawal",
+      outcome: { ...row.analysis.outcome, withdrawalPending: true },
+    },
+  };
+  const owner = reviewFindings([stuck], "ada");
+  expect(owner.incomplete).toBe(true);
+  expect(owner.findings.map((f) => f.id)).toEqual(["a", "b", "c"]);
+  expect(reviewFindings([stuck], "peer").findings.map((f) => f.id)).toEqual([
+    "a",
+    "c",
+  ]);
+});

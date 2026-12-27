@@ -5,6 +5,7 @@ import type { Utterance } from "../../transcript/utterances/types";
 import type { Tier4AlertsPublisher } from "../engine-types";
 import {
   deliveryReceipt,
+  type Finding,
   type Outcome,
   type StoredAnalysis,
 } from "./checkpoints";
@@ -52,7 +53,7 @@ export class LiveRevisions {
   private readonly entries = new Map<string, Map<string, Entry>>();
   private readonly withdrawn = new Set<string>();
   private readonly corrected = new Map<string, ClaimReference[]>();
-  private readonly pendingWithdrawals = new Set<string>();
+  private readonly pendingWithdrawals = new Map<string, Finding[]>();
   private closed = false;
 
   superseded(id: string) {
@@ -87,6 +88,7 @@ export class LiveRevisions {
       delivered: delivered.length ? delivered : undefined,
       corrections,
       withdrawalPending: this.pendingWithdrawals.has(id) || undefined,
+      findings: this.pendingWithdrawals.get(id),
     };
   }
 
@@ -125,7 +127,7 @@ export class LiveRevisions {
       }
     }
     if (outcome?.withdrawalPending) {
-      this.pendingWithdrawals.add(utteranceId);
+      this.withdrawalFailed(utteranceId, outcome.findings);
     }
   }
 
@@ -144,17 +146,27 @@ export class LiveRevisions {
     this.claims.update(target, turn);
   }
 
-  withdrawalFailed(id: string) {
-    this.pendingWithdrawals.add(id);
+  withdrawalFailed(id: string, findings: Finding[] = []) {
+    this.pendingWithdrawals.set(id, findings);
   }
+  needsWithdrawal(id: string) {
+    return this.pendingWithdrawals.has(id);
+  }
+
   async retryWithdrawals(turn: Utterance, pub: Tier4AlertsPublisher) {
-    if (!this.pendingWithdrawals.has(turn.utteranceId)) {
+    if (!this.needsWithdrawal(turn.utteranceId)) {
       return;
     }
-    for (const ref of this.corrected.get(turn.utteranceId) ?? []) {
+    const refs = this.corrected.get(turn.utteranceId);
+    if (!(refs?.length && pub.retract)) {
+      throw new Error("Missing verified withdrawal target or delivery path");
+    }
+    for (const ref of refs) {
       await this.withdraw(pub, turn.sessionId, ref.utteranceId, ref.claimIndex);
     }
+    const findings = this.pendingWithdrawals.get(turn.utteranceId);
     this.pendingWithdrawals.delete(turn.utteranceId);
+    return findings;
   }
 
   has(alert: Alert) {

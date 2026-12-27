@@ -67,7 +67,7 @@ export function reviewFindings(rows: ReviewRow[], userId: string) {
       incomplete = true;
     }
     collectCorrections(row, outcome?.corrections, sources, revisions);
-    if (state === "recovered") {
+    if (state === "recovered" || outcome?.withdrawalPending) {
       for (const finding of outcome?.findings ?? []) {
         candidates.push({ row, finding });
       }

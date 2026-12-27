@@ -1456,3 +1456,76 @@ test("late topic and vector results can enrich the ledger after delivery, only f
     f.engine.closeAll();
   }
 });
+
+test("resuming a validated withdrawal retries delivery even while the decision provider is offline", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const original = {
+    ...utterance(1, "We guarantee Atlas support."),
+    channel: 0,
+  };
+  const replacement = {
+    ...utterance(8, "Correction, Atlas support is only an estimate."),
+    channel: 0,
+  };
+  records.set(original.utteranceId, {
+    utterance: original,
+    checkpoint: {
+      version: 1,
+      state: "complete",
+      attempt: 1,
+      outcome: {
+        delivered: [
+          {
+            id: "original-private",
+            claimIndex: 0,
+            category: "risky_commitment",
+            targetUserId: "ada",
+          },
+        ],
+      },
+    },
+  });
+  records.set(replacement.utteranceId, {
+    utterance: replacement,
+    checkpoint: {
+      version: 1,
+      state: "deferred",
+      attempt: 1,
+      reason: "withdrawal",
+      outcome: {
+        withdrawalPending: true,
+        findings: [
+          {
+            id: "sibling",
+            category: "risky_commitment",
+            claimIndex: 1,
+            targetUserId: "ada",
+            description: "Sibling risk",
+          },
+        ],
+        corrections: [{ claimIndex: 0, utteranceId: original.utteranceId }],
+      },
+    },
+  });
+  const f = fixture(
+    { grouped: true, analyze: () => Promise.reject(new Error("offline")) },
+    [],
+    undefined,
+    undefined,
+    undefined,
+    [],
+    store
+  );
+  await f.engine.resumeAnalysis("live-test");
+  await f.engine.waitForIdle("live-test");
+  expect(f.removed.map((a) => [a.id, a.targetUserId])).toEqual([
+    ["original-private", "ada"],
+  ]);
+  expect(f.contexts).toHaveLength(0);
+  const receipt = records.get(replacement.utteranceId)?.checkpoint;
+  expect(receipt?.state).toBe("recovered");
+  expect(receipt?.outcome?.withdrawalPending).toBeUndefined();
+  expect(receipt?.outcome?.corrections).toHaveLength(1);
+  expect(receipt?.outcome?.findings?.[0]?.id).toBe("sibling");
+  f.engine.closeAll();
+});

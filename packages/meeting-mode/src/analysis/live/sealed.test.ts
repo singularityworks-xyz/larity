@@ -186,3 +186,23 @@ test("one review-only attempt after the live retry limit, never retries a sealed
   expect((await settleAnalysis(input)).recovered).toBe(0);
   expect(prompts).toHaveLength(2);
 });
+
+test("after closure an undelivered withdrawal stays visible instead of being certified by a new model response", async () => {
+  const original = entry(0, guarantee, "complete");
+  const correction = entry(10, replacement, "deferred");
+  correction.checkpoint.reason = "withdrawal";
+  correction.checkpoint.outcome = {
+    withdrawalPending: true,
+    corrections: [{ utteranceId: "t0", claimIndex: 0 }],
+  };
+  const prompts: string[] = [];
+  const result = await settleAnalysis({
+    ...options,
+    rows: [original, correction],
+    analyzer: analyzer([{ risks: [], corrects: [] }], prompts),
+  });
+  expect(prompts).toHaveLength(0);
+  expect(result.unresolved).toBe(1);
+  expect(result.revisions).toHaveLength(1);
+  expect(correction.checkpoint.outcome?.withdrawalPending).toBe(true);
+});

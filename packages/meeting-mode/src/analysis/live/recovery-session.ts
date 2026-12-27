@@ -18,6 +18,7 @@ import { type ClaimReference, explicitRevision } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
 import {
   type DeferredTurn,
+  LAST_ATTEMPT,
   LiveRecovery,
   type RecoveryBatch,
 } from "./recovery";
@@ -238,9 +239,52 @@ export class RecoverySession {
     return false;
   }
 
+  private async recovered(item: DeferredTurn, findings?: Finding[]) {
+    const saved = await this.save(
+      { ...item, attempt: item.attempt + 1 },
+      "recovered",
+      undefined,
+      findings
+    );
+    if (saved) {
+      incrementCounter("pipeline.recovered_turns_total");
+    }
+  }
+
   private async process(batch: RecoveryBatch) {
-    const { analyze, signal, revisions, alerts, correct } = this.options;
+    const { revisions, alerts } = this.options;
     const started = performance.now();
+    try {
+      const single = batch.turns.length === 1 ? batch.turns[0] : undefined;
+      if (single && revisions.needsWithdrawal(single.utterance.utteranceId)) {
+        // Only delivery remains. A provider outage must not stall an edit
+        // that was already authorized and durably recorded.
+        const findings = await revisions.retryWithdrawals(
+          single.utterance,
+          alerts
+        );
+        await this.recovered(single, findings);
+        return [];
+      }
+      return await this.evaluate(batch);
+    } finally {
+      recordHistogram("pipeline.recovery_ms", performance.now() - started);
+    }
+  }
+
+  private async deferWithdrawal(item: DeferredTurn, findings: Finding[]) {
+    this.options.revisions.withdrawalFailed(
+      item.utterance.utteranceId,
+      findings
+    );
+    const attempt = item.attempt + 1;
+    if (attempt < LAST_ATTEMPT) {
+      await this.save({ ...item, attempt }, "deferred", "withdrawal");
+    }
+  }
+
+  private async evaluate(batch: RecoveryBatch) {
+    const { analyze, signal, revisions, alerts, correct } = this.options;
     const decision = await analyze(batch.utterance);
     if (signal.aborted) {
       return [];
@@ -272,25 +316,17 @@ export class RecoverySession {
         if (analysis.corrections?.length && batch.turns.length === 1) {
           await correct(utterance, analysis, candidates);
         }
-        if (revisions.snapshot(utterance.utteranceId).withdrawalPending) {
+        if (revisions.needsWithdrawal(utterance.utteranceId)) {
+          await this.deferWithdrawal(item, findings);
           failed.push(item);
           continue;
         }
-        const saved = await this.save(
-          { ...item, attempt: item.attempt + 1 },
-          "recovered",
-          undefined,
-          findings
-        );
-        if (saved) {
-          incrementCounter("pipeline.recovered_turns_total");
-        }
+        await this.recovered(item, findings);
       } catch (error) {
         log.warn({ err: error }, "Delayed delivery unavailable");
         failed.push(item);
       }
     }
-    recordHistogram("pipeline.recovery_ms", performance.now() - started);
     return failed;
   }
 

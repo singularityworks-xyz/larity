@@ -133,10 +133,26 @@ export async function settleAnalysis({
   const history: Utterance[] = [];
   const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
   async function evaluate(row: StoredAnalysis) {
-    if (!context || signal.aborted || !needsReview(row)) {
+    if (signal.aborted || !needsReview(row)) {
       return;
     }
     const turn = row.utterance;
+    if (row.checkpoint.outcome?.withdrawalPending) {
+      const next: Checkpoint = {
+        ...row.checkpoint,
+        attempt: row.checkpoint.attempt + 1,
+        state: "unresolved",
+        reason: "closed_withdrawal",
+      };
+      if (!(await save(turn, next))) {
+        throw new Error("Summary ownership changed");
+      }
+      row.checkpoint = next;
+      return;
+    }
+    if (!context) {
+      return;
+    }
     const recentUtterances = history
       .map((u) => ({
         ...u,
