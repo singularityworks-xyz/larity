@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { personalCategory } from "@larity/contracts/alerts";
 import OpenAI from "openai";
 import { z } from "zod";
+import type { Constraint } from "../../constraint/types";
 import {
   EMBER_ENABLED,
   EMBER_MODEL,
@@ -25,6 +26,7 @@ import type {
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { type ClaimSpan, claimSpans } from "./claims";
+import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import {
   batchInstructions,
@@ -57,6 +59,7 @@ type DecisionInvoke = (
 ) => Promise<DecisionInvocation>;
 
 interface Evidence {
+  constraint?: Constraint;
   id: string;
   speaker?: SpeakerIdentity;
   text: string;
@@ -112,6 +115,7 @@ function evidenceFor(context: Tier4Context): Evidence[] {
     })),
     ...context.relevantConstraints.map((c) => ({
       id: `constraint:${c.id}`,
+      constraint: c,
       text: c.value,
       speaker: c.speaker,
     })),
@@ -148,7 +152,8 @@ function sameSpeaker(a: SpeakerIdentity, b: SpeakerIdentity): boolean {
 
 export function buildDecisionAlert(
   context: Tier4Context,
-  decision: z.infer<typeof decisionSchema>
+  decision: z.infer<typeof decisionSchema>,
+  validatedSource?: Evidence
 ): Tier4Response | null {
   const kind = decision.alertType;
   if (kind === "none") {
@@ -162,13 +167,18 @@ export function buildDecisionAlert(
       routing: "shared",
     };
   }
-  if (decision.severity !== "high" && decision.severity !== "critical") {
+  const evidence =
+    validatedSource ??
+    evidenceFor(context).find((e) => e.id === decision.evidenceId);
+  if (!evidence) {
     return null;
   }
-  const evidence = evidenceFor(context).find(
-    (e) => e.id === decision.evidenceId
-  );
-  if (!evidence) {
+  const guardrail = validatedSource?.constraint?.guardrail;
+  if (
+    !guardrail &&
+    decision.severity !== "high" &&
+    decision.severity !== "critical"
+  ) {
     return null;
   }
   if (!allowedDecision(context, kind, evidence)) {
@@ -184,10 +194,16 @@ export function buildDecisionAlert(
   return {
     alertType: kind,
     confidence: decision.confidence,
-    severity: decision.severity,
+    guardrail,
+    severity: guardrail
+      ? guardrailSeverity[guardrail.severity]
+      : decision.severity,
     shouldSurface: true,
     message: TIER4_CATEGORY_TITLE[kind],
-    surfaceReason,
+    surfaceReason:
+      kind === "information_risk"
+        ? "This statement may have disclosed restricted information."
+        : surfaceReason,
     suggestion: SUGGESTIONS[kind],
     routing,
     targetUserId: routing === "shared" ? undefined : context.speaker.userId,
@@ -225,7 +241,18 @@ function allowedDecision(
     case "scope_creep":
       return !team && evidence.id !== "current";
     case "pressure_detected":
-      return !team && speaker.confidence > 0 && evidence.id === "current";
+      return (
+        !team &&
+        speaker.confidence > 0 &&
+        (evidence.id === "current" || !!evidence.constraint?.guardrail)
+      );
+    case "tone_warning":
+      return (
+        !!evidence.constraint?.guardrail &&
+        team &&
+        !!speaker.userId &&
+        speaker.confidence > 0
+      );
     case "risky_commitment":
       return team && !!speaker.userId && speaker.confidence > 0;
     case "policy_violation":
@@ -348,10 +375,30 @@ function buildRisk(
   risk: RiskDecision
 ): Tier4Response | null {
   const span = spans[risk.claim];
-  const source = evidence[risk.ref];
-  if (!(span && source)) {
+  const cited = evidence[risk.ref];
+  if (!(span && cited)) {
     return null;
   }
+  const rule =
+    cited.id === "current"
+      ? intrinsicRule(
+          context.relevantConstraints,
+          context.speaker,
+          risk.kind,
+          span.text
+        )
+      : cited.constraint;
+  const source = rule
+    ? {
+        id: `constraint:${rule.id}`,
+        text: rule.value,
+        constraint: rule,
+        speaker: rule.speaker,
+      }
+    : cited;
+  const kind = rule
+    ? ruleCategory(rule, context.speaker, risk.kind)
+    : risk.kind;
   if (
     (risk.kind === "risky_commitment" || risk.kind === "information_risk") &&
     source.id !== "current" &&
@@ -362,11 +409,12 @@ function buildRisk(
   const response = buildDecisionAlert(
     { ...context, utterance: span.text },
     {
-      alertType: risk.kind,
+      alertType: kind,
       confidence: risk.confidence,
       severity: risk.severity,
       evidenceId: source.id,
-    }
+    },
+    source
   );
   return response
     ? { ...response, claimIndex: span.index, evidenceId: source.id }

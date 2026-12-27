@@ -1,3 +1,4 @@
+import type { AlertGuardrail } from "@larity/contracts/alerts";
 import { z } from "zod";
 import type { Commitment } from "../commitment/types";
 import type { Constraint } from "../constraint/types";
@@ -166,6 +167,7 @@ export interface Tier4Context {
   matchedCommitments: Tier4CommitmentMatch[];
   matchedHistoricalItems: Tier4HistoricalMatch[];
   memoryStatus?: Tier3Result["memoryStatus"];
+  omittedGuardrails?: number;
   recentUtterances: Utterance[];
   relevantConstraints: Constraint[];
   revisedClaims?: Pick<Utterance, "utteranceId" | "text" | "speaker">[];
@@ -265,5 +267,6 @@ export const tier4ResponseSchema = z
 export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
   // Assigned locally after validation. Provider responses cannot set these fields.
   claimIndex?: number;
+  guardrail?: AlertGuardrail;
   evidenceId?: string;
 };

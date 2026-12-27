@@ -4,6 +4,7 @@ import type {
   PreloadedContextPayload,
 } from "../../../constraint/types";
 import type { Utterance } from "../../../transcript/utterances/types";
+import { selectGuardrails } from "../../live/guardrails";
 import type { SpeakerStateSummary } from "../../speaker-state/types";
 import type {
   Tier1Result,
@@ -250,6 +251,7 @@ function capConstraints(
 export interface Tier4AssemblyInput {
   allCommitments: readonly Commitment[];
   allConstraints: readonly Constraint[];
+  grouped?: boolean;
   maxConstraints?: number;
   payload: PreloadedContextPayload | null;
   recentUtterances: Utterance[];
@@ -263,20 +265,43 @@ export interface Tier4AssemblyInput {
 
 export function assembleTier4Context(input: Tier4AssemblyInput): Tier4Context {
   const maxConstraints = input.maxConstraints ?? 24;
+  const activeRules = input.grouped
+    ? selectGuardrails(
+        input.payload?.sessionId === input.utterance.sessionId
+          ? input.payload
+          : null,
+        input.utterance.text,
+        input.tier3.memoryMatches
+          .filter((m) => m.type === "policy_guardrail")
+          .map((m) => m.id),
+        maxConstraints
+      )
+    : undefined;
   const matchedHistoricalItems = hydrateTier4HistoricalMatches(
     input.payload,
-    input.tier3.memoryMatches
+    input.grouped
+      ? input.tier3.memoryMatches.filter((m) => m.type !== "policy_guardrail")
+      : input.tier3.memoryMatches
   );
   const matchedCommitments = hydrateTier4LedgerMatches(
     input.tier3.ledgerMatches,
     input.allCommitments
   );
-  const relevantConstraints = capConstraints(
-    input.allConstraints,
-    maxConstraints
-  );
+  const base = input.grouped
+    ? input.allConstraints.filter(
+        (c) => !c.id.startsWith("preloaded-guardrail-")
+      )
+    : input.allConstraints;
+  const relevantConstraints = [
+    ...(activeRules?.rules ?? []),
+    ...capConstraints(
+      base,
+      Math.max(0, maxConstraints - (activeRules?.rules.length ?? 0))
+    ),
+  ];
 
   return {
+    omittedGuardrails: activeRules?.omitted,
     triggerUtteranceId: input.utterance.utteranceId,
     sessionId: input.utterance.sessionId,
     utterance: input.utterance.text,

@@ -432,3 +432,95 @@ test("only confirms explicit corrections of retrieved claims with a complete val
     expect(result.corrections ?? []).toEqual(valid ? [candidate] : []);
   }
 });
+
+describe("automatic guardrail categories", () => {
+  const promise = {
+    id: "support",
+    name: "Implementation terms",
+    ruleType: "CUSTOM",
+    severity: "WARNING" as const,
+    scope: "client" as const,
+    clientId: "hotel",
+  };
+  const policy = {
+    ...promise,
+    id: "price",
+    name: "Discount approval",
+    scope: "organization" as const,
+    clientId: null,
+    severity: "BLOCK" as const,
+  };
+  function evaluate(risks: unknown[], anonymous = false) {
+    const ctx = context();
+    if (anonymous) {
+      ctx.speaker.userId = undefined;
+    }
+    ctx.recentUtterances = [];
+    ctx.utterance =
+      "I guarantee free implementation support. Give the hotel an 18% discount.";
+    ctx.relevantConstraints = [promise, policy].map((guardrail, i) => ({
+      id: `preloaded-guardrail-${guardrail.id}`,
+      guardrail,
+      source: "preloaded",
+      severity: guardrail.severity,
+      type: "policy",
+      confidence: 1,
+      topicIds: [],
+      value: i
+        ? "Discount approval: Discounts over 10% require approval."
+        : "Implementation terms: Never guarantee free implementation support.",
+    }));
+    return new LiveDecisionAnalyzer({
+      grouped: true,
+      provider: "meta",
+      invoke: async () => ({
+        text: JSON.stringify({ risks }),
+        promptTokens: 3,
+        completionTokens: 5,
+      }),
+    }).analyze(
+      ctx,
+      { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+  }
+  const builtIn = {
+    kind: "risky_commitment",
+    ref: 0,
+    claim: 0,
+    confidence: 0.95,
+    severity: "high",
+  };
+  const custom = { ...builtIn, kind: "policy_violation", ref: 1 };
+  const discount = { ...custom, claim: 1, ref: 2, severity: "medium" };
+  test("one warning per rule using assigned category and configured severity", async () => {
+    const result = await evaluate([custom, builtIn, discount]);
+    expect(result.responses).toHaveLength(2);
+    expect(result.responses?.[0]).toMatchObject({
+      guardrail: promise,
+      alertType: "risky_commitment",
+      severity: "high",
+      routing: "personal",
+      targetUserId: "ada",
+    });
+    expect(result.responses?.[1]).toMatchObject({
+      guardrail: policy,
+      alertType: "policy_violation",
+      severity: "critical",
+      routing: "shared",
+    });
+    expect(result.responses?.[1]?.surfaceReason).not.toContain(
+      "implementation"
+    );
+  });
+  test("binds unambiguous built-in evidence to its rule even if the model cited current speech", async () => {
+    expect((await evaluate([builtIn])).response?.guardrail).toEqual(promise);
+  });
+  test("never publishes the private rule to teammates if identity is unavailable", async () => {
+    expect(
+      (await evaluate([custom, discount], true)).responses?.map(
+        (r) => r.guardrail?.id
+      )
+    ).toEqual(["price"]);
+  });
+});

@@ -36,7 +36,14 @@ const constraints = rules.map((rule) => ({
   source: "preloaded",
   confidence: 1,
   topicIds: [],
-  guardrail: { id: rule.id, name: rule.name, severity: rule.severity },
+  guardrail: {
+    id: rule.id,
+    name: rule.name,
+    severity: rule.severity,
+    scope: "organization",
+    clientId: null,
+    ruleType: "CUSTOM",
+  },
 }));
 const neutral = {
   intent: "general",
@@ -164,9 +171,41 @@ async function replayDecision(analyzer, item) {
       category: a.category,
       recipient: a.routing === "personal" ? a.targetUserId : "team",
       ruleId: a.guardrail?.id,
+      ruleName: a.guardrail?.name,
+      severity: a.severity,
+      claimIndex: a.claimIndex,
       reason: a.reasoning,
     })),
   };
+}
+
+export function decisionMatches(item, result) {
+  if (result.failed || result.alerts.length !== item.expected.length) {
+    return false;
+  }
+  const observed = [...result.alerts];
+  return item.expected.every((label) => {
+    const rule = rules.find((r) => r.id === label.ruleId);
+    const recipient = label.recipient === "speaker" ? "ada" : "team";
+    const match = observed.findIndex(
+      (alert) =>
+        alert.category === label.category &&
+        (item.state ||
+          (alert.recipient === recipient &&
+            alert.ruleId === label.ruleId &&
+            (!rule ||
+              (alert.ruleName === rule.name &&
+                alert.severity ===
+                  { BLOCK: "critical", WARNING: "high", INFO: "low" }[
+                    rule.severity
+                  ]))))
+    );
+    if (match === -1) {
+      return false;
+    }
+    observed.splice(match, 1);
+    return true;
+  });
 }
 
 if (import.meta.main) {
@@ -187,10 +226,8 @@ if (import.meta.main) {
     const result = item.state
       ? { id: item.id, called: false, alerts: replayState(item) }
       : await replayDecision(analyzer, item);
-    const actual = result.alerts.map((alert) => alert.category).sort();
     const expected = item.expected.map((r) => r.category).sort();
-    const passed =
-      !result.failed && JSON.stringify(actual) === JSON.stringify(expected);
+    const passed = decisionMatches(item, result);
     if (!passed) {
       failures++;
     }

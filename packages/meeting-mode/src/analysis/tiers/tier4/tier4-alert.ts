@@ -97,6 +97,7 @@ export function buildAlertFromTier4Response(params: {
         };
   return createAlert({
     ...identity,
+    guardrail: response.guardrail,
     category,
     severity: response.severity,
     speaker,

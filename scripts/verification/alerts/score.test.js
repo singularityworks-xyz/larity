@@ -140,3 +140,27 @@ test("requires every English case and both recipients of shared alerts", async (
   traces.find((t) => t.id === "hotel").renders.pop();
   expect(scoreEnglish(traces).eligible).toBe(false);
 });
+
+test("a category hit cannot conceal a wrong rule, severity, duplicate or audience", async () => {
+  const { decisionMatches } = await import("./decisions.js");
+  const item = cases.find((c) => c.id === "promise");
+  const alert = {
+    category: "risky_commitment",
+    ruleId: "support",
+    ruleName: "Paid implementation",
+    recipient: "ada",
+    severity: "high",
+  };
+  expect(decisionMatches(item, { alerts: [alert] })).toBe(true);
+  for (const override of [
+    { recipient: "team" },
+    { severity: "critical" },
+    { ruleId: "legal" },
+    { ruleName: undefined },
+  ]) {
+    expect(decisionMatches(item, { alerts: [{ ...alert, ...override }] })).toBe(
+      false
+    );
+  }
+  expect(decisionMatches(item, { alerts: [alert, alert] })).toBe(false);
+});

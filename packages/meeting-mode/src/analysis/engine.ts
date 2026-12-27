@@ -685,6 +685,7 @@ export class MeetingPipelineEngine {
           this.sessions.get(sessionId)?.knownClientMembers ?? [],
       };
       const context = assembleTier4Context({
+        grouped: this.liveAnalyzer?.grouped,
         utterance,
         topicSummary: topicLabel ?? "",
         tier1,
@@ -713,6 +714,12 @@ export class MeetingPipelineEngine {
           ),
         speakerStates: this.speakerStateTracker.getSummaries(sessionId),
       });
+      if (context.omittedGuardrails) {
+        incrementCounter(
+          "pipeline.live_guardrails_omitted_total",
+          context.omittedGuardrails
+        );
+      }
       context.revisedClaims = revisions.claims.related(
         utterance,
         recentUtterances
