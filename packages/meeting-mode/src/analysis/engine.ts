@@ -769,7 +769,10 @@ export class MeetingPipelineEngine {
               log.warn({ err: error }, "Enrichment cost recording failed")
             );
         }
-        if (!(outcome.classification || signal.aborted)) {
+        if (
+          !signal.aborted &&
+          (outcome.labelsOnly || !outcome.classification)
+        ) {
           this.onLiveTier2Degraded?.(sessionId).catch((error) =>
             log.warn({ err: error }, "Enrichment warning publication failed")
           );

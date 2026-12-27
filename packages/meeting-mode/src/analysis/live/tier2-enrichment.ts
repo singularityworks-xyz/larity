@@ -36,6 +36,7 @@ export interface LiveTier2Enricher {
   ): Promise<{
     classification: Tier2Classification | null;
     usage: LiveTier2Usage[];
+    labelsOnly?: boolean;
   }>;
 }
 
@@ -196,6 +197,34 @@ function mergeClassification(
   };
 }
 
+function fallbackLabels(
+  labels: ClefTier2Labels,
+  input: Tier2Input
+): Tier2Classification | null {
+  if (labels.intent.probability < LABEL_PROBABILITY) {
+    return null;
+  }
+  return {
+    intent: labels.intent.value,
+    confidence: labels.intent.probability,
+    commitmentType:
+      writesLedger(labels.intent.value) &&
+      labels.commitmentType.probability >= LABEL_PROBABILITY
+        ? labels.commitmentType.value
+        : null,
+    tone:
+      labels.tone.probability >= LABEL_PROBABILITY
+        ? labels.tone.value
+        : "neutral",
+    extractedData: {},
+    riskSignals: mergeRisks(
+      [],
+      labels.riskProbabilities,
+      input.structuralPricingCue
+    ),
+  };
+}
+
 export function createLiveTier2Enricher({
   extract,
   classify,
@@ -237,6 +266,13 @@ export function createLiveTier2Enricher({
           promptTokens: clef.promptTokens,
           completionTokens: clef.completionTokens,
         });
+      }
+      if (!extraction && clef && !sessionSignal.aborted) {
+        const fallback = fallbackLabels(clef.labels, input);
+        if (fallback) {
+          incrementCounter("pipeline.tier2_clef_fallback_total");
+          return { classification: fallback, labelsOnly: true, usage };
+        }
       }
       const classification = extraction?.classification;
       return {

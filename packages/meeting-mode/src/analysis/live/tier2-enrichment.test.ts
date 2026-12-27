@@ -126,3 +126,42 @@ test("passes cancellation to both calls and drops late state", async () => {
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   expect(await result).toEqual({ classification: null, usage: [] });
 });
+
+test("keeps reliable labels without inventing details when extraction is unavailable", async () => {
+  const fallback = createLiveTier2Enricher({
+    extract: () => Promise.reject(new Error("unavailable")),
+    classify: async () => ({
+      labels: {
+        ...labels,
+        intent: { value: "commitment", probability: 0.99 },
+        commitmentType: { value: "price", probability: 0.97 },
+        tone: { value: "confident", probability: 0.52 },
+      },
+      promptTokens: 100,
+      completionTokens: 0,
+    }),
+  });
+  const result = await fallback.enrich(input, new AbortController().signal);
+  expect(result.classification).toEqual({
+    intent: "commitment",
+    commitmentType: "price",
+    tone: "neutral",
+    confidence: 0.99,
+    extractedData: {},
+    riskSignals: ["pricing_discussed", "open_scope"],
+  });
+  expect(result.usage).toHaveLength(1);
+});
+
+test("does not treat uncertain labels as a commitment after extraction fails", async () => {
+  const fallback = createLiveTier2Enricher({
+    extract: () => Promise.reject(new Error("unavailable")),
+    classify: async () => ({
+      labels: { ...labels, intent: { value: "commitment", probability: 0.52 } },
+      promptTokens: 100,
+      completionTokens: 0,
+    }),
+  });
+  const result = await fallback.enrich(input, new AbortController().signal);
+  expect(result.classification).toBeNull();
+});

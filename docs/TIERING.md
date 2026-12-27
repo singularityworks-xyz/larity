@@ -37,7 +37,9 @@ Tier 2 enrichment runs concurrently with the alert decision. The live provider
 defaults to General Compute. The Clef option runs Clef-flash for labels alongside
 Gemini for exact values, topic updates, and speaker identity. Gemini supplies
 uncertain labels and resolves disagreements about ledger entries. Both
-enrichment calls share a three-second deadline. The Gemini option runs extraction
+enrichment calls share a three-second deadline. If extraction is unavailable,
+confident Clef labels can retain the original statement without inventing
+dates, amounts, identity or topic updates. A malformed extraction is rejected. The Gemini option runs extraction
 and classification in one call.
 
 Alerts publish before enrichment and ledger/topic updates. State updates retain
