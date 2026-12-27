@@ -12,6 +12,7 @@ import {
   type Checkpoint,
   deliveryReceipt,
   type Finding,
+  reviewFinding,
 } from "./checkpoints";
 import { type ClaimReference, explicitRevision } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
@@ -325,14 +326,7 @@ export class RecoverySession {
           incrementCounter("pipeline.recovered_alerts_total");
         }
       } else {
-        const description = [
-          alert.guardrail?.name ?? alert.title,
-          alert.surfaceReason,
-        ]
-          .filter(Boolean)
-          .join(" — ")
-          .slice(0, 600);
-        findings.push({ ...receipt, description });
+        findings.push(reviewFinding(alert, receipt));
       }
     }
     return findings;

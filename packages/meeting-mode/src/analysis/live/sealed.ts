@@ -1,0 +1,202 @@
+import type { ClaimRevision } from "../../commitment/types";
+import { buildPreloadedConstraintInputs } from "../../constraint/manager";
+import type { PreloadedContextPayload } from "../../constraint/types";
+import type { Utterance } from "../../transcript/utterances/types";
+import { Tier1StructuralDetector } from "../tiers/tier1/tier1";
+import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
+import { assembleTier4Context } from "../tiers/tier4/tier4-context";
+import type { Tier2Classification } from "../types";
+import {
+  type Checkpoint,
+  deliveryReceipt,
+  type Finding,
+  reviewFinding,
+  type StoredAnalysis,
+} from "./checkpoints";
+import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
+import { LiveRevisions } from "./revisions";
+
+interface Options {
+  analyzer: LiveAnalyzer;
+  payload: PreloadedContextPayload | null;
+  rows: StoredAnalysis[];
+  save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
+  scope: Pick<
+    PreloadedContextPayload,
+    "sessionId" | "meetingId" | "orgId" | "clientId"
+  >;
+  signal: AbortSignal;
+}
+
+const unknown: Tier2Classification = {
+  intent: "general",
+  commitmentType: null,
+  tone: "neutral",
+  riskSignals: [],
+  extractedData: {},
+  confidence: 0,
+};
+
+function matches(
+  payload: PreloadedContextPayload | null,
+  scope: Options["scope"]
+): payload is PreloadedContextPayload {
+  return (
+    payload?.version === 1 &&
+    payload.clientId === scope.clientId &&
+    payload.orgId === scope.orgId &&
+    payload.meetingId === scope.meetingId &&
+    payload.sessionId === scope.sessionId
+  );
+}
+
+function reviewOutcome(row: StoredAnalysis, analysis: LiveAnalysis) {
+  const turn = row.utterance;
+  const prior = row.checkpoint.outcome;
+  const delivered = new Set(prior?.delivered?.map((r) => r.id));
+  const findings: Finding[] = [];
+  for (const response of analysis.responses ?? []) {
+    const alert = buildAlertFromTier4Response({
+      response,
+      speaker: turn.speaker,
+      triggerUtteranceId: turn.utteranceId,
+      topicId: turn.topicId,
+    });
+    if (!alert || delivered.has(alert.id)) {
+      continue;
+    }
+    const receipt = deliveryReceipt(alert);
+    if (!receipt) {
+      return;
+    }
+    findings.push(reviewFinding(alert, receipt));
+  }
+  const corrections =
+    analysis.corrections?.map(({ claimIndex, utteranceId }) => ({
+      claimIndex,
+      utteranceId,
+    })) ?? prior?.corrections;
+  return { ...prior, corrections, findings };
+}
+
+function nextCheckpoint(
+  row: StoredAnalysis,
+  analysis: LiveAnalysis
+): Checkpoint {
+  const attempt = Math.max(1, row.checkpoint.attempt) + 1;
+  const outcome = analysis.incomplete
+    ? undefined
+    : reviewOutcome(row, analysis);
+  if (!outcome) {
+    return {
+      ...row.checkpoint,
+      attempt,
+      state: "unresolved",
+      reason: "sealed_incomplete",
+    };
+  }
+  return { version: 1, state: "recovered", attempt, outcome };
+}
+
+function unfinished({ checkpoint }: StoredAnalysis) {
+  return checkpoint.state === "pending" || checkpoint.state === "deferred";
+}
+
+// No publisher exists here. Even a critical result after the live room closes
+// goes to the authorized review projection. Reconstruct changes in speech order
+// from checkpoints so a restart never needs to mutate the sealed manifest.
+export async function settleAnalysis({
+  scope,
+  rows,
+  payload,
+  analyzer,
+  signal,
+  save,
+}: Options) {
+  const revisions = new LiveRevisions();
+  const edits = new Map<string, ClaimRevision>();
+  const detector = new Tier1StructuralDetector();
+  const context = matches(payload, scope) ? payload : null;
+  const constraints = context ? buildPreloadedConstraintInputs(context) : [];
+  detector.seedContext(scope.sessionId, context);
+  const history: Utterance[] = [];
+  const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
+  async function evaluate(row: StoredAnalysis) {
+    if (!context || signal.aborted || !unfinished(row)) {
+      return;
+    }
+    const turn = row.utterance;
+    const recentUtterances = history
+      .map((u) => ({
+        ...u,
+        text: revisions.activeText(u.utteranceId, u.text),
+      }))
+      .filter((u) => u.text);
+    const current = assembleTier4Context({
+      grouped: true,
+      utterance: turn,
+      recentUtterances,
+      payload: context,
+      tier1: detector.detect(turn),
+      tier2: unknown,
+      tier3: {
+        forceTier4: true,
+        ledgerMatches: [],
+        memoryMatches: [],
+        noveltyScore: 0,
+      },
+      topicSummary: "",
+      allCommitments: [],
+      allConstraints: constraints,
+    });
+    current.correctionCandidates = revisions.claims.candidates(turn);
+    current.revisedClaims = revisions.claims.related(turn, recentUtterances);
+    const analysis = await analyzer.analyze(
+      current,
+      {
+        speaker: turn.speaker,
+        utterance: turn.text,
+        recentSameSpeaker: [],
+      },
+      signal
+    );
+    usage.promptTokens += analysis.promptTokens;
+    usage.completionTokens += analysis.completionTokens;
+    if (!signal.aborted) {
+      const next = nextCheckpoint(row, analysis);
+      if (!(await save(turn, next))) {
+        throw new Error("Summary ownership changed");
+      }
+      row.checkpoint = next;
+      if (next.state === "recovered") {
+        usage.recovered++;
+      }
+    }
+  }
+  if (rows.some((r) => r.utterance.sessionId !== scope.sessionId)) {
+    throw new Error("Mismatched analysis session");
+  }
+  for (const row of rows.toSorted(
+    (a, b) => a.utterance.timestamp - b.utterance.timestamp
+  )) {
+    const turn = row.utterance;
+    await evaluate(row);
+    revisions.restore(row);
+    for (const edit of revisions.snapshot(turn.utteranceId).corrections ?? []) {
+      const revision = revisions.claims.revision(edit.utteranceId, turn);
+      if (revision) {
+        edits.set(edit.utteranceId, revision);
+      }
+    }
+    history.push(turn);
+    if (history.length > 48) {
+      history.shift();
+    }
+  }
+  return {
+    ...usage,
+    pending: rows.filter(unfinished).length,
+    unresolved: rows.filter((r) => r.checkpoint.state === "unresolved").length,
+    revisions: Array.from(edits.values()),
+  };
+}

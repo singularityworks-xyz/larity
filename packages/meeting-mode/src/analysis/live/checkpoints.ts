@@ -81,6 +81,17 @@ export function deliveryReceipt(alert: Alert): Receipt | undefined {
   };
 }
 
+export function reviewFinding(alert: Alert, receipt: Receipt): Finding {
+  const description = [
+    alert.guardrail?.name ?? alert.title,
+    alert.surfaceReason,
+  ]
+    .filter(Boolean)
+    .join(" — ")
+    .slice(0, 600);
+  return { ...receipt, description };
+}
+
 const identity = z.object({
   speakerId: z.string(),
   userId: z.string().optional(),
@@ -120,25 +131,7 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
           pendingOnly
         );
         for (const row of rows) {
-          const { speechTimestamp, ...speaker } = identity.parse(row.speaker);
-          const checkpoint = checkpointSchema.parse(row.analysis);
-          restored.push({
-            checkpoint,
-            utterance: {
-              sessionId,
-              utteranceId: row.turnId,
-              revision: 1,
-              startOffset: Number(row.offsetSamples) / 16_000,
-              duration: row.lengthSamples / 16_000,
-              channel: row.channel,
-              text: row.text,
-              timestamp: speechTimestamp,
-              speaker,
-              mergedCount: 1,
-              confidenceScore: speaker.confidence,
-              wordCount: row.text.trim().split(space).length,
-            },
-          });
+          restored.push(storedAnalysis(row, sessionId));
         }
         cursor = rows.at(-1)?.turnId;
         if (!cursor || rows.length < 128 || pendingOnly) {
@@ -148,6 +141,32 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
       return restored.sort(
         (a, b) => a.utterance.timestamp - b.utterance.timestamp
       );
+    },
+  };
+}
+
+type CanonicalRow = Awaited<ReturnType<typeof readTurnAnalysis>>[number];
+export function storedAnalysis(
+  row: CanonicalRow,
+  sessionId: string
+): StoredAnalysis {
+  const { speechTimestamp, ...speaker } = identity.parse(row.speaker);
+  const checkpoint = checkpointSchema.parse(row.analysis);
+  return {
+    checkpoint,
+    utterance: {
+      sessionId,
+      utteranceId: row.turnId,
+      revision: 1,
+      startOffset: Number(row.offsetSamples) / 16_000,
+      duration: row.lengthSamples / 16_000,
+      channel: row.channel,
+      text: row.text,
+      timestamp: speechTimestamp,
+      speaker,
+      mergedCount: 1,
+      confidenceScore: speaker.confidence,
+      wordCount: row.text.trim().split(space).length,
     },
   };
 }

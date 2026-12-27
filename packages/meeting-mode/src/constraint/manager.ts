@@ -230,10 +230,10 @@ export class ConstraintManager {
   }
 }
 
-function buildPreloadedConstraintInputs(
+export function buildPreloadedConstraintInputs(
   payload: PreloadedContextPayload
-): ConstraintInsertInput[] {
-  const inputs: ConstraintInsertInput[] = [];
+): Constraint[] {
+  const inputs: Constraint[] = [];
 
   for (const constraint of payload.knownConstraints) {
     inputs.push({
