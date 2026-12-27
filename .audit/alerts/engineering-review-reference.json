@@ -1,0 +1,70 @@
+{
+  "reference": "89452586d010fca06e693352868a8dd515c7f5df",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Pinned adaptive reference, telemetry only. Same audio digest, real-time playback, two Chromium viewers and anonymous remote participants as engineering-review-first.json. No custom policies or imported history.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "baseline",
+  "language": "multi",
+  "integrity": {
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 204,
+  "states": {
+    "untracked": 201
+  },
+  "reasons": {},
+  "reviewFindings": {},
+  "pipelineTraces": 201,
+  "invoked": 194,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 1036,
+    "p95": 1809,
+    "max": 2378
+  },
+  "socketEvents": {
+    "META_ERROR": 18
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 0,
+  "missingDisplays": 0,
+  "socketToRenderMs": null,
+  "cost": {
+    "seconds": 1461.76,
+    "language": "multi",
+    "channels": 2,
+    "decisionRequests": 194,
+    "classifierRequests": 194,
+    "degradedClassifications": 9,
+    "decisionUsd": 0.03129686,
+    "classifierUsd": 0.05554948,
+    "transcriptionUsd": 0.3800576,
+    "estimatedSubtotalUsd": 0.46690394,
+    "meetingHourUsd": 1.14988383,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [],
+  "assessment": {
+    "expected": 2,
+    "hits": 0,
+    "falsePositives": 0,
+    "missed": 2,
+    "ambiguous": 0,
+    "precision": null,
+    "recall": 0,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": null,
+    "classificationTimeouts": 9,
+    "notes": "Both expected follow-ups appear in the final transcripts. No alerts were issued. The baseline has no per-turn recovery checkpoints. Each of the 201 turns produced a trace, including 194 model decisions. Classification errors were delivered to both viewers. No lost audio acknowledgments. Precision and latency are undefined with zero displays."
+  }
+}
