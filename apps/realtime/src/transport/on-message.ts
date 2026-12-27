@@ -129,7 +129,13 @@ function handleControlMessage(
     return;
   }
 
-  if (payload.type === "participant_role_change" && role === "host") {
+  // The host may keep sending audio while membership is being verified.
+  // Speaker controls require an active grant, regardless of the payload.
+  if (
+    payload.type === "participant_role_change" &&
+    role === "host" &&
+    !ws.data.membershipCheck
+  ) {
     const { speakerId, role: newRole } = payload as unknown as {
       speakerId: string;
       role: "TEAM" | "EXTERNAL";
@@ -139,6 +145,8 @@ function handleControlMessage(
       (newRole === "TEAM" || newRole === "EXTERNAL")
     ) {
       publishParticipantRoleChange(sessionId, {
+        actorId: userId,
+        orgId: ws.data.orgId,
         speakerId,
         role: newRole,
       }).catch((err) => {

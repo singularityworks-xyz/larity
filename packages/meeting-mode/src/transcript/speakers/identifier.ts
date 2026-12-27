@@ -57,6 +57,16 @@ async function persistClockOffset(
   }
 }
 
+function manualRole(index: number, type: "TEAM" | "EXTERNAL"): SpeakerMapping {
+  return {
+    diarizationIndex: index,
+    speaker: { ...createUnidentifiedSpeaker(index), type, confidence: 1 },
+    confirmedAt: Date.now(),
+    confidence: 1,
+    lastUtteranceTs: Date.now(),
+  };
+}
+
 export class SpeakerIdentifier {
   private readonly sessionId: string;
   private readonly config: SpeakerIdentifierConfig;
@@ -148,6 +158,38 @@ export class SpeakerIdentifier {
     speakerId: string,
     role: "TEAM" | "EXTERNAL"
   ): SpeakerMapping[] {
+    const change = this.prepareRoleChange(speakerId, role);
+    change.apply();
+    return change.mappings;
+  }
+
+  // Keep the proposed mappings detached from live identity state until
+  // the authoritative host write commits.
+  prepareRoleChange(speakerId: string, role: "TEAM" | "EXTERNAL") {
+    const mappings = this.roleMappings(speakerId, role);
+    return {
+      mappings,
+      apply: () => {
+        if (mappings.some((m) => m.speaker.speakerId !== speakerId)) {
+          this.speakerMappings.delete(speakerId);
+        }
+        for (const mapping of mappings) {
+          const id = mapping.speaker.speakerId;
+          this.speakerMappings.set(id, mapping);
+          for (const index of mapping.speaker.diarizationIndices) {
+            this.provisionalIndexToUser.delete(index);
+            this.confirmations.delete(index);
+            this.indexToSpeakerId.set(index, id);
+          }
+        }
+      },
+    };
+  }
+
+  private roleMappings(
+    speakerId: string,
+    role: "TEAM" | "EXTERNAL"
+  ): SpeakerMapping[] {
     const mapping = this.speakerMappings.get(speakerId);
     if (!mapping) {
       const index = Number(numberedSpeaker.exec(speakerId)?.[1]);
@@ -159,7 +201,7 @@ export class SpeakerIdentifier {
       ) {
         return [];
       }
-      return [this.assignRole(index, role)];
+      return [manualRole(index, role)];
     }
     if (
       mapping.speaker.isHost ||
@@ -178,39 +220,24 @@ export class SpeakerIdentifier {
       if (indices.some((index) => index < 1000 || index >= 1999)) {
         return [];
       }
-      this.speakerMappings.delete(speakerId);
-      return indices.map((index) => this.assignRole(index, role));
+      return indices.map((index) => manualRole(index, role));
     }
-    if (mapping.clientMemberId && role === "TEAM") {
-      mapping.clientMemberId = undefined;
-      mapping.speaker = {
-        ...mapping.speaker,
-        name: speakerLabel(mapping.diarizationIndex),
-      };
-    }
-    mapping.speaker = { ...mapping.speaker, type: role, confidence: 1 };
-    mapping.confidence = 1;
-    return [mapping];
-  }
-
-  private assignRole(index: number, type: "TEAM" | "EXTERNAL"): SpeakerMapping {
-    const speaker = {
-      ...createUnidentifiedSpeaker(index),
-      type,
-      confidence: 1,
-    };
-    const mapping = {
-      diarizationIndex: index,
-      speaker,
-      confirmedAt: Date.now(),
-      confidence: 1,
-      lastUtteranceTs: Date.now(),
-    };
-    this.provisionalIndexToUser.delete(index);
-    this.confirmations.delete(index);
-    this.indexToSpeakerId.set(index, speaker.speakerId);
-    this.speakerMappings.set(speaker.speakerId, mapping);
-    return mapping;
+    const unlink = mapping.clientMemberId && role === "TEAM";
+    return [
+      {
+        ...mapping,
+        clientMemberId: unlink ? undefined : mapping.clientMemberId,
+        confidence: 1,
+        speaker: {
+          ...mapping.speaker,
+          name: unlink
+            ? speakerLabel(mapping.diarizationIndex)
+            : mapping.speaker.name,
+          type: role,
+          confidence: 1,
+        },
+      },
+    ];
   }
 
   getSpeakerMappingBySpeakerId(speakerId: string): SpeakerMapping | undefined {

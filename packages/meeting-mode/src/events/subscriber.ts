@@ -5,6 +5,7 @@ import { TTL } from "@larity/db/redis/ttl";
 import type { SessionEndEvent, SttResult } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
 import type Redis from "ioredis";
+import { z } from "zod";
 import type { MeetingPipelineEngine } from "../analysis/engine";
 import type { CommitmentManager } from "../commitment/manager";
 import type { ConstraintManager } from "../constraint/manager";
@@ -20,6 +21,7 @@ import {
   isFinalSttChannel,
   isPartialSttChannel,
   PARTICIPANT_JOIN,
+  participantRoleChangeChannel,
   SESSION_END,
 } from "./channels";
 
@@ -313,48 +315,80 @@ async function handleVadSignal(message: string): Promise<void> {
   }
 }
 
-async function handleParticipantRoleChange(
-  channel: string,
-  message: string
-): Promise<void> {
-  if (!speakerManagerRef) {
+const roleChange = z.strictObject({
+  actorId: z.string().min(1),
+  orgId: z.string().min(1),
+  speakerId: z.string().min(1),
+  role: z.enum(["TEAM", "EXTERNAL"]),
+});
+
+// Serialize manual changes per room, without blocking audio or other rooms.
+const roleWrites = new WeakMap<SpeakerIdentifier, Promise<void>>();
+
+async function handleParticipantRoleChange(channel: string, message: string) {
+  const sessionId = extractSessionId(channel);
+  const manager = speakerManagerRef;
+  const finalizer = finalizerRef;
+  if (
+    !sessionId ||
+    channel !== participantRoleChangeChannel(sessionId) ||
+    !manager ||
+    !finalizer
+  ) {
     return;
   }
-
+  const identifier = manager.getIdentifierIfExists(sessionId);
+  const ready = identifier && restored.get(identifier);
+  if (!(identifier && ready)) {
+    return;
+  }
+  let event: z.infer<typeof roleChange>;
   try {
-    const sessionId = extractSessionId(channel);
-    if (!sessionId) {
-      log.error({ channel }, "Could not extract sessionId from channel");
-      return;
-    }
+    event = roleChange.parse(JSON.parse(message));
+  } catch {
+    return;
+  }
+  const current = () =>
+    manager === speakerManagerRef &&
+    finalizer === finalizerRef &&
+    restored.get(identifier) === ready &&
+    manager.getIdentifierIfExists(sessionId) === identifier;
 
-    const event = JSON.parse(message) as {
-      speakerId: string;
-      role: "TEAM" | "EXTERNAL";
-    };
-
-    const identifier = await getHydratedIdentifier(sessionId);
-    if (identifier) {
-      const changes = identifier.changeParticipantRole(
-        event.speakerId,
-        event.role
-      );
-      if (changes.length) {
-        await Promise.all([
-          saveRole(sessionId, changes),
-          finalizerRef?.processRetroactiveRoleChange(
-            sessionId,
-            event.speakerId,
-            changes.map((mapping) => mapping.speaker)
-          ),
-        ]);
+  const prior = roleWrites.get(identifier) ?? ready;
+  const task = prior
+    .then(async () => {
+      if (!current()) {
+        return;
       }
-    }
-  } catch (error) {
-    log.error(
-      { err: error, channel },
-      "Error handling participant role change"
+      const { actorId, orgId, speakerId, role } = event;
+      const change = identifier.prepareRoleChange(speakerId, role);
+      if (!change.mappings.length) {
+        return;
+      }
+      const committed = await saveRole(sessionId, change.mappings, {
+        actorId,
+        orgId,
+      });
+      if (!(committed && current())) {
+        return;
+      }
+      change.apply();
+      await finalizer.processRetroactiveRoleChange(
+        sessionId,
+        speakerId,
+        change.mappings.map((m) => m.speaker)
+      );
+    })
+    .catch((error) =>
+      log.error(
+        { err: error, channel },
+        "Error handling participant role change"
+      )
     );
+  roleWrites.set(identifier, task);
+  await task;
+  if (roleWrites.get(identifier) === task) {
+    roleWrites.delete(identifier);
   }
 }
 

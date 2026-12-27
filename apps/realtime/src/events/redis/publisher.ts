@@ -69,7 +69,12 @@ export async function publishParticipantLeave(
 
 export async function publishParticipantRoleChange(
   sessionId: string,
-  event: { speakerId: string; role: "TEAM" | "EXTERNAL" }
+  event: {
+    actorId: string;
+    orgId: string;
+    speakerId: string;
+    role: "TEAM" | "EXTERNAL";
+  }
 ): Promise<void> {
   try {
     const channel = participantRoleChangeChannel(sessionId);

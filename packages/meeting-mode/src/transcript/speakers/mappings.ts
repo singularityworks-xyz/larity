@@ -170,9 +170,13 @@ export async function currentMappings(sessionId: string) {
 }
 
 // Updating a single participant must not clobber an unrelated confirmation.
-export async function saveRole(sessionId: string, mappings: SpeakerMapping[]) {
-  if (!mappings.length) {
-    return;
+export async function saveRole(
+  sessionId: string,
+  mappings: SpeakerMapping[],
+  actor: { actorId: string; orgId: string }
+): Promise<boolean> {
+  if (!(mappings.length && actor?.actorId && actor.orgId)) {
+    return false;
   }
   const patch = JSON.stringify(
     Object.fromEntries(
@@ -184,8 +188,14 @@ export async function saveRole(sessionId: string, mappings: SpeakerMapping[]) {
       )
     )
   );
-  await prisma.$executeRaw`
+  // Check current membership and tenant in the same write. A socket grant
+  // can outlive a demotion, removal or organization transfer.
+  const changed = await prisma.$executeRaw`
    UPDATE meetings m SET "speakerMappings"=COALESCE(m."speakerMappings",'{}'::jsonb)||${patch}::jsonb
-   FROM meeting_runtimes r
-   WHERE m.id=r."meetingId" AND r."sessionId"=${sessionId} AND r.state='LIVE'`;
+   FROM meeting_runtimes r, clients c, users u, meeting_participants p
+   WHERE m.id=r."meetingId" AND r."sessionId"=${sessionId} AND r.state='LIVE'
+     AND c.id=m."clientId" AND c."orgId"=${actor.orgId}
+     AND u.id=${actor.actorId} AND u."orgId"=c."orgId"
+     AND p."meetingId"=m.id AND p."userId"=u.id AND p.role='HOST'`;
+  return changed === 1;
 }

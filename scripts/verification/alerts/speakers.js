@@ -15,15 +15,70 @@ import {
   withoutRevokedIdentity,
 } from "../../../packages/meeting-mode/src/transcript/speakers/mappings";
 
-async function verifyRoleChange(sessionId, mappings) {
+async function verifyRoleAccess(
+  sessionId,
+  meetingId,
+  actor,
+  visitorIds,
+  proposed
+) {
+  const denied = async (candidate) => {
+    assert.equal(await saveRole(sessionId, proposed, candidate), false);
+    assert.equal(
+      (await currentMappings(sessionId)).get(1001)?.speaker.name,
+      "Sasha Ryan"
+    );
+  };
+  for (const actorId of visitorIds) {
+    await denied({ ...actor, actorId });
+  }
+  const seat = await prisma.meetingParticipant.findFirstOrThrow({
+    where: { meetingId, userId: actor.actorId },
+  });
+  const setRole = (role) =>
+    prisma.meetingParticipant.update({
+      where: { id: seat.id },
+      data: { role },
+    });
+  await setRole("PARTICIPANT");
+  try {
+    await denied(actor);
+  } finally {
+    await setRole("HOST");
+  }
+  const transferred = await prisma.org.create({
+    data: { name: "Other", slug: crypto.randomUUID() },
+  });
+  const setOrg = (orgId) =>
+    prisma.user.update({ where: { id: actor.actorId }, data: { orgId } });
+  try {
+    await denied({ ...actor, orgId: transferred.id });
+    await setOrg(transferred.id);
+    await denied(actor);
+    await denied({ ...actor, orgId: transferred.id });
+  } finally {
+    await setOrg(actor.orgId);
+    await prisma.org.delete({ where: { id: transferred.id } });
+  }
+}
+
+async function verifyRoleChange(
+  sessionId,
+  meetingId,
+  mappings,
+  actor,
+  visitors
+) {
   const previous = structuredClone(mappings.get(1001).speaker);
   const identifier = new SpeakerIdentifier(sessionId);
   identifier.hydrate(mappings);
-  const team = structuredClone(
-    identifier.changeParticipantRole("spk_1001", "TEAM")
-  );
+  const change = identifier.prepareRoleChange("spk_1001", "TEAM");
+  const team = change.mappings;
   assert.equal(team.length, 1);
-  await saveRole(sessionId, team);
+  await verifyRoleAccess(sessionId, meetingId, actor, visitors, team);
+  assert.equal(identifier.getSpeakerMapping(1001)?.speaker.name, previous.name);
+  assert.equal(await saveRole(sessionId, team, actor), true);
+  change.apply();
   const changed = await currentMappings(sessionId);
   assert.equal(changed.get(1001)?.clientMemberId, undefined);
   assert.equal(changed.get(1001)?.speaker.type, "TEAM");
@@ -35,10 +90,9 @@ async function verifyRoleChange(sessionId, mappings) {
 
   const restored = new SpeakerIdentifier(sessionId);
   restored.hydrate(changed);
-  await saveRole(
-    sessionId,
-    restored.changeParticipantRole("spk_1001", "EXTERNAL")
-  );
+  const restore = restored.prepareRoleChange("spk_1001", "EXTERNAL");
+  assert.equal(await saveRole(sessionId, restore.mappings, actor), true);
+  restore.apply();
   const after = await currentMappings(sessionId);
   const speaker = after.get(1001)?.speaker;
   assert.equal(speaker?.type, "EXTERNAL");
@@ -180,11 +234,18 @@ export async function verifySpeakers(client) {
   assert.equal(mappings.size, 2);
   assert.equal(mappings.get(1000)?.speaker.name, "Alice Jones");
   assert.equal(mappings.get(1001)?.speaker.name, "Sasha Ryan");
-  const staleRole = await verifyRoleChange(sessionId, mappings);
+  const actor = { actorId: host.id, orgId: client.orgId };
+  const staleRole = await verifyRoleChange(
+    sessionId,
+    meetingId,
+    mappings,
+    actor,
+    [outsider.id, listener.id]
+  );
   await prisma.clientMember.delete({ where: { id: first.id } });
   assert.equal((await currentMappings(sessionId)).has(1000), false);
   assert(await drainMeeting(lease));
-  await saveRole(sessionId, staleRole);
+  assert.equal(await saveRole(sessionId, staleRole, actor), false);
   assert.equal(
     (await currentMappings(sessionId)).get(1001)?.speaker.type,
     "EXTERNAL"
