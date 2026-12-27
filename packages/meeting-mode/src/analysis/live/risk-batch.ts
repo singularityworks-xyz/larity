@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { incrementCounter } from "../metrics";
 import { shouldTier4Respond } from "../tiers/tier4/tier4-alert";
-import type { Tier4Response } from "../types";
+import type { ReviewedRisk, Tier4Response } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import type { ClaimReference } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
@@ -122,35 +122,9 @@ function validateCorrections(raw: unknown, candidates: ClaimReference[]) {
   return [...targets];
 }
 
-export function readBatch(
-  raw: unknown,
-  build: (risk: RiskDecision) => Tier4Response | null,
-  candidates: ClaimReference[] = []
-): Pick<LiveAnalysis, "response" | "responses" | "incomplete" | "corrections"> {
-  const parsed = envelope.safeParse(raw);
-  if (!parsed.success) {
-    incrementCounter("pipeline.analysis_schema_errors_total");
-    return { response: null, responses: [], incomplete: true };
-  }
-  const { risks } = parsed.data;
-  let incomplete = risks.length >= MAX_LIVE_RISKS;
-  if (incomplete) {
-    incrementCounter("pipeline.live_risk_limit_total");
-  }
-  let uncertain = false;
+export function distinctRisks(valid: Tier4Response[]) {
   const distinct = new Map<string, Tier4Response>();
-  for (const candidate of risks.slice(0, MAX_LIVE_RISKS)) {
-    const decision = riskSchema.safeParse(candidate);
-    const response = decision.success ? build(decision.data) : null;
-    if (!response) {
-      incrementCounter("pipeline.live_invalid_candidate_total");
-      incomplete = true;
-      continue;
-    }
-    if (!shouldTier4Respond(response)) {
-      uncertain = true;
-      continue;
-    }
+  for (const response of valid) {
     const key = JSON.stringify([
       response.claimIndex,
       response.guardrail?.id ?? response.alertType,
@@ -162,7 +136,7 @@ export function readBatch(
     }
   }
   const all = [...distinct.values()];
-  const responses = all.filter(
+  return all.filter(
     (response) =>
       response.evidenceId !== "current" ||
       !all.some(
@@ -172,11 +146,64 @@ export function readBatch(
           other.alertType === response.alertType
       )
   );
+}
+
+export function readBatch(
+  raw: unknown,
+  build: (risk: RiskDecision) => Tier4Response | null,
+  candidates: ClaimReference[] = []
+): Pick<
+  LiveAnalysis,
+  "response" | "responses" | "incomplete" | "corrections" | "more"
+> {
+  const parsed = envelope.safeParse(raw);
+  if (!parsed.success) {
+    incrementCounter("pipeline.analysis_schema_errors_total");
+    return { response: null, responses: [], incomplete: true };
+  }
+  const { risks } = parsed.data;
+  let incomplete = risks.length >= MAX_LIVE_RISKS;
+  if (incomplete) {
+    incrementCounter("pipeline.live_risk_limit_total");
+  }
+  let uncertain = false;
+  const reviewed: ReviewedRisk[] = [];
+  const valid: Tier4Response[] = [];
+  for (const candidate of risks.slice(0, MAX_LIVE_RISKS)) {
+    const decision = riskSchema.safeParse(candidate);
+    const response = decision.success ? build(decision.data) : null;
+    if (!(decision.success && response)) {
+      incrementCounter("pipeline.live_invalid_candidate_total");
+      incomplete = true;
+      continue;
+    }
+    const { claim, kind, ref } = decision.data;
+    reviewed.push({ claim, kind, ref });
+    if (!shouldTier4Respond(response)) {
+      uncertain = true;
+      continue;
+    }
+    valid.push(response);
+  }
+  const responses = distinctRisks(valid);
   const targets = validateCorrections(parsed.data.corrects, candidates);
   if (!targets) {
     incomplete = true;
   }
   const corrections =
     !(incomplete || uncertain) && targets?.length ? targets : undefined;
-  return { response: responses[0] ?? null, responses, incomplete, corrections };
+  const more =
+    targets &&
+    !uncertain &&
+    risks.length === MAX_LIVE_RISKS &&
+    reviewed.length === risks.length
+      ? reviewed
+      : undefined;
+  return {
+    response: responses[0] ?? null,
+    responses,
+    incomplete,
+    corrections,
+    more,
+  };
 }

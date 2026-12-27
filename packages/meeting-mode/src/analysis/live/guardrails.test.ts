@@ -77,3 +77,59 @@ test("selects client and organization terms beyond the context cap, removes stal
     )
   ).toEqual(["blocking", "110"]);
 });
+
+test("more blocking rules than fit never overflow the live prompt or bury the only exact match", () => {
+  const rules = [
+    ...Array.from({ length: 51 }, (_, i) => ({
+      ...rule(String(i)),
+      severity: "BLOCK",
+    })),
+    {
+      ...rule("scoped"),
+      keywords: ["refund"],
+      description: "External refunds require approval.",
+    },
+    { ...rule("foreign"), clientId: "other", keywords: ["refund"] },
+    { ...rule("disabled"), isActive: false, keywords: ["refund"] },
+    { ...rule("ignored"), description: "Review unrelated warranties." },
+  ];
+  const chosen = selectGuardrails(
+    { ...payload, activePolicyGuardrails: rules },
+    "Issue the refund.",
+    [],
+    24
+  );
+  expect(chosen.rules).toHaveLength(24);
+  expect(chosen.rules.some((c) => c.guardrail?.id === "scoped")).toBe(true);
+  expect(chosen.deferred.map((p) => p.length)).toEqual([24, 4]);
+  const included = [...chosen.rules, ...chosen.deferred.flat()].map(
+    (r) => r.guardrail?.id
+  );
+  expect(new Set(included).size).toBe(52);
+  for (const missing of ["disabled", "foreign", "ignored"]) {
+    expect(included).not.toContain(missing);
+  }
+  expect(chosen.omitted).toBe(29);
+});
+
+test("large policy descriptions stay intact across bounded requests", () => {
+  const big = Array.from({ length: 24 }, (_, i) => ({
+    ...rule(String(i)),
+    description: `refund ${"a".repeat(1990)}`,
+  }));
+  const chosen = selectGuardrails(
+    { ...payload, activePolicyGuardrails: big },
+    "Allow a refund",
+    [],
+    24
+  );
+  expect(chosen.rules.length).toBeLessThan(big.length);
+  const pages = [chosen.rules, ...chosen.deferred];
+  expect(pages.flat()).toHaveLength(24);
+  for (const page of pages) {
+    expect(
+      page.reduce((total, r) => total + r.value.length, 0)
+    ).toBeLessThanOrEqual(12_000);
+    expect(page.every((r) => r.value.endsWith("a".repeat(1990)))).toBe(true);
+  }
+});

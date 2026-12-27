@@ -14,6 +14,7 @@ import {
   type StoredAnalysis,
 } from "./checkpoints";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
+import { reviewDecision } from "./review-decision";
 import { LiveRevisions } from "./revisions";
 
 interface Options {
@@ -161,7 +162,8 @@ export async function settleAnalysis({
     });
     current.correctionCandidates = revisions.claims.candidates(turn);
     current.revisedClaims = revisions.claims.related(turn, recentUtterances);
-    const analysis = await analyzer.analyze(
+    const analysis = await reviewDecision(
+      analyzer,
       current,
       {
         speaker: turn.speaker,

@@ -162,14 +162,22 @@ export interface Tier4CommitmentMatch {
   similarity: number;
 }
 
+export interface ReviewedRisk {
+  claim: number;
+  kind: Tier4AlertKind;
+  ref: number;
+}
+
 export interface Tier4Context {
   correctionCandidates?: ClaimReference[];
+  deferredGuardrails?: Constraint[][];
   matchedCommitments: Tier4CommitmentMatch[];
   matchedHistoricalItems: Tier4HistoricalMatch[];
   memoryStatus?: Tier3Result["memoryStatus"];
   omittedGuardrails?: number;
   recentUtterances: Utterance[];
   relevantConstraints: Constraint[];
+  reviewed?: ReviewedRisk[];
   revisedClaims?: Pick<Utterance, "utteranceId" | "text" | "speaker">[];
   sessionId: string;
   speaker: SpeakerIdentity;

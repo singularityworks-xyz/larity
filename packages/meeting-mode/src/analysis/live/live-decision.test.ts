@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Tier4Context } from "../types";
 import { buildDecisionAlert, LiveDecisionAnalyzer } from "./live-decision";
+import { reviewDecision } from "./review-decision";
 
 function context(): Tier4Context {
   const speaker = {
@@ -679,4 +680,120 @@ test("a follow-up needs model confirmation of the exact deferred action and grou
   ctx.utterance = "We'll review the renewal today.";
   expect(await review(0)).toEqual([]);
   expect(JSON.parse(prompt).followUp).toBeUndefined();
+});
+
+describe("bounded background checks", () => {
+  function setup() {
+    const ctx = context();
+    ctx.recentUtterances = [];
+    ctx.utterance = "Give the client a discount of 17%.";
+    const input = {
+      utterance: ctx.utterance,
+      speaker: ctx.speaker,
+      recentSameSpeaker: [],
+    };
+    const signal = new AbortController().signal;
+    const rules: Tier4Context["relevantConstraints"] = Array.from(
+      { length: 10 },
+      (_, i) => ({
+        id: `policy-${i}`,
+        source: "preloaded",
+        type: "policy",
+        severity: "BLOCK",
+        confidence: 1,
+        value: `Do not give a discount without approval ${i}`,
+        topicIds: [],
+        guardrail: {
+          id: `r${i}`,
+          name: `Policy ${i}`,
+          severity: "BLOCK",
+          ruleType: "CUSTOM",
+          scope: "organization",
+          clientId: null,
+        },
+      })
+    );
+    ctx.relevantConstraints = rules.slice(0, 9);
+    ctx.deferredGuardrails = [rules.slice(9)];
+    return { ctx, input, signal };
+  }
+  const violation = (ref: number) => ({
+    kind: "policy_violation",
+    claim: 0,
+    ref,
+    severity: "critical",
+    confidence: 1,
+  });
+  function fake(pages: unknown[][], prompts: string[]) {
+    return new LiveDecisionAnalyzer({
+      provider: "meta",
+      grouped: true,
+      invoke: (p) => {
+        prompts.push(p);
+        return Promise.resolve({
+          text: JSON.stringify({ risks: pages.shift() }),
+          promptTokens: 13,
+          completionTokens: 8,
+        });
+      },
+    });
+  }
+  const first = Array.from({ length: 8 }, (_, i) => violation(i + 1));
+  test("live issues only one request and marks incomplete coverage until the remaining rules are checked", async () => {
+    const { ctx, input, signal } = setup();
+    const prompts: string[] = [];
+    const result = await fake([[violation(1)]], prompts).analyze(
+      ctx,
+      input,
+      signal
+    );
+    expect(result.incomplete).toBe(true);
+    expect(result.responses?.[0]?.guardrail?.id).toBe("r0");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toContain("approval 9");
+  });
+  test("a full risk list continues by evidence address then checks the next rules, measuring each request", async () => {
+    const { ctx, input, signal } = setup();
+    const prompts: string[] = [];
+    const analyzer = fake([first, [violation(9)], [violation(1)]], prompts);
+    const result = await reviewDecision(analyzer, ctx, input, signal);
+    expect(prompts).toHaveLength(3);
+    expect(
+      JSON.parse(prompts[1]?.split("\n").at(-1) ?? "{}").reviewed
+    ).toHaveLength(8);
+    expect(prompts[2]).toContain("approval 9");
+    expect(prompts[2]).not.toContain("approval 0");
+    expect(result.incomplete).toBeFalsy();
+    expect(result.promptTokens).toBe(39);
+    expect(result.completionTokens).toBe(24);
+    expect(result.responses?.map((r) => r.guardrail?.id)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `r${i}`)
+    );
+  });
+  test("a repeated full page, invalid page or exhausted request budget stays unresolved", async () => {
+    for (const pages of [
+      [first, first],
+      [first, [violation(44)]],
+      Array.from({ length: 30 }, () => []),
+    ]) {
+      const { ctx, input, signal } = setup();
+      if (pages.length > 2) {
+        ctx.deferredGuardrails = Array.from(
+          { length: 24 },
+          () => ctx.relevantConstraints
+        );
+      }
+      const prompts: string[] = [];
+      const result = await reviewDecision(
+        fake(pages, prompts),
+        ctx,
+        input,
+        signal
+      );
+      expect(result.incomplete).toBe(true);
+      expect(result.corrections).toBeUndefined();
+      expect(prompts.length).toBeLessThanOrEqual(6);
+      expect(result.promptTokens).toBe(prompts.length * 13);
+    }
+  });
 });

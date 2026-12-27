@@ -63,16 +63,40 @@ function metadata(rule: PreloadedPolicyGuardrail): AlertGuardrail | undefined {
   };
 }
 
+const pageChars = 12_000;
+interface Ranked {
+  blocking: boolean;
+  constraint: Constraint;
+  score: number;
+}
+
 function asConstraint(
   rule: PreloadedPolicyGuardrail,
-  guardrail: AlertGuardrail
+  guardrail: AlertGuardrail,
+  normalized: string
 ): Constraint {
   const parts = [`${rule.name}: ${rule.description}`];
   if (rule.pattern) {
     parts.push(`Match pattern ${rule.pattern}`);
   }
   if (rule.keywords?.length) {
-    parts.push(`Keywords ${rule.keywords.join(", ")}`);
+    // Name, description and pattern are bounded by the settings API.
+    // The optional keyword list is unbounded. Include only matching terms
+    // when the complete list would crowd out the policy itself.
+    const keywords = rule.keywords.join(", ");
+    const matched =
+      keywords.length > 4000
+        ? rule.keywords
+            .filter(
+              (key) =>
+                key.trim() && normalized.includes(key.toLowerCase().trim())
+            )
+            .join(", ")
+            .slice(0, 4000)
+        : keywords;
+    if (matched) {
+      parts.push(`Keywords ${matched}`);
+    }
   }
   return {
     id: `preloaded-guardrail-${rule.id}`,
@@ -86,6 +110,36 @@ function asConstraint(
   };
 }
 
+function pagesFor(ranked: Ranked[], limit: number) {
+  const pages: Constraint[][] = [[]];
+  let chars = 0;
+  for (const { constraint, score, blocking } of ranked) {
+    let page = pages.at(-1);
+    if (!page || limit <= 0) {
+      break;
+    }
+    if (page.length >= limit || chars + constraint.value.length > pageChars) {
+      if (!(blocking || score)) {
+        continue;
+      }
+      page = [];
+      pages.push(page);
+      chars = 0;
+    }
+    if (pages.length > 1 && !(blocking || score)) {
+      continue;
+    }
+    page.push(constraint);
+    chars += constraint.value.length;
+  }
+  const [rules = [], ...deferred] = pages;
+  // Retain severity order after admission by relevance.
+  rules.sort(
+    (a, b) => Number(b.severity === "BLOCK") - Number(a.severity === "BLOCK")
+  );
+  return { rules, deferred, omitted: ranked.length - rules.length };
+}
+
 export function selectGuardrails(
   payload: PreloadedContextPayload | null,
   text: string,
@@ -94,10 +148,8 @@ export function selectGuardrails(
 ) {
   const normalized = text.toLowerCase();
   const words = tokens(text);
-  const ranked: { constraint: Constraint; score: number; blocking: boolean }[] =
-    [];
+  const ranked: Ranked[] = [];
   const seen = new Set<string>();
-  let blocking = 0;
   for (const rule of payload?.activePolicyGuardrails ?? []) {
     if (
       rule.isActive === false ||
@@ -111,11 +163,8 @@ export function selectGuardrails(
       continue;
     }
     seen.add(guardrail.id);
-    const constraint = asConstraint(rule, guardrail);
+    const constraint = asConstraint(rule, guardrail, normalized);
     const critical = guardrail.severity === "BLOCK";
-    if (critical) {
-      blocking++;
-    }
     const exact = rule.keywords?.some(
       (k) => k.trim() && normalized.includes(k.toLowerCase().trim())
     );
@@ -126,12 +175,9 @@ export function selectGuardrails(
     ranked.push({ constraint, score, blocking: critical });
   }
   ranked.sort(
-    (a, b) => Number(b.blocking) - Number(a.blocking) || b.score - a.score
+    (a, b) => b.score - a.score || Number(b.blocking) - Number(a.blocking)
   );
-  const rules = ranked
-    .slice(0, Math.max(limit, blocking))
-    .map((row) => row.constraint);
-  return { rules, omitted: ranked.length - rules.length };
+  return pagesFor(ranked, limit);
 }
 
 export const guardrailSeverity: Record<

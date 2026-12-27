@@ -16,6 +16,7 @@ import {
 } from "../tiers/tier4/tier4";
 import { tierContextForPromptPayload } from "../tiers/tier4/tier4-context";
 import type {
+  ReviewedRisk,
   Tier2Classification,
   Tier2Input,
   Tier4Context,
@@ -38,6 +39,7 @@ export interface LiveAnalysis {
   correctedUtteranceId?: string;
   corrections?: ClaimReference[];
   incomplete?: boolean;
+  more?: ReviewedRisk[];
   promptTokens: number;
   response: Tier4Response | null;
   responses?: Tier4Response[];

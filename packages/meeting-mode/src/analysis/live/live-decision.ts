@@ -367,6 +367,7 @@ function groupedPrompt(
   const flags = context.tier1Result;
   const serialized = JSON.stringify({
     history,
+    reviewed: context.reviewed,
     candidates: candidates?.length ? candidates : undefined,
     topic: context.topicSummary || undefined,
     restricted: flags.blocklistHit || undefined,
@@ -378,9 +379,12 @@ function groupedPrompt(
       clauses: spans.map(({ index, text }) => ({ index, text })),
     },
   });
+  const continuation = context.reviewed?.length
+    ? "List only additional supported risks. Exclude the reviewed claim, kind and ref combinations. Return an empty list when all risks are covered.\n"
+    : "";
   return ember
-    ? serialized
-    : `${instructions(true, !!candidates?.length, !!followUp)}\n${serialized}`;
+    ? continuation + serialized
+    : `${instructions(true, !!candidates?.length, !!followUp)}\n${continuation}${serialized}`;
 }
 function singlePrompt(
   context: Tier4Context,
@@ -732,6 +736,9 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         );
         return {
           ...batch,
+          ...(context.deferredGuardrails?.length
+            ? { incomplete: true, corrections: undefined }
+            : {}),
           classification: null,
           promptTokens: result.promptTokens,
           completionTokens: result.completionTokens,

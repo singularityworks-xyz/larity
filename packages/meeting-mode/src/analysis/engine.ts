@@ -37,6 +37,7 @@ import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { LiveEvaluationScheduler } from "./live/live-scheduler";
 import { type LiveResult, RecoverySession } from "./live/recovery-session";
+import { reviewDecision } from "./live/review-decision";
 import { LiveRevisions, replaces } from "./live/revisions";
 import { incrementCounter, recordHistogram } from "./metrics";
 import { PreFilter, type PreFilterDecision } from "./pre-filter";
@@ -727,12 +728,13 @@ export class MeetingPipelineEngine {
         if (!prepared?.runAnalysis || signal.aborted) {
           return;
         }
-        const analysis = await analyzer.analyze(
+        const analysis = await reviewDecision(
+          analyzer,
           prepared.context,
           prepared.input,
-          signal
+          signal,
+          (request) => this.recordDecisionCost(sessionId, request)
         );
-        this.recordDecisionCost(sessionId, analysis);
         return { analysis, candidates };
       },
       correct: async (turn, analysis, candidates) => {
