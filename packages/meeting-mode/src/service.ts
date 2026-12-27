@@ -2,8 +2,11 @@ import { prisma } from "@larity/db/client";
 import { type Lease, recordTurn } from "@larity/db/meeting-runtime";
 import { getRedisClient, publishSystemEvent } from "@larity/db/redis";
 import type { Redis } from "ioredis";
-import { AlertPublisher, type AlertPublisherConfig } from "./alerts/publisher";
-import type { Alert } from "./alerts/types";
+import {
+  AlertPublisher,
+  type AlertPublisherConfig,
+  sessionAlertPublisher,
+} from "./alerts/publisher";
 import { MeetingPipelineEngine } from "./analysis/engine";
 import { analysisStore } from "./analysis/live/checkpoints";
 import { LiveDecisionAnalyzer } from "./analysis/live/live-decision";
@@ -239,11 +242,7 @@ export function startMeetingModeService(
         message:
           "Meeting detail extraction was unavailable for a recent utterance. Live alert checks can continue.",
       }),
-    tier4Alerts: {
-      retract: (sessionId, alert) => publisher(sessionId).retract(alert),
-      publish: (sessionId: string, alert: Alert) =>
-        publisher(sessionId).publish(alert),
-    },
+    tier4Alerts: sessionAlertPublisher(LIVE_ALERT_MODE, publisher),
     onPipelineSessionClosed: (sessionId) => {
       alertPublisherCache.delete(sessionId);
     },

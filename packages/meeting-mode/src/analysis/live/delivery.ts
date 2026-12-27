@@ -1,7 +1,6 @@
 import { personalCategory } from "@larity/contracts/alerts";
 import type { Alert } from "../../alerts/types";
 import { createAlert } from "../../alerts/types";
-import { LIVE_ALERT_MODE } from "../../env";
 import { createMeetingModeLogger } from "../../logger";
 import type { Utterance } from "../../transcript/utterances/types";
 import type {
@@ -43,7 +42,7 @@ export class AlertDelivery {
 
   constructor({ publisher, ...options }: DeliveryOptions) {
     this.options = options;
-    this.publisher = LIVE_ALERT_MODE === "shadow" ? undefined : publisher;
+    this.publisher = publisher;
   }
 
   async retractCorrection({

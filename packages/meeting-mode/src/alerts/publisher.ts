@@ -70,9 +70,24 @@ export class AlertPublisher {
         (result) => result.status === "rejected" || result.value < 1
       )
     ) {
-      throw new Error("No realtime subscriber for alert");
+      throw new Error("Alert delivery incomplete");
     }
   }
+}
+
+// Compose the publisher once. A shadow worker cannot publish through a
+// side path such as a correction or a retry.
+export function sessionAlertPublisher(
+  mode: string,
+  get: (sessionId: string) => AlertPublisher
+) {
+  if (mode !== "baseline" && mode !== "grouped") {
+    return;
+  }
+  return {
+    publish: (id: string, alert: Alert) => get(id).publish(alert),
+    retract: (id: string, alert: Alert) => get(id).retract(alert),
+  };
 }
 
 export function createAlertChannelKeys(sessionId: string): {
