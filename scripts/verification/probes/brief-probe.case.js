@@ -80,7 +80,11 @@ const { AIBriefGeneratorService, BriefForbiddenError, BriefNotFoundError } =
   await import(briefPath);
 const Elysia = (await import(`${root}/node_modules/elysia/dist/index.mjs`))
   .Elysia;
+const { reviewFindings } = await import(
+  `${root}/packages/meeting-mode/src/analysis/live/review.ts`
+);
 mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
+  reviewFindings,
   AIBriefGeneratorService,
   BriefForbiddenError,
   BriefNotFoundError,

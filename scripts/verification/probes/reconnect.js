@@ -8,6 +8,12 @@ mock.module("meeting-mode", () => ({
   closingCommitments: () => [],
   closingRevisions: () => [{ utteranceId: "u", remaining: "current" }],
   releaseCommitments: () => true,
+  resumeLiveAnalysis: () => {
+    throw new Error("Reconnection must preserve the active lease");
+  },
+  abandonLiveAnalysis: () => {
+    throw new Error("A stale close cannot abandon the active analysis");
+  },
 }));
 const active = new Set();
 const events = [];
