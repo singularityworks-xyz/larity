@@ -372,3 +372,133 @@ test("alert receipts follow handler acceptance and stay on the original socket",
   expect(sockets[1]?.sent).toHaveLength(0);
   client.disconnect();
 });
+
+function frameAt(sequence: number, tag = 0) {
+  return {
+    tag,
+    sequence,
+    ts: 1000 + sequence * 32,
+    samples: new Uint8Array(1024),
+  };
+}
+function confirm(
+  socket: ManualSocket | undefined,
+  nextSequence: number,
+  channel = 0
+) {
+  socket?.onmessage?.({
+    data: JSON.stringify({ type: "audio_recorded", channel, nextSequence }),
+  });
+}
+function manualClient() {
+  installManualSocket();
+  const client = new AudioStreamingClient({
+    wsBaseUrl: "ws://localhost:9001",
+    maxPendingFrames: 2,
+  });
+  client.connect("one");
+  return client;
+}
+
+test("a recovery-buffer drop survives a successful reconnect and cannot pass the final drain", async () => {
+  const client = manualClient();
+  try {
+    const first = manualSockets[0];
+    first?.open();
+    client.handleRawAudioFrame(frameAt(0), "one");
+    first?.onclose?.({ code: 1006 });
+    client.handleRawAudioFrame(frameAt(1), "one");
+    client.handleRawAudioFrame(frameAt(2), "one");
+    client.connect("one");
+    const second = manualSockets[1];
+    second?.open();
+    confirm(second, 3);
+    expect(client.getMetrics().framesDropped).toBe(1);
+    expect(client.getWarning()).toContain("gaps");
+    expect(await client.drain()).toBe(false);
+    // Keep the final sequence visible to the server so it can account for gaps.
+    expect(
+      JSON.parse(String(second?.sent[second.sent.length - 1]))
+    ).toMatchObject({
+      type: "audio_end",
+      nextSequence: [3, 0],
+    });
+    client.connect("two");
+    manualSockets[2]?.open();
+    expect(client.getWarning()).toBe("");
+    expect(await client.drain()).toBe(true);
+  } finally {
+    client.disconnect();
+  }
+});
+
+test("a native sequence gap stays visible after later frames are acknowledged", async () => {
+  const client = manualClient();
+  try {
+    const first = manualSockets[0];
+    first?.open();
+    client.handleRawAudioFrame(frameAt(2), "one");
+    client.handleRawAudioFrame(frameAt(3), "one");
+    confirm(first, 4);
+    expect(client.getMetrics().framesDropped).toBe(2);
+    expect(client.getWarning()).toContain("gaps");
+    expect(await client.drain()).toBe(false);
+  } finally {
+    client.disconnect();
+  }
+});
+
+test("a delayed recording receipt can still prove eviction on the original socket was harmless", async () => {
+  const client = manualClient();
+  try {
+    const first = manualSockets[0];
+    first?.open();
+    for (const i of [0, 1, 2]) {
+      client.handleRawAudioFrame(frameAt(i), "one");
+    }
+    expect(client.getWarning()).toContain("confirmation");
+    confirm(first, 3, 1);
+    expect(client.getWarning()).toContain("confirmation");
+    confirm(first, 3);
+    expect(client.getWarning()).toBe("");
+    expect(await client.drain()).toBe(true);
+  } finally {
+    client.disconnect();
+  }
+});
+
+test("an evicted frame without a receipt cannot be certified by a different connection", async () => {
+  const client = manualClient();
+  try {
+    const first = manualSockets[0];
+    first?.open();
+    for (const i of [0, 1, 2]) {
+      client.handleRawAudioFrame(frameAt(i), "one");
+    }
+    first?.onclose?.({ code: 1006 });
+    client.connect("one");
+    const second = manualSockets[1];
+    second?.open();
+    confirm(second, 3);
+    expect(client.getWarning()).toContain("gaps");
+    expect(await client.drain()).toBe(false);
+  } finally {
+    client.disconnect();
+  }
+});
+
+test("an old meeting drain cannot end, approve or change the warning of a new socket", async () => {
+  const client = manualClient();
+  try {
+    client.handleRawAudioFrame(frameAt(0), "one");
+    const draining = client.drain(100);
+    client.connect("two");
+    const second = manualSockets[1];
+    second?.open();
+    expect(await draining).toBe(false);
+    expect(second?.sent).toEqual([]);
+    expect(client.getWarning()).toBe("");
+  } finally {
+    client.disconnect();
+  }
+});

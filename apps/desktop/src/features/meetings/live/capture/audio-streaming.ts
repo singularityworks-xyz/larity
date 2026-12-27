@@ -4,10 +4,10 @@ import {
   decodeAudio,
   encodeAudio,
   frameBytes,
-  headerBytes,
 } from "@larity/contracts/audio";
 import { WS_URL } from "../../../../lib/env";
 import { createLogger } from "../../../../lib/logger";
+import { RecordingBuffer } from "./recording-buffer";
 
 export interface AudioStatusSnapshot {
   active: boolean;
@@ -141,10 +141,9 @@ export class AudioStreamingClient {
   private role: "host" | "participant";
   private readonly backpressureThresholdBytes: number;
   private readonly maxPendingFrames: number;
-  private readonly pendingFrames: { data: Uint8Array; ts: number }[] = [];
+  private recording: RecordingBuffer;
   private readonly nextSequence: [number, number] = [0, 0];
   private readonly captureBase: [number, number] = [0, 0];
-  private readonly replay: { data: Uint8Array; ts: number }[] = [];
   private streamStarted = false;
 
   beginCapture() {
@@ -155,21 +154,10 @@ export class AudioStreamingClient {
   private resetAudio() {
     this.nextSequence.fill(0);
     this.captureBase.fill(0);
-    this.replay.length = 0;
-    this.pendingFrames.length = 0;
+    this.recording = new RecordingBuffer(this.maxPendingFrames);
+    this.warning = "";
+    this.reconnectAttempts = 0;
     this.streamStarted = false;
-  }
-
-  private retainForReplay(data: Uint8Array, ts: number) {
-    if (data.byteLength !== frameBytes + headerBytes) {
-      return;
-    }
-    this.replay.push({ data, ts });
-    if (this.replay.length > this.maxPendingFrames) {
-      this.replay.shift();
-      this.warning =
-        "Recording confirmation is delayed. Some audio may be missing.";
-    }
   }
 
   private acknowledge(channel: unknown, next: unknown) {
@@ -182,16 +170,7 @@ export class AudioStreamingClient {
     ) {
       return;
     }
-    for (let i = this.replay.length - 1; i >= 0; i--) {
-      const entry = this.replay[i];
-      if (!entry) {
-        continue;
-      }
-      const packet = decodeAudio(entry.data);
-      if (packet?.channel === channel && packet.sequence < next) {
-        this.replay.splice(i, 1);
-      }
-    }
+    this.recording.acknowledge(channel, next);
   }
 
   private readonly log = createLogger("audio-streaming");
@@ -229,6 +208,7 @@ export class AudioStreamingClient {
       options.backpressureThresholdBytes ?? DEFAULT_BACKPRESSURE_THRESHOLD;
     this.maxPendingFrames =
       options.maxPendingFrames ?? DEFAULT_MAX_PENDING_FRAMES;
+    this.recording = new RecordingBuffer(this.maxPendingFrames);
   }
 
   connect(sessionId: string): void {
@@ -313,9 +293,7 @@ export class AudioStreamingClient {
         this.warning =
           "Realtime socket closed unexpectedly. Attempting to reconnect...";
         this.socket = null;
-        this.pendingFrames.unshift(...this.replay);
-        this.replay.length = 0;
-        this.trimPending();
+        this.metrics.framesDropped += this.recording.rewind();
         this.scheduleReconnect();
       } else {
         this.socket = null;
@@ -447,24 +425,35 @@ export class AudioStreamingClient {
   }
 
   async drain(timeoutMs = 3000) {
+    const sessionId = this.currentSessionId;
+    const recording = this.recording;
+    if (!sessionId) {
+      return false;
+    }
     const deadline = performance.now() + timeoutMs;
-    while (this.currentSessionId && performance.now() < deadline) {
-      this.flushPending(this.currentSessionId);
+    while (recording === this.recording && performance.now() < deadline) {
+      this.flushPending(sessionId);
       if (
         this.socket?.readyState === WebSocket.OPEN &&
-        this.pendingFrames.length === 0 &&
+        !recording.queued &&
         !this.socket.bufferedAmount
       ) {
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
+    if (recording !== this.recording) {
+      return false;
+    }
+    const socket = this.socket;
     const complete =
-      this.pendingFrames.length === 0 &&
-      this.socket?.readyState === WebSocket.OPEN &&
-      !this.socket.bufferedAmount;
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.socket.send(
+      !recording.queued &&
+      socket?.readyState === WebSocket.OPEN &&
+      !socket.bufferedAmount;
+    if (socket?.readyState === WebSocket.OPEN) {
+      // "complete" describes transport of the tail. Even after a capture
+      // gap the server must receive the cursor and account for lost samples.
+      socket.send(
         JSON.stringify({
           type: "audio_end",
           nextSequence: this.nextSequence,
@@ -472,14 +461,29 @@ export class AudioStreamingClient {
         })
       );
     }
-    while (complete && this.replay.length && performance.now() < deadline) {
+    while (
+      complete &&
+      recording === this.recording &&
+      this.socket === socket &&
+      recording.unconfirmed &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    if (!complete || this.replay.length || this.pendingFrames.length) {
+    if (recording !== this.recording) {
+      return false;
+    }
+    if (
+      !complete ||
+      recording.unconfirmed ||
+      recording.queued ||
+      this.socket !== socket
+    ) {
       this.warning =
         "Audio could not finish uploading. The meeting may be incomplete.";
+      return false;
     }
-    return complete && !this.replay.length && !this.pendingFrames.length;
+    return !recording.missing;
   }
 
   disconnect(): void {
@@ -506,7 +510,7 @@ export class AudioStreamingClient {
   }
 
   getWarning(): string {
-    return this.warning;
+    return this.recording.warning || this.warning;
   }
 
   clearWarning(): void {
@@ -554,9 +558,12 @@ export class AudioStreamingClient {
     if (!frameBytes) {
       return { dropped: true, sent: false };
     }
-    this.pendingFrames.push({ data: frameBytes, ts: frame.ts });
-
-    const dropped = this.trimPending();
+    const discarded = this.recording.enqueue({
+      data: frameBytes,
+      ts: frame.ts,
+    });
+    this.metrics.framesDropped += discarded;
+    const dropped = discarded > 0;
     const sent = this.flushPending(sessionId);
     this.ensureFlushTimer();
 
@@ -566,14 +573,14 @@ export class AudioStreamingClient {
   }
 
   private ensureFlushTimer(): void {
-    if (this.flushTimer !== null || this.pendingFrames.length === 0) {
+    if (this.flushTimer !== null || this.recording.queued === 0) {
       return;
     }
     this.flushTimer = setInterval(() => {
       if (this.currentSessionId) {
         this.flushPending(this.currentSessionId);
       }
-      if (this.pendingFrames.length === 0) {
+      if (this.recording.queued === 0) {
         this.clearFlushTimer();
       }
     }, AudioStreamingClient.FLUSH_INTERVAL_MS);
@@ -612,21 +619,12 @@ export class AudioStreamingClient {
     if (skipped < 0) {
       return null;
     }
+    if (skipped > 0) {
+      this.recording.missing = true;
+    }
     this.metrics.framesDropped += skipped;
     this.nextSequence[channel] = sequence + 1;
     return encodeAudio(channel, sequence, frame.ts, frame.samples);
-  }
-
-  private trimPending() {
-    const excess = this.pendingFrames.length - this.maxPendingFrames;
-    if (excess <= 0) {
-      return false;
-    }
-    this.pendingFrames.splice(0, excess);
-    this.metrics.framesDropped += excess;
-    this.warning =
-      "Audio recovery buffer exhausted. Recording may contain gaps.";
-    return true;
   }
 
   private flushPending(sessionId: string): boolean {
@@ -636,13 +634,13 @@ export class AudioStreamingClient {
     }
 
     while (
-      this.pendingFrames.length > 0 &&
+      this.recording.queued > 0 &&
       !shouldDropFrame(
         this.socket.bufferedAmount,
         this.backpressureThresholdBytes
       )
     ) {
-      const nextFrame = this.pendingFrames.shift();
+      const nextFrame = this.recording.take();
       if (!nextFrame) {
         break;
       }
@@ -652,7 +650,7 @@ export class AudioStreamingClient {
       }
 
       this.socket.send(nextFrame.data as BufferSource);
-      this.retainForReplay(nextFrame.data, nextFrame.ts);
+      this.recording.retain(nextFrame);
       this.metrics.framesSent += 1;
       sent = true;
     }
@@ -681,7 +679,7 @@ export class AudioStreamingClient {
     if (
       !dropped &&
       this.socket?.readyState === WebSocket.OPEN &&
-      this.pendingFrames.length > 0 &&
+      this.recording.queued > 0 &&
       shouldDropFrame(
         this.socket.bufferedAmount,
         this.backpressureThresholdBytes
