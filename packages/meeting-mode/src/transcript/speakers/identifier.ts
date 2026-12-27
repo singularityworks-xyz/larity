@@ -1,3 +1,4 @@
+import { speakerLabel } from "@larity/contracts/speakers";
 import { redis } from "@larity/db/redis";
 import { createMeetingModeLogger } from "../../logger";
 import type { SpeakerIdentity } from "../utterances/types";
@@ -132,7 +133,7 @@ export class SpeakerIdentifier {
       const speaker: SpeakerIdentity = {
         speakerId,
         type: role,
-        name: `Speaker ${diarizationIndex + 1}`,
+        name: speakerLabel(diarizationIndex),
         diarizationIndices: [diarizationIndex],
         isCurrentUser: false,
         confidence: 1.0,

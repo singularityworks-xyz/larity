@@ -1,3 +1,5 @@
+import { speakerLabel } from "@larity/contracts/speakers";
+
 export type SpeakerType = "TEAM" | "EXTERNAL";
 
 export interface SpeakerIdentity {
@@ -41,7 +43,7 @@ export function createUnidentifiedSpeaker(
   return {
     speakerId: `spk_${diarizationIndex}`,
     type: "EXTERNAL",
-    name: `Speaker ${diarizationIndex + 1}`,
+    name: speakerLabel(diarizationIndex),
     diarizationIndices: [diarizationIndex],
     isCurrentUser: false,
     confidence: 0,

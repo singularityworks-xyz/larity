@@ -140,7 +140,11 @@ function fixture(
       },
     ],
   }));
+  const suggestions: string[][] = [];
   const engine = new MeetingPipelineEngine({
+    onSpeakerIdentityGuessed: (...args) => {
+      suggestions.push(args);
+    },
     liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
       grouped: analyzer.grouped,
@@ -199,6 +203,7 @@ function fixture(
   });
   return {
     engine,
+    suggestions,
     ledger,
     alerts,
     removed,
@@ -1587,4 +1592,49 @@ test("an older or altered commitment keeps semantic retrieval even for a new cli
     ).toBe(visible ? 0 : 1);
     f.engine.closeAll();
   }
+});
+
+test("only the current remote voice can suggest its own unique roster match, even when the classifier fails or invents a member", async () => {
+  const f = fixture({
+    analyze: () => {
+      const result = analysis();
+      if (result.classification) {
+        result.classification.identityGuess = {
+          index: "spk_1004",
+          memberId: "unrelated",
+        };
+      }
+      return Promise.resolve({ ...result, response: null });
+    },
+  });
+  const remote = (i: number, text: string) => ({
+    ...utterance(i, text),
+    channel: 1,
+    speaker: {
+      speakerId: "spk_1002",
+      isCurrentUser: false,
+      type: "EXTERNAL" as const,
+      diarizationIndices: [1002],
+      confidence: 0,
+      name: "Speaker 3",
+    },
+  });
+  await f.engine.evaluateUtterance(remote(1, "Over to you, Grace."));
+  await f.engine.evaluateUtterance(utterance(2, "Hi. I'm Grace."));
+  expect(f.suggestions).toEqual([]);
+  await f.engine.evaluateUtterance(remote(3, "Hi. I'm Grace."));
+  await f.engine.evaluateUtterance(remote(4, "Hello, my name is Grace."));
+  expect(f.suggestions).toEqual([["live-test", "1002", "client-1", "Grace"]]);
+  f.engine.closeSession("live-test");
+  const second = fixture({
+    analyze: async () => ({
+      ...analysis(),
+      classification: null,
+      response: null,
+    }),
+  });
+  await second.engine.evaluateUtterance(remote(5, "Hi, I am Grace."));
+  expect(second.suggestions).toEqual([
+    ["live-test", "1002", "client-1", "Grace"],
+  ]);
 });

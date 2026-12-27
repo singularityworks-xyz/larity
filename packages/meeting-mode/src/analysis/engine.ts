@@ -1,4 +1,5 @@
 import { personalCategory } from "@larity/contracts/alerts";
+import { directoryMatch, remoteIndex } from "@larity/contracts/speakers";
 import type { Alert } from "../alerts/types";
 import { createAlert } from "../alerts/types";
 import type { PreloadedContextPayload } from "../constraint/types";
@@ -82,6 +83,7 @@ interface SessionPipelineState {
   hydrated: boolean;
   knownClientMembers: Array<{ id: string; name: string }>;
   lastClassified?: Utterance;
+  suggestedVoices: Set<number>;
 }
 
 export class MeetingPipelineEngine {
@@ -320,6 +322,7 @@ export class MeetingPipelineEngine {
     const queuedAtMs = options.queuedAtMs;
     const backlogDepth = options.backlogDepth ?? 0;
     await this.ensureSessionHydrated(utterance.sessionId);
+    this.suggestSpeaker(utterance);
     await this.ensureUtteranceEmbedding(utterance);
 
     const payload =
@@ -941,6 +944,48 @@ export class MeetingPipelineEngine {
     };
   }
 
+  private suggestSpeaker({ sessionId, channel, speaker, text }: Utterance) {
+    if (
+      !this.onSpeakerIdentityGuessed ||
+      channel !== 1 ||
+      speaker.type !== "EXTERNAL" ||
+      speaker.userId ||
+      speaker.isCurrentUser ||
+      speaker.confidence > 0
+    ) {
+      return;
+    }
+    const session = this.sessions.get(sessionId);
+    const index = remoteIndex(speaker.speakerId);
+    if (
+      !session ||
+      index === null ||
+      speaker.diarizationIndices.length !== 1 ||
+      speaker.diarizationIndices[0] !== index ||
+      session.suggestedVoices.has(index)
+    ) {
+      return;
+    }
+    const match = directoryMatch(text, session.knownClientMembers);
+    if (!match) {
+      return;
+    }
+    try {
+      this.onSpeakerIdentityGuessed(
+        sessionId,
+        String(index),
+        match.id,
+        match.name
+      );
+      session.suggestedVoices.add(index);
+    } catch (error) {
+      log.warn(
+        { err: error, sessionId },
+        "Could not publish speaker suggestion"
+      );
+    }
+  }
+
   private async evaluateLiveUtterance(
     utterance: Utterance,
     queuedAtMs?: number,
@@ -991,6 +1036,7 @@ export class MeetingPipelineEngine {
         input,
         context,
       } = prepared;
+      this.suggestSpeaker(utterance);
       const analysisStart = PERF.now();
       const decision =
         runAnalysis && this.liveAnalyzer
@@ -1383,14 +1429,6 @@ export class MeetingPipelineEngine {
       utterance,
       speakerClassification
     );
-    if (classification?.identityGuess) {
-      const guess = classification.identityGuess;
-      this.onSpeakerIdentityGuessed?.(
-        utterance.sessionId,
-        guess.index,
-        guess.memberId
-      );
-    }
     const session = this.sessions.get(utterance.sessionId);
     if (session) {
       session.lastClassified = utterance;
@@ -1634,26 +1672,6 @@ export class MeetingPipelineEngine {
 
     await this.applyTier2SideEffects(utterance, tier2.classification);
 
-    if (tier2.classification.identityGuess && this.onSpeakerIdentityGuessed) {
-      try {
-        this.onSpeakerIdentityGuessed(
-          sessionId,
-          tier2.classification.identityGuess.index,
-          tier2.classification.identityGuess.memberId
-        );
-      } catch (error) {
-        log.warn(
-          {
-            err: error,
-            sessionId,
-            index: tier2.classification.identityGuess.index,
-            memberId: tier2.classification.identityGuess.memberId,
-          },
-          "onSpeakerIdentityGuessed hook failed"
-        );
-      }
-    }
-
     return { ...tier2, tier2CacheHit: false };
   }
 
@@ -1754,6 +1772,7 @@ export class MeetingPipelineEngine {
 
     this.sessions.set(sessionId, {
       hydrated: true,
+      suggestedVoices: new Set(),
       contextPayload,
       knownClientMembers,
     });

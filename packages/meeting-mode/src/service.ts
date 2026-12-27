@@ -264,10 +264,15 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
         return [];
       }
     },
-    onSpeakerIdentityGuessed: (sessionId, index, memberId) => {
+    onSpeakerIdentityGuessed: (sessionId, index, memberId, name) => {
       const event = {
         type: "SPEAKER_IDENTITY_GUESSED",
-        payload: { deepgramIndex: index, clientMemberId: memberId },
+        payload: {
+          sessionId,
+          deepgramIndex: index,
+          clientMemberId: memberId,
+          name,
+        },
       };
       (async () => {
         try {

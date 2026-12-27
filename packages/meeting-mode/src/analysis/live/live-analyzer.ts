@@ -101,7 +101,6 @@ export function buildLiveAnalysisPrompt(
       ...payload,
       recentStatements: compactRecentStatements(context),
       recentSameSpeaker: input.recentSameSpeaker,
-      knownClientMembers: input.knownClientMembers,
     }),
   ].join("\n\n");
 }

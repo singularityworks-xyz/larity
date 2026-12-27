@@ -122,7 +122,8 @@ export interface PipelineEngineDependencies {
   onSpeakerIdentityGuessed?: (
     sessionId: string,
     index: string,
-    memberId: string
+    memberId: string,
+    name: string
   ) => void;
   predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;

@@ -277,7 +277,7 @@ Classify the CURRENT utterance; use recentSameSpeaker only as short local contex
 - Skip riskSignals for pure filler or STT noise.
 - extractedData: fill only from explicit speech; never infer. Use null for any key not present.
 - topicDelta: null unless the utterance carries a clear topic signal; if set, include all seven keys (unused ones null).
-- identityGuess: null unless the speaker is unidentified (type="external" or similar) AND you can confidently deduce their identity from the text (e.g. "Hi, I'm Aman"). If "knownClientMembers" has a matching or partially matching name (fuzzy match), set { "index": "<speakerId>", "memberId": "<matching id>" }. Leave null if unsure.
+- identityGuess: always null. Names are resolved locally.
 - English, Hindi, Hinglish, code-switching. Broken STT → lower confidence; never invent facts.
 
 ## Examples:
@@ -296,15 +296,9 @@ export function buildTier2UserMessage(input: Tier2Input): string {
     : "None";
 
   const speakerInfo = {
-    speakerId: input.speaker.speakerId,
     type: input.speaker.type,
-    name: input.speaker.name,
     isCurrentUser: input.speaker.isCurrentUser,
   };
-
-  const knownMembersStr = input.knownClientMembers?.length
-    ? `knownClientMembers: ${JSON.stringify(input.knownClientMembers)}`
-    : "";
 
   return [
     `utterance: ${input.utterance}`,
@@ -312,7 +306,6 @@ export function buildTier2UserMessage(input: Tier2Input): string {
     `recentSameSpeaker:\n${recentBlock}`,
     `topicLabel: ${input.topicLabel ?? "unknown"}`,
     input.structuralPricingCue ? "pricingCue: true" : "pricingCue: false",
-    knownMembersStr,
     "Return only JSON.",
   ]
     .filter(Boolean)

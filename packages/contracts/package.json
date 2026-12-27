@@ -6,7 +6,8 @@
   "exports": {
     "./alerts": "./src/alerts.ts",
     "./audio": "./src/audio.ts",
-    "./meeting": "./src/meeting.ts"
+    "./meeting": "./src/meeting.ts",
+    "./speakers": "./src/speakers.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"
