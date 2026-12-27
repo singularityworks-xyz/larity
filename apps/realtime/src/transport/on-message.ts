@@ -62,14 +62,14 @@ function finishAudio(
     return;
   }
   try {
+    if (!item.timeline.finish(nextSequence, complete !== false)) {
+      throw new Error("Invalid recording tail");
+    }
     if (complete === false) {
       item.recording
         .flush()
         .catch((err) => recordingFailed(sessionId, item, err));
       return;
-    }
-    if (!item.timeline.finish(nextSequence)) {
-      throw new Error("Invalid recording tail");
     }
     item.recording.finish(item.timeline.cursors);
   } catch (error) {

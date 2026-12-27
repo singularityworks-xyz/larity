@@ -374,13 +374,24 @@ function finish(id: string, item: Active) {
     .finally(() => release(id, item));
   return item.closing;
 }
+async function finalAudio({ recording, timeline }: Active) {
+  const samples = await recording.flush();
+  // Input is fenced. Account only for the tail still missing after late writes.
+  const tail = timeline.closeTail();
+  if (!tail) {
+    return samples;
+  }
+  recording.finish(tail);
+  return recording.flush();
+}
+
 async function seal(id: string, item: Active) {
-  const { lease, recording } = item;
+  const { lease } = item;
   if (!(await drainMeeting(lease))) {
     throw new Error("Owner lost before drain");
   }
   const [audio, ledger] = await Promise.allSettled([
-    recording.flush(),
+    finalAudio(item),
     item.finalize(),
   ]);
   if (audio.status === "rejected") {

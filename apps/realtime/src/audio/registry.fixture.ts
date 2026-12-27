@@ -18,6 +18,14 @@ const signals: AbortSignal[] = [];
 let renewals = 0;
 let stored = 0;
 let sealed = 0;
+let samples: number[] = [];
+interface WrittenSegment {
+  channel: number;
+  kind: string;
+  lengthSamples: number;
+  offsetSamples: bigint;
+}
+const missing: WrittenSegment[] = [];
 let uploads = 0;
 const bodies: Buffer[] = [];
 const ledger = Promise.withResolvers<void>();
@@ -102,11 +110,15 @@ mock.module("@larity/db/meeting-runtime", () => ({
       ? undefined
       : "DRAINING";
   },
-  sealMeeting: () => {
+  sealMeeting: (_lease: unknown, manifest: { finalSamples: number[] }) => {
+    samples = manifest.finalSamples;
     sealed++;
     return true;
   },
-  recordSegment: () => {
+  recordSegment: (_lease: unknown, segment: WrittenSegment) => {
+    if (segment.kind === "gap") {
+      missing.push(segment);
+    }
     stored++;
     return true;
   },
@@ -209,7 +221,7 @@ const {
   transcriptLease,
 } = await import("./registry");
 
-async function sendAudioEnd(complete = true) {
+async function sendAudioEnd(complete = true, nextSequence = [1, 1]) {
   const { addConnection } = await import("../sessions/session");
   const { onMessage } = await import("../transport/on-message");
   assert(await admitHost(id, scope));
@@ -240,7 +252,7 @@ async function sendAudioEnd(complete = true) {
     );
   frame(0, 0);
   frame(1, 0);
-  onMessage(ws, { type: "audio_end", nextSequence: [1, 1], complete });
+  onMessage(ws, { type: "audio_end", nextSequence, complete });
   await started.promise;
   await nextTurn();
   return {
@@ -419,6 +431,36 @@ switch (scenario) {
     assert.deepEqual(closed, [1013]);
     assert.equal(destroyed, 1);
     assert.equal(sealed, 0);
+    break;
+  }
+  case "incomplete tail":
+  case "late incomplete tail": {
+    const { closed, recorded, frame } = await sendAudioEnd(false, [4, 3]);
+    const late = scenario === "late incomplete tail";
+    if (late) {
+      for (let sequence = 1; sequence <= 4; sequence++) {
+        frame(0, sequence);
+      }
+      frame(1, 1);
+    }
+    release.resolve();
+    await nextTurn();
+    assert.deepEqual(recorded, [1, 1]);
+    assert.equal(missing.length, 0);
+    await Promise.all([closeRecording(id), closeRecording(id)]);
+    assert.deepEqual(closed, []);
+    assert.equal(sealed, 1);
+    assert.deepEqual(recorded, [late ? 5 : 4, 3]);
+    assert.deepEqual(samples, [late ? 2560 : 2048, 1536]);
+    assert.deepEqual(
+      missing.map((s) => [s.channel, s.offsetSamples, s.lengthSamples]).sort(),
+      late
+        ? [[1, 1024n, 512]]
+        : [
+            [0, 512n, 1536],
+            [1, 512n, 1024],
+          ]
+    );
     break;
   }
   case "invalid second audio end": {

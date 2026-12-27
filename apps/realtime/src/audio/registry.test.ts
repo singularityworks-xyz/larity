@@ -18,6 +18,8 @@ for (const scenario of [
   "one failed channel",
   "failed audio end",
   "failed incomplete end",
+  "incomplete tail",
+  "late incomplete tail",
   "leave during failed end",
   "invalid second audio end",
   "lease loss during end",
