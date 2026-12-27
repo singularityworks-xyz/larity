@@ -242,3 +242,28 @@ test("an older missing roster cannot eject an authorized re-invitation", async (
   expect(one.sent).toEqual(["restored"]);
   expect(one.closed).toEqual([]);
 });
+
+test("a sweep that settles after its deadline before timers run cannot release stale access", async () => {
+  const one = socket();
+  const now = performance.now;
+  let clock = 0;
+  let delay = 501;
+  const tick = createMembershipSweep(async () => {
+    await Promise.resolve();
+    clock += delay;
+    return [
+      { sessionId: "s", orgId: "o", roles: { u: "PARTICIPANT" as const } },
+    ];
+  });
+  try {
+    performance.now = () => clock;
+    await tick();
+    broadcast("s", "late");
+    delay = 1;
+    await tick();
+    broadcast("s", "fresh");
+    expect(one.sent).toEqual(["fresh"]);
+  } finally {
+    performance.now = now;
+  }
+});

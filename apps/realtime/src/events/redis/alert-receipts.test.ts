@@ -230,3 +230,23 @@ test("legacy delivery cannot use a replaced socket after authorization", async (
   expect(previous.events).toHaveLength(0);
   expect(replacement?.events).toHaveLength(0);
 });
+
+test("a late SQL continuation cannot beat a delayed timer and release a stale warning", async () => {
+  const { events } = connect("host");
+  const now = performance.now;
+  let clock = 0;
+  try {
+    performance.now = () => clock;
+    await expect(
+      send(async () => {
+        await Promise.resolve();
+        clock += 501;
+        return [host];
+      })
+    ).rejects.toThrow();
+    expect(events).toEqual([]);
+    expect(await send()).toBe(1);
+  } finally {
+    performance.now = now;
+  }
+});

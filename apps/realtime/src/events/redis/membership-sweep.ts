@@ -78,6 +78,7 @@ export function createMembershipSweep(load: Load = members, timeoutMs = 500) {
     busy = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const expires = performance.now() + timeoutMs;
       const request = Promise.resolve()
         .then(() => load([...rooms.keys()]))
         .finally(() => {
@@ -89,7 +90,11 @@ export function createMembershipSweep(load: Load = members, timeoutMs = 500) {
           timeoutMs
         );
       });
-      apply(rooms, await Promise.race([request, deadline]));
+      const rows = await Promise.race([request, deadline]);
+      if (performance.now() >= expires) {
+        throw new Error("Membership check timed out");
+      }
+      apply(rooms, rows);
     } catch {
       incrementCounter("realtime.membership_sweep_unavailable_total");
       apply(rooms);

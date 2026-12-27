@@ -39,6 +39,7 @@ async function readBatch(room: Room, sessionId: string, load: ReadAudience) {
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    const expires = performance.now() + audienceTimeoutMs;
     const request = Promise.resolve(load(sessionId)).finally(() => {
       room.stalled = false;
     });
@@ -49,6 +50,10 @@ async function readBatch(room: Room, sessionId: string, load: ReadAudience) {
       }, audienceTimeoutMs);
     });
     const viewers = await Promise.race([request, deadline]);
+    // A blocked event loop can run a late SQL continuation before its timer.
+    if (performance.now() >= expires) {
+      throw new Error("Alert authorization timed out");
+    }
     return new Map(viewers.map((v) => [v.userId, v]));
   } catch (error) {
     incrementCounter("realtime.alert_membership_unavailable_total");
