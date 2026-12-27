@@ -68,10 +68,12 @@ function providerFailure(error: unknown): NonNullable<Tier2Outcome["failure"]> {
 
 export interface Tier2ClassifierOptions {
   invoke?: (input: Tier2Input, timeoutMs: number) => Promise<Tier2InvokeResult>;
+  publishWarning?: typeof publishSystemEvent;
   timeoutMs?: number;
 }
 
 export class Tier2Classifier {
+  private readonly publishWarning: typeof publishSystemEvent;
   private readonly openai: OpenAI | undefined;
   private readonly timeoutMs: number;
   private readonly invoke: (
@@ -80,6 +82,7 @@ export class Tier2Classifier {
   ) => Promise<Tier2InvokeResult>;
 
   constructor(options: Tier2ClassifierOptions = {}) {
+    this.publishWarning = options.publishWarning ?? publishSystemEvent;
     this.timeoutMs = options.timeoutMs ?? GENERALCOMPUTE_TIER2_TIMEOUT_MS;
     if (options.invoke) {
       this.openai = undefined;
@@ -116,7 +119,7 @@ export class Tier2Classifier {
       if (!validation.success) {
         log.warn("Tier2 returned an invalid response");
         if (sessionId) {
-          publishSystemEvent(sessionId, {
+          this.publishWarning(sessionId, {
             source: provider,
             severity: "warning",
             code: schemaErrorCode,
@@ -149,7 +152,7 @@ export class Tier2Classifier {
         incrementCounter("pipeline.tier2_timeouts_total");
       }
       if (sessionId) {
-        publishSystemEvent(sessionId, {
+        this.publishWarning(sessionId, {
           source: provider,
           severity: "warning",
           code: providerErrorCode,

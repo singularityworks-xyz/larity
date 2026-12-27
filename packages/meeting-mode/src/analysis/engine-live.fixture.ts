@@ -175,7 +175,10 @@ export function fixture(
     onLiveTier2Degraded: degraded,
     speakerStateTracker,
     tier3,
-    tier2: new Tier2Classifier({ invoke: tier2Invoke }),
+    tier2: new Tier2Classifier({
+      invoke: tier2Invoke,
+      publishWarning: () => Promise.resolve(),
+    }),
     commitmentManager: {
       addCommitment: (_sessionId, input) => {
         persisted.push(input);

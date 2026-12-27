@@ -68,6 +68,7 @@ function makeEngine(
     getCurrentTopicLabel: () => Promise.resolve(undefined),
     getKnownClientMembers: () => Promise.resolve([]),
     tier2: new Tier2Classifier({
+      publishWarning: () => Promise.resolve(),
       invoke: () => Promise.reject(new Error("timeout of 3000ms exceeded")),
       timeoutMs: 50,
     }),

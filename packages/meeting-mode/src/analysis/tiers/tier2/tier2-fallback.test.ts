@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import OpenAI from "openai";
 import { getMetricsSnapshot } from "../../metrics";
 import type { Tier2Input } from "../../types";
@@ -129,4 +129,25 @@ test("classify a timeout by the provider signal instead of elapsed time", async 
     expect(JSON.stringify(result)).not.toContain("private-error");
   }
   expect(timeouts() - before).toBe(1);
+});
+
+test("a classifier outage reports one health warning per scoped failure without exposing the utterance", async () => {
+  const publishWarning = mock(() => Promise.resolve());
+  const tier2 = new Tier2Classifier({
+    invoke: () => Promise.reject(new Error("upstream failure")),
+    publishWarning,
+  });
+  const input = makeInput();
+  await tier2.classify(input);
+  expect(publishWarning).not.toHaveBeenCalled();
+  const decision = await tier2.classify(input, "meeting");
+  expect(decision.isFallback).toBe(true);
+  expect(publishWarning).toHaveBeenCalledTimes(1);
+  expect(publishWarning).toHaveBeenCalledWith(
+    "meeting",
+    expect.objectContaining({ severity: "warning" })
+  );
+  expect(JSON.stringify(publishWarning.mock.calls)).not.toContain(
+    input.utterance
+  );
 });
