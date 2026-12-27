@@ -65,18 +65,15 @@ const prisma = {
     })),
   },
 };
+// Load the real meeting exports before replacing their database adapters.
+// Mocking the barrel can replace the shared review function in other suites.
+await import("meeting-mode");
 mock.module("../../lib/auth", () => ({ auth: { api: { getSession } } }));
 mock.module("@larity/db/client", () => ({ prisma }));
 mock.module("@larity/db/redis", () => ({ redis: {} }));
 mock.module("@larity/jobs/meeting-handoffs", () => ({
   enqueueTranscriptionSummary: mock(),
   summaryJobId: mock(),
-}));
-mock.module("meeting-mode", () => ({
-  AIBriefGeneratorService: {},
-  BriefForbiddenError: Error,
-  BriefNotFoundError: Error,
-  reviewFindings: mock(),
 }));
 const { meetingsRoutes } = await import("./meetings.routes");
 
