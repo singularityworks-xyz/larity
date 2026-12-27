@@ -12,7 +12,10 @@ const order = [];
 const send = (data) => channel.send(JSON.stringify(data));
 
 function Panel({ viewer, root }) {
-  const queue = useAlertQueue({ ...viewer, disableExpiry: true });
+  const queue = useAlertQueue({
+    ...viewer,
+    disableExpiry: viewer.disableExpiry ?? true,
+  });
   const [expandedId, setExpandedId] = useState(null);
   const [muted, setMuted] = useState(false);
   const [barrier, setBarrier] = useState(null);
