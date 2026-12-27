@@ -6,6 +6,7 @@ import {
   groupedFixtureEnv as env,
   simulatedProofForTests,
 } from "./admission-fixture.js";
+import { scoreLive } from "./score.js";
 
 const admit = (report) => admissionSql(JSON.stringify(report), env);
 
@@ -195,11 +196,11 @@ test("an hour of overlap must cover the claimed duration and all scored speech",
   expect(() => admit(extended)).toThrow();
 });
 
-function proofWithExtraSamples() {
+function proofWithExtraSamples(copies = 4) {
   const report = simulatedProofForTests();
   const room = report.languages.en.rooms[0];
   // Enough independent cases to keep an extra render above the 98% precision bar.
-  for (let n = 1; n < 4; n++) {
+  for (let n = 1; n < copies; n++) {
     const copy = structuredClone(room.samples[0]);
     copy.id = `sample-${n}`;
     for (const event of [
@@ -271,23 +272,36 @@ test("an authorization error with no matching expected claim still blocks releas
   expect(() => admit(report)).toThrow();
 });
 
-test("an additional authorized teammate receives all shared warnings and corrections", () => {
-  const report = simulatedProofForTests();
-  const room = report.languages.en.rooms[0];
-  room.authorizedViewers = ["speaker", "teammate", "observer"];
-  const row = room.samples[0];
-  for (const observations of [
-    row.expected,
-    row.renders,
-    row.expectedWithdrawals,
-    row.withdrawals,
-  ]) {
-    for (const item of observations.filter((e) => e.recipient === "teammate")) {
-      observations.push({ ...item, recipient: "observer" });
+function addViewer(room, recipient) {
+  room.authorizedViewers.push(recipient);
+  for (const row of room.samples) {
+    for (const observations of [
+      row.expected,
+      row.renders,
+      row.expectedWithdrawals,
+      row.withdrawals,
+    ]) {
+      for (const item of observations.filter(
+        (e) => e.recipient === "teammate"
+      )) {
+        observations.push({ ...item, recipient });
+      }
     }
   }
+}
+
+function fillRoom(room) {
+  while (room.authorizedViewers.length < 15) {
+    addViewer(room, `viewer-${room.authorizedViewers.length}`);
+  }
+}
+
+test("an additional authorized teammate receives all shared warnings and corrections", () => {
+  const report = simulatedProofForTests();
+  addViewer(report.languages.en.rooms[0], "observer");
   expect(admit(report)).toContain("capacity=5");
 });
+
 test("audience members must refer to the same warning and source timestamp", () => {
   const report = simulatedProofForTests();
   const row = report.languages.en.rooms[0].samples[0];
@@ -329,5 +343,99 @@ test("a forced vector outage or an unspecified embedding profile cannot sign off
   report.languages.en.embeddingMode = "outage";
   expect(() => admit(report)).toThrow();
   report.languages.en.embeddingMode = undefined;
+  expect(() => admit(report)).toThrow();
+});
+
+test("fast viewers cannot mask a late display for a shared issue", () => {
+  const report = simulatedProofForTests();
+  const { samples } = report.languages.en.rooms[0];
+  samples[0].renders.at(-1).renderedMs += 1400;
+  expect(scoreLive(samples)).toMatchObject({
+    p95: 1400,
+    issues: { p95: 2800 },
+  });
+  expect(() => admit(report)).toThrow();
+});
+
+test("one missed or recovered recipient keeps the entire warning out of live issue recall", () => {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  fillRoom(room);
+  expect(admit(report)).toContain("capacity=5");
+  const { renders } = room.samples[0];
+  renders.at(-1).recovered = true;
+  expect(scoreLive(room.samples).recall).toBeGreaterThan(0.99);
+  expect(scoreLive(room.samples).issueQuality.recall).toBe(11 / 12);
+  expect(() => admit(report)).toThrow();
+  renders.pop();
+  expect(() => admit(report)).toThrow();
+});
+
+test("critical issue recall remains independent of recipient count", () => {
+  const report = proofWithExtraSamples(8);
+  const room = report.languages.en.rooms[0];
+  fillRoom(room);
+  room.samples[0].renders[0].recovered = true;
+  const result = scoreLive(room.samples);
+  expect(result.criticalRecall).toBeGreaterThan(0.99);
+  expect(result.issueQuality.criticalRecall).toBe(7 / 8);
+  expect(result.issues.delivered / result.issues.expected).toBeGreaterThan(
+    0.98
+  );
+  expect(() => admit(report)).toThrow();
+});
+
+test("a wrong personal warning counts once against distinct alert precision", () => {
+  const report = proofWithExtraSamples();
+  const room = report.languages.en.rooms[0];
+  room.samples[0].renders.push({
+    id: "unexpected",
+    session: room.session,
+    category: "tone_warning",
+    claim: "extra",
+    recipient: "speaker",
+    renderedMs: 40_000,
+  });
+  expect(scoreLive(room.samples).precision).toBeGreaterThan(0.98);
+  expect(scoreLive(room.samples).issueQuality.precision).toBe(48 / 49);
+  expect(() => admit(report)).toThrow();
+});
+
+test("unknown spend or unresolved errors cannot certify a grouped release", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.charges.push(null);
+  expect(() => admit(report)).toThrow();
+  row.charges = [0.02];
+  row.errors.push("delivery_failed");
+  expect(() => admit(report)).toThrow();
+});
+
+test("one shared correction cannot leave a display active or repeat the same withdrawal label", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.expectedWithdrawals.push({ ...row.expectedWithdrawals[0] });
+  expect(() => admit(report)).toThrow();
+  row.expectedWithdrawals = row.expectedWithdrawals.slice(0, 1);
+  row.withdrawals.pop();
+  expect(() => admit(report)).toThrow();
+});
+
+test("recovery remains a live miss even when independent observations meet every threshold", () => {
+  const report = proofWithExtraSamples(6);
+  const room = report.languages.en.rooms[0];
+  room.samples[0].renders.at(-1).recovered = true;
+  expect(scoreLive(room.samples)).toMatchObject({
+    eligible: true,
+    recovered: 1,
+    issues: { delivered: 71, expected: 72 },
+    issueQuality: { recall: 71 / 72, criticalRecall: 1 },
+  });
+  expect(admit(report)).toContain("capacity=5");
+});
+
+test("known sample charges cannot exceed reconciled spend", () => {
+  const report = simulatedProofForTests();
+  report.languages.en.rooms[0].samples[0].charges.push(report.totalUsd + 1);
   expect(() => admit(report)).toThrow();
 });

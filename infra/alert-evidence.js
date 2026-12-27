@@ -80,7 +80,6 @@ function verifyAudience(row, duration, viewers) {
   }
 }
 function verifyDeliveries(samples, viewers) {
-  const delivered = new Set();
   const warnings = new Map();
   for (const { renders } of samples) {
     for (const render of renders) {
@@ -92,14 +91,17 @@ function verifyDeliveries(samples, viewers) {
         render.claim,
         render.ruleId,
       ]);
-      if (warnings.has(render.id)) {
-        assert.equal(
-          warnings.get(render.id),
-          identity,
-          "Inconsistent alert across recipients"
-        );
-      }
-      warnings.set(render.id, identity);
+      const warning = warnings.get(render.id) ?? {
+        identity,
+        active: new Set(),
+        withdrawn: false,
+      };
+      assert.equal(
+        warning.identity,
+        identity,
+        "Inconsistent alert across recipients"
+      );
+      warnings.set(render.id, warning);
       if (personalCategory(render.category)) {
         assert.equal(
           render.recipient,
@@ -107,9 +109,11 @@ function verifyDeliveries(samples, viewers) {
           "Private alert reached another viewer"
         );
       }
-      const receipt = JSON.stringify([render.id, render.recipient]);
-      assert(!delivered.has(receipt), "Repeated display in the same room");
-      delivered.add(receipt);
+      assert(
+        !warning.active.has(render.recipient),
+        "Repeated display in the same room"
+      );
+      warning.active.add(render.recipient);
     }
   }
   // A correction can refer to a different sample in this meeting. Consume
@@ -119,9 +123,19 @@ function verifyDeliveries(samples, viewers) {
       if (removal.session !== undefined) {
         assert.equal(removal.session, samples[0].session);
       }
-      const receipt = JSON.stringify([removal.id, removal.recipient]);
-      assert(delivered.delete(receipt), "Missing or already withdrawn display");
+      const warning = warnings.get(removal.id);
+      assert(
+        warning?.active.delete(removal.recipient),
+        "Missing or already withdrawn display"
+      );
+      warning.withdrawn = true;
     }
+  }
+  for (const warning of warnings.values()) {
+    assert(
+      !(warning.withdrawn && warning.active.size),
+      "Incomplete shared withdrawal"
+    );
   }
 }
 
@@ -152,6 +166,14 @@ function sessionSamples(room, commonStart, commonEnd) {
   for (const row of samples) {
     assert.equal(row.session, session);
     assert.equal(row.missingRenderTimes, 0);
+    assert(
+      Array.isArray(row.errors) && row.errors.length === 0,
+      "Unresolved test errors"
+    );
+    assert(
+      Array.isArray(row.charges) && !row.charges.includes(null),
+      "Unmetered request"
+    );
     assert(
       Array.isArray(row.expected) &&
         Array.isArray(row.renders) &&
@@ -218,4 +240,8 @@ export function validateLiveAlerts(report) {
     "Missing correction cases"
   );
   costs(report);
+  assert(
+    score.chargeUsd - report.totalUsd < 0.005,
+    "Sample charges exceed reconciled test spend"
+  );
 }

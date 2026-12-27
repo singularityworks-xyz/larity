@@ -118,26 +118,30 @@ function measure(row, counts, delays, issues) {
     displayed.set(match, { delay, render });
   }
   if (issues) {
-    collectIssues(row.expected, displayed, issues);
+    collectIssues(row, displayed, issues);
   }
 }
 
 // Count one risk at the last required viewer's first valid display. Evidence
 // from different alert IDs cannot complete a single shared notification.
-function collectIssues(expected, displayed, issues) {
+function collectIssues({ expected, renders }, displayed, issues) {
   const groups = new Map();
   for (const risk of expected) {
     const key = JSON.stringify([risk.category, risk.claim, risk.ruleId]);
-    const group = groups.get(key) ?? [];
-    group.push(displayed.get(risk));
+    const group = groups.get(key) ?? { critical: risk.critical, views: [] };
+    ok(group.critical === risk.critical, "inconsistent criticality");
+    group.views.push(displayed.get(risk));
     groups.set(key, group);
   }
   issues.expected += groups.size;
-  for (const group of groups.values()) {
-    if (new Set(group.filter(Boolean).map((r) => r.render.id)).size > 1) {
+  issues.rendered += new Set(renders.map((r) => r.id)).size;
+  for (const { critical, views } of groups.values()) {
+    issues.critical += Number(critical);
+    if (new Set(views.filter(Boolean).map((r) => r.render.id)).size > 1) {
       issues.inconsistentIds++;
-    } else if (group.every(Boolean)) {
-      const last = group.reduce((a, b) => (a.delay >= b.delay ? a : b));
+    } else if (views.every(Boolean)) {
+      issues.correctCritical += Number(critical);
+      const last = views.reduce((a, b) => (a.delay >= b.delay ? a : b));
       issues.delays.push(last.delay);
       issues.onIssue?.(last.render, last.delay);
     }
@@ -160,6 +164,10 @@ function auditWithdrawals(row) {
     (row.expectedWithdrawals ?? []).map((w) =>
       JSON.stringify([w.id, w.recipient])
     )
+  );
+  ok(
+    pending.size === (row.expectedWithdrawals?.length ?? 0),
+    "duplicate withdrawal label"
   );
   let wrong = 0;
   for (const w of row.withdrawals) {
@@ -187,14 +195,20 @@ function details(counts, delays) {
   };
 }
 
-function meetsTargets(result) {
+function meetsQuality(result) {
   return (
     result.p50 !== null &&
     result.p50 <= 1500 &&
     result.p95 < 2000 &&
     result.recall >= 0.97 &&
     result.criticalRecall >= 0.99 &&
-    result.precision >= 0.98 &&
+    result.precision >= 0.98
+  );
+}
+
+function meetsTargets(result) {
+  return (
+    meetsQuality(result) &&
     !result.duplicates &&
     !result.inconsistentIds &&
     !result.wrongWithdrawals &&
@@ -238,7 +252,15 @@ export function scoreLive(rows, onIssue) {
   const seen = new Set();
   const counts = tally();
   const delays = [];
-  const issues = { expected: 0, delays: [], inconsistentIds: 0, onIssue };
+  const issues = {
+    expected: 0,
+    rendered: 0,
+    critical: 0,
+    correctCritical: 0,
+    delays: [],
+    inconsistentIds: 0,
+    onIssue,
+  };
   let wrongWithdrawals = 0,
     missedWithdrawals = 0,
     unaccounted = 0,
@@ -290,10 +312,21 @@ export function scoreLive(rows, onIssue) {
     chargeUsd,
     unknownCharges,
   };
+  const complete = issueStats(issues);
+  const issueQuality = {
+    rendered: issues.rendered,
+    critical: issues.critical,
+    correctCritical: issues.correctCritical,
+    precision: ratio(complete.delivered, issues.rendered),
+    recall: ratio(complete.delivered, complete.expected),
+    criticalRecall: ratio(issues.correctCritical, issues.critical),
+  };
   return {
     ...result,
-    issues: issueStats(issues),
-    eligible: meetsTargets(result),
+    issues: complete,
+    issueQuality,
+    eligible:
+      meetsTargets(result) && meetsQuality({ ...complete, ...issueQuality }),
     categories: byCategory(rows),
   };
 }
