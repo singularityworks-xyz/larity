@@ -2,7 +2,7 @@ import { spokenNameEvidence } from "@larity/contracts/speakers";
 import { createMeetingModeLogger } from "../../logger";
 import { isEcho } from "../echo";
 import type { Utterance } from "../utterances/types";
-import { beforeIntroduction } from "./contact-names";
+import { ContactNames } from "./contact-names";
 import type {
   SessionSpeakerStatePayload,
   SessionStateSpeakerMapping,
@@ -492,6 +492,51 @@ function correlateSingleSegment(
   return { name: correlatedSpeakerName, type: finalType };
 }
 
+// Rebuild dispute windows for older transcripts and for speech outside the
+// live ring buffer. Keep the original speaker metadata for team correlation.
+function eligibleContacts(
+  turns: Utterance[],
+  mappings: Record<string, SessionStateSpeakerMapping>
+) {
+  const byContact = new Map<SessionStateSpeakerMapping, Utterance[]>();
+  for (const turn of turns) {
+    const [index] = turn.speaker.diarizationIndices ?? [];
+    const contact = index === undefined ? undefined : mappings[index];
+    if (
+      turn.channel !== 1 ||
+      !contact?.clientMemberId ||
+      turn.speaker.speakerId !== contact.speaker.speakerId
+    ) {
+      continue;
+    }
+    const history = byContact.get(contact) ?? [];
+    history.push(turn);
+    byContact.set(contact, history);
+  }
+  const blocked = new Set<Utterance>();
+  const names = new ContactNames();
+  for (const [contact, history] of byContact) {
+    const first = history[0];
+    if (!first) {
+      continue;
+    }
+    for (const { turn, speaker } of names.reidentify(
+      first.sessionId,
+      history,
+      contact.speaker
+    )) {
+      if (speaker.nameDisputed) {
+        blocked.add(turn);
+      }
+    }
+  }
+  return turns.map((turn) =>
+    blocked.has(turn)
+      ? { ...turn, speaker: { ...turn.speaker, nameDisputed: true } }
+      : turn
+  );
+}
+
 export function processOfflineCorrelation(options: {
   batchSegments: BatchUtteranceSegment[];
   sessionState: SessionSpeakerStatePayload;
@@ -511,14 +556,9 @@ export function processOfflineCorrelation(options: {
     (a, b) => a.startOffset - b.startOffset
   );
 
-  const earlier = beforeIntroduction(liveUtterances, (index) => {
-    const mapping = sessionState.speakerMappings[index];
-    return mapping?.clientMemberId ? mapping.speaker.name : undefined;
-  });
-  const eligible = liveUtterances.map((turn) =>
-    earlier.has(turn)
-      ? { ...turn, speaker: { ...turn.speaker, nameDisputed: true } }
-      : turn
+  const eligible = eligibleContacts(
+    liveUtterances,
+    sessionState.speakerMappings
   );
 
   log.info(

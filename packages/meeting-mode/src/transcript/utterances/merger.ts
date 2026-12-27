@@ -47,9 +47,11 @@ export class UtteranceMerger {
     if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
       return false;
     }
+    // A lowercase name can still match the roster. Keep the introduction
+    // boundary so a confirmation cannot relabel the previous turn.
     if (
       prev.speaker.nameDisputed !== next.speaker.nameDisputed ||
-      (next.channel === 1 && introduction(next.text)?.asserted)
+      (next.channel === 1 && introduction(next.text))
     ) {
       return false;
     }

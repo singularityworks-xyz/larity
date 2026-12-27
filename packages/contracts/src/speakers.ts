@@ -65,16 +65,12 @@ export function introduction(text: string) {
   // never changes the person's role, permissions or persisted contact.
   const identified =
     !!asSpeaker || body !== source || lead?.toLowerCase().startsWith("my name");
-  const hint =
-    identified &&
-    parts.length >= 2 &&
-    parts.every((word) => capitalized.test(word))
-      ? parts.join(" ")
-      : undefined;
+  const properName = parts.every((word) => capitalized.test(word));
+  const fullName = properName && parts.length >= 2;
+  const hint = identified && fullName ? parts.join(" ") : undefined;
   const asserted = !!(
-    identified &&
-    (lead?.toLowerCase().startsWith("my name") ||
-      parts.every((word) => capitalized.test(word)))
+    fullName ||
+    (identified && (lead?.toLowerCase().startsWith("my name") || properName))
   );
   return { name: parts.join(" "), hint, asserted };
 }
@@ -83,7 +79,7 @@ export function introduction(text: string) {
 // full introduction can restore it. Neither outcome selects a new contact.
 export function spokenNameEvidence(text: string, confirmed: string) {
   const intro = introduction(text);
-  if (!intro?.asserted) {
+  if (!intro) {
     return;
   }
   const spoken = normalized(intro.name);
@@ -91,7 +87,10 @@ export function spokenNameEvidence(text: string, confirmed: string) {
   if (spoken === expected) {
     return spoken.includes(" ") ? "same" : undefined;
   }
-  if (!spoken.includes(" ") && expected.split(space, 1)[0] === spoken) {
+  if (
+    !intro.asserted ||
+    (!spoken.includes(" ") && expected.split(space, 1)[0] === spoken)
+  ) {
     return;
   }
   return "different";

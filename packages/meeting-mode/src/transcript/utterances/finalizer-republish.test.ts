@@ -261,38 +261,46 @@ for (const timing of ["before", "after"] as const) {
   });
 }
 
-test("matching a full introduction never transfers the new contact to earlier anonymous speech", async () => {
-  const session = "test-session";
-  const finalizer = new UtteranceFinalizer(
-    {
-      hset: () => Promise.resolve(0),
-      publish: () => Promise.resolve(1),
-    },
-    { dependencies: finalizerDependencies, mergerGroupingMs: 120 }
-  );
-  const latest = new Map<string, string>();
-  finalizer.onUtterancePublished((t) => {
-    latest.set(t.utteranceId, t.speaker.name);
-    return Promise.resolve();
+for (const intro of [
+  "Hello. My name is Avery Shah.",
+  "I'm Avery Shah.",
+  "I'm avery shah.",
+  "Hi, I'm Avery.",
+  "I'm Avery.",
+]) {
+  test(`confirming "${intro}" never transfers the new contact to earlier anonymous speech`, async () => {
+    const session = "test-session";
+    const finalizer = new UtteranceFinalizer(
+      {
+        hset: () => Promise.resolve(0),
+        publish: () => Promise.resolve(1),
+      },
+      { dependencies: finalizerDependencies, mergerGroupingMs: 120 }
+    );
+    const latest = new Map<string, string>();
+    finalizer.onUtterancePublished((t) => {
+      latest.set(t.utteranceId, t.speaker.name);
+      return Promise.resolve();
+    });
+    await finalizer.process(makeFinal(1000, "The review is ready."));
+    await finalizer.process({
+      ...makeFinal(1000, intro),
+      start: 2,
+    });
+    await finalizer.process({ ...makeFinal(1001, "Thank you."), start: 4 });
+    await finalizer.processRetroactiveIdentification(session, 1000, {
+      speakerId: "spk_1000",
+      diarizationIndices: [1000],
+      confidence: 1,
+      isCurrentUser: false,
+      name: "Avery Shah",
+      type: "EXTERNAL",
+    });
+    await finalizer.closeSession(session);
+    expect([...latest.values()]).toEqual([
+      "Unknown speaker",
+      "Avery Shah",
+      "Speaker 2",
+    ]);
   });
-  await finalizer.process(makeFinal(1000, "The review is ready."));
-  await finalizer.process({
-    ...makeFinal(1000, "Hello. My name is Avery Shah."),
-    start: 2,
-  });
-  await finalizer.process({ ...makeFinal(1001, "Thank you."), start: 4 });
-  await finalizer.processRetroactiveIdentification(session, 1000, {
-    speakerId: "spk_1000",
-    diarizationIndices: [1000],
-    confidence: 1,
-    isCurrentUser: false,
-    name: "Avery Shah",
-    type: "EXTERNAL",
-  });
-  await finalizer.closeSession(session);
-  expect([...latest.values()]).toEqual([
-    "Unknown speaker",
-    "Avery Shah",
-    "Speaker 2",
-  ]);
-});
+}

@@ -1,4 +1,5 @@
 import {
+  directoryMatch,
   remoteIndex,
   speakerLabel,
   spokenNameEvidence,
@@ -19,10 +20,7 @@ function withheld(index: number) {
 
 // A speaker number may cover several people. If the person introduced
 // themselves, never apply that confirmation to earlier anonymous turns.
-export function beforeIntroduction(
-  turns: Utterance[],
-  nameFor: (index: number) => string | undefined
-) {
+function beforeIntroduction(turns: Utterance[], name: string) {
   const starts = new Map<string, number>();
   for (const turn of turns) {
     const { speaker } = turn;
@@ -34,8 +32,7 @@ export function beforeIntroduction(
       continue;
     }
     const index = remoteIndex(speaker.speakerId);
-    const name = index === null ? undefined : nameFor(index);
-    if (name && spokenNameEvidence(turn.text, name) === "same") {
+    if (index !== null && directoryMatch(turn.text, [{ name }])) {
       starts.set(speaker.speakerId, turn.startOffset);
     }
   }
@@ -90,17 +87,23 @@ export class ContactNames {
   ) {
     const earlier =
       requested.type === "EXTERNAL" && requested.confidence > 0
-        ? beforeIntroduction(turns, () => requested.name)
+        ? beforeIntroduction(turns, requested.name)
         : undefined;
+    const index = remoteIndex(requested.speakerId);
     let suspended = false;
     return turns.map((turn) => {
       const speaker = this.observe(
         sessionId,
         requested,
         turn.text,
-        suspended || !!turn.speaker.nameDisputed || !!earlier?.has(turn)
+        suspended || (!earlier?.has(turn) && !!turn.speaker.nameDisputed)
       );
+      // Earlier unknown turns are outside the confirmation window. A
+      // competing introduction still suspends the name until a full match.
       suspended = !!speaker.nameDisputed;
+      if (index !== null && earlier?.has(turn)) {
+        return { turn, speaker: withheld(index) };
+      }
       return { turn, speaker };
     });
   }

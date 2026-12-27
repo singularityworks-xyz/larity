@@ -122,3 +122,23 @@ test("a second sentence about a role does not invalidate an introduction", () =>
     directoryMatch("I'm Avery Lane. I'm Avery Shah.", roster)
   ).toBeUndefined();
 });
+
+test("a direct full-name introduction anchors a roster confirmation without a greeting", () => {
+  for (const text of [
+    "I'm Avery Shah.",
+    "I am Avery Shah from sales.",
+    "I'm avery shah.",
+  ]) {
+    expect(directoryMatch(text, roster)?.id).toBe("b");
+    expect(spokenNameEvidence(text, "Avery Shah")).toBe("same");
+  }
+  expect(spokenNameEvidence("I'm Avery Lane.", "Avery Shah")).toBe("different");
+  for (const text of [
+    "I'm Avery.",
+    "I'm working on it.",
+    "I am the project lead.",
+    "I'm Avery Shah's colleague.",
+  ]) {
+    expect(spokenNameEvidence(text, "Avery Shah")).toBeUndefined();
+  }
+});

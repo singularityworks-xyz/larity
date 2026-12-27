@@ -128,3 +128,25 @@ test("a repeated self-introduction keeps the earlier verified starting point", (
       ?.clientMemberId
   ).toBe("a");
 });
+
+test("a first name used for confirmation cannot be applied before it was spoken", () => {
+  const after = { ...turn(1000, 13), text: "Hi, I'm Ada." };
+  expect(correlate([turn(1000), after])?.clientMemberId).toBeUndefined();
+  expect(
+    correlate([turn(1000), { ...after, startOffset: 3 }])?.clientMemberId
+  ).toBe("a");
+});
+
+test("older saved turns without dispute metadata stay unnamed until a matching full name", () => {
+  const conflict = { ...turn(1000, 0), text: "My name is Alex Ward." };
+  const partial = { ...turn(1000, 3), text: "Hi, I'm Ada." };
+  const full = { ...turn(1000, 6), text: "I'm Ada Grey." };
+  expect(correlate([conflict, turn(1000)])?.clientMemberId).toBeUndefined();
+  expect(
+    correlate([conflict, partial, turn(1000)])?.clientMemberId
+  ).toBeUndefined();
+  expect(correlate([conflict, partial, full, turn(1000)])?.clientMemberId).toBe(
+    "a"
+  );
+  expect(correlate([conflict, turn(1001)])?.clientMemberId).toBe("b");
+});
