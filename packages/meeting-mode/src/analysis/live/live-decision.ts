@@ -239,7 +239,7 @@ function allowedDecision(
     case "client_backtrack":
       return !!(!team && identified && source && sameSpeaker(speaker, source));
     case "scope_creep":
-      return !team && evidence.id !== "current";
+      return !team && speaker.confidence > 0 && evidence.id !== "current";
     case "pressure_detected":
       return (
         !team &&

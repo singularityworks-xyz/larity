@@ -111,7 +111,8 @@ export class SpeakerIdentifier {
   changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
     const mapping = this.speakerMappings.get(speakerId);
     if (mapping) {
-      mapping.speaker.type = role;
+      mapping.speaker = { ...mapping.speaker, type: role, confidence: 1 };
+      mapping.confidence = 1;
       log.info(
         { sessionId: this.sessionId, speakerId, role },
         "Manually updated participant role in existing mapping"
@@ -269,7 +270,10 @@ export class SpeakerIdentifier {
     const existingSpeakerId = this.indexToSpeakerId.get(diarizationIndex);
     if (existingSpeakerId) {
       const mapping = this.speakerMappings.get(existingSpeakerId);
-      if (mapping && mapping.speaker.type === "TEAM") {
+      if (
+        mapping &&
+        (mapping.speaker.type === "TEAM" || mapping.speaker.confidence > 0)
+      ) {
         mapping.lastUtteranceTs = utteranceTimestamp;
         if (mapping.speaker.isHost === undefined && mapping.speaker.userId) {
           mapping.speaker.isHost =
@@ -448,7 +452,10 @@ export class SpeakerIdentifier {
       );
       if (existingSpeakerId) {
         const mapping = this.speakerMappings.get(existingSpeakerId);
-        if (mapping && mapping.speaker.type === "TEAM") {
+        if (
+          mapping &&
+          (mapping.speaker.type === "TEAM" || mapping.speaker.confidence > 0)
+        ) {
           continue;
         }
       }

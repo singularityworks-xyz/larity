@@ -595,3 +595,22 @@ test("grouped requests share opaque speaker references without exposing internal
   expect(history[2].speaker).toContain("UNKNOWN");
   expect(result.responses?.[0]?.targetUserId).toBe(ctx.speaker.userId);
 });
+
+test("unverified system audio alone cannot establish a client request for extra scope", () => {
+  const ctx = context();
+  ctx.speaker = {
+    ...ctx.speaker,
+    type: "EXTERNAL",
+    userId: undefined,
+    confidence: 0,
+  };
+  const choice = {
+    alertType: "scope_creep" as const,
+    confidence: 1,
+    severity: "high" as const,
+    evidenceId: "utterance:s:0",
+  };
+  expect(buildDecisionAlert(ctx, choice)).toBeNull();
+  ctx.speaker.confidence = 1;
+  expect(buildDecisionAlert(ctx, choice)?.routing).toBe("shared");
+});

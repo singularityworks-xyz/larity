@@ -88,3 +88,24 @@ describe("VAD single processing", () => {
     expect(identifier.exportSessionState().vadHistory.length).toBe(1);
   });
 });
+
+test("an explicit remote role remains distinct from fallback channel attribution across finalization, late VAD and hydration", () => {
+  const speaker = new SpeakerIdentifier("s");
+  const now = Date.now();
+  expect(speaker.identifySpeakerForFinal(1004, now).confidence).toBe(0);
+  speaker.changeParticipantRole("spk_1004", "EXTERNAL");
+  expect(speaker.identifySpeakerForFinal(1004, now + 1)).toMatchObject({
+    type: "EXTERNAL",
+    confidence: 1,
+  });
+  const restored = new SpeakerIdentifier("s");
+  restored.hydrate(speaker.getAllMappings());
+  restored.processVadSignal({ ...makeSignal("vad_speaking"), sessionId: "s" });
+  expect(
+    restored.tryLateIdentification([{ diarizationIndex: 1004, timestamp: now }])
+  ).toEqual([]);
+  expect(restored.identifySpeakerForFinal(1004, now + 2)).toMatchObject({
+    type: "EXTERNAL",
+    confidence: 1,
+  });
+});

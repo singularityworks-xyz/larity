@@ -34,10 +34,17 @@ export class SpeakerStateTracker {
     const { speaker } = utterance;
     let state = sessionStates.get(speaker.speakerId);
 
-    if (!state) {
+    // A remote channel can be unidentified for many turns before a user
+    // assigns a role. Prior anonymous speech cannot establish a trajectory.
+    if (
+      !state ||
+      state.speaker.type !== speaker.type ||
+      state.speaker.userId !== speaker.userId ||
+      state.speaker.confidence > 0 !== speaker.confidence > 0
+    ) {
       state = {
         speakerId: speaker.speakerId,
-        speaker,
+        speaker: { ...speaker },
         toneHistory: [],
         avgResponseLength: utterance.wordCount,
         responseFrequency: 0,

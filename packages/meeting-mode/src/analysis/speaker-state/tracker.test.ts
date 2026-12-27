@@ -121,3 +121,42 @@ test("clarity requires an actual transition away from unfinished work, including
   tracker.closeSession("meeting");
   expect(check("small-talk")).toEqual([]);
 });
+
+function participationProbe() {
+  const tracker = new SpeakerStateTracker();
+  return (seconds: number, words: number, confidence = 1) => {
+    const turn = makeUtterance("review", String(seconds));
+    turn.timestamp = seconds * 1000;
+    turn.speaker.confidence = confidence;
+    turn.wordCount = words;
+    tracker.ingest("review", turn, makeClassification());
+    return tracker
+      .checkAlerts("review", turn, [], [], false)
+      .map((a) => a.category);
+  };
+}
+test("unidentified system audio cannot establish client disengagement, including after a role assignment", () => {
+  const check = participationProbe();
+  for (const second of [0, 3, 10, 14, 145, 150]) {
+    expect(check(second, 1, 0)).toEqual([]);
+  }
+  expect(check(155, 1, 1)).toEqual([]);
+  for (const second of [160, 164, 167]) {
+    expect(check(second, 1)).toEqual([]);
+  }
+  expect(check(172, 1)).toEqual(["client_disengagement"]);
+});
+test("yielding the floor and returning with a substantive answer is insufficient evidence of disengagement", () => {
+  const check = participationProbe();
+  for (const second of [0, 3, 10, 14, 145, 150, 180]) {
+    expect(check(second, 24)).toEqual([]);
+  }
+});
+test("a sustained slowdown and shorter answers can still prompt a check-in for a known client", () => {
+  const check = participationProbe();
+  for (const second of [0, 9, 14, 21, 32, 42]) {
+    expect(check(second, 18)).toEqual([]);
+  }
+  expect(check(106, 2)).toEqual([]);
+  expect(check(165, 2)).toEqual(["client_disengagement"]);
+});
