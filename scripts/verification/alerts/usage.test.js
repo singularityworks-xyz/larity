@@ -68,3 +68,34 @@ test("100 live rooms cannot be admitted by default or by incomplete account evid
   expect(() => providerPreflight({ meetingCount: 0 })).toThrow();
   expect(() => providerPreflight({ turnsPerMinute: Number.NaN })).toThrow();
 });
+
+test("count transport retries, provider pauses and unknown charges without double billing a completed decision", () => {
+  const cost = costEstimate({
+    seconds: 60,
+    language: "en",
+    counters: {
+      "pipeline.live_decision_requests_total": 5,
+      "pipeline.decision_requests_total": 6,
+      "pipeline.decision_cooldown_total": 1,
+      "pipeline.decision_retries_total": 2,
+      "pipeline.decision_unmetered_failures_total": 2,
+      "pipeline.live_decision_input_tokens_total": 1_000_000,
+    },
+  });
+  expect(cost).toMatchObject({
+    decisionEvaluations: 5,
+    decisionRequests: 6,
+    decisionRetries: 2,
+    decisionCooldowns: 1,
+    decisionUnmeteredFailures: 2,
+    decisionUsd: 0.07,
+    unmeteredRequestsUsd: null,
+  });
+  const legacy = costEstimate({
+    seconds: 60,
+    language: "en",
+    counters: { "pipeline.live_decision_requests_total": 3 },
+  });
+  expect(legacy.decisionRequests).toBe(3);
+  expect(legacy.decisionUnmeteredFailures).toBeNull();
+});

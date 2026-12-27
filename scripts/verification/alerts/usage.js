@@ -23,6 +23,8 @@ function transcription(seconds, language) {
 
 export function costEstimate({ seconds, language, counters }) {
   const counter = (k) => count(counters[`pipeline.live_${k}_total`] ?? 0);
+  const transport = (k) => count(counters[`pipeline.decision_${k}_total`] ?? 0);
+  const measured = Object.hasOwn(counters, "pipeline.decision_requests_total");
   const model = (name) =>
     emberUsd(counter(`${name}_input_tokens`), counter(`${name}_output_tokens`));
   const decision = model("decision");
@@ -33,7 +35,15 @@ export function costEstimate({ seconds, language, counters }) {
     seconds,
     language,
     channels: 2,
-    decisionRequests: counter("decision_requests"),
+    decisionEvaluations: counter("decision_requests"),
+    decisionRequests: measured
+      ? transport("requests")
+      : counter("decision_requests"),
+    decisionRetries: measured ? transport("retries") : null,
+    decisionCooldowns: measured ? transport("cooldown") : null,
+    decisionUnmeteredFailures: measured
+      ? transport("unmetered_failures")
+      : null,
     classifierRequests: counter("classifier_requests"),
     degradedClassifications: counter("classifier_degraded"),
     decisionUsd: usd(decision),
