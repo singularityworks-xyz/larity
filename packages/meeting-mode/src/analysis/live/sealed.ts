@@ -60,17 +60,25 @@ function reviewOutcome(
 ) {
   const turn = row.utterance;
   const prior = row.checkpoint.outcome;
+  // Sealed review has no live delivery path to confirm a missed replacement.
+  if (analysis.corrections?.length && prior?.undelivered?.length) {
+    return;
+  }
   const delivered = new Set(prior?.delivered?.map((r) => r.id));
   const findings = new Map<string, Finding>(
     prior?.findings?.map((f) => [f.id, f])
   );
   for (const response of analysis.responses ?? []) {
     const alert = buildAlertFromTier4Response({
+      prior,
       response,
       speaker: turn.speaker,
       triggerUtteranceId: turn.utteranceId,
       topicId: turn.topicId,
     });
+    if (analysis.corrections?.length && !alert) {
+      return;
+    }
     if (!alert || delivered.has(alert.id)) {
       continue;
     }

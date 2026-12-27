@@ -284,3 +284,71 @@ test("one valid target cannot settle a withdrawal that also lost its second spea
   expect(correction.checkpoint.outcome?.withdrawalPending).toBe(true);
   expect(projection(correction).incomplete).toBe(true);
 });
+
+// IDs issued before restart for the same guardrail and claim, while private.
+const priorPrivate = (id: string): Receipt => ({
+  id,
+  claimIndex: 0,
+  category: "risky_commitment",
+  targetUserId: "ada",
+});
+const reclassified = {
+  ...risk,
+  severity: "critical" as const,
+  evidenceId: "constraint:preloaded-guardrail-dates",
+  guardrail: {
+    id: "dates",
+    name: "Delivery dates",
+    clientId: null,
+    severity: "BLOCK" as const,
+    ruleType: "CUSTOM",
+    scope: "organization" as const,
+  },
+};
+
+test("a revoked speaker's historical receipt blocks escalation without authorizing delivery", async () => {
+  const prior = priorPrivate("alert_Xj-dcm6RwIetNiOd4eKHJcVy");
+  for (const outcome of [{ delivered: [prior] }, { undelivered: [prior] }]) {
+    const row = turn(1, { reason: "delivery", outcome });
+    row.utterance.speaker = {
+      ...row.utterance.speaker,
+      userId: undefined,
+      type: "EXTERNAL",
+      confidence: 0,
+    };
+    const f = await resume([row], () =>
+      Promise.resolve({ ...empty, responses: [reclassified] })
+    );
+    expect(f.alerts).toEqual([]);
+    expect(row.checkpoint.outcome).toMatchObject(outcome);
+    if (outcome.undelivered) {
+      expect(row.checkpoint.state).toBe("unresolved");
+    }
+  }
+});
+
+test("withholding a reclassified replacement keeps the original warning active", async () => {
+  const prior = priorPrivate("alert_rk-zUHYykCv7LJduETo7NR07");
+  for (const outcome of [
+    { findings: [{ ...prior, description: "Private finding" }] },
+    { delivered: [prior] },
+    { undelivered: [prior] },
+  ]) {
+    const old = turn(1, {
+      state: "complete",
+      outcome: { delivered: [priorPrivate("old")] },
+    });
+    const edit = turn(8, { reason: "incomplete", outcome });
+    const f = await resume([old, edit], (context) =>
+      Promise.resolve({
+        ...empty,
+        responses: [reclassified],
+        corrections: context.correctionCandidates,
+      })
+    );
+    expect(f.alerts).toEqual([]);
+    expect(f.removed).toEqual([]);
+    expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
+    expect(edit.checkpoint.state).toBe("unresolved");
+  }
+});

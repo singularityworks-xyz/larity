@@ -363,3 +363,121 @@ test("only unflagged settled evidence can become a new shared commitment", () =>
   };
   expect(permitsCommitmentRecovery(recovered)).toBe(false);
 });
+
+test("sealed review cannot attach a shared finding to a previously private guardrail", async () => {
+  const row = entry(1, "We will deliver the deployment by Friday.");
+  const input = {
+    ...options,
+    rows: [row],
+    payload: {
+      ...payload,
+      activePolicyGuardrails: [
+        {
+          id: "dates",
+          name: "Delivery terms",
+          clientId: null,
+          severity: "BLOCK",
+          ruleType: "CUSTOM",
+          description: "Firm delivery dates require prior approval.",
+          pattern: null,
+          keywords: [],
+        },
+      ],
+    },
+  };
+  await settleAnalysis({
+    ...input,
+    analyzer: analyzer([{ risks: [{ ...risky, ref: 1 }] }]),
+  });
+  const prior = row.checkpoint.outcome?.findings?.[0];
+  expect(prior?.targetUserId).toBe("ada");
+  if (!prior) {
+    throw new Error("Missing private finding");
+  }
+  for (const outcome of [{ delivered: [prior] }, { findings: [prior] }]) {
+    row.checkpoint = { version: 1, attempt: 1, state: "deferred", outcome };
+    await settleAnalysis({
+      ...input,
+      analyzer: analyzer([
+        { risks: [{ ...risky, kind: "policy_violation", ref: 1 }] },
+      ]),
+    });
+    expect(row.checkpoint.outcome?.findings ?? []).toEqual(
+      outcome.findings ?? []
+    );
+  }
+});
+
+test("a withheld replacement cannot retire the prior claim during sealed review", async () => {
+  const original = entry(1, "We offer Atlas an 18% discount.", "complete");
+  const edit = entry(8, "Correction, offer Atlas a 17% discount.", "deferred");
+  const prior = {
+    id: "old",
+    category: "risky_commitment" as const,
+    targetUserId: "ada",
+    claimIndex: 0,
+  };
+  original.checkpoint.outcome = { delivered: [prior] };
+  edit.checkpoint.outcome = {
+    findings: [
+      {
+        ...prior,
+        id: "alert_h6hzNob-Y1fDaH3nsNZXwxMV",
+        description: "private",
+      },
+    ],
+  };
+  const result = await settleAnalysis({
+    ...options,
+    payload: {
+      ...payload,
+      activePolicyGuardrails: [
+        {
+          id: "dates",
+          name: "Terms",
+          description: "Firm discounts require approval.",
+          ruleType: "CUSTOM",
+          severity: "BLOCK",
+          clientId: null,
+          keywords: [],
+          pattern: null,
+        },
+      ],
+    },
+    rows: [original, edit],
+    analyzer: analyzer([
+      {
+        risks: [{ ...risky, kind: "policy_violation", ref: 2 }],
+        corrects: [{ target: 0, confidence: 1 }],
+      },
+    ]),
+  });
+  expect(result.revisions).toEqual([]);
+  expect(result.unresolved).toBe(1);
+  expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
+});
+
+test("an omitted failed replacement cannot authorize a sealed correction", async () => {
+  const original = entry(1, guarantee, "complete");
+  const edit = entry(8, replacement, "deferred");
+  const route = {
+    id: "old",
+    category: "risky_commitment" as const,
+    targetUserId: "ada",
+    claimIndex: 0,
+  };
+  original.checkpoint.outcome = { delivered: [route] };
+  edit.checkpoint.outcome = {
+    undelivered: [{ ...route, id: "never-confirmed" }],
+  };
+  const result = await settleAnalysis({
+    ...options,
+    rows: [original, edit],
+    analyzer: analyzer([
+      { risks: [], corrects: [{ target: 0, confidence: 1 }] },
+    ]),
+  });
+  expect(result.unresolved).toBe(1);
+  expect(result.revisions).toEqual([]);
+  expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
+});

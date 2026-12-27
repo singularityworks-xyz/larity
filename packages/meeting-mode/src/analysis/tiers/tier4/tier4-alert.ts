@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Alert, AlertCategory } from "../../../alerts/types";
 import { createAlert } from "../../../alerts/types";
 import type { SpeakerIdentity } from "../../../transcript/utterances/types";
+import type { Outcome } from "../../live/checkpoints";
 import { SILENT_COLLABORATOR_THRESHOLDS } from "../../speculative/types";
 import type { Tier4Response } from "../../types";
 
@@ -57,7 +58,27 @@ export function getCategoryThreshold(category: AlertCategory): number {
   );
 }
 
+// Stored IDs include the category. Recompute only with a prior route's
+// category to recognize the same rule and claim after a model retry.
+function changedRuleRoute(
+  prior: Outcome,
+  trigger: string,
+  response: Tier4Response,
+  target: string | undefined
+) {
+  return [prior.delivered, prior.undelivered, prior.findings].some((routes) =>
+    routes?.some(
+      (route) =>
+        route.claimIndex === response.claimIndex &&
+        (route.category !== response.alertType ||
+          route.targetUserId !== target) &&
+        route.id === liveAlertId(trigger, response, route.category)
+    )
+  );
+}
+
 export function buildAlertFromTier4Response(params: {
+  prior?: Outcome;
   response: Tier4Response;
   triggerUtteranceId: string;
   speaker: SpeakerIdentity;
@@ -82,6 +103,14 @@ export function buildAlertFromTier4Response(params: {
     (speaker.type !== "TEAM" ||
       !targetUserId ||
       (response.targetUserId && response.targetUserId !== targetUserId))
+  ) {
+    return null;
+  }
+
+  if (
+    params.prior &&
+    response.guardrail &&
+    changedRuleRoute(params.prior, triggerUtteranceId, response, targetUserId)
   ) {
     return null;
   }
@@ -117,11 +146,15 @@ export function buildAlertFromTier4Response(params: {
   });
 }
 
-function liveAlertId(trigger: string, response: Tier4Response) {
+function liveAlertId(
+  trigger: string,
+  response: Tier4Response,
+  category = response.alertType
+) {
   const key = JSON.stringify([
     trigger,
     response.claimIndex,
-    response.alertType,
+    category,
     response.evidenceId,
   ]);
   return `alert_${createHash("sha256").update(key).digest("base64url").slice(0, 24)}`;

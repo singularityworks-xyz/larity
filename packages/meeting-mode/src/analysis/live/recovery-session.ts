@@ -446,13 +446,22 @@ export class RecoverySession {
     const { signal, revisions, alerts } = this.options;
     const findings =
       this.findings.get(turn.utteranceId) ?? new Map<string, Finding>();
+    // Each route has an independent receipt. Save successful siblings even
+    // when another claim must retry, and never commit a partial replacement.
+    const failures: unknown[] = [];
     for (const response of risks) {
+      const prior = this.checkpointOutcome(turn.utteranceId);
       const alert = buildAlertFromTier4Response({
+        prior,
         response,
         triggerUtteranceId: turn.utteranceId,
         speaker: this.options.currentSpeaker?.(turn) ?? turn.speaker,
         topicId: turn.topicId,
       });
+      if (targets.length && !alert) {
+        failures.push(new Error("Unconfirmed replacement route"));
+        continue;
+      }
       if (
         !alert ||
         revisions.suppressed(alert) ||
@@ -465,20 +474,26 @@ export class RecoverySession {
       if (
         !(
           receipt &&
-          sameDeliveryAudience(revisions.snapshot(turn.utteranceId), receipt) &&
+          sameDeliveryAudience(prior, receipt) &&
           revisions.permitsReplacement(targets, receipt)
         )
       ) {
-        throw new Error("Unverified recovery recipient");
+        failures.push(new Error("Unverified recovery recipient"));
+        continue;
       }
       // An ordinary late finding belongs in review. An active warning may
       // only be replaced after the replacement is actually published.
       if (targets.length || alert.severity === "critical") {
         if (
-          await revisions.publish(alerts, turn.sessionId, {
-            ...alert,
-            recovered: true,
-          })
+          await revisions
+            .publish(alerts, turn.sessionId, {
+              ...alert,
+              recovered: true,
+            })
+            .catch((error: unknown) => {
+              failures.push(error);
+              return false;
+            })
         ) {
           incrementCounter("pipeline.recovered_alerts_total");
         }
@@ -486,6 +501,9 @@ export class RecoverySession {
         findings.set(receipt.id, reviewFinding(alert, receipt));
         this.findings.set(turn.utteranceId, findings);
       }
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, "Incomplete recovery delivery");
     }
     return Array.from(findings.values());
   }

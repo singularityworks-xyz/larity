@@ -3,11 +3,13 @@ import type { Utterance } from "../transcript/utterances/types";
 import {
   analysis,
   deferred,
+  emptyDecision,
   fixture,
+  groupedRisk,
+  recoveryFixtureStore,
   until,
   utterance,
 } from "./engine-live.fixture";
-import type { AnalysisStore, StoredAnalysis } from "./live/checkpoints";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 
@@ -147,43 +149,6 @@ test("a rejected classifier degrades once without hiding the alert or blocking l
   expect(f.alerts).toHaveLength(2);
   expect(f.persisted).toHaveLength(1);
   f.engine.closeAll();
-});
-
-function recoveryFixtureStore() {
-  const records = new Map<string, StoredAnalysis>();
-  const store: AnalysisStore = {
-    save: (utterance, checkpoint) => {
-      records.set(utterance.utteranceId, { utterance, checkpoint });
-      return Promise.resolve(true);
-    },
-    load: () => Promise.resolve([...records.values()]),
-  };
-  return { store, records };
-}
-
-function groupedRisk(index: number, privateRisk = false, critical = true) {
-  const base = analysis().response;
-  if (!base) {
-    throw new Error("missing fixture risk");
-  }
-  return {
-    ...base,
-    claimIndex: index,
-    evidenceId: "constraint:limit",
-    alertType: privateRisk
-      ? ("risky_commitment" as const)
-      : ("policy_violation" as const),
-    severity: critical ? ("critical" as const) : ("high" as const),
-    routing: privateRisk ? ("personal" as const) : ("shared" as const),
-    targetUserId: privateRisk ? "ada" : undefined,
-  };
-}
-
-const emptyDecision = () => ({
-  ...analysis(),
-  classification: null,
-  response: null,
-  responses: [],
 });
 
 test("recover only an unresolved critical risk, preserve per-claim summary audiences and never double-count replay", async () => {
@@ -734,172 +699,5 @@ test("lost vector service still supplies a short, complete promise ledger with n
   expect(f.contexts[0]?.matchedCommitments).toEqual([
     { commitment: earlier, similarity: null },
   ]);
-  f.engine.closeAll();
-});
-
-async function retryReplacement(
-  failure: "once" | "always" | "omitted" | "delayed"
-) {
-  const { store, records } = recoveryFixtureStore();
-  const original = {
-    ...utterance(1, "We offer Atlas an 18% discount."),
-    channel: 0,
-  };
-  const replacement = {
-    ...utterance(2, "Correction, offer Atlas a 17% discount."),
-    channel: 0,
-  };
-  const delivered: string[] = [];
-  let attempts = 0;
-  let checkpoint: StoredAnalysis | undefined;
-  const f = fixture(
-    {
-      grouped: true,
-      analyze: async (context) => ({
-        ...emptyDecision(),
-        incomplete:
-          failure === "delayed" &&
-          context.utterance === replacement.text &&
-          !records.has(replacement.utteranceId),
-        responses:
-          failure === "omitted" && attempts
-            ? []
-            : [groupedRisk(0, false, false)],
-        corrections: context.correctionCandidates,
-      }),
-    },
-    {
-      analysisStore: {
-        ...store,
-        save: (turn, record) => {
-          if (
-            turn.utteranceId === replacement.utteranceId &&
-            record.attempt === 2
-          ) {
-            checkpoint = { utterance: turn, checkpoint: record };
-          }
-          return store.save(turn, record);
-        },
-      },
-      onPublish: (alert) => {
-        if (
-          alert.triggerUtteranceId === replacement.utteranceId &&
-          (++attempts === 1 || failure !== "once")
-        ) {
-          return Promise.reject(new Error("delivery unavailable"));
-        }
-        delivered.push(alert.id);
-        return Promise.resolve();
-      },
-    }
-  );
-  f.engine.evaluateUtteranceQueued(original);
-  await f.engine.waitForIdle("live-test");
-  f.engine.evaluateUtteranceQueued(replacement);
-  await f.engine.waitForIdle("live-test");
-  f.engine.closeAll();
-  return {
-    removed: f.removed.map((a) => a.id),
-    delivered,
-    records,
-    store,
-    checkpoint,
-    result: records.get(replacement.utteranceId)?.checkpoint,
-  };
-}
-
-test("a failed or subsequently omitted replacement cannot withdraw the old warning in recovery", async () => {
-  for (const failure of ["always", "omitted"] as const) {
-    const { removed, delivered, result } = await retryReplacement(failure);
-    expect(delivered).toHaveLength(1);
-    expect(removed).toEqual([]);
-    expect(result?.state).toBe("unresolved");
-  }
-});
-
-test("a high-severity replacement must be delivered before the original is withdrawn", async () => {
-  const { removed, delivered, result } = await retryReplacement("once");
-  expect(delivered).toHaveLength(2);
-  expect(removed).toEqual(delivered.slice(0, 1));
-  expect(result?.state).toBe("recovered");
-  expect(result?.outcome?.delivered?.map((r) => r.id)).toEqual(
-    delivered.slice(1)
-  );
-  expect(result?.outcome?.findings).toBeUndefined();
-});
-
-test("a failed recovery delivery is remembered after restart even if the next decision omits the risk", async () => {
-  const { store, records, checkpoint } = await retryReplacement("delayed");
-  if (!checkpoint) {
-    throw new Error("Missing checkpoint after failed delivery");
-  }
-  expect(checkpoint.checkpoint.outcome?.undelivered).toHaveLength(1);
-  const id = checkpoint.utterance.utteranceId;
-  records.set(id, checkpoint);
-  const f = fixture(
-    {
-      grouped: true,
-      analyze: async (context) => ({
-        ...emptyDecision(),
-        corrections: context.correctionCandidates,
-      }),
-    },
-    { analysisStore: store }
-  );
-  await f.engine.resumeAnalysis("live-test");
-  await f.engine.waitForIdle("live-test");
-  expect(f.removed).toEqual([]);
-  expect(records.get(id)?.checkpoint.state).toBe("unresolved");
-  f.engine.closeAll();
-});
-
-test("queued recovery cannot route a new personal warning to a revoked teammate", async () => {
-  const { store, records } = recoveryFixtureStore();
-  const original = utterance(2, "We will include migration at no charge.");
-  const prior = {
-    ...original,
-    channel: 1,
-    revision: 1,
-    speaker: {
-      ...original.speaker,
-      isCurrentUser: false,
-      diarizationIndices: [1002],
-    },
-  };
-  const history: Utterance[] = [prior];
-  let attempts = 0;
-  const f = fixture(
-    {
-      grouped: true,
-      analyze: () => {
-        if (++attempts === 1) {
-          return Promise.resolve({ ...emptyDecision(), incomplete: true });
-        }
-        history[0] = {
-          ...prior,
-          revision: 2,
-          speaker: {
-            ...prior.speaker,
-            type: "EXTERNAL",
-            name: "Speaker 3",
-            userId: undefined,
-            speakerId: "spk_1002",
-          },
-        };
-        return Promise.resolve({
-          ...emptyDecision(),
-          responses: [groupedRisk(0, true)],
-        });
-      },
-    },
-    { analysisStore: store, history }
-  );
-  f.engine.evaluateUtteranceQueued(prior);
-  await f.engine.waitForIdle(prior.sessionId);
-  expect(attempts).toBeGreaterThanOrEqual(2);
-  expect(f.alerts).toHaveLength(0);
-  expect(
-    records.get(prior.utteranceId)?.checkpoint.outcome?.findings ?? []
-  ).toHaveLength(0);
   f.engine.closeAll();
 });

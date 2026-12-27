@@ -5,7 +5,7 @@ import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
 import { MeetingPipelineEngine } from "./engine";
 import type { PipelineFinalizerAdapter } from "./engine-types";
-import type { AnalysisStore } from "./live/checkpoints";
+import type { AnalysisStore, StoredAnalysis } from "./live/checkpoints";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import type { LiveTier2Enricher } from "./live/tier2-enrichment";
 import { SpeakerStateTracker } from "./speaker-state/tracker";
@@ -237,3 +237,44 @@ export function fixture(
     tier3,
   };
 }
+
+export function recoveryFixtureStore() {
+  const records = new Map<string, StoredAnalysis>();
+  const store: AnalysisStore = {
+    save: (utterance, checkpoint) => {
+      records.set(utterance.utteranceId, { utterance, checkpoint });
+      return Promise.resolve(true);
+    },
+    load: () => Promise.resolve([...records.values()]),
+  };
+  return { store, records };
+}
+
+export function groupedRisk(
+  index: number,
+  privateRisk = false,
+  critical = true
+) {
+  const base = analysis().response;
+  if (!base) {
+    throw new Error("missing fixture risk");
+  }
+  return {
+    ...base,
+    claimIndex: index,
+    evidenceId: "constraint:limit",
+    alertType: privateRisk
+      ? ("risky_commitment" as const)
+      : ("policy_violation" as const),
+    severity: critical ? ("critical" as const) : ("high" as const),
+    routing: privateRisk ? ("personal" as const) : ("shared" as const),
+    targetUserId: privateRisk ? "ada" : undefined,
+  };
+}
+
+export const emptyDecision = () => ({
+  ...analysis(),
+  classification: null,
+  response: null,
+  responses: [],
+});

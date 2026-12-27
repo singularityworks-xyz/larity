@@ -53,6 +53,12 @@ interface Entry {
 export class LiveRevisions {
   readonly claims: ClaimIndex;
   private readonly entries = new Map<string, Map<string, Entry>>();
+  // Preserve historical audience restrictions after a speaker is revoked.
+  // These receipts cannot be used to send or retract a warning.
+  private readonly withheld = new Map<
+    string,
+    Pick<Outcome, "delivered" | "undelivered">
+  >();
   private readonly withdrawn = new Set<string>();
   private readonly corrected = new Map<string, ClaimReference[]>();
   private readonly pendingWithdrawals = new Map<
@@ -76,6 +82,7 @@ export class LiveRevisions {
   close() {
     this.closed = true;
     this.entries.clear();
+    this.withheld.clear();
     this.withdrawn.clear();
     this.corrected.clear();
     this.pendingWithdrawals.clear();
@@ -83,8 +90,9 @@ export class LiveRevisions {
   }
 
   snapshot(id: string): Outcome {
-    const delivered: NonNullable<Outcome["delivered"]> = [];
-    const undelivered: NonNullable<Outcome["undelivered"]> = [];
+    const withheld = this.withheld.get(id);
+    const delivered = withheld?.delivered?.slice() ?? [];
+    const undelivered = withheld?.undelivered?.slice() ?? [];
     for (const entry of this.entries.get(id)?.values() ?? []) {
       const route = deliveryReceipt(entry.alert);
       if (route && !(entry.failed && this.suppressed(entry.alert))) {
@@ -133,11 +141,21 @@ export class LiveRevisions {
     const { utteranceId, speaker } = utterance;
     this.claims.remember(utterance);
     const outcome = checkpoint.outcome;
+    const withheld: Pick<Outcome, "delivered" | "undelivered"> = {};
     for (const route of outcome?.undelivered ?? []) {
-      this.restoreRoute(utteranceId, speaker, route, true);
+      if (!this.restoreRoute(utteranceId, speaker, route, true)) {
+        withheld.undelivered ??= [];
+        withheld.undelivered.push(route);
+      }
     }
     for (const route of outcome?.delivered ?? []) {
-      this.restoreRoute(utteranceId, speaker, route, false);
+      if (!this.restoreRoute(utteranceId, speaker, route, false)) {
+        withheld.delivered ??= [];
+        withheld.delivered.push(route);
+      }
+    }
+    if (withheld.undelivered || withheld.delivered) {
+      this.withheld.set(utteranceId, withheld);
     }
     for (const edit of outcome?.corrections ?? []) {
       const target = this.claims.restoreTarget(
@@ -198,11 +216,12 @@ export class LiveRevisions {
       !deliveryReceipt(alert) ||
       (alert.routing === "shared" && alert.targetUserId)
     ) {
-      return;
+      return false;
     }
     const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
     group.set(alert.id, { alert, sent: Promise.resolve(), failed });
     this.entries.set(utteranceId, group);
+    return true;
   }
 
   noteCorrection(turn: Utterance, target: ClaimReference) {
