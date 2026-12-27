@@ -120,6 +120,11 @@ assert.equal(
   await prisma.meeting.count({ where: { clientId: client.id } }),
   before + 5
 );
+const { verifyMembership } = await import("./alerts/membership");
+await verifyMembership(
+  started.find((r) => r.status === "fulfilled").value,
+  host
+);
 const { redis } = await import("@larity/db/redis");
 redis.disconnect();
 await policy(100);
