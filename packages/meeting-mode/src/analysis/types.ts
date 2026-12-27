@@ -178,6 +178,7 @@ export interface Tier4Context {
   tier2Classification: Tier2Classification;
   topicId: string | undefined;
   topicSummary: string;
+  triggerTimestamp?: number;
   triggerUtteranceId: string;
   utterance: string;
 }
@@ -267,6 +268,7 @@ export const tier4ResponseSchema = z
 export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
   // Assigned locally after validation. Provider responses cannot set these fields.
   claimIndex?: number;
+  clarityTopicId?: string;
   guardrail?: AlertGuardrail;
   evidenceId?: string;
 };

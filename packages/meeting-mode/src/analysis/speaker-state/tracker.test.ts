@@ -160,3 +160,16 @@ test("a sustained slowdown and shorter answers can still prompt a check-in for a
   expect(check(106, 2)).toEqual([]);
   expect(check(165, 2)).toEqual(["client_disengagement"]);
 });
+
+test("a delivered follow-up prevents a second clarity warning when the topic changes", () => {
+  const tracker = new SpeakerStateTracker();
+  const topics = [topic("one", true), topic("two", false)];
+  const check = (topicId: string) => {
+    const u = { ...makeUtterance("s", topicId), topicId };
+    tracker.ingest("s", u, makeClassification());
+    return tracker.checkAlerts("s", u, topics, [], false);
+  };
+  check("one");
+  tracker.recordClarity("s", "one");
+  expect(check("two")).toEqual([]);
+});

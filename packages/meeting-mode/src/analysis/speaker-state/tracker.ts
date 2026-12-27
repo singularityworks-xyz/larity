@@ -138,6 +138,10 @@ export class SpeakerStateTracker {
     }
   }
 
+  recordClarity(sessionId: string, topicId: string) {
+    this.firedAlerts.add(`${sessionId}:missing_clarity:${topicId}`);
+  }
+
   private collectClarityAlert(
     sessionId: string,
     topics: TopicState[],
@@ -177,7 +181,7 @@ export class SpeakerStateTracker {
       const dedupeKey = `${sessionId}:missing_clarity:${prevTopic.topicId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
         alerts.push(clarityAlert);
-        this.firedAlerts.add(dedupeKey);
+        this.recordClarity(sessionId, prevTopic.topicId);
       }
     }
   }

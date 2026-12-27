@@ -302,6 +302,7 @@ export function assembleTier4Context(input: Tier4AssemblyInput): Tier4Context {
 
   return {
     omittedGuardrails: activeRules?.omitted,
+    triggerTimestamp: input.utterance.timestamp,
     triggerUtteranceId: input.utterance.utteranceId,
     sessionId: input.utterance.sessionId,
     utterance: input.utterance.text,

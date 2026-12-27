@@ -614,3 +614,69 @@ test("unverified system audio alone cannot establish a client request for extra 
   ctx.speaker.confidence = 1;
   expect(buildDecisionAlert(ctx, choice)?.routing).toBe("shared");
 });
+
+test("a follow-up needs model confirmation of the exact deferred action and grounded handoff", async () => {
+  const ctx = context();
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("Missing history");
+  }
+  prior.text = "We need to improve the invoice controls.";
+  prior.topicId = "billing";
+  ctx.utterance = "Over to you.";
+  let prompt = "";
+  const review = async (ref: number, claim = 0) => {
+    const analyzer = new LiveDecisionAnalyzer({
+      grouped: true,
+      provider: "meta",
+      invoke: (input) => {
+        prompt = input;
+        return Promise.resolve({
+          text: JSON.stringify({
+            risks:
+              ref < 0
+                ? []
+                : [
+                    {
+                      kind: "missing_clarity",
+                      ref,
+                      claim,
+                      severity: "medium",
+                      confidence: 0.97,
+                    },
+                  ],
+          }),
+          promptTokens: 12,
+          completionTokens: 10,
+        });
+      },
+    });
+    const result = await analyzer.analyze(
+      ctx,
+      { speaker: ctx.speaker, utterance: ctx.utterance, recentSameSpeaker: [] },
+      new AbortController().signal
+    );
+    return result.responses;
+  };
+  expect(await review(-1)).toEqual([]);
+  expect(JSON.parse(prompt).followUp).toEqual({ claim: 0, ref: 1 });
+  expect(await review(0)).toEqual([]);
+  expect(await review(1, 1)).toEqual([]);
+  expect((await review(1))?.[0]).toMatchObject({
+    alertType: "missing_clarity",
+    evidenceId: "utterance:s:0",
+    clarityTopicId: "billing",
+    routing: "shared",
+    severity: "medium",
+  });
+  ctx.utterance = "We should talk about the renewal separately.";
+  expect((await review(0))?.[0]).toMatchObject({
+    alertType: "missing_clarity",
+    evidenceId: "current",
+    routing: "shared",
+    claimIndex: 0,
+  });
+  ctx.utterance = "We'll review the renewal today.";
+  expect(await review(0)).toEqual([]);
+  expect(JSON.parse(prompt).followUp).toBeUndefined();
+});

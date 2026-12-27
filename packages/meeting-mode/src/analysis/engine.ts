@@ -1240,7 +1240,7 @@ export class MeetingPipelineEngine {
       response,
       triggerUtteranceId: utterance.utteranceId,
       speaker: utterance.speaker,
-      topicId: utterance.topicId,
+      topicId: response.clarityTopicId ?? utterance.topicId,
     });
     if (!alert) {
       return delivery;
@@ -1255,6 +1255,12 @@ export class MeetingPipelineEngine {
         recordHistogram(
           "pipeline.utterance_to_alert_ms",
           Date.now() - queuedAtMs
+        );
+      }
+      if (response.alertType === "missing_clarity" && alert.topicId) {
+        this.speakerStateTracker.recordClarity(
+          utterance.sessionId,
+          alert.topicId
         );
       }
       return { ...delivery, surfaced: true, alertId: alert.id };
