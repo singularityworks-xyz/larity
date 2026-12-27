@@ -389,7 +389,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       correct: async (turn, analysis, candidates) => {
         const changed = await this.delivery.retractCorrection({
           revisions,
-          utterance: turn,
+          currentTurn: () => this.currentSpeaker(turn),
           analysis,
           candidates,
           signal,
@@ -687,7 +687,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       );
       const changed = await this.delivery.retractCorrection({
         revisions,
-        utterance: current,
+        currentTurn: () => this.currentSpeaker(utterance),
         prior: recentUtterances.at(-1),
         analysis,
         candidates,

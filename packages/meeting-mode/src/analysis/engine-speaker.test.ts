@@ -30,8 +30,7 @@ test("an external role alone still allows one spoken directory suggestion withou
   f.engine.closeAll();
 });
 
-test("a revoked teammate cannot receive a pending personal alert or own its commitment", async () => {
-  const original = utterance(1);
+function speakerChange(original = utterance(1)) {
   const stale = {
     ...original,
     revision: 1,
@@ -54,6 +53,11 @@ test("a revoked teammate cannot receive a pending personal alert or own its comm
       isCurrentUser: false,
     },
   };
+  return { stale, revised };
+}
+
+test("a revoked teammate cannot receive a pending personal alert or own its commitment", async () => {
+  const { stale, revised } = speakerChange();
   const history = [stale];
   const f = fixture(
     {
@@ -71,3 +75,54 @@ test("a revoked teammate cannot receive a pending personal alert or own its comm
   expect(f.persisted[0]).toMatchObject({ speaker: revised.speaker });
   f.engine.closeAll();
 });
+
+for (const when of ["inference", "delivery"]) {
+  test(`a voice detached during ${when} cannot retract a teammate's warning`, async () => {
+    const { stale: prior } = speakerChange(
+      utterance(1, "Give Atlas an 18% discount.")
+    );
+    const { stale: correction, revised } = speakerChange(
+      utterance(2, "Correction: give Atlas an 8% discount.")
+    );
+    const history = [prior];
+    const { response } = analysis();
+    if (!response) {
+      throw new Error("Missing fixture warning");
+    }
+    const risks = [{ ...response, claimIndex: 0 }];
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: (context) => {
+          const corrections = context.correctionCandidates;
+          const detach = when === "inference" && corrections?.length;
+          if (detach) {
+            history.push(revised);
+          }
+          return Promise.resolve({
+            ...analysis(),
+            response: null,
+            responses: detach ? [] : risks,
+            corrections,
+          });
+        },
+      },
+      {
+        history,
+        onPublish: (alert) => {
+          if (alert.triggerUtteranceId === correction.utteranceId) {
+            history.push(revised);
+          }
+          return Promise.resolve();
+        },
+      }
+    );
+    await f.engine.evaluateUtterance(prior);
+    await f.engine.evaluateUtterance(correction);
+    expect(f.contexts.at(-1)?.correctionCandidates).toHaveLength(1);
+    expect(f.alerts).toHaveLength(when === "inference" ? 1 : 2);
+    expect(history.at(-1)).toBe(revised);
+    expect(f.removed).toEqual([]);
+    f.engine.closeAll();
+  });
+}

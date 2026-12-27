@@ -55,7 +55,10 @@ export class LiveRevisions {
   private readonly entries = new Map<string, Map<string, Entry>>();
   private readonly withdrawn = new Set<string>();
   private readonly corrected = new Map<string, ClaimReference[]>();
-  private readonly pendingWithdrawals = new Map<string, Finding[]>();
+  private readonly pendingWithdrawals = new Map<
+    string,
+    Pick<Outcome, "findings" | "withdrawalRoutes">
+  >();
   private closed = false;
 
   superseded(id: string) {
@@ -87,13 +90,14 @@ export class LiveRevisions {
     const corrections = this.corrected
       .get(id)
       ?.map(({ utteranceId, claimIndex }) => ({ utteranceId, claimIndex }));
+    const pending = this.pendingWithdrawals.get(id);
     return {
-      withdrawalRoutes: this.withdrawalRoutes(id),
+      withdrawalRoutes: pending?.withdrawalRoutes ?? this.withdrawalRoutes(id),
       delivered: delivered.length ? delivered : undefined,
       undelivered: undelivered.length ? undelivered : undefined,
       corrections,
-      withdrawalPending: this.pendingWithdrawals.has(id) || undefined,
-      findings: this.pendingWithdrawals.get(id),
+      withdrawalPending: pending ? true : undefined,
+      findings: pending?.findings,
     };
   }
 
@@ -143,7 +147,10 @@ export class LiveRevisions {
     }
     if (outcome?.withdrawalPending) {
       this.restoreWithdrawals(utterance, outcome);
-      this.withdrawalFailed(utteranceId, outcome.findings);
+      this.pendingWithdrawals.set(utteranceId, {
+        findings: outcome.findings,
+        withdrawalRoutes: outcome.withdrawalRoutes,
+      });
     }
   }
 
@@ -210,14 +217,15 @@ export class LiveRevisions {
   }
 
   withdrawalFailed(id: string, findings: Finding[] = []) {
-    this.pendingWithdrawals.set(id, findings);
+    this.pendingWithdrawals.set(id, { findings });
   }
   needsWithdrawal(id: string) {
     return this.pendingWithdrawals.has(id);
   }
 
   async retryWithdrawals(turn: Utterance, pub: Tier4AlertsPublisher) {
-    if (!this.needsWithdrawal(turn.utteranceId)) {
+    const pending = this.pendingWithdrawals.get(turn.utteranceId);
+    if (!pending) {
       return;
     }
     const refs = this.corrected.get(turn.utteranceId);
@@ -234,12 +242,22 @@ export class LiveRevisions {
       );
       attempted += sent.length;
     }
-    if (!attempted) {
-      throw new Error("No verified withdrawal route");
+    // A verified sibling cannot settle a receipt whose speaker was revoked.
+    // Keep the original routes across reservations and interrupted retries.
+    const missing = pending.withdrawalRoutes?.some((route) => {
+      const entry = this.entries.get(route.utteranceId)?.get(route.id);
+      return (
+        !entry?.withdrawal ||
+        entry.alert.claimIndex !== route.claimIndex ||
+        entry.alert.category !== route.category ||
+        entry.alert.targetUserId !== route.targetUserId
+      );
+    });
+    if (!attempted || missing) {
+      throw new Error("Unverified withdrawal route");
     }
-    const findings = this.pendingWithdrawals.get(turn.utteranceId);
     this.pendingWithdrawals.delete(turn.utteranceId);
-    return findings;
+    return pending.findings;
   }
 
   permitsReplacement(targets: ClaimReference[], receipt: Receipt) {

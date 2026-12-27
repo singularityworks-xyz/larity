@@ -36,11 +36,11 @@ interface SpeakerDelivery {
 interface Correction {
   analysis: LiveAnalysis;
   candidates: ClaimReference[];
+  currentTurn: () => Utterance;
   deliveries?: LiveDelivery[];
   prior?: Utterance;
   revisions: LiveRevisions;
   signal: AbortSignal;
-  utterance: Utterance;
 }
 
 export class AlertDelivery {
@@ -54,7 +54,7 @@ export class AlertDelivery {
 
   async retractCorrection({
     revisions,
-    utterance,
+    currentTurn,
     prior,
     analysis,
     candidates,
@@ -72,20 +72,30 @@ export class AlertDelivery {
       return changed;
     }
     const failure = (error: unknown) => {
-      revisions.withdrawalFailed(utterance.utteranceId);
+      revisions.withdrawalFailed(currentTurn().utteranceId);
       incrementCounter("pipeline.live_retract_failed_total");
       log.warn({ err: error }, "Live retraction failed");
     };
     if (
       prior &&
       analysis.correctedUtteranceId === prior.utteranceId &&
-      replaces(utterance, prior)
+      replaces(currentTurn(), prior)
     ) {
       await revisions.retract(pub, prior).catch(failure);
       changed.add(prior.utteranceId);
     }
     for (const target of analysis.corrections ?? []) {
-      if (!candidates.includes(target)) {
+      // A host may have reassigned the correcting voice during inference
+      // or delivery. Require the same owner check as a restored correction.
+      const utterance = currentTurn();
+      if (
+        !candidates.includes(target) ||
+        revisions.claims.restoreTarget(
+          target.utteranceId,
+          target.claimIndex,
+          utterance
+        )?.text !== target.text
+      ) {
         continue;
       }
       await revisions.correct(pub, utterance.sessionId, target).catch(failure);

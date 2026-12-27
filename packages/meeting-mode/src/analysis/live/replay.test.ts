@@ -249,3 +249,38 @@ test("a missing route on one claim does not discard an independent verified sibl
   expect(projection(first).incomplete).toBe(true);
   expect(projection(first).findings).toHaveLength(1);
 });
+
+test("one valid target cannot settle a withdrawal that also lost its second speaker assignment", async () => {
+  const first = turn(1, {
+    state: "complete",
+    outcome: { delivered: [receipt] },
+  });
+  const lost = { ...receipt, id: "lost" };
+  const second = turn(2, { state: "complete", outcome: { delivered: [lost] } });
+  second.utterance.speaker = { ...second.utterance.speaker, confidence: 0 };
+  second.utterance.text = "Offer Atlas free support.";
+  const routes = [
+    { ...receipt, utteranceId: first.utterance.utteranceId },
+    { ...lost, utteranceId: second.utterance.utteranceId },
+  ];
+  const correction = turn(8, {
+    reason: "withdrawal",
+    outcome: {
+      withdrawalPending: true,
+      corrections: routes.map(({ utteranceId, claimIndex }) => ({
+        utteranceId,
+        claimIndex,
+      })),
+      withdrawalRoutes: routes,
+    },
+  });
+  correction.utterance.text =
+    "Correction: give Atlas an 8% discount and withdraw free support.";
+  const f = await resume([first, second, correction], async () => empty);
+  expect(f.removed.map((a) => a.id)).toEqual([receipt.id]);
+  expect(f.contexts).toHaveLength(0);
+  expect(correction.checkpoint.outcome?.withdrawalRoutes).toEqual(routes);
+  expect(correction.checkpoint.state).toBe("unresolved");
+  expect(correction.checkpoint.outcome?.withdrawalPending).toBe(true);
+  expect(projection(correction).incomplete).toBe(true);
+});
