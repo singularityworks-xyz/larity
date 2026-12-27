@@ -957,6 +957,7 @@ export class MeetingPipelineEngine {
   private suggestSpeaker({ sessionId, channel, speaker, text }: Utterance) {
     if (
       !this.onSpeakerIdentityGuessed ||
+      speaker.nameDisputed ||
       channel !== 1 ||
       speaker.type !== "EXTERNAL" ||
       speaker.userId ||

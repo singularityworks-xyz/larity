@@ -1,5 +1,6 @@
 const syntheticPeriod = /([,;:])\.$/u;
 
+import { introduction } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
 import type { Utterance } from "./types";
 
@@ -44,6 +45,12 @@ export class UtteranceMerger {
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
     if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
+      return false;
+    }
+    if (
+      prev.speaker.nameDisputed !== next.speaker.nameDisputed ||
+      (next.channel === 1 && introduction(next.text)?.asserted)
+    ) {
       return false;
     }
     if (

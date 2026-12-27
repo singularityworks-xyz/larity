@@ -21,7 +21,7 @@ const demonstrative = /^this is\s+/iu;
 const speaking = /^([^.!?,:;]{1,75}?)\s+speaking(?=$|[.,!])/iu;
 const ending = /[.,!;:]|\s+(?:from|with|here|calling|and)\b/iu;
 const correction =
-  /\b(?:sorry|correction|i meant|actually|rather|i am|i['’]m|my name is|not)\b/iu;
+  /\b(?:sorry|correction|i meant|actually|rather|(?:i am|i['’]m)(?!\s+(?:here|calling|joining|from|with|on|working|looking|responsible)\b)|my name is|not)\b/iu;
 const token = /^\p{L}[\p{L}\p{M}'’-]{0,35}$/u;
 const capitalized = /^\p{Lu}[\p{Ll}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u;
 const nonName =
@@ -71,7 +71,30 @@ export function introduction(text: string) {
     parts.every((word) => capitalized.test(word))
       ? parts.join(" ")
       : undefined;
-  return { name: parts.join(" "), hint };
+  const asserted = !!(
+    identified &&
+    (lead?.toLowerCase().startsWith("my name") ||
+      parts.every((word) => capitalized.test(word)))
+  );
+  return { name: parts.join(" "), hint, asserted };
+}
+
+// Contradictory speech can suspend an existing name. Only a matching
+// full introduction can restore it. Neither outcome selects a new contact.
+export function spokenNameEvidence(text: string, confirmed: string) {
+  const intro = introduction(text);
+  if (!intro?.asserted) {
+    return;
+  }
+  const spoken = normalized(intro.name);
+  const expected = normalized(confirmed);
+  if (spoken === expected) {
+    return spoken.includes(" ") ? "same" : undefined;
+  }
+  if (!spoken.includes(" ") && expected.split(space, 1)[0] === spoken) {
+    return;
+  }
+  return "different";
 }
 
 export function directoryMatch<T extends { name: string }>(

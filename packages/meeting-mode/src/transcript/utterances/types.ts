@@ -12,6 +12,7 @@ export interface SpeakerIdentity {
   isHost?: boolean;
 
   name: string;
+  nameDisputed?: boolean;
   speakerId: string;
 
   type: SpeakerType;

@@ -1622,6 +1622,12 @@ test("only the current remote voice can suggest its own unique roster match, eve
   await f.engine.evaluateUtterance(remote(1, "Over to you, Grace."));
   await f.engine.evaluateUtterance(utterance(2, "Hi. I'm Grace."));
   expect(f.suggestions).toEqual([]);
+  const contested = remote(27, "My name is Grace. I work with the client.");
+  await f.engine.evaluateUtterance({
+    ...contested,
+    speaker: { ...contested.speaker, nameDisputed: true },
+  });
+  expect(f.suggestions).toEqual([]);
   await f.engine.evaluateUtterance(remote(3, "Hi. I'm Grace."));
   await f.engine.evaluateUtterance(remote(4, "Hello, my name is Grace."));
   expect(f.suggestions).toEqual([["live-test", "1002", "client-1", "Grace"]]);

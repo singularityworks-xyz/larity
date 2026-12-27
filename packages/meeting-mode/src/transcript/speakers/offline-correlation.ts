@@ -1,3 +1,4 @@
+import { spokenNameEvidence } from "@larity/contracts/speakers";
 import { createMeetingModeLogger } from "../../logger";
 import { isEcho } from "../echo";
 import type { Utterance } from "../utterances/types";
@@ -389,6 +390,9 @@ function alignedContact(
       !current?.clientMemberId ||
       speaker.type !== "EXTERNAL" ||
       speaker.userId ||
+      speaker.nameDisputed ||
+      spokenNameEvidence(turn.text, current.speaker.name) === "different" ||
+      spokenNameEvidence(segment.text, current.speaker.name) === "different" ||
       speaker.diarizationIndices.length !== 1 ||
       speaker.speakerId !== current.speaker.speakerId ||
       (match && current.clientMemberId !== match.clientMemberId)

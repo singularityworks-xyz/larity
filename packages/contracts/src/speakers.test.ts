@@ -4,6 +4,7 @@ import {
   introduction,
   remoteIndex,
   speakerLabel,
+  spokenNameEvidence,
 } from "./speakers";
 
 const roster = [
@@ -80,4 +81,44 @@ test("remote speaker label and persisted index stay distinct", () => {
   ]) {
     expect(remoteIndex(input)).toBeNull();
   }
+});
+
+test("distinguishes a competing introduction from a mention, greeting or ambiguous restatement", () => {
+  const name = "Avery Shah";
+  expect(
+    spokenNameEvidence("Hello. This is Alex. Thanks for inviting me.", name)
+  ).toBe("different");
+  expect(spokenNameEvidence("My name is avery lane.", name)).toBe("different");
+  expect(spokenNameEvidence("Good morning. I'm Avery Shah.", name)).toBe(
+    "same"
+  );
+  expect(
+    spokenNameEvidence("My name is María D'Angelo.", "María D’Angelo")
+  ).toBe("same");
+  expect(spokenNameEvidence("Hello. This is Avery.", name)).toBeUndefined();
+  for (const phrase of [
+    "Is that Alex?",
+    "Alex, over to you.",
+    "The example says my name is Alex Lane.",
+    "I am excited to join.",
+    "Hi, I'm sorry for the noise.",
+    "I'm Avery's assistant.",
+    "Hello. This is the new system.",
+  ]) {
+    expect(spokenNameEvidence(phrase, name)).toBeUndefined();
+  }
+});
+test("a second sentence about a role does not invalidate an introduction", () => {
+  expect(
+    directoryMatch("Hello, I'm Avery Lane. I'm here for the call.", roster)?.id
+  ).toBe("a");
+  expect(
+    directoryMatch(
+      "My name is Avery Lane. I am calling from the office.",
+      roster
+    )?.id
+  ).toBe("a");
+  expect(
+    directoryMatch("I'm Avery Lane. I'm Avery Shah.", roster)
+  ).toBeUndefined();
 });

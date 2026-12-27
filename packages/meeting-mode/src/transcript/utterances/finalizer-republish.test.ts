@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SttResult } from "@larity/stt";
+import { SpeakerIdentifier } from "../speakers/identifier";
+import { readSpeakerMappings } from "../speakers/mappings";
 import type { UtterancePublishOptions } from "./finalizer";
 import { UtteranceFinalizer } from "./finalizer";
 
@@ -196,3 +198,65 @@ test("failed canonical writes fail session close", async () => {
     "write failed"
   );
 });
+
+for (const timing of ["before", "after"] as const) {
+  test(`confirmation ${timing} a competing introduction cannot name another voice on the same index`, async () => {
+    const session = "test-session";
+    const finalizer = new UtteranceFinalizer(
+      {
+        hset: () => Promise.resolve(0),
+        publish: () => Promise.resolve(1),
+      },
+      { dependencies: finalizerDependencies, mergerGroupingMs: 400 }
+    );
+    const identifier = new SpeakerIdentifier(session);
+    finalizer.registerSpeakerIdentifier(session, identifier);
+    const mappings = readSpeakerMappings({ "1000": "a" }, [
+      { id: "a", name: "Avery Shah" },
+    ]);
+    const mapping = mappings.get(1000);
+    if (!mapping) {
+      throw new Error("Fixture mapping missing");
+    }
+    const latest = new Map<string, [string, string, number]>();
+    finalizer.onUtterancePublished((turn) => {
+      latest.set(turn.utteranceId, [
+        turn.text,
+        turn.speaker.name,
+        turn.speaker.confidence,
+      ]);
+      return Promise.resolve();
+    });
+    const origin = Date.now() - 9000;
+    const say = (start: number, transcript: string) =>
+      finalizer.process({
+        ...makeFinal(1000, transcript),
+        start,
+        speechTimestamp: origin + start * 1000,
+      });
+    if (timing === "before") {
+      identifier.hydrate(mappings);
+    }
+    await say(0, "My name is Avery Shah.");
+    await say(1.05, "Hello. This is Alex.");
+    await say(3, "I am calling about the renewal.");
+    if (timing === "after") {
+      identifier.hydrate(mappings);
+      await finalizer.processRetroactiveIdentification(
+        session,
+        1000,
+        mapping.speaker
+      );
+    }
+    await say(5, "Thank you for attending.");
+    await say(7, "My name is Avery Shah.");
+    await finalizer.closeSession(session);
+    expect([...latest.values()]).toEqual([
+      ["My name is Avery Shah.", "Avery Shah", 1],
+      ["Hello. This is Alex.", "Unknown speaker", 0],
+      ["I am calling about the renewal.", "Unknown speaker", 0],
+      ["Thank you for attending.", "Unknown speaker", 0],
+      ["My name is Avery Shah.", "Avery Shah", 1],
+    ]);
+  });
+}

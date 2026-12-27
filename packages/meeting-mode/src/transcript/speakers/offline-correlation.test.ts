@@ -30,14 +30,18 @@ function turn(
     confidenceScore: 1,
   };
 }
-function correlate(liveUtterances: Utterance[], mappings = speakerMappings) {
+function correlate(
+  liveUtterances: Utterance[],
+  mappings = speakerMappings,
+  text = "Thanks for the report."
+) {
   return processOfflineCorrelation({
     batchSegments: [
       {
         id: "batch",
         timestamp: 10,
         duration: 2,
-        text: "Thanks for the report.",
+        text,
         speaker: "Speaker 0",
         channel: 1,
       },
@@ -86,4 +90,24 @@ test("a deleted contact cannot be restored through stale live text or VAD data",
   const result = correlate([previous], {});
   expect(result?.speaker).not.toBe("Ada Grey");
   expect(result?.clientMemberId).toBeUndefined();
+});
+
+test("conflicting self introductions cannot transfer an earlier contact into saved speech", () => {
+  const conflicting = "Hi, my name is Alex Chen.";
+  const live = turn(1000);
+  const disputed = {
+    ...live,
+    speaker: { ...live.speaker, nameDisputed: true },
+  };
+  for (const seg of [
+    correlate([{ ...live, text: conflicting }]),
+    correlate([live], speakerMappings, conflicting),
+    correlate([disputed]),
+  ]) {
+    expect(seg?.clientMemberId).toBeUndefined();
+    expect(seg?.speaker).not.toBe("Ada Grey");
+  }
+  expect(
+    correlate([{ ...live, text: "Alex Chen, over to you." }])?.clientMemberId
+  ).toBe("a");
 });

@@ -1,3 +1,8 @@
+import {
+  remoteIndex,
+  speakerLabel,
+  spokenNameEvidence,
+} from "@larity/contracts/speakers";
 import type { SttResult } from "@larity/stt";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
@@ -54,6 +59,7 @@ export type UtterancePublishedHandler = (
 ) => Promise<void>;
 
 export class UtteranceFinalizer {
+  private readonly disputedVoices = new Map<string, Set<string>>();
   private readonly adaptive: boolean;
   private readonly prefetchEmbedding: boolean;
   private readonly previews = new Map<
@@ -165,18 +171,59 @@ export class UtteranceFinalizer {
     return this.correctSpeaker(sessionId, speakerId, newSpeaker, "role_change");
   }
 
+  private forSpeech(
+    sessionId: string,
+    speaker: Utterance["speaker"],
+    text: string,
+    suspended = this.disputedVoices.get(sessionId)?.has(speaker.speakerId) ??
+      false
+  ): Utterance["speaker"] {
+    const index = remoteIndex(speaker.speakerId);
+    if (
+      index === null ||
+      speaker.type !== "EXTERNAL" ||
+      speaker.userId ||
+      !speaker.confidence ||
+      speaker.name === speakerLabel(index)
+    ) {
+      return speaker;
+    }
+    const evidence = spokenNameEvidence(text, speaker.name);
+    if (evidence === "different" || (suspended && evidence !== "same")) {
+      const disputed = this.disputedVoices.get(sessionId) ?? new Set<string>();
+      disputed.add(speaker.speakerId);
+      this.disputedVoices.set(sessionId, disputed);
+      return {
+        ...createUnidentifiedSpeaker(index),
+        name: "Unknown speaker",
+        nameDisputed: true,
+      };
+    }
+    this.disputedVoices.get(sessionId)?.delete(speaker.speakerId);
+    return speaker;
+  }
+
   private correctSpeaker(
     sessionId: string,
     speakerId: string,
-    speaker: Utterance["speaker"],
+    requested: Utterance["speaker"],
     republish: NonNullable<UtterancePublishOptions["republish"]>
   ) {
     return this.enqueue(sessionId, async () => {
+      let suspended = false;
       for (const turn of this.ringBuffers
         .get(sessionId)
         ?.getBySpeakerId(speakerId) ?? []) {
         const old = turn.speaker;
+        const speaker = this.forSpeech(
+          sessionId,
+          requested,
+          turn.text,
+          suspended || !!old.nameDisputed
+        );
+        suspended = !!speaker.nameDisputed;
         if (
+          old.nameDisputed === speaker.nameDisputed &&
           old.type === speaker.type &&
           old.userId === speaker.userId &&
           old.name === speaker.name &&
@@ -255,10 +302,14 @@ export class UtteranceFinalizer {
 
     const finalizeStart = PERF.now();
 
-    const speaker = this.resolveSpeaker(
+    const speaker = this.forSpeech(
       sessionId,
-      result.diarizationIndex,
-      result.speechTimestamp
+      this.resolveSpeaker(
+        sessionId,
+        result.diarizationIndex,
+        result.speechTimestamp
+      ),
+      normalizedText
     );
 
     const echo = this.ringBuffers
@@ -555,6 +606,7 @@ export class UtteranceFinalizer {
     this.enrichment.delete(sessionId);
     await this.topicManager.closeSession(sessionId);
     this.speakerIdentifiers.delete(sessionId);
+    this.disputedVoices.delete(sessionId);
     const failure = this.writeFailures.get(sessionId);
     this.writeFailures.delete(sessionId);
     if (failure) {
