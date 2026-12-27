@@ -1,7 +1,9 @@
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { frameBytes } from "@larity/contracts/audio";
+import { encodeAudio, frameBytes } from "@larity/contracts/audio";
+
+import type { RealtimeSocket } from "../transport/types";
 
 const scenario = process.argv[2];
 const scope = { meetingId: "meeting", orgId: "org" };
@@ -64,7 +66,9 @@ mock.module("@larity/db/meeting-runtime", () => ({
       started.resolve();
       await release.promise;
     }
-    return scenario === "lease loss" ? undefined : "DRAINING";
+    return scenario === "lease loss" || scenario === "lease loss during end"
+      ? undefined
+      : "DRAINING";
   },
   sealMeeting: () => {
     sealed++;
@@ -81,14 +85,20 @@ mock.module("@larity/infra/s3", () => ({
       uploads++;
       if (
         (scenario === "one failed channel" ||
-          scenario === "failed shutdown upload") &&
+          scenario === "failed shutdown upload" ||
+          scenario === "lease loss during end" ||
+          scenario === "failed audio end" ||
+          scenario === "failed incomplete end" ||
+          scenario === "leave during failed end") &&
         uploads === 1
       ) {
         throw new Error("first upload failed");
       }
       started.resolve();
       await release.promise;
-      assert.equal(destroyed, 0);
+      if (scenario !== "lease loss during end") {
+        assert.equal(destroyed, 0);
+      }
     },
     destroy: () => {
       destroyed++;
@@ -97,9 +107,14 @@ mock.module("@larity/infra/s3", () => ({
   getS3Config: () => ({ bucket: "test" }),
   PutObjectCommand: class {},
 }));
+mock.module("../events/redis/publisher", () => ({
+  publishParticipantRoleChange: async () => undefined,
+  publishVadSignal: async () => undefined,
+}));
 mock.module("@larity/stt", () => ({
   sessionManager: {
     hasSession: () => stt,
+    sendAudio: () => undefined,
     createSession: () => {
       stt = true;
       return true;
@@ -149,7 +164,127 @@ const {
   transcriptLease,
 } = await import("./registry");
 
+async function sendAudioEnd(complete = true) {
+  const { addConnection } = await import("../sessions/session");
+  const { onMessage } = await import("../transport/on-message");
+  assert(await admitHost(id, scope));
+  const closed: (number | undefined)[] = [];
+  const recorded: number[] = [];
+  const ws: RealtimeSocket = {
+    data: {
+      userId: "host",
+      sessionId: id,
+      role: "host",
+      orgId: scope.orgId,
+      connectedAt: 1,
+      lastFrameTs: 1,
+      name: "",
+    },
+    close: (code) => closed.push(code),
+    send(raw) {
+      const ack = JSON.parse(String(raw));
+      assert.equal(ack.type, "audio_recorded");
+      recorded[ack.channel] = ack.nextSequence;
+    },
+  };
+  addConnection(id, ws);
+  const frame = (channel: 0 | 1, sequence: number) =>
+    onMessage(
+      ws,
+      encodeAudio(channel, sequence, Date.now(), new Uint8Array(frameBytes))
+    );
+  frame(0, 0);
+  frame(1, 0);
+  onMessage(ws, { type: "audio_end", nextSequence: [1, 1], complete });
+  await started.promise;
+  await nextTurn();
+  return {
+    closed,
+    recorded,
+    frame,
+    end: (nextSequence: number[]) =>
+      onMessage(ws, { type: "audio_end", nextSequence, complete: true }),
+  };
+}
+
 switch (scenario) {
+  case "failed audio end":
+  case "failed incomplete end":
+  case "leave during failed end": {
+    const { closed, recorded } = await sendAudioEnd(
+      scenario !== "failed incomplete end"
+    );
+    assert.equal(uploads, 2);
+    assert.equal(destroyed, 0);
+    assert.equal(getRecording(id), undefined);
+    assert.deepEqual(closed, []);
+    const leaving =
+      scenario === "leave during failed end"
+        ? assert.rejects(closeRecording(id), /first upload failed/)
+        : undefined;
+    release.resolve();
+    await leaving;
+    await nextTurn();
+    assert.equal(stored, 1);
+    assert.equal(recorded[0], undefined);
+    assert.equal(recorded[1], 1);
+    assert.deepEqual(closed, [1013]);
+    assert.equal(destroyed, 1);
+    assert.equal(sealed, 0);
+    break;
+  }
+  case "invalid second audio end": {
+    const { closed, recorded, end } = await sendAudioEnd();
+    end([0, 0]);
+    assert.equal(destroyed, 0);
+    const leaving = assert.rejects(
+      closeRecording(id),
+      /Invalid recording tail/
+    );
+    release.resolve();
+    await leaving;
+    assert.deepEqual(recorded, [1, 1]);
+    assert.deepEqual(closed, [1013]);
+    assert.equal(destroyed, 1);
+    assert.equal(sealed, 0);
+    break;
+  }
+  case "lease loss during end": {
+    const { closed, recorded } = await sendAudioEnd();
+    assert.equal(destroyed, 0);
+    tick();
+    await nextTurn();
+    assert.equal(destroyed, 1);
+    assert.deepEqual(closed, [1013]);
+    release.resolve();
+    await nextTurn();
+    assert.equal(stored, 1);
+    assert.deepEqual(recorded, []);
+    assert.equal(sealed, 0);
+    break;
+  }
+  case "successful audio end":
+  case "late audio during end": {
+    const { closed, recorded, frame } = await sendAudioEnd();
+    const late = scenario === "late audio during end";
+    if (late) {
+      frame(0, 1);
+    }
+    const leaving = late ? closeRecording(id) : undefined;
+    assert.equal(destroyed, 0);
+    release.resolve();
+    await nextTurn();
+    if (!late) {
+      assert(getRecording(id));
+      assert.equal(sealed, 0);
+    }
+    await (leaving ?? closeRecording(id));
+    assert.deepEqual(recorded, [late ? 2 : 1, 1]);
+    assert.deepEqual(closed, []);
+    assert.equal(destroyed, 1);
+    assert.equal(sealed, 1);
+    break;
+  }
   case "parallel scopes": {
     const results = await Promise.all([
       admitHost(id, scope),

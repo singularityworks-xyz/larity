@@ -85,6 +85,18 @@ export function lost(id: string, item: Active, error: unknown) {
   }
 }
 
+// Fence new frames on a storage failure, but preserve the other channel's
+// last durable write. A concurrent leave joins this failure instead of sealing.
+export function recordingFailed(id: string, item: Active, error: unknown) {
+  if (active.get(id) !== item || !item.ready || item.closing) {
+    return;
+  }
+  item.closing = item.recording.flush().then(() => {
+    throw error;
+  });
+  item.closing.catch((err) => lost(id, item, err));
+}
+
 export function transcriptLease(id: string) {
   const item = active.get(id);
   if (!item || performance.now() >= item.deadline) {
@@ -157,9 +169,8 @@ async function openOwner(id: string, lease: Lease, start: number) {
       },
       (error) => {
         const current = active.get(id);
-        // A close or shutdown flush owns its errors and waits for both channels.
-        if (current?.lease === lease && current.ready && !current.closing) {
-          lost(id, current, error);
+        if (current?.lease === lease) {
+          recordingFailed(id, current, error);
         }
       }
     );

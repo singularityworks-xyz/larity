@@ -1,6 +1,6 @@
 import { sessionManager } from "@larity/stt";
 import { recordHistogram } from "@larity/stt/metrics";
-import { getRecording, lost } from "../audio/registry";
+import { getRecording, recordingFailed } from "../audio/registry";
 import { acceptsInput } from "../events/redis/participant-access";
 import {
   publishParticipantRoleChange,
@@ -63,7 +63,9 @@ function finishAudio(
   }
   try {
     if (complete === false) {
-      item.recording.flush().catch((err) => lost(sessionId, item, err));
+      item.recording
+        .flush()
+        .catch((err) => recordingFailed(sessionId, item, err));
       return;
     }
     if (!item.timeline.finish(nextSequence)) {
@@ -71,7 +73,7 @@ function finishAudio(
     }
     item.recording.finish(item.timeline.cursors);
   } catch (error) {
-    lost(sessionId, item, error);
+    recordingFailed(sessionId, item, error);
   }
 }
 
@@ -252,7 +254,7 @@ function handleSequencedAudio(
     try {
       recorder.recording.append(packet.channel, packet.sequence, packet.pcm);
     } catch (err) {
-      lost(sessionId, recorder, err);
+      recordingFailed(sessionId, recorder, err);
       return;
     }
     const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
