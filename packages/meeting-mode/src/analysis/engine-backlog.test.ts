@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
-import { MeetingPipelineEngine } from "./engine";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 import { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 
@@ -74,8 +74,7 @@ describe("Tier 4 backlog shed (P2.8)", () => {
 
   test("oldest utterance skips Tier 4 when three wait behind it", async () => {
     const tier4Invoke = mock(() => Promise.resolve(NON_SURFACING_TIER4));
-    const engine = new MeetingPipelineEngine({
-      offlineLegacyMode: true,
+    const engine = new OfflinePipelineEngine({
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],
@@ -132,8 +131,7 @@ describe("Tier 4 backlog shed (P2.8)", () => {
 
   test("no backlog means no skips", async () => {
     const tier4Invoke = mock(() => Promise.resolve(NON_SURFACING_TIER4));
-    const engine = new MeetingPipelineEngine({
-      offlineLegacyMode: true,
+    const engine = new OfflinePipelineEngine({
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],

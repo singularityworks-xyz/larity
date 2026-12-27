@@ -34,6 +34,19 @@ describe("single-call live pipeline", () => {
 
   beforeEach(resetMetrics);
 
+  test("retired configuration cannot divert a live meeting to speculative processing", async () => {
+    const analyze = mock(async () => analysis());
+    const f = fixture(
+      { analyze },
+      { retiredOptions: { offlineLegacyMode: true } }
+    );
+    const result = await f.engine.evaluateUtterance(utterance(0));
+    expect(result.mode).toBe("live");
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(f.tier2Invoke).not.toHaveBeenCalled();
+    expect(f.tier4Invoke).not.toHaveBeenCalled();
+  });
+
   test("retrieves org evidence before one analysis and preserves extraction fields", async () => {
     const f = fixture({
       analyze: (context, input) => {

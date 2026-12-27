@@ -93,8 +93,7 @@ export interface CommitmentManagerAdapter {
   ): Array<{ commitment: { id: string }; similarity: number }>;
 }
 
-export interface PipelineEngineDependencies {
-  analysisStore?: (sessionId: string) => AnalysisStore;
+export interface PipelineDependencies {
   commitmentManager: CommitmentManagerAdapter;
   constraintManager: ConstraintManagerAdapter;
   costManager?: CostManager;
@@ -111,13 +110,6 @@ export interface PipelineEngineDependencies {
     sessionId: string
   ) => Promise<Array<{ id: string; name: string }>>;
   getTopics?: (sessionId: string) => TopicState[];
-  liveAnalyzer?: LiveAnalyzer;
-  liveConcurrency?: number;
-  liveCostPolicy?: "legacy" | "meter";
-  liveTier2Enricher?: LiveTier2Enricher;
-  /** Offline comparison only; production always uses the live analyzer. */
-  offlineLegacyMode?: true;
-  onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
     sessionId: string,
@@ -125,16 +117,28 @@ export interface PipelineEngineDependencies {
     memberId: string,
     name: string
   ) => void;
-  predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;
-  recoveryDelayMs?: number;
   speakerStateTracker?: SpeakerStateTracker;
-  speculativeProcessor?: SpeculativeProcessor;
   tier1?: Tier1StructuralDetector;
   tier2?: Tier2Classifier;
   tier3?: Tier3SearchEngine;
-  tier4?: Tier4DeepReasoner;
   tier4Alerts?: Tier4AlertsPublisher;
+}
+
+export interface PipelineEngineDependencies extends PipelineDependencies {
+  analysisStore?: (sessionId: string) => AnalysisStore;
+  liveAnalyzer?: LiveAnalyzer;
+  liveConcurrency?: number;
+  liveCostPolicy?: "legacy" | "meter";
+  liveTier2Enricher?: LiveTier2Enricher;
+  onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
+  recoveryDelayMs?: number;
+}
+
+export interface OfflinePipelineDependencies extends PipelineDependencies {
+  predictivePreloader?: PredictivePreloader;
+  speculativeProcessor?: SpeculativeProcessor;
+  tier4?: Tier4DeepReasoner;
 }
 
 export interface LiveDelivery {

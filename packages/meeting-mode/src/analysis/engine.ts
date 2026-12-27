@@ -1,33 +1,15 @@
-import { directoryMatch, remoteIndex } from "@larity/contracts/speakers";
-import type { PreloadedContextPayload } from "../constraint/types";
-import { CostManager } from "../cost/manager";
-import {
-  EMBER_ENABLED,
-  LIVE_CLASSIFIER_MODEL,
-  LIVE_PIPELINE_CONCURRENCY,
-} from "../env";
+import { EMBER_ENABLED, LIVE_PIPELINE_CONCURRENCY } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
 import type {
-  CommitmentManagerAdapter,
-  ConstraintManagerAdapter,
   PipelineEngineDependencies,
   PipelineEvaluationResult,
-  PipelineFinalizerAdapter,
 } from "./engine-types";
-import {
-  applyBacklogShed,
-  applyCostGates,
-  applySpeakerAwareGate,
-  isHighSignal,
-  shouldRunLiveAnalysis,
-  tier4PassesStructuralOverride,
-} from "./evaluation-gates";
-import { evaluateLegacyReasoning } from "./legacy-reasoning";
+import { shouldRunLiveAnalysis } from "./evaluation-gates";
 import type { ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
-import { AlertDelivery, recordSpeakerAlertLatency } from "./live/delivery";
+import { recordSpeakerAlertLatency } from "./live/delivery";
 import { LiveEnrichment } from "./live/enrichment";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
@@ -38,26 +20,11 @@ import { reviewDecision } from "./live/review-decision";
 import { LiveRevisions } from "./live/revisions";
 import { recordDecisionCost } from "./live/usage";
 import { incrementCounter, recordHistogram } from "./metrics";
-import { PreFilter, type PreFilterDecision } from "./pre-filter";
-import { SpeakerStateTracker } from "./speaker-state/tracker";
-import { PredictivePreloader } from "./speculative/predictive-preloader";
-import { SpeculativeProcessor } from "./speculative/processor";
+import { PipelineRuntime } from "./pipeline-runtime";
+import type { PreFilterDecision } from "./pre-filter";
 import type { PartialUtterance } from "./speculative/types";
-import { getSpeakerProcessingPriority } from "./speculative/types";
-import {
-  Tier1StructuralDetector,
-  textMatchesTier1PricingPath,
-} from "./tiers/tier1/tier1";
-import { Tier2Classifier } from "./tiers/tier2/tier2";
-import { Tier3SearchEngine } from "./tiers/tier3/tier3";
-import type { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 import { assembleTier4Context } from "./tiers/tier4/tier4-context";
-import type {
-  Tier1Result,
-  Tier2Classification,
-  Tier2Input,
-  Tier3Result,
-} from "./types";
+import type { Tier2Classification, Tier2Input } from "./types";
 
 export type {
   PipelineEngineDependencies,
@@ -68,46 +35,8 @@ export type {
 
 const log = createMeetingModeLogger("pipeline-engine");
 
-const PERF = {
-  now: () => performance.now(),
-};
-
-interface SessionPipelineState {
-  contextPayload: PreloadedContextPayload | null;
-  hydrated: boolean;
-  knownClientMembers: Array<{ id: string; name: string }>;
-  lastClassified?: Utterance;
-  suggestedVoices: Set<number>;
-}
-
-export class MeetingPipelineEngine {
-  private readonly preFilter: PreFilter;
-  private readonly tier1: Tier1StructuralDetector;
-  private readonly tier2: Tier2Classifier;
-  private readonly tier3: Tier3SearchEngine;
-  private readonly sessions = new Map<string, SessionPipelineState>();
-
-  private readonly finalizer: PipelineFinalizerAdapter;
-  private readonly constraintManager: ConstraintManagerAdapter;
-  private readonly commitmentManager: CommitmentManagerAdapter;
-  private readonly getContextPayload: PipelineEngineDependencies["getContextPayload"];
-  private readonly getCurrentTopicLabel: NonNullable<
-    PipelineEngineDependencies["getCurrentTopicLabel"]
-  >;
-  private readonly tier4?: Tier4DeepReasoner;
-  private readonly delivery: AlertDelivery;
-  private readonly costManager: CostManager;
-  private readonly speakerStateTracker: SpeakerStateTracker;
-  private readonly getKnownClientMembers: NonNullable<
-    PipelineEngineDependencies["getKnownClientMembers"]
-  >;
-  private readonly onSpeakerIdentityGuessed?: PipelineEngineDependencies["onSpeakerIdentityGuessed"];
-  private readonly speculativeProcessor: SpeculativeProcessor;
-  private readonly predictivePreloader: PredictivePreloader;
-  private readonly onPipelineSessionClosed?: (sessionId: string) => void;
-  private readonly evaluationChains = new Map<string, Promise<unknown>>();
-  private readonly evaluationDepth = new Map<string, number>();
-  private readonly liveAnalyzer?: LiveAnalyzer;
+export class MeetingPipelineEngine extends PipelineRuntime {
+  private readonly liveAnalyzer: LiveAnalyzer;
   private readonly enrichment: LiveEnrichment;
   private readonly liveScheduler: LiveEvaluationScheduler;
   private readonly meterOnly: boolean;
@@ -116,33 +45,18 @@ export class MeetingPipelineEngine {
   private readonly recoveries = new Map<string, RecoverySession>();
   private readonly revisions = new Map<string, LiveRevisions>();
   private readonly liveCommitOrder = new LiveCommitOrder();
-  private readonly sessionControllers = new Map<string, AbortController>();
-  private readonly hydrationTasks = new Map<string, Promise<void>>();
 
   constructor(deps: PipelineEngineDependencies) {
-    this.preFilter = deps.preFilter ?? new PreFilter();
-    this.tier1 = deps.tier1 ?? new Tier1StructuralDetector();
-    this.tier2 = deps.tier2 ?? new Tier2Classifier();
-    this.tier3 = deps.tier3 ?? new Tier3SearchEngine();
-    this.liveAnalyzer = deps.offlineLegacyMode
-      ? undefined
-      : (deps.liveAnalyzer ?? new LiveDecisionAnalyzer());
+    super(deps);
+    this.liveAnalyzer = deps.liveAnalyzer ?? new LiveDecisionAnalyzer();
     this.analysisStore = deps.analysisStore;
     this.meterOnly =
-      deps.liveCostPolicy === "meter" && !!this.liveAnalyzer?.grouped;
+      deps.liveCostPolicy === "meter" && !!this.liveAnalyzer.grouped;
     this.recoveryDelayMs = deps.recoveryDelayMs;
     this.liveScheduler = new LiveEvaluationScheduler(
       deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
-      deps.analysisStore && this.liveAnalyzer?.grouped ? 2 : 16
+      deps.analysisStore && this.liveAnalyzer.grouped ? 2 : 16
     );
-    this.finalizer = deps.finalizer;
-    this.constraintManager = deps.constraintManager;
-    this.commitmentManager = deps.commitmentManager;
-    this.getContextPayload = deps.getContextPayload;
-    this.getCurrentTopicLabel =
-      deps.getCurrentTopicLabel ?? (async () => undefined);
-    this.tier4 = deps.tier4;
-    this.costManager = deps.costManager ?? new CostManager();
     this.enrichment = new LiveEnrichment({
       concurrency: deps.liveConcurrency ?? LIVE_PIPELINE_CONCURRENCY,
       costs: this.costManager,
@@ -150,35 +64,6 @@ export class MeetingPipelineEngine {
       enricher: deps.liveTier2Enricher,
       onDegraded: deps.onLiveTier2Degraded,
     });
-    this.speakerStateTracker =
-      deps.speakerStateTracker ?? new SpeakerStateTracker();
-    this.delivery = new AlertDelivery({
-      publisher: deps.tier4Alerts,
-      tracker: this.speakerStateTracker,
-      getTopics: deps.getTopics,
-      getAgendaItems:
-        deps.getAgendaItems ??
-        ((id) =>
-          this.sessions.get(id)?.contextPayload?.calendarAgendaItems ?? []),
-    });
-    this.getKnownClientMembers = deps.getKnownClientMembers ?? (async () => []);
-    this.onSpeakerIdentityGuessed = deps.onSpeakerIdentityGuessed;
-    this.speculativeProcessor =
-      deps.speculativeProcessor ??
-      new SpeculativeProcessor({
-        tier1: this.tier1,
-        tier2: this.tier2,
-        costManager: this.costManager,
-        getKnownClientMembers: (sid) =>
-          this.sessions.get(sid)?.knownClientMembers ?? [],
-        getRecentSameSpeakerText: (sid, spkId, limit) =>
-          this.finalizer.getRecentSameSpeakerText(sid, spkId, undefined, limit),
-        getCurrentTopicLabel: (sid, topicId) =>
-          this.getCurrentTopicLabel(sid, topicId),
-      });
-    this.predictivePreloader =
-      deps.predictivePreloader ?? new PredictivePreloader();
-    this.onPipelineSessionClosed = deps.onPipelineSessionClosed;
   }
 
   private liveAdmission(turn: Utterance, correction: boolean, at: number) {
@@ -200,351 +85,81 @@ export class MeetingPipelineEngine {
     ) => Promise<void>
   ): void {
     const sessionId = utterance.sessionId;
-    if (this.liveAnalyzer) {
-      const enqueuePerf = PERF.now();
-      const queuedAtMs = Date.now();
-      const recovery = this.recoveryFor(sessionId);
-      const ticket = recovery?.accept(utterance);
-      const early = recovery ? this.runPreFilter(utterance) : undefined;
-      if (early?.dropped) {
-        const result: PipelineEvaluationResult = {
-          mode: "live",
-          dropped: true,
-          dropReason: early.reason,
-          runTier4: false,
-          tier4Outcome: { invoked: false },
-          latencies: {
-            preFilterMs: early.preFilterMs,
-            pipelineBudgetMs: PERF.now() - enqueuePerf,
-          },
-        };
-        ticket?.finish(result);
-        afterEvaluate?.(utterance, result).catch((error) =>
-          log.warn({ err: error }, "Filtered result publication failed")
-        );
-        return;
-      }
-      if (early) {
-        this.revisions.get(sessionId)?.claims.remember(utterance);
-      }
-      const onDeferred = (reason: string) => {
-        incrementCounter(`pipeline.live_queue_${reason}_total`);
-        ticket?.finish(undefined, reason);
-      };
-      const admission = ticket
-        ? this.liveAdmission(utterance, ticket.priority, enqueuePerf)
-        : undefined;
-      const accepted = this.liveScheduler.enqueue(
-        sessionId,
-        async (release) => {
-          recordHistogram("pipeline.queue_wait_ms", PERF.now() - enqueuePerf);
-          try {
-            const result = await this.evaluateLiveUtterance(
-              utterance,
-              queuedAtMs,
-              this.liveAnalyzer?.grouped
-                ? (decision) => {
-                    ticket?.finish(decision);
-                    release();
-                  }
-                : undefined,
-              early,
-              !!admission?.priority
-            );
-            ticket?.finish(result);
-            await afterEvaluate?.(utterance, result);
-          } catch (error) {
-            ticket?.finish(undefined, "evaluation");
-            log.warn(
-              { err: error, utteranceId: utterance.utteranceId },
-              "Live evaluation failed"
-            );
-          }
-        },
-        admission ? { ...admission, onDeferred } : undefined
-      );
-      if (!accepted) {
-        onDeferred("overflow");
-      }
-      return;
-    }
-    const enqueuePerf = PERF.now();
+    const enqueuePerf = performance.now();
     const queuedAtMs = Date.now();
-    this.evaluationDepth.set(
-      sessionId,
-      (this.evaluationDepth.get(sessionId) ?? 0) + 1
-    );
-    const previous = this.evaluationChains.get(sessionId) ?? Promise.resolve();
-    const evaluated = previous.then(() => {
-      recordHistogram("pipeline.queue_wait_ms", PERF.now() - enqueuePerf);
-      const remaining = (this.evaluationDepth.get(sessionId) ?? 1) - 1;
-      this.evaluationDepth.set(sessionId, remaining);
-      return this.evaluateUtterance(utterance, {
-        queuedAtMs,
-        backlogDepth: remaining,
-      });
-    });
-    const next = afterEvaluate
-      ? evaluated.then((result) => afterEvaluate(utterance, result))
-      : evaluated;
-
-    const recovered = next.catch((error) => {
-      log.warn(
-        { err: error, utteranceId: utterance.utteranceId, sessionId },
-        "Queued pipeline evaluation failed"
-      );
-    });
-
-    this.evaluationChains.set(sessionId, recovered);
-  }
-
-  private runPreFilter(
-    utterance: Utterance
-  ): PreFilterDecision & { preFilterMs: number } {
-    const preFilterStart = PERF.now();
-    const decision = this.preFilter.evaluate(utterance);
-    const preFilterMs = PERF.now() - preFilterStart;
-
-    return {
-      ...decision,
-      preFilterMs,
-    };
-  }
-
-  async evaluateUtterance(
-    utterance: Utterance,
-    options: { backlogDepth?: number; queuedAtMs?: number } = {}
-  ): Promise<PipelineEvaluationResult> {
-    if (this.liveAnalyzer) {
-      return this.evaluateLiveUtterance(utterance, options.queuedAtMs);
-    }
-    const start = PERF.now();
-    const queuedAtMs = options.queuedAtMs;
-    const backlogDepth = options.backlogDepth ?? 0;
-    await this.ensureSessionHydrated(utterance.sessionId);
-    this.suggestSpeaker(utterance);
-    await this.ensureUtteranceEmbedding(utterance);
-
-    const payload =
-      this.sessions.get(utterance.sessionId)?.contextPayload ?? null;
-
-    const speakerPriority = getSpeakerProcessingPriority(utterance.speaker);
-
-    const preFilterResult = this.runPreFilter(utterance);
-
-    if (preFilterResult.dropped) {
-      return {
+    const recovery = this.recoveryFor(sessionId);
+    const ticket = recovery?.accept(utterance);
+    const early = recovery ? this.runPreFilter(utterance) : undefined;
+    if (early?.dropped) {
+      const result: PipelineEvaluationResult = {
+        mode: "live",
         dropped: true,
-        dropReason: preFilterResult.reason,
+        dropReason: early.reason,
         runTier4: false,
         tier4Outcome: { invoked: false },
-        speakerPriority,
         latencies: {
-          preFilterMs: preFilterResult.preFilterMs,
-          pipelineBudgetMs: PERF.now() - start,
+          preFilterMs: early.preFilterMs,
+          pipelineBudgetMs: performance.now() - enqueuePerf,
         },
       };
-    }
-
-    const speculativeMatch = this.speculativeProcessor.matchSpeculation(
-      utterance.sessionId,
-      utterance.text,
-      utterance.speaker.speakerId
-    );
-    const speculativeHit = speculativeMatch.matched;
-    const speculativeMismatchRatio = speculativeMatch.mismatchRatio;
-
-    if (speculativeHit) {
-      incrementCounter("pipeline.speculative_hits_total");
-      log.info(
-        {
-          sessionId: utterance.sessionId,
-          utteranceId: utterance.utteranceId,
-          mismatchRatio: speculativeMismatchRatio,
-        },
-        "Speculative cache hit — using pre-computed Tier 2 classification"
+      ticket?.finish(result);
+      afterEvaluate?.(utterance, result).catch((error) =>
+        log.warn({ err: error }, "Filtered result publication failed")
       );
-    } else {
-      incrementCounter("pipeline.speculative_misses_total");
+      return;
     }
-
-    const tier1Start = PERF.now();
-    const tier1Task = Promise.resolve(this.tier1.detect(utterance));
-
-    const tier2Start = PERF.now();
-    const tier2Task =
-      speculativeHit && speculativeMatch.result
-        ? Promise.resolve({
-            classification: speculativeMatch.result.classification,
-            isFallback: false,
-            shouldStopForDeepReasoning: false,
-            tier2CacheHit: false,
-            speculativeHit: true,
-          })
-        : this.runTier2(utterance).then((r) => {
-            recordHistogram("pipeline.tier2_ms", PERF.now() - tier2Start);
-            return {
-              ...r,
-              speculativeHit: false,
-            };
-          });
-
-    const recentEmbeddings = this.finalizer.getRecentEmbeddings(
-      utterance.sessionId,
-      10
-    );
-    const _tier3Start = PERF.now();
-    const tier3Task = Promise.resolve(
-      this.tier3.evaluate(
-        utterance,
-        payload,
-        this.commitmentManager,
-        recentEmbeddings
-      )
-    ).then((result) => {
-      recordHistogram("pipeline.tier3_ms", PERF.now() - _tier3Start);
-      return result;
-    });
-
-    const constraintTask = this.constraintManager
-      .processUtterance(utterance)
-      .catch((error) => {
-        log.warn(
-          { err: error, utteranceId: utterance.utteranceId },
-          "Constraint processing failed in pipeline"
-        );
-        return;
-      });
-
-    const [tier1, tier2, tier3, _constraintOutcome] = await Promise.all([
-      tier1Task,
-      tier2Task,
-      tier3Task,
-      constraintTask,
-    ]);
-    if (speculativeHit && speculativeMatch.result) {
-      await this.applyTier2SideEffects(
-        utterance,
-        speculativeMatch.result.classification
-      );
+    if (early) {
+      this.revisions.get(sessionId)?.claims.remember(utterance);
     }
-
-    const tier2Ms = PERF.now() - tier2Start;
-    const tier1Ms = PERF.now() - tier1Start;
-
-    this.speakerStateTracker.ingest(
-      utterance.sessionId,
-      utterance,
-      tier2.classification
-    );
-
-    const speakerAlertsPublished =
-      await this.delivery.publishSpeakerAlerts(utterance);
-    if (speakerAlertsPublished > 0 && queuedAtMs !== undefined) {
-      recordHistogram(
-        "pipeline.utterance_to_alert_ms",
-        Date.now() - queuedAtMs
-      );
-    }
-
-    const _gateStart = PERF.now();
-    const highSignal = isHighSignal(tier1, tier2.classification);
-
-    // Respect Tier 2 "low-value / filler" gate for the whole Tier 4 call: Tier 3
-    // ledger/memory hits can otherwise force Tier 4 on every greeting when embeddings
-    // loosely match hydrated commitments — wasteful and breaks the tiered design.
-    // Structural Tier 1 hits (API keys, passwords, pricing, blocklist) override the
-    // stop — they always need Tier 4 reasoning regardless of Tier 2 classification.
-    // A Tier 2 *fallback* (provider unreachable) stops deep reasoning too, but a
-    // Tier 3 contradiction re-opens it: unknown input plus a ledger/memory hit
-    // is worth one deep look, while unknown input alone is not.
-    const tier2Stop =
-      tier2.shouldStopForDeepReasoning &&
-      !(tier2.isFallback === true && tier3.forceTier4);
-    let runTier4 =
-      tier4PassesStructuralOverride(tier1, tier2Stop) &&
-      (highSignal || tier3.forceTier4);
-
-    runTier4 = applySpeakerAwareGate(
-      runTier4,
-      speakerPriority,
-      tier1,
-      tier2.classification
-    );
-
-    const sessionCost = await this.costManager.getSessionCost(
-      utterance.sessionId
-    );
-
-    const { runTier4: gatedTier4, suppressReason: _tier4SuppressReason } =
-      applyCostGates(
-        this.costManager,
-        runTier4,
-        utterance.sessionId,
-        sessionCost,
-        tier1,
-        tier2.classification
-      );
-    runTier4 = gatedTier4;
-    runTier4 = applyBacklogShed(runTier4, backlogDepth, utterance);
-
-    const { tier4Response, tier4Outcome, tier4Ms } =
-      await evaluateLegacyReasoning({
-        utterance,
-        runTier4,
-        tier4: this.tier4,
-        tier4Alerts: this.delivery.publisher,
-        costManager: this.costManager,
-        assembleContext: () =>
-          this.makeLegacyContext(
-            utterance,
-            tier1,
-            tier2.classification,
-            tier3,
-            payload
-          ),
-      });
-
-    if (tier4Outcome.invoked && tier4Ms !== undefined) {
-      recordHistogram("pipeline.tier4_ms", tier4Ms);
-    }
-    if (
-      tier4Outcome.surfaced &&
-      queuedAtMs !== undefined &&
-      speakerAlertsPublished === 0
-    ) {
-      recordHistogram(
-        "pipeline.utterance_to_alert_ms",
-        Date.now() - queuedAtMs
-      );
-    }
-
-    const gateMs = PERF.now() - _gateStart;
-    const totalMs = PERF.now() - start;
-
-    return {
-      dropped: false,
-      tier1,
-      tier2: tier2.classification,
-      tier2StopDeepReasoning: tier2.shouldStopForDeepReasoning,
-      tier3,
-      tier4Response,
-      tier4Outcome,
-      runTier4,
-      tier2CacheHit: tier2.tier2CacheHit,
-      speculativeHit,
-      speculativeMismatchRatio,
-      speakerPriority,
-      sessionCost,
-      latencies: {
-        preFilterMs: preFilterResult.preFilterMs,
-        tier1Ms,
-        tier2Ms,
-        gateMs,
-        tier4Ms,
-        pipelineBudgetMs: totalMs,
-      },
+    const onDeferred = (reason: string) => {
+      incrementCounter(`pipeline.live_queue_${reason}_total`);
+      ticket?.finish(undefined, reason);
     };
+    const admission = ticket
+      ? this.liveAdmission(utterance, ticket.priority, enqueuePerf)
+      : undefined;
+    const accepted = this.liveScheduler.enqueue(
+      sessionId,
+      async (release) => {
+        recordHistogram(
+          "pipeline.queue_wait_ms",
+          performance.now() - enqueuePerf
+        );
+        try {
+          const result = await this.evaluateLiveUtterance(
+            utterance,
+            queuedAtMs,
+            this.liveAnalyzer.grouped
+              ? (decision) => {
+                  ticket?.finish(decision);
+                  release();
+                }
+              : undefined,
+            early,
+            !!admission?.priority
+          );
+          ticket?.finish(result);
+          await afterEvaluate?.(utterance, result);
+        } catch (error) {
+          ticket?.finish(undefined, "evaluation");
+          log.warn(
+            { err: error, utteranceId: utterance.utteranceId },
+            "Live evaluation failed"
+          );
+        }
+      },
+      admission ? { ...admission, onDeferred } : undefined
+    );
+    if (!accepted) {
+      onDeferred("overflow");
+    }
+  }
+
+  evaluateUtterance(
+    utterance: Utterance,
+    options: { queuedAtMs?: number } = {}
+  ): Promise<PipelineEvaluationResult> {
+    return this.evaluateLiveUtterance(utterance, options.queuedAtMs);
   }
 
   async drain(sessionId: string) {
@@ -581,17 +196,7 @@ export class MeetingPipelineEngine {
   async waitForIdle(sessionId: string): Promise<void> {
     await this.liveScheduler.waitForIdle(sessionId);
     await this.enrichment.scheduler.waitForIdle(sessionId);
-    await this.evaluationChains.get(sessionId);
     await this.recoveries.get(sessionId)?.idle();
-  }
-
-  private getSessionController(sessionId: string): AbortController {
-    let controller = this.sessionControllers.get(sessionId);
-    if (!controller) {
-      controller = new AbortController();
-      this.sessionControllers.set(sessionId, controller);
-    }
-    return controller;
   }
 
   private captureHistory(utterance: Utterance) {
@@ -599,10 +204,10 @@ export class MeetingPipelineEngine {
     const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
     this.revisions.set(sessionId, revisions);
     const candidates =
-      this.liveAnalyzer?.grouped === false
+      this.liveAnalyzer.grouped === false
         ? []
         : revisions.claims.candidates(utterance);
-    if (this.liveAnalyzer?.grouped !== false) {
+    if (this.liveAnalyzer.grouped !== false) {
       revisions.claims.remember(utterance);
     }
     // Capture history before inference; a slow request must not see later speech.
@@ -638,7 +243,7 @@ export class MeetingPipelineEngine {
   // have arrived. Rejoin only an exact version, after the live decision.
   private withLateEnrichment(turn: Utterance): Utterance {
     if (
-      !this.liveAnalyzer?.grouped ||
+      !this.liveAnalyzer.grouped ||
       (turn.topicId && turn.embedding?.length)
     ) {
       return turn;
@@ -701,7 +306,7 @@ export class MeetingPipelineEngine {
     }
     const analyzer = this.liveAnalyzer;
     const alerts = this.delivery.publisher;
-    if (!(this.analysisStore && analyzer?.grouped && alerts)) {
+    if (!(this.analysisStore && analyzer.grouped && alerts)) {
       return;
     }
     const revisions = this.revisions.get(sessionId) ?? new LiveRevisions();
@@ -809,10 +414,10 @@ export class MeetingPipelineEngine {
     recentUtterances: Utterance[]
   ) {
     const { sessionId } = utterance;
-    const retrievalStart = PERF.now();
+    const retrievalStart = performance.now();
     const hydrated = this.ensureSessionHydrated(sessionId);
     const proof =
-      this.liveAnalyzer?.grouped &&
+      this.liveAnalyzer.grouped &&
       utterance.embeddingPromise &&
       !utterance.embedding?.length
         ? this.noAdditionalEvidence(
@@ -853,7 +458,7 @@ export class MeetingPipelineEngine {
           ),
       this.costManager.getSessionCost(sessionId),
     ]);
-    const retrievalMs = PERF.now() - retrievalStart;
+    const retrievalMs = performance.now() - retrievalStart;
     recordHistogram("pipeline.retrieval_ms", retrievalMs);
     if (signal.aborted) {
       return;
@@ -887,7 +492,7 @@ export class MeetingPipelineEngine {
         this.sessions.get(sessionId)?.knownClientMembers ?? [],
     };
     const context = assembleTier4Context({
-      grouped: this.liveAnalyzer?.grouped,
+      grouped: this.liveAnalyzer.grouped,
       utterance,
       topicSummary: topicLabel ?? "",
       tier1,
@@ -940,49 +545,6 @@ export class MeetingPipelineEngine {
     };
   }
 
-  private suggestSpeaker({ sessionId, channel, speaker, text }: Utterance) {
-    if (
-      !this.onSpeakerIdentityGuessed ||
-      speaker.nameDisputed ||
-      channel !== 1 ||
-      speaker.type !== "EXTERNAL" ||
-      speaker.userId ||
-      speaker.isCurrentUser ||
-      speaker.confidence > 0
-    ) {
-      return;
-    }
-    const session = this.sessions.get(sessionId);
-    const index = remoteIndex(speaker.speakerId);
-    if (
-      !session ||
-      index === null ||
-      speaker.diarizationIndices.length !== 1 ||
-      speaker.diarizationIndices[0] !== index ||
-      session.suggestedVoices.has(index)
-    ) {
-      return;
-    }
-    const match = directoryMatch(text, session.knownClientMembers);
-    if (!match) {
-      return;
-    }
-    try {
-      this.onSpeakerIdentityGuessed(
-        sessionId,
-        String(index),
-        match.id,
-        match.name
-      );
-      session.suggestedVoices.add(index);
-    } catch (error) {
-      log.warn(
-        { err: error, sessionId },
-        "Could not publish speaker suggestion"
-      );
-    }
-  }
-
   private async evaluateLiveUtterance(
     utterance: Utterance,
     queuedAtMs?: number,
@@ -990,7 +552,7 @@ export class MeetingPipelineEngine {
     filtered?: PreFilterDecision & { preFilterMs: number },
     urgent = false
   ): Promise<PipelineEvaluationResult> {
-    const start = PERF.now();
+    const start = performance.now();
     const { sessionId } = utterance;
     const signal = this.getSessionController(sessionId).signal;
     // Run before any I/O so duplicate handling follows arrival order.
@@ -1003,7 +565,7 @@ export class MeetingPipelineEngine {
       tier4Outcome: { invoked: false },
       latencies: {
         preFilterMs: preFilter.preFilterMs,
-        pipelineBudgetMs: PERF.now() - start,
+        pipelineBudgetMs: performance.now() - start,
       },
     });
     if (preFilter.dropped) {
@@ -1035,22 +597,21 @@ export class MeetingPipelineEngine {
         context,
       } = prepared;
       this.suggestSpeaker(utterance);
-      const analysisStart = PERF.now();
-      const decision =
-        runAnalysis && this.liveAnalyzer
-          ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
-          : {
-              classification: null,
-              response: null,
-              promptTokens: 0,
-              completionTokens: 0,
-            };
+      const analysisStart = performance.now();
+      const decision = runAnalysis
+        ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
+        : {
+            classification: null,
+            response: null,
+            promptTokens: 0,
+            completionTokens: 0,
+          };
       const enrichment =
-        runAnalysis && this.liveAnalyzer?.requiresClassification
+        runAnalysis && this.liveAnalyzer.requiresClassification
           ? this.enrichment.start(input, sessionId, signal)
           : undefined;
       const analysis: LiveAnalysis = await decision;
-      const analysisMs = PERF.now() - analysisStart;
+      const analysisMs = performance.now() - analysisStart;
       if (runAnalysis) {
         recordHistogram("pipeline.analysis_ms", analysisMs);
         recordDecisionCost(this.costManager, sessionId, analysis);
@@ -1129,7 +690,7 @@ export class MeetingPipelineEngine {
           retrievalMs,
           analysisMs,
           tier4Ms: runAnalysis ? analysisMs : undefined,
-          pipelineBudgetMs: PERF.now() - start,
+          pipelineBudgetMs: performance.now() - start,
         },
       };
     } finally {
@@ -1166,71 +727,13 @@ export class MeetingPipelineEngine {
   }
 
   async evaluatePartial(partial: PartialUtterance): Promise<void> {
-    if (this.liveAnalyzer) {
-      if (EMBER_ENABLED) {
-        await this.ensureSessionHydrated(partial.sessionId);
-      }
-      return;
-    }
-    await this.ensureSessionHydrated(partial.sessionId);
-
-    const sessionCost = await this.costManager.getSessionCost(
-      partial.sessionId
-    );
-    if (this.costManager.isWarningMode(sessionCost)) {
-      incrementCounter("pipeline.speculative_cost_gated_total");
-      log.info(
-        { sessionId: partial.sessionId, sessionCost },
-        "Speculation disabled — session cost warning mode reached"
-      );
-      return;
-    }
-
-    this.speculativeProcessor.processPartial(partial);
-
-    const topics = this.predictivePreloader.predictTopics(partial.text);
-    if (topics.length > 0) {
-      this.predictivePreloader.prefetch(partial.sessionId, topics);
+    if (EMBER_ENABLED) {
+      await this.ensureSessionHydrated(partial.sessionId);
     }
   }
 
-  private async makeLegacyContext(
-    utterance: Utterance,
-    tier1: Tier1Result,
-    tier2Classification: Tier2Classification,
-    tier3: Tier3Result,
-    payload: PreloadedContextPayload | null
-  ) {
-    const topicSummaryRaw = await this.getCurrentTopicLabel(
-      utterance.sessionId,
-      utterance.topicId
-    );
-    const topicSummary =
-      typeof topicSummaryRaw === "string" ? topicSummaryRaw : "";
-
-    const recentUtterances = this.finalizer.getRecentUtterancesChronological(
-      utterance.sessionId,
-      { excludeUtteranceId: utterance.utteranceId, limit: 48 }
-    );
-
-    return assembleTier4Context({
-      utterance,
-      topicSummary,
-      tier1,
-      tier2: tier2Classification,
-      tier3,
-      payload,
-      recentUtterances,
-      allCommitments: this.commitmentManager.getAll(utterance.sessionId),
-      allConstraints: this.constraintManager.getAll(utterance.sessionId),
-      speakerStates: this.speakerStateTracker.getSummaries(utterance.sessionId),
-    });
-  }
-
-  closeSession(sessionId: string): void {
+  override closeSession(sessionId: string) {
     this.sessionControllers.get(sessionId)?.abort();
-    this.sessionControllers.delete(sessionId);
-    this.hydrationTasks.delete(sessionId);
     this.liveScheduler.closeSession(sessionId);
     this.enrichment.scheduler.closeSession(sessionId);
     this.recoveries.get(sessionId)?.close();
@@ -1238,28 +741,11 @@ export class MeetingPipelineEngine {
     this.revisions.get(sessionId)?.close();
     this.revisions.delete(sessionId);
     this.liveCommitOrder.closeSession(sessionId);
-    this.preFilter.closeSession(sessionId);
-    this.costManager
-      .closeSession(sessionId)
-      .catch((err: unknown) =>
-        log.error({ err, sessionId }, "Usage cleanup failed")
-      );
-    this.tier1.closeSession(sessionId);
-    this.speakerStateTracker.closeSession(sessionId);
-    this.evaluationChains.delete(sessionId);
-    this.evaluationDepth.delete(sessionId);
-    this.speculativeProcessor.closeSession(sessionId);
-    this.predictivePreloader.closeSession(sessionId);
-    this.sessions.delete(sessionId);
-    this.onPipelineSessionClosed?.(sessionId);
+    super.closeSession(sessionId);
   }
 
-  closeAll(): void {
-    for (const controller of this.sessionControllers.values()) {
-      controller.abort();
-    }
-    this.sessionControllers.clear();
-    this.hydrationTasks.clear();
+  override closeAll() {
+    super.closeAll();
     for (const revision of this.revisions.values()) {
       revision.close();
     }
@@ -1271,262 +757,6 @@ export class MeetingPipelineEngine {
     }
     this.recoveries.clear();
     this.liveCommitOrder.closeAll();
-    this.preFilter.closeAll();
-    this.tier1.closeAll();
-    this.speakerStateTracker.closeAll();
-    this.evaluationChains.clear();
-    this.evaluationDepth.clear();
-    this.speculativeProcessor.closeAll();
-    this.predictivePreloader.closeAll();
-    this.sessions.clear();
-  }
-
-  private async applyTier2SideEffects(
-    utterance: Utterance,
-    classification: Tier2Classification,
-    signal?: AbortSignal
-  ): Promise<void> {
-    if (signal?.aborted) {
-      return;
-    }
-    const { sessionId, embedding, topicId } = utterance;
-    if (classification.topicDelta && topicId) {
-      await this.finalizer.applyTier2TopicDelta(
-        sessionId,
-        topicId,
-        classification.topicDelta
-      );
-    }
-
-    if (signal?.aborted) {
-      return;
-    }
-    await this.maybeWriteCommitment(utterance, embedding, { classification });
-  }
-
-  private async runTier2(utterance: Utterance): Promise<{
-    classification: Tier2Classification;
-    isFallback?: boolean;
-    shouldStopForDeepReasoning: boolean;
-    tier2CacheHit?: boolean;
-  }> {
-    const { sessionId, text } = utterance;
-    const recentSameSpeaker = this.finalizer.getRecentSameSpeakerText(
-      sessionId,
-      utterance.speaker.speakerId,
-      utterance.utteranceId,
-      3
-    );
-
-    const topicLabel = await this.getCurrentTopicLabel(
-      sessionId,
-      utterance.topicId
-    );
-
-    const knownClientMembers =
-      this.sessions.get(sessionId)?.knownClientMembers ?? [];
-
-    const input: Tier2Input = {
-      utterance: text,
-      speaker: utterance.speaker,
-      recentSameSpeaker,
-      topicLabel,
-      structuralPricingCue: textMatchesTier1PricingPath(text),
-      knownClientMembers,
-    };
-
-    const tier2 = await this.tier2.classify(input, sessionId);
-
-    if (
-      (tier2.promptTokens && tier2.promptTokens > 0) ||
-      (tier2.completionTokens && tier2.completionTokens > 0)
-    ) {
-      this.costManager
-        .recordCost(
-          sessionId,
-          tier2.promptTokens || 0,
-          tier2.completionTokens || 0,
-          LIVE_CLASSIFIER_MODEL
-        )
-        .catch((err) =>
-          log.warn(
-            { err, utteranceId: utterance.utteranceId },
-            "Tier2 cost recording failed"
-          )
-        );
-    }
-
-    await this.applyTier2SideEffects(utterance, tier2.classification);
-
-    return { ...tier2, tier2CacheHit: false };
-  }
-
-  private async maybeWriteCommitment(
-    utterance: Utterance,
-    embedding: number[] | undefined,
-    tier2: { classification: Tier2Classification }
-  ): Promise<void> {
-    if (
-      tier2.classification.intent !== "commitment" &&
-      tier2.classification.intent !== "decision"
-    ) {
-      return;
-    }
-
-    const type =
-      tier2.classification.commitmentType ??
-      (tier2.classification.intent === "decision" ? "scope" : "general");
-
-    try {
-      await this.commitmentManager.addCommitment(utterance.sessionId, {
-        statement: utterance.text,
-        normalizedStatement: utterance.text,
-        speaker: utterance.speaker,
-        topicId: utterance.topicId ?? "general",
-        type,
-        timestamp: utterance.timestamp,
-        utteranceId: utterance.utteranceId,
-        embedding: embedding ?? [],
-        extractedData: {
-          deadline: tier2.classification.extractedData.deadline,
-          quantity: tier2.classification.extractedData.quantity,
-          scope: tier2.classification.extractedData.scope
-            ? [tier2.classification.extractedData.scope]
-            : undefined,
-          amount: tier2.classification.extractedData.amount,
-          currency: tier2.classification.extractedData.currency,
-        },
-      });
-    } catch (error) {
-      log.warn(
-        { err: error, utteranceId: utterance.utteranceId },
-        "Commitment write failed in tier2"
-      );
-    }
-  }
-
-  private ensureSessionHydrated(sessionId: string): Promise<void> {
-    const pending = this.hydrationTasks.get(sessionId);
-    if (pending) {
-      return pending;
-    }
-    const controller = this.getSessionController(sessionId);
-    const task = this.hydrateSession(sessionId, controller.signal).finally(
-      () => {
-        if (this.hydrationTasks.get(sessionId) === task) {
-          this.hydrationTasks.delete(sessionId);
-        }
-      }
-    );
-    this.hydrationTasks.set(sessionId, task);
-    return task;
-  }
-
-  private async hydrateSession(
-    sessionId: string,
-    signal: AbortSignal
-  ): Promise<void> {
-    const existing = this.sessions.get(sessionId);
-    if (existing?.hydrated) {
-      return;
-    }
-
-    const contextPayload = await this.getContextPayload(sessionId);
-    if (signal.aborted) {
-      return;
-    }
-    const memberTask = this.getKnownClientMembers(sessionId).catch((error) => {
-      log.warn(
-        { err: error, sessionId },
-        "Known client members lookup failed; proceeding without candidates"
-      );
-      return [];
-    });
-    const [, , , knownClientMembers] = await Promise.all([
-      this.constraintManager.ensureHydrated(sessionId, contextPayload),
-      this.commitmentManager.hydrateSession(sessionId),
-      this.costManager.primeSessionCost(sessionId),
-      memberTask,
-    ]);
-    if (signal.aborted) {
-      return;
-    }
-    this.tier1.seedContext(sessionId, contextPayload);
-    if (contextPayload) {
-      this.predictivePreloader.seedFromContext(sessionId, contextPayload);
-    }
-
-    this.sessions.set(sessionId, {
-      hydrated: true,
-      suggestedVoices: new Set(),
-      contextPayload,
-      knownClientMembers,
-    });
-    log.info({ sessionId }, "Pipeline session hydrated");
-  }
-
-  async refreshSessionMembers(sessionId: string): Promise<void> {
-    try {
-      const members = await this.getKnownClientMembers(sessionId);
-      const state = this.sessions.get(sessionId);
-      if (state) {
-        state.knownClientMembers = members;
-      }
-    } catch (error) {
-      log.warn(
-        { err: error, sessionId },
-        "Client members refresh failed; keeping cached list"
-      );
-    }
-  }
-
-  private async ensureUtteranceEmbedding(
-    utterance: Utterance,
-    budgetMs?: number,
-    proof?: Promise<boolean>
-  ): Promise<true | undefined> {
-    if (utterance.embedding && utterance.embedding.length > 0) {
-      return;
-    }
-    if (!utterance.embeddingPromise) {
-      return;
-    }
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const pending = utterance.embeddingPromise;
-      const resolved = budgetMs
-        ? await Promise.race([
-            pending,
-            ...(proof
-              ? [
-                  proof.then(
-                    (skip) => (skip ? null : pending),
-                    () => pending
-                  ),
-                ]
-              : []),
-            new Promise<undefined>((resolve) => {
-              timer = setTimeout(() => {
-                incrementCounter("pipeline.embedding_deadline_total");
-                resolve(undefined);
-              }, budgetMs);
-            }),
-          ])
-        : await pending;
-      if (resolved === null) {
-        incrementCounter("pipeline.embedding_not_needed_total");
-        return true;
-      }
-      if (resolved && resolved.length > 0) {
-        utterance.embedding = resolved;
-      }
-    } catch {
-      /* tiers tolerate missing embeddings */
-    } finally {
-      clearTimeout(timer);
-      utterance.embeddingPromise = undefined;
-    }
   }
 }
 

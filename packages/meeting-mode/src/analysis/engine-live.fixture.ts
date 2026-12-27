@@ -99,12 +99,14 @@ interface FixtureOptions {
   liveCostPolicy?: "legacy" | "meter";
   liveTier2Enricher?: LiveTier2Enricher;
   onPublish?: (alert: Alert) => Promise<void>;
+  retiredOptions?: { offlineLegacyMode: true };
 }
 
 export function fixture(
   analyzer: LiveAnalyzer | undefined,
   {
     history = [],
+    retiredOptions,
     enrichment,
     liveTier2Enricher,
     onPublish,
@@ -146,7 +148,12 @@ export function fixture(
     ],
   }));
   const suggestions: string[][] = [];
+  const legacy = {
+    ...retiredOptions,
+    tier4: new Tier4DeepReasoner({ invoke: tier4Invoke }),
+  };
   const engine = new MeetingPipelineEngine({
+    ...legacy,
     onSpeakerIdentityGuessed: (...args) => {
       suggestions.push(args);
     },
@@ -169,7 +176,6 @@ export function fixture(
     speakerStateTracker,
     tier3,
     tier2: new Tier2Classifier({ invoke: tier2Invoke }),
-    tier4: new Tier4DeepReasoner({ invoke: tier4Invoke }),
     commitmentManager: {
       addCommitment: (_sessionId, input) => {
         persisted.push(input);
