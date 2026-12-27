@@ -44,6 +44,8 @@ export async function meetingAccess(
   };
   return {
     scope,
+    // A scheduled edit must not modify a live host or another session.
+    rosterScope: { ...scope, runtime: meeting.runtime },
     // Organization management privileges alone do not confer review access.
     reviewScope: role
       ? { ...scope, participants: { some: { userId: actorId, role } } }

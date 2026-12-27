@@ -8,6 +8,11 @@ import {
   handleProcessedChannel,
   handleSystemEventChannel,
 } from "./meeting-forwarding";
+import {
+  handleMembershipChange,
+  pauseParticipants,
+  refreshParticipants,
+} from "./participant-access";
 
 const log = createRealtimeLogger("subscriber");
 const pipelineTraceLog = createRealtimeLogger("pipeline-trace");
@@ -29,6 +34,7 @@ export function sessionChannels(sessionId: string): string[] {
     redisKeys.meetingProcessingComplete(sessionId),
     `meeting.speaker_identity_guessed.${sessionId}`,
     redisKeys.meetingSpeakerConfirmed(sessionId),
+    `meeting.membership_changed.${sessionId}`,
     redisKeys.meetingSystemEvent(sessionId),
   ];
 }
@@ -126,6 +132,13 @@ export function startSubscriber(): Promise<void> {
     log.info("Redis subscriber connected");
   });
 
+  subscriber.on("close", pauseParticipants);
+  subscriber.on("ready", () => {
+    refreshParticipants().catch((err) =>
+      log.error({ err }, "Failed to recheck participants after reconnect")
+    );
+  });
+
   subscriber.on("message", (channel, message) => {
     handleMessage(channel, channel, message);
   });
@@ -143,6 +156,12 @@ function handleMessage(
   const _ = pattern;
 
   try {
+    if (channel.startsWith("meeting.membership_changed.")) {
+      handleMembershipChange(channel, message).catch((err) =>
+        log.error({ err }, "Failed to recheck participant")
+      );
+      return;
+    }
     if (channel.startsWith("meeting.speaker_confirmed.")) {
       // The payload is an invalidation only. Meeting mode reads the authoritative contact.
       publishLocalEvent(channel, message).catch((err) =>

@@ -1,6 +1,7 @@
 export interface SocketData {
   connectedAt: number;
   lastFrameTs: number;
+  membershipCheck?: symbol;
   name: string;
   orgId: string;
   role: "host" | "participant";

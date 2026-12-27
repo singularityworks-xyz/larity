@@ -4,7 +4,7 @@ import type {
   CreateMeetingParticipantInput,
   UpdateMeetingParticipantInput,
 } from "./meeting-participant.validator";
-import { rememberRemoval } from "./session-membership";
+import { prepareRemoval } from "./session-membership";
 
 const profile = { select: { id: true, name: true, email: true } };
 
@@ -30,7 +30,7 @@ async function participant(
     access,
     where: {
       id,
-      meeting: access.scope,
+      meeting: access.rosterScope,
       role: target.role,
       userId: target.userId,
     },
@@ -62,7 +62,7 @@ export const MeetingParticipantService = {
     return prisma.meetingParticipant.create({
       data: {
         ...guest,
-        meeting: { connect: access.scope },
+        meeting: { connect: access.rosterScope },
         user: userId
           ? { connect: { id: userId, orgId: access.orgId } }
           : undefined,
@@ -91,26 +91,33 @@ export const MeetingParticipantService = {
       return null;
     }
     const { target, access, where } = entry;
-    if (data.role && data.role !== target.role) {
-      if (
-        (data.role === "HOST" && !target.userId) ||
-        (access.liveSession && (data.role === "HOST" || target.role === "HOST"))
-      ) {
-        return null;
-      }
-      if (access.liveSession && target.userId && data.role === "OBSERVER") {
-        await rememberRemoval(
-          access.liveSession,
-          target.meetingId,
-          target.userId
-        );
-      }
+    const roleChange = data.role && data.role !== target.role;
+    if (
+      roleChange &&
+      ((data.role === "HOST" && !target.userId) ||
+        (access.liveSession &&
+          (data.role === "HOST" || target.role === "HOST")))
+    ) {
+      return null;
     }
-    return prisma.meetingParticipant.update({
+    const notify =
+      roleChange &&
+      data.role === "OBSERVER" &&
+      access.liveSession &&
+      target.userId
+        ? await prepareRemoval(
+            access.liveSession,
+            target.meetingId,
+            target.userId
+          )
+        : undefined;
+    const updated = await prisma.meetingParticipant.update({
       where,
       data,
       include: { user: profile },
     });
+    await notify?.();
+    return updated;
   },
   async markAttended(id: string, actorId: string | undefined) {
     const entry = await participant(id, actorId, true);
@@ -131,13 +138,16 @@ export const MeetingParticipantService = {
     if (access.liveSession && target.role === "HOST") {
       return null;
     }
-    if (access.liveSession && target.userId) {
-      await rememberRemoval(
-        access.liveSession,
-        target.meetingId,
-        target.userId
-      );
-    }
-    return prisma.meetingParticipant.delete({ where });
+    const notify =
+      access.liveSession && target.userId
+        ? await prepareRemoval(
+            access.liveSession,
+            target.meetingId,
+            target.userId
+          )
+        : undefined;
+    const removed = await prisma.meetingParticipant.delete({ where });
+    await notify?.();
+    return removed;
   },
 };

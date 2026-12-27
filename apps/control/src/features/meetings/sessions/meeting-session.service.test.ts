@@ -18,7 +18,23 @@ const meetingRecord = {
   },
 };
 
+const membership = {
+  create: mock(async () => ({ role: "PARTICIPANT" })),
+  update: mock(async () => ({})),
+};
 const prisma = {
+  $transaction: async <T>(
+    fn: (tx: { meetingParticipant: typeof membership }) => Promise<T>
+  ) => {
+    try {
+      const result = await fn({ meetingParticipant: membership });
+      operations.push("commit");
+      return result;
+    } catch (error) {
+      operations.push("rollback");
+      throw error;
+    }
+  },
   client: {
     findUnique: mock(async () => ({ id: "client-1", orgId: "org-1" })),
   },
@@ -31,10 +47,7 @@ const prisma = {
       return Promise.resolve({});
     }),
   },
-  meetingParticipant: {
-    upsert: mock(async () => ({ role: "PARTICIPANT" })),
-    update: mock(async () => ({})),
-  },
+  meetingParticipant: membership,
   user: {
     findUnique: mock(async () => ({ orgId: "org-1" })),
   },
@@ -47,6 +60,7 @@ const redis = {
   }),
   expire: mock(async () => 1),
   get: mock(async () => null as string | null),
+  hmget: mock(async () => ["meeting-1", null] as (string | null)[]),
   hget: mock(async () => "true" as string | null),
   hgetall: mock(async () => ({}) as Record<string, string>),
   hset: mock((_key: string, ..._values: unknown[]) => {
@@ -90,7 +104,7 @@ beforeEach(() => {
   prisma.meeting.create.mockClear();
   prisma.meeting.findUnique.mockClear();
   prisma.meeting.update.mockClear();
-  prisma.meetingParticipant.upsert.mockClear();
+  prisma.meetingParticipant.create.mockClear();
   prisma.meetingParticipant.update.mockClear();
   prisma.user.findUnique.mockReset().mockResolvedValue({ orgId: "org-1" });
   redis.del.mockClear();
@@ -259,7 +273,7 @@ describe("meeting session side effects", () => {
     ).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
-    expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
+    expect(prisma.meetingParticipant.create).not.toHaveBeenCalled();
     expect(redis.sadd).not.toHaveBeenCalled();
   });
 });
@@ -289,7 +303,7 @@ test("joining does not promote a meeting observer or recreate a removed host", a
       code: "UNAUTHORIZED",
     });
   }
-  expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
+  expect(prisma.meetingParticipant.create).not.toHaveBeenCalled();
   expect(redis.sadd).not.toHaveBeenCalled();
   expect(redis.set).not.toHaveBeenCalled();
 });
@@ -301,7 +315,7 @@ test("revocation blocks autojoin until a manager explicitly invites the teammate
     code: "UNAUTHORIZED",
   });
   expect(redis.set).not.toHaveBeenCalled();
-  expect(prisma.meetingParticipant.upsert).not.toHaveBeenCalled();
+  expect(prisma.meetingParticipant.create).not.toHaveBeenCalled();
   expect((await sessionJoin("peer", "PARTICIPANT")).role).toBe("participant");
   expect(prisma.meetingParticipant.update).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -318,7 +332,47 @@ test("new teammates, current participants and the current host can join without 
   expect((await sessionJoin("new")).role).toBe("participant");
   expect((await sessionJoin("peer", "PARTICIPANT")).role).toBe("participant");
   expect((await sessionJoin("host-1", "HOST")).role).toBe("host");
-  expect(prisma.meetingParticipant.upsert).toHaveBeenCalledTimes(1);
+  expect(prisma.meetingParticipant.create).toHaveBeenCalledTimes(1);
   expect(prisma.meetingParticipant.update).toHaveBeenCalledTimes(2);
   expect(redis.set).toHaveBeenCalledTimes(3);
+});
+
+test("a removal, expiration or changed session racing the first join rolls back before a ticket is issued", async () => {
+  for (const data of [
+    ["meeting-1", "1"],
+    [null, null],
+    ["other", null],
+  ]) {
+    redis.hmget.mockResolvedValueOnce(data);
+    await expect(sessionJoin("new")).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+  }
+  expect(operations).toEqual(["rollback", "rollback", "rollback"]);
+  expect(redis.sadd).not.toHaveBeenCalled();
+  expect(redis.set).not.toHaveBeenCalled();
+});
+test("two first joins racing may confirm an existing active participant, never create an override", async () => {
+  membership.create.mockRejectedValueOnce({ code: "P2002" });
+  expect((await sessionJoin("new")).role).toBe("participant");
+  expect(membership.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        meetingId_userId: { meetingId: "meeting-1", userId: "new" },
+        role: "PARTICIPANT",
+        meeting: {
+          client: { orgId: "org-1" },
+          runtime: { sessionId: "s", state: "LIVE" },
+        },
+        user: { orgId: "org-1" },
+      }),
+      data: { attendedAt: expect.any(Date) },
+    })
+  );
+  membership.create.mockRejectedValueOnce({ code: "P2002" });
+  membership.update.mockRejectedValueOnce({ code: "P2025" });
+  await expect(sessionJoin("other")).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+  });
+  expect(redis.set).toHaveBeenCalledTimes(1);
 });

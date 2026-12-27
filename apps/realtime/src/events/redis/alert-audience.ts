@@ -66,10 +66,10 @@ async function readBatch(room: Room, sessionId: string, load: ReadAudience) {
 
 // Share one query across a burst. Events arriving after the query starts
 // queue a fresh read to avoid inheriting an earlier authorization.
-function audience(
+export function audience(
   session: SessionEntry,
   sessionId: string,
-  load: ReadAudience
+  load: ReadAudience = readAudience
 ) {
   const room: Room = rooms.get(session) ?? {};
   if (room.waiting) {

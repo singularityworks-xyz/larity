@@ -61,6 +61,7 @@ const prisma = {
 const redis = {
   eval: mock(async () => 1),
   srem: mock(async () => 1),
+  publish: mock(async () => 1),
 };
 mock.module("@larity/db/client", () => ({ prisma }));
 mock.module("@larity/db/redis", () => ({ redis }));
@@ -68,7 +69,15 @@ const { MeetingParticipantService: service } = await import(
   "./meeting-participant.service"
 );
 beforeEach(() => {
-  for (const op of [invite, change, remove, list, redis.eval, redis.srem]) {
+  for (const op of [
+    invite,
+    change,
+    remove,
+    list,
+    redis.eval,
+    redis.srem,
+    redis.publish,
+  ]) {
     op.mockClear();
   }
 });
@@ -88,7 +97,14 @@ test("teammates, observers and admins from other organizations cannot change the
     ).toBeNull();
     expect(await service.remove("participant", actor)).toBeNull();
   }
-  for (const op of [invite, change, remove, redis.eval, redis.srem]) {
+  for (const op of [
+    invite,
+    change,
+    remove,
+    redis.eval,
+    redis.srem,
+    redis.publish,
+  ]) {
     expect(op).not.toHaveBeenCalled();
   }
 });
@@ -169,4 +185,40 @@ test("demotion invalidates cached attendance and does not transfer the live host
   });
   expect(await service.remove("host-id", "admin")).toBeNull();
   expect(remove).not.toHaveBeenCalled();
+});
+
+test("notify only after a successful live roster change, even if a notification subscriber is unavailable", async () => {
+  remove.mockRejectedValueOnce({ code: "P2025" });
+  await expect(service.remove("participant", "admin")).rejects.toMatchObject({
+    code: "P2025",
+  });
+  expect(redis.publish).not.toHaveBeenCalled();
+  expect(redis.srem).not.toHaveBeenCalled();
+  redis.publish.mockRejectedValueOnce(new Error("notification failed"));
+  expect(await service.remove("participant", "host")).toMatchObject({
+    id: "participant",
+  });
+  expect(redis.publish).toHaveBeenCalledWith(
+    "meeting.membership_changed.session",
+    JSON.stringify({ sessionId: "session", userId: "peer" })
+  );
+  await service.update("participant", { role: "OBSERVER" }, "host");
+  expect(redis.publish).toHaveBeenCalledTimes(2);
+});
+test("a missing or mismatched session hash cannot authorize deleting another session's cached attendance", async () => {
+  redis.eval.mockResolvedValueOnce(0);
+  await service.remove("participant", "admin");
+  expect(redis.srem).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledWith({
+    where: expect.objectContaining({
+      meeting: expect.objectContaining({
+        id: "meeting",
+        runtime: { sessionId: "session", state: "LIVE" },
+        client: {
+          orgId: "org",
+          org: { users: { some: { id: "admin", role: "ADMIN" } } },
+        },
+      }),
+    }),
+  });
 });

@@ -184,7 +184,7 @@ export function onMessage(
 ): void {
   const data = ws.data;
   const { sessionId, role, userId } = data;
-  if (!isActiveConnection(sessionId, userId, ws)) {
+  if (data.membershipCheck || !isActiveConnection(sessionId, userId, ws)) {
     return;
   }
   const ts = Date.now();
