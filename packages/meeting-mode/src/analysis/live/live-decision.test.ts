@@ -524,3 +524,74 @@ describe("automatic guardrail categories", () => {
     ).toEqual(["price"]);
   });
 });
+
+test("grouped requests share opaque speaker references without exposing internal IDs, names or duplicate state", async () => {
+  const ctx = context();
+  const turn = ctx.recentUtterances[0];
+  if (!turn) {
+    throw new Error("missing fixture");
+  }
+  ctx.speaker = {
+    ...ctx.speaker,
+    speakerId: "diarizer-person-a",
+    userId: "raw-id-for-first-account",
+    name: "Confidential Name",
+  };
+  ctx.recentUtterances = [
+    { ...turn, speaker: { ...ctx.speaker, speakerId: "earlier-diarizer" } },
+    {
+      ...turn,
+      utteranceId: "t2",
+      speaker: { ...ctx.speaker, userId: "raw-id-for-another-account" },
+    },
+    {
+      ...turn,
+      utteranceId: "t3",
+      speaker: {
+        ...ctx.speaker,
+        userId: undefined,
+        type: "EXTERNAL",
+        confidence: 0,
+      },
+    },
+  ];
+  let request = "";
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    provider: "meta",
+    invoke: (prompt) => {
+      request = prompt;
+      return Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "self_contradiction",
+              ref: 1,
+              claim: 0,
+              severity: "high",
+              confidence: 1,
+            },
+          ],
+        }),
+        promptTokens: 10,
+        completionTokens: 2,
+      });
+    },
+  });
+  const result = await analyzer.analyze(
+    ctx,
+    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  expect(request).not.toContain("Confidential Name");
+  expect(request).not.toContain("raw-id");
+  expect(request).not.toContain("diarizer");
+  const { history, CURRENT } = JSON.parse(request);
+  expect(history.map((e: { text: string }) => e.text)).toEqual(
+    ctx.recentUtterances.map((e) => e.text)
+  );
+  expect(history[0].speaker).toBe(CURRENT.speaker);
+  expect(history[1].speaker).not.toBe(CURRENT.speaker);
+  expect(history[2].speaker).toContain("UNKNOWN");
+  expect(result.responses?.[0]?.targetUserId).toBe(ctx.speaker.userId);
+});

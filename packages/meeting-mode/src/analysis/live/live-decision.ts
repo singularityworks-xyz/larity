@@ -292,11 +292,7 @@ function instructions(grouped: boolean, revision: boolean) {
     : emberInstructions;
 }
 
-function emberPrompt(
-  context: Tier4Context,
-  evidence: Evidence[],
-  spans?: ClaimSpan[]
-) {
+function emberPrompt(context: Tier4Context, evidence: Evidence[]) {
   const history = evidence.slice(1).map(({ id, text, speaker }, i) => ({
     id: String(i + 1),
     kind: id.split(":")[0],
@@ -311,24 +307,32 @@ function emberPrompt(
   }));
   return JSON.stringify({
     history,
-    candidates:
-      spans && context.correctionCandidates?.length
-        ? context.correctionCandidates.map(({ text }, target) => ({
-            target,
-            text,
-          }))
-        : undefined,
     memoryStatus: context.memoryStatus,
     topicSummary: context.topicSummary,
     speakerStates: context.speakerStates,
     structural: context.tier1Result,
-    CURRENT: spans
-      ? {
-          speaker: context.speaker,
-          clauses: spans.map(({ index, text }) => ({ index, text })),
-        }
-      : { id: "0", speaker: context.speaker, text: context.utterance },
+    CURRENT: { id: "0", speaker: context.speaker, text: context.utterance },
   });
+}
+
+// Use request-local aliases. Nothing downstream accepts an identity from
+// the model, and repeated references need no names or database identifiers.
+function aliasForRequest() {
+  const aliases = new Map<string, string>();
+  return (speaker: SpeakerIdentity) => {
+    const id = speaker.type === "TEAM" ? speaker.userId : speaker.speakerId;
+    if (!(id && speaker.confidence > 0)) {
+      return "UNKNOWN";
+    }
+    const key = JSON.stringify([speaker.type, id]);
+    const existing = aliases.get(key);
+    if (existing) {
+      return existing;
+    }
+    const alias = speaker.type + String(aliases.size + 1);
+    aliases.set(key, alias);
+    return alias;
+  };
 }
 
 function groupedPrompt(
@@ -337,10 +341,34 @@ function groupedPrompt(
   spans: ClaimSpan[],
   ember: boolean
 ) {
-  const serialized = emberPrompt(context, evidence, spans);
+  const alias = aliasForRequest();
+  const speaker = alias(context.speaker);
+  const history = evidence
+    .slice(1)
+    .map(({ id, text, speaker: author, constraint }, i) => ({
+      id: i + 1,
+      kind: constraint?.type ?? id.split(":")[0],
+      speaker: author ? alias(author) : undefined,
+      text,
+    }));
+  const candidates = context.correctionCandidates?.map(({ text }, target) => ({
+    target,
+    text,
+  }));
+  const flags = context.tier1Result;
+  const serialized = JSON.stringify({
+    history,
+    candidates: candidates?.length ? candidates : undefined,
+    topic: context.topicSummary || undefined,
+    restricted: flags.blocklistHit || undefined,
+    CURRENT: {
+      speaker,
+      clauses: spans.map(({ index, text }) => ({ index, text })),
+    },
+  });
   return ember
     ? serialized
-    : `${instructions(true, !!context.correctionCandidates?.length)}\n${serialized}`;
+    : `${instructions(true, !!candidates?.length)}\n${serialized}`;
 }
 function singlePrompt(
   context: Tier4Context,

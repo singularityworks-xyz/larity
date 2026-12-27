@@ -159,14 +159,22 @@ function admit(engine, r, second) {
   engine.evaluateUtteranceQueued(turn);
 }
 function decodeRequest(rooms, prompt) {
-  const { CURRENT } = JSON.parse(prompt);
+  const { CURRENT, history } = JSON.parse(prompt);
   const risks = [];
   let request, seq, attempt;
   for (const clause of CURRENT.clauses) {
     const [token, roomIndex, ordinal] = clause.text.match(pattern) ?? [];
     const r = rooms[Number(roomIndex)];
     const entry = r.plans.get(token);
-    if (CURRENT.speaker.userId !== r.owner || (request && request !== r)) {
+    if (
+      CURRENT.speaker !== "TEAM1" ||
+      (request && request !== r) ||
+      history.some(
+        (e) =>
+          e.speaker !== CURRENT.speaker ||
+          !r.plans.has(pattern.exec(e.text)?.[0])
+      )
+    ) {
       r.violations++;
     }
     entry.attempts++;
@@ -189,7 +197,7 @@ function decodeRequest(rooms, prompt) {
   return { request, seq, attempt, risks };
 }
 function simulatedDecision(rooms) {
-  return new LiveDecisionAnalyzer({
+  const analyzer = new LiveDecisionAnalyzer({
     grouped: true,
     provider: "meta",
     timeoutMs: Math.max(250, Math.ceil(3500 / speed)),
@@ -222,6 +230,21 @@ function simulatedDecision(rooms) {
       return { text, ...usage };
     },
   });
+  return {
+    grouped: true,
+    requiresClassification: true,
+    analyze(context, input, signal) {
+      const r = rooms[Number(pattern.exec(context.utterance)?.[1])];
+      if (
+        r.id !== context.sessionId ||
+        r.owner !== context.speaker.userId ||
+        r.owner !== input.speaker.userId
+      ) {
+        r.violations++;
+      }
+      return analyzer.analyze(context, input, signal);
+    },
+  };
 }
 
 function engineFor(rooms, renderer, displays) {
