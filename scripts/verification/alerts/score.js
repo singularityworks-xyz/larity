@@ -115,7 +115,7 @@ function measure(row, counts, delays, issues) {
       counts.late++;
     }
     delays.push(delay);
-    displayed.set(match, { delay, id: render.id });
+    displayed.set(match, { delay, render });
   }
   if (issues) {
     collectIssues(row.expected, displayed, issues);
@@ -134,10 +134,12 @@ function collectIssues(expected, displayed, issues) {
   }
   issues.expected += groups.size;
   for (const group of groups.values()) {
-    if (new Set(group.filter(Boolean).map((r) => r.id)).size > 1) {
+    if (new Set(group.filter(Boolean).map((r) => r.render.id)).size > 1) {
       issues.inconsistentIds++;
     } else if (group.every(Boolean)) {
-      issues.delays.push(Math.max(...group.map((r) => r.delay)));
+      const last = group.reduce((a, b) => (a.delay >= b.delay ? a : b));
+      issues.delays.push(last.delay);
+      issues.onIssue?.(last.render, last.delay);
     }
   }
 }
@@ -231,12 +233,12 @@ function byCategory(rows) {
   );
 }
 
-export function scoreLive(rows) {
+export function scoreLive(rows, onIssue) {
   ok(rows.length, "empty replay");
   const seen = new Set();
   const counts = tally();
   const delays = [];
-  const issues = { expected: 0, delays: [], inconsistentIds: 0 };
+  const issues = { expected: 0, delays: [], inconsistentIds: 0, onIssue };
   let wrongWithdrawals = 0,
     missedWithdrawals = 0,
     unaccounted = 0,

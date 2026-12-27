@@ -156,3 +156,96 @@ test("a replay isolates embedding outage measurements and never accepts them for
     releaseEvidence: false,
   });
 });
+
+function timedSample() {
+  const report = sample();
+  report.stt = [];
+  for (const [index, turn] of report.turns.entries()) {
+    turn.ch = 0;
+    const end = turn.startMs + turn.durationMs;
+    const at = end + 300;
+    report.stt.push({
+      ch: 0,
+      at,
+      offset: (end - 1000) / 1000,
+      duration: 1,
+      text: "private",
+    });
+    report.traces[index] = {
+      uid: turn.uid,
+      invoked: true,
+      surfaced: true,
+      at: at + 2040,
+      ms: { retrieval: 10, analysis: 590, tier4: 590, total: 2000 },
+    };
+  }
+  return report;
+}
+
+test("timing follows the last required viewer, separates repetitions and excludes late enrichment", () => {
+  const first = timedSample();
+  const second = timedSample();
+  first.events[2].renderMs += 50;
+  first.events[2].message = "private";
+  first.events[1].id = "private";
+  first.events[2].id = "private";
+  second.events[2].renderMs += 300;
+  const report = speechReport([first, second]);
+  expect(report.timing.samples).toHaveLength(8);
+  expect(report.timing.samples[1]).toEqual({
+    run: 1,
+    caseId: first.events[2].uid,
+    displayMs: 1050,
+    speechToFinalMs: 300,
+    estimatedWaitMs: 40,
+    retrievalMs: 10,
+    decisionMs: 590,
+    estimatedDispatchMs: 10,
+    socketToDisplayMs: 100,
+    traceAfterSocketMs: 1390,
+  });
+  expect(report.timing.samples[5]).toMatchObject({ run: 2, displayMs: 1300 });
+  expect(report.timing.stages.decisionMs).toMatchObject({
+    median: 590,
+    p95: 590,
+  });
+  expect(JSON.stringify(report.timing)).not.toContain("private");
+});
+
+test("only credited issues contribute timings and strict and category-only scores stay separate", () => {
+  const row = timedSample();
+  row.events[0].renderMs -= 1200;
+  row.events[1].ruleId = "other";
+  row.events[3].recovered = true;
+  row.events[5].id = "different";
+  const report = speechReport([row]);
+  expect(report.timing.samples).toHaveLength(0);
+  expect(report.categoryOnly.timing.samples).toHaveLength(1);
+  expect(report.categoryOnly.timing.samples[0].caseId).toBe(row.events[2].uid);
+});
+
+test("ambiguous or incomplete timestamps never manufacture a stage breakdown or change display credit", () => {
+  const row = timedSample();
+  row.stt[2].ch = 1;
+  row.stt.push({ ...row.stt[4] });
+  row.traces[7].ms.analysis = undefined;
+  row.stt[9].at -= 500;
+  const report = speechReport([row]);
+  expect(report.issues.delivered).toBe(4);
+  expect(report.timing.missing).toBe(3);
+  expect(report.timing.samples[0].decisionMs).toBeUndefined();
+  expect(report.timing.samples[3].speechToFinalMs).toBe(-200);
+  expect(report.timing.stages.decisionMs.median).toBe(590);
+});
+
+test("a failed decision, invalid duration or conflicting revision keeps display credit without misleading phase timings", () => {
+  const row = timedSample();
+  row.traces[2].surfaced = false;
+  row.traces[4].ms.total = 90;
+  row.turns.push({ ...row.turns[7], durationMs: 3000 });
+  row.traces.push({ ...row.traces[9] });
+  const result = speechReport([row]);
+  expect(result.issues.delivered).toBe(4);
+  expect(result.timing.missing).toBe(4);
+  expect(result.timing.stages).toEqual({});
+});

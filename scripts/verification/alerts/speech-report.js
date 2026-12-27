@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cases, rules } from "./english.js";
-import { scoreLive } from "./score.js";
 import { sourceClip } from "./speech-fixture.js";
+import { timedScore } from "./speech-timing.js";
 import { costEstimate } from "./usage.js";
 
 export function readAudioReport(path) {
@@ -32,7 +32,7 @@ function verifiedRule(event) {
 }
 
 function collectEvents(report, row, sources, strict) {
-  for (const e of report.events) {
+  for (const [eventIndex, e] of report.events.entries()) {
     if (e.type === "alert_retracted") {
       row.withdrawals.push({ id: e.id, recipient: e.viewer });
       continue;
@@ -43,6 +43,7 @@ function collectEvents(report, row, sources, strict) {
       continue;
     }
     row.renders.push({
+      eventIndex,
       session: e.wrongSession ? "foreign" : row.session,
       claim: sources.get(e.uid),
       category: e.category,
@@ -200,9 +201,12 @@ export function speechReport(reports) {
     });
   }
   const score = (strict) =>
-    scoreLive(reports.map((r, i) => observation(r, String(i), strict)));
-  const only = score(false);
-  const live = score(true);
+    timedScore(
+      reports,
+      reports.map((r, i) => observation(r, String(i), strict))
+    );
+  const { score: only, timing: categoryTiming } = score(false);
+  const { score: live, timing } = score(true);
   return {
     mode,
     language,
@@ -217,8 +221,10 @@ export function speechReport(reports) {
     runs,
     live,
     issues: live.issues,
+    timing,
     categoryOnly: {
       issues: only.issues,
+      timing: categoryTiming,
       correct: only.correct,
       expected: only.expected,
       rendered: only.rendered,
