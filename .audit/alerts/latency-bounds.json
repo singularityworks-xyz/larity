@@ -1,0 +1,102 @@
+{
+  "releaseEvidence": false,
+  "candidate": "52786790988f3110e50b60b8d43e21933bebfe8e",
+  "inputs": ["complex-speech-outage.json", "claim-times.json"],
+  "method": "Nearest-rank milliseconds for the last required viewer across four positive clips repeated five times. The action phrase clock is estimated. The runs deliberately disabled embeddings. Only the first two end-to-end timings are observations on those clocks.",
+  "reproducibleFrom": "docs/reviews/live-alerts/02_speech.md",
+  "observed": {
+    "clipEnd": {
+      "n": 20,
+      "p50": 1941,
+      "p95": 2505,
+      "max": 2629,
+      "under2000": 12
+    },
+    "estimatedPhraseEnd": {
+      "n": 20,
+      "p50": 3801,
+      "p95": 4393,
+      "max": 4517,
+      "under2000": 2
+    }
+  },
+  "estimatedComponents": {
+    "beforeDecisionExcludingHold": {
+      "n": 20,
+      "p50": 17,
+      "p95": 19,
+      "max": 20
+    },
+    "observedDecision": {
+      "n": 20,
+      "p50": 1337,
+      "p95": 1956,
+      "max": 2059
+    },
+    "nonAmountRemaining": {
+      "n": 15,
+      "p50": 40,
+      "p95": 89,
+      "max": 89
+    }
+  },
+  "hypotheticalOnly": {
+    "clipWithoutOtherWaitOrRetrieval": {
+      "n": 20,
+      "p50": 1925,
+      "p95": 2486,
+      "max": 2610,
+      "under2000": 12
+    },
+    "phraseWithoutOtherWaitOrRetrieval": {
+      "n": 20,
+      "p50": 3784,
+      "p95": 4376,
+      "max": 4499,
+      "under2000": 2
+    },
+    "phraseOnlyFinalAndHold": {
+      "n": 20,
+      "p50": 2240,
+      "p95": 2844,
+      "max": 2922,
+      "under2000": 5
+    },
+    "phraseOnlyFinalHoldDecision": {
+      "n": 20,
+      "p50": 3753,
+      "p95": 4353,
+      "max": 4490,
+      "under2000": 3
+    },
+    "phraseOnlySpokenContextHoldDecision": {
+      "n": 20,
+      "p50": 2989,
+      "p95": 3501,
+      "max": 3716,
+      "under2000": 5
+    },
+    "clipDecision30PercentShorter": {
+      "n": 20,
+      "p50": 1623,
+      "p95": 1993,
+      "max": 2120,
+      "under2000": 19
+    },
+    "clipNoOverheadOnNonAmount": {
+      "n": 20,
+      "p50": 1901,
+      "p95": 2445,
+      "max": 2581,
+      "under2000": 13
+    }
+  },
+  "guardNotes": "The increase case used the first final with a 1350 ms correction window. Two other cases had 1450 and 2070 ms of following speech in the triggering final. These timings apply only to this fixture.",
+  "retainedDeadlineCounts": {
+    "decisiveFinalAlreadyLate": 10,
+    "decisiveFinalPlusHoldLate": 15,
+    "lateEvenAfterSubtractingPacingAllowance": 15,
+    "gradeCeilingAtFixedFinalAndHold": 5,
+    "maxPacingAllowance": 129
+  }
+}

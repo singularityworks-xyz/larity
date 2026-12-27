@@ -1,0 +1,188 @@
+{
+  "releaseEvidence": false,
+  "scope": "Interrupted local 100-room transport attempts with 1500 loopback sockets. No inference, camera or speech providers. An intentional dropped receipt exercises one retry. Room failures and connection receipts use different units.",
+  "measurement": "Failures stop the script. Cumulative counters in a snapshot can precede other in-flight callbacks. Histogram snapshots cover up to the most recent 1024 observations. Sweep, renewal and event-loop timings became available on the second run.",
+  "attempts": [
+    {
+      "revision": "cc553eb5f95d6e9a684ce4168d31f532796fcba2",
+      "runtime": "1.4.5",
+      "plannedSeconds": 14400,
+      "result": "failed",
+      "lastCheckpoint": {
+        "phase": "stream",
+        "elapsedSeconds": 1800,
+        "audioFrames": 11250000,
+        "deliveries": 89300,
+        "failures": 0,
+        "maxLagMs": 972,
+        "rss": 343425024
+      },
+      "cleanupVerified": true,
+      "minimumFreeKiB": 36442884,
+      "countersAtFailure": {
+        "event": "failed",
+        "failures": 1,
+        "deliveries": 98500,
+        "maxLag": 971.9366939999163,
+        "skippedReceipt": true,
+        "retryPackets": 1,
+        "receipts": 1555000,
+        "receiptMs": {
+          "count": 1024,
+          "max": 71.26443099998869,
+          "mean": 69.62230978222783,
+          "min": 64.22323299990967,
+          "p50": 69.62233299994841,
+          "p95": 71.21330399997532,
+          "p99": 71.2551730000414
+        },
+        "receiptTimeouts": 1,
+        "receiptFailures": 200,
+        "recordingUploadWaitMs": {
+          "count": 1024,
+          "max": 264.00437700003386,
+          "mean": 22.7143464394469,
+          "min": 0.14300099993124604,
+          "p50": 6.955145000014454,
+          "p95": 125.46686800010502,
+          "p99": 234.0709860001225
+        },
+        "recordingWaitMs": {
+          "count": 1024,
+          "max": 557.6620960000437,
+          "mean": 107.02110974511129,
+          "min": 0.09332700003869832,
+          "p50": 57.20766999991611,
+          "p95": 336.0807929998264,
+          "p99": 542.0843279999681
+        },
+        "rosterWaitMs": {
+          "count": 1024,
+          "max": 18.549022000050172,
+          "mean": 0.28662212500190787,
+          "min": 0.007123000000319735,
+          "p50": 0.15883100009523332,
+          "p95": 0.4747699999716133,
+          "p99": 1.2762779999757186
+        },
+        "rosterSqlMs": {
+          "count": 1024,
+          "max": 248.0315249999985,
+          "mean": 25.27447702831817,
+          "min": 2.9074259999997594,
+          "p50": 21.216593999881297,
+          "p95": 43.065952000033576,
+          "p99": 121.63253199999599
+        },
+        "rosterRooms": 97401,
+        "rosterQueries": 1173,
+        "delayedChecks": 1,
+        "withheld": 0,
+        "timeouts": 0
+      },
+      "inferredFailureAtSeconds": 1988.608,
+      "inference": "The accepted totals match 971 completed rounds. The next 100 shared and 100 personal attempts failed together. The 500 ms sweep did not report a cause in this version. A mock with one late sweep reproduced the same outage."
+    },
+    {
+      "revision": "81859abe1b2c0920eebd2d09c5cff40bc8b474f4",
+      "runtime": "1.4.5",
+      "plannedSeconds": 720,
+      "result": "failed",
+      "lastCheckpoint": null,
+      "cleanupVerified": true,
+      "minimumFreeKiB": 37284864,
+      "countersAtFailure": {
+        "event": "failed",
+        "failures": 1,
+        "deliveries": 4000,
+        "maxLag": 861.3671630000026,
+        "skippedReceipt": true,
+        "retryPackets": 1,
+        "loopLagMs": {
+          "count": 569,
+          "max": 1119.8337010000032,
+          "mean": 7.34020255360281,
+          "min": 0,
+          "p50": 0.09082599999965169,
+          "p95": 15.554591000000073,
+          "p99": 60.29987200000323
+        },
+        "sweepMs": {
+          "count": 11,
+          "max": 156.98283300000185,
+          "mean": 107.53883227272696,
+          "min": 15.759135000000242,
+          "p50": 112.97893500000282,
+          "p95": 156.98283300000185,
+          "p99": 156.98283300000185
+        },
+        "renewMs": {
+          "count": 1024,
+          "max": 1300.1286330000003,
+          "mean": 32.745475457031404,
+          "min": 4.280603999999585,
+          "p50": 7.391973999998299,
+          "p95": 51.58836400000291,
+          "p99": 1221.9474430000046
+        },
+        "sweepTimeouts": 0,
+        "sweepErrors": 0,
+        "sweepBusy": 0,
+        "receipts": 43000,
+        "receiptMs": {
+          "count": 1024,
+          "max": 403.5033259999982,
+          "mean": 387.2944556259762,
+          "min": 372.914638000002,
+          "p50": 388.5638640000034,
+          "p95": 396.213846000006,
+          "p99": 403.4573689999961
+        },
+        "receiptTimeouts": 1,
+        "receiptFailures": 2,
+        "recordingUploadWaitMs": {
+          "count": 840,
+          "max": 1286.4108630000046,
+          "mean": 37.611241783333234,
+          "min": 0.16871999999784748,
+          "p50": 19.385198999996646,
+          "p95": 86.01601999999912,
+          "p99": 136.85755100000097
+        },
+        "recordingWaitMs": {
+          "count": 710,
+          "max": 307.78779799999757,
+          "mean": 72.87433439436619,
+          "min": 0.04583699999784585,
+          "p50": 50.74857500000144,
+          "p95": 206.4948660000009,
+          "p99": 298.50531500000216
+        },
+        "rosterWaitMs": {
+          "count": 228,
+          "max": 63.127711000001,
+          "mean": 0.3264922982455996,
+          "min": 0.007964999999785505,
+          "p50": 0.01940699999977369,
+          "p95": 0.22732100000030186,
+          "p99": 0.5540279999986524
+        },
+        "rosterSqlMs": {
+          "count": 227,
+          "max": 167.65450699999928,
+          "mean": 15.725655110132173,
+          "min": 1.9498010000002068,
+          "p50": 4.093229000000065,
+          "p95": 111.1933560000034,
+          "p99": 116.58678700000019
+        },
+        "rosterRooms": 2901,
+        "rosterQueries": 228,
+        "delayedChecks": 0,
+        "withheld": 16,
+        "timeouts": 1
+      },
+      "inference": "One live roster deadline was missed while the sampled loop recorded a stall exceeding a second. No periodic sweep failure on this attempt. An event-loop pause can prevent on-time checks even when most queries are fast. Competing local work was possible in both trials."
+    }
+  ]
+}

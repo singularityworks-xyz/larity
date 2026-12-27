@@ -1,0 +1,46 @@
+# Operations, scale and release
+
+## Keep the tests separate
+
+The [engine simulation](../../../scripts/verification/alerts/soak.js) injects model outcomes and delays. It measures scheduling, queue accounting, publication and browser rendering in a subset of rooms. It has no real speech provider. The [transport test](../../../scripts/verification/capacity.js) operates the socket server, storage, PostgreSQL and Redis with synthetic audio and a transcription stub. It measures authorization, receipts, recording and replay. Neither substitutes for an English audio trial using actual provider quotas, held-out labels and independently observed displays.
+
+## Saturation, latency and accounting
+
+The original workload sends a turn every second, every two or three seconds, or in synchronized bursts. One hour at 100 rooms contains 263,000 turns with 6,575 scripted critical findings. The earlier [healthy baseline](../../../.audit/alerts/simulated-hour-healthy.json) published all 6,575 live with P50/P95 of 1,243/1,569 ms. Eight exceeded two seconds. The [degraded run](../../../.audit/alerts/simulated-hour-burst.json) published 6,570 live, recovered five and counted 6,161 under two seconds, with live P50/P95 of 1,272/2,744 ms. These times start at scripted turn submission and end at server publication. Two rendered rooms are a cross-check on desktop mapping. They cannot establish all-room display performance.
+
+Compare the denominator as well as the percentiles. Recovering or dropping slow jobs can artificially improve the live tail. A live miss stays a live miss. Count it again under eventual outcomes so it cannot disappear. Queue age, deferred totals, a per-room breakdown and the first and last ten minutes belong beside aggregate latency. Include the overloaded stage above 100 rooms and verify recovery before trusting the target stage.
+
+[Profiling the sample collection](../../../.audit/alerts/queue-instrumentation.json) identified expensive memory probes on the hot path. Measure heap at stage boundaries and use lightweight samples during load. Attribute retained test observations separately from application state. A flat or growing process RSS on its own cannot establish that the room leaked memory.
+
+## Recording pressure and authorization
+
+The [paired transport trials](../../../.audit/alerts/transport-trials.json) tested pacing storage uploads and spreading the first segment boundary. With paced uploads, the later five aligned and five spread trials all passed. The median of per-run P95 upload waits fell from 798.5 to 511.1 ms, recording waits from 249.3 to 89.3 ms, and personal socket P95 from 211 to 202 ms. These short runs do not establish reliability over four hours.
+
+The two [interrupted attempts](../../../.audit/alerts/transport-interruptions.json) illustrate distinct failure modes. In the first, cumulative receipts matched 971 complete rounds before 200 delivery groups failed at roughly 33:09. A background roster sweep was unavailable. Current alert lookups had no timeouts. A simulated delayed sweep reproduced the same failures. The earlier trace did not measure background queries separately, so the source of the delay remains uncertain.
+
+The second attempt recorded a 1,120 ms worker pause and an alert lookup timeout. The new probe measures event-loop stalls independently of waiting for acknowledgments. Record renewal and background membership times separately. A fresh grant may clear only the same failed sweep that preceded the lookup. Membership changes, replacement sockets and lost subscriptions still block delivery until independently cleared. Keep the 500 ms authorization deadline and fail the transport gate on any unavailable sweep.
+
+A first failed receipt is intentionally injected once. The [transport validator](../../../scripts/verification/transport-evidence.js) reconstructs the number of audio frames, bytes, paired segment bounds, VAD edges and every expected shared and personal acknowledgment. It rejects additional timeouts or retries. Reading the sealed recording back checks the bytes, channel, sequence and meeting ID. It does not measure how clearly a human was understood.
+
+## Cost and provider capacity
+
+The [cost reconciliation](../../../.audit/alerts/test-spend.json) includes 46 recorded two-channel speech replays. Streaming cost was estimated at $4.0563, decisions at $0.2853 and classifiers at $0.6249. Separate text, endpoint and batch experiments bring the known estimate to $5.6858, or about $5.7825 if batch diarization incurs an additional charge. The public meeting is already included. Missing usage receipts, retries without counters, synthesis, embeddings, price adjustments and infrastructure remain unknown. There is no verified invoice total.
+
+On the paired complex clips, estimated known cost fell from $1.0741 to $0.9609 per meeting-hour. The English speech rate supplied the saving. Combined model cost increased. The public replay at `16f24ac2` was about $0.4082 for the test or $1.0053 per hour. The repeat at `b0c11478` cost an estimated $0.4043, about $0.9957 per hour. Seventeen classifier requests and one decision lacked usage receipts in that replay. Workload composition matters when forecasting. Use the [Deepgram pricing page](https://deepgram.com/pricing) and [Meta pricing page](https://dev.meta.ai/docs/pricing-rate-limits) to refresh the assumptions at the next run.
+
+[Capacity planning](../../../.audit/alerts/provider-capacity.json) scales the observed meeting to about 1,556 model requests/minute, 3.26 million observed tokens/minute and 49,995 embedding lookups/hour at 100 rooms. The aligned estimate requires 8.259 million reserved tokens/minute against 4 million reported by the project's Meta headers. Two diarized channels per room require 200 streams. The [Deepgram planning default](https://developers.deepgram.com/reference/api-rate-limits) used here was 50 concurrent diarized streams. The actual account limit has not been confirmed. The embedding service returned a daily project limit of 1,000. Running all providers at 100 rooms requires confirmed capacity first. No hard cost ceiling was chosen.
+
+## Release decision and rollback
+
+Keep `LIVE_ALERT_MODE=baseline` until the [release evidence](../../../infra/alert-evidence.js) and [admission checks](../../../infra/admission.js) pass at the release revision. Shadow mode suppresses output and is restricted to nonproduction. A production rollout needs the receipt-capable client, matching server images, quota checks, independent signatures and a tested rollback. Follow the [runbook](../../LIVE_ALERT_VERIFICATION.md#release-and-rollback) for the admission pause, drain, verification, previous image and secret versions. The disposable service exercise rehearses these state transitions. It does not authorize a live pilot.
+
+```sh
+bun test scripts/verification/alerts scripts/verification/capacity-checks.test.js
+bash scripts/verification/services.sh
+export LIVE_AI_PROVIDER=meta LOG_LEVEL=silent NODE_ENV=test
+SOAK_COUNT=100 SOAK_SECONDS=3600 SOAK_SPEED=1 bun scripts/verification/alerts/soak.js --render --healthy
+SOAK_COUNT=100 SOAK_SECONDS=3600 SOAK_SPEED=1 bun scripts/verification/alerts/soak.js --render
+MEETINGS=100 SECONDS_TO_RUN=14400 DROP_FIRST_ALERT_ACK=1 bash scripts/verification/services.sh capacity
+```
+
+Use the repository's pinned Bun and a disposable local Docker environment. Run each timed workload alone. A four-hour test produces 92.16 GB of logical PCM. The default capacity command checks the uncompressed budget. `COMPRESSED_FIXTURE=1` is restricted to previously calibrated compressible test tones with an active disk monitor and a 16 GiB minimum. Measure real storage separately before sizing production.
