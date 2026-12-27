@@ -113,6 +113,7 @@ describe("bounded alert decisions", () => {
   test("compact provider returns no extraction and rejects unsafe output", async () => {
     const ctx = context();
     const analyzer = new LiveDecisionAnalyzer({
+      grouped: false,
       invoke: () =>
         Promise.resolve({
           text: JSON.stringify({
@@ -214,6 +215,7 @@ describe("Ember live evidence", () => {
     const ctx = context();
     let request = "";
     const analyzer = new LiveDecisionAnalyzer({
+      grouped: false,
       provider: "meta",
       invoke: (prompt) => {
         request = prompt;
@@ -263,6 +265,7 @@ test("repair references resolve only to canonical earlier utterance IDs", async 
     const ctx = context();
     ctx.utterance = "Sorry, I meant 8%.";
     const analyzer = new LiveDecisionAnalyzer({
+      grouped: false,
       provider: "meta",
       invoke: () =>
         Promise.resolve({

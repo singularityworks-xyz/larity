@@ -206,3 +206,32 @@ test("after closure an undelivered withdrawal stays visible instead of being cer
   expect(result.revisions).toHaveLength(1);
   expect(correction.checkpoint.outcome?.withdrawalPending).toBe(true);
 });
+
+test("sealed review cannot clear or broaden an unconfirmed private route", async () => {
+  for (const answers of [
+    { risks: [] },
+    { risks: [{ ...risky, kind: "information_risk" }] },
+  ]) {
+    const first = entry(1, guarantee, "unresolved");
+    first.checkpoint.reason = "retry_limit";
+    first.checkpoint.attempt = 3;
+    first.checkpoint.outcome = {
+      undelivered: [
+        {
+          id: "private",
+          claimIndex: 0,
+          category: "risky_commitment",
+          targetUserId: "ada",
+        },
+      ],
+    };
+    const result = await settleAnalysis({
+      ...options,
+      rows: [first],
+      analyzer: analyzer([answers]),
+    });
+    expect(result.unresolved).toBe(1);
+    expect(first.checkpoint.outcome?.findings ?? []).toEqual([]);
+    expect(first.checkpoint.state).toBe("unresolved");
+  }
+});

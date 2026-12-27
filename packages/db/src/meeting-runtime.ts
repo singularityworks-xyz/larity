@@ -516,6 +516,12 @@ export async function saveTurnAnalysis(
   if (!Number.isSafeInteger(checkpoint.attempt) || checkpoint.attempt < 1) {
     throw new Error("Invalid analysis attempt");
   }
+  // Reserve before inference. Only its recovery result can finish that attempt.
+  const settleReservation =
+    checkpoint.state === "recovered" ||
+    checkpoint.state === "unresolved" ||
+    (checkpoint.state === "deferred" &&
+      (checkpoint.reason === "delivery" || checkpoint.reason === "withdrawal"));
   const snapshot = JSON.stringify({ ...checkpoint, version: 1 });
   const changed = await prisma.$executeRaw`WITH current_owner AS (
     SELECT r."meetingId" FROM meeting_runtimes r WHERE ${owned(lease)}
@@ -526,7 +532,10 @@ export async function saveTurnAnalysis(
     AND t."turnId"=${turnId} AND t.revision=1
     AND (t.analysis=${snapshot}::jsonb OR (
       t.analysis->>'state' IN ('pending','deferred')
-      AND (t.analysis->>'attempt')::integer < ${checkpoint.attempt}
+      AND ((t.analysis->>'attempt')::integer < ${checkpoint.attempt}
+        OR (${settleReservation} AND t.analysis->>'state'='deferred'
+          AND t.analysis->>'reason'='recovering'
+          AND (t.analysis->>'attempt')::integer = ${checkpoint.attempt}))
     ))`;
   return changed === 1;
 }

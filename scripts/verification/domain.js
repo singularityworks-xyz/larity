@@ -147,7 +147,24 @@ try {
       ],
     },
   };
+  const reserved = { state: "deferred", attempt: 2, reason: "recovering" };
+  strictEqual(await write(second, reserved), true);
+  strictEqual(await write(second, reserved), true);
+  strictEqual(await write(first, done), false);
+  strictEqual(await write(second, done, "other"), false);
+  strictEqual(await write(second, { ...reserved, reason: "conflict" }), false);
+  strictEqual(await write(second, { state: "complete", attempt: 2 }), false);
+  strictEqual(await write(second, { ...done, attempt: 1 }), false);
   strictEqual(await journal.save(utterance, { ...done, version: 1 }), true);
+  strictEqual(await write(second, reserved), false);
+  strictEqual(
+    await write(second, {
+      state: "unresolved",
+      attempt: 2,
+      reason: "retry_limit",
+    }),
+    false
+  );
   strictEqual((await journal.load(true)).length, 0);
   deepStrictEqual((await journal.load())[0].checkpoint, {
     ...done,

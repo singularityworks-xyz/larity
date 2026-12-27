@@ -7,7 +7,9 @@ import {
   deliveryReceipt,
   type Finding,
   type Outcome,
+  type Receipt,
   type StoredAnalysis,
+  sameDeliveryAudience,
 } from "./checkpoints";
 import { ClaimIndex, type ClaimReference } from "./claim-index";
 
@@ -78,7 +80,7 @@ export class LiveRevisions {
     const undelivered: NonNullable<Outcome["undelivered"]> = [];
     for (const entry of this.entries.get(id)?.values() ?? []) {
       const route = deliveryReceipt(entry.alert);
-      if (route) {
+      if (route && !(entry.failed && this.suppressed(entry.alert))) {
         (entry.failed ? undelivered : delivered).push(route);
       }
     }
@@ -86,6 +88,7 @@ export class LiveRevisions {
       .get(id)
       ?.map(({ utteranceId, claimIndex }) => ({ utteranceId, claimIndex }));
     return {
+      withdrawalRoutes: this.withdrawalRoutes(id),
       delivered: delivered.length ? delivered : undefined,
       undelivered: undelivered.length ? undelivered : undefined,
       corrections,
@@ -94,34 +97,39 @@ export class LiveRevisions {
     };
   }
 
+  // An alert may reach a screen before its original checkpoint commits.
+  // Keep the exact authorized routes with any unconfirmed correction.
+  private withdrawalRoutes(id: string) {
+    if (!this.pendingWithdrawals.has(id)) {
+      return;
+    }
+    const routes: NonNullable<Outcome["withdrawalRoutes"]> = [];
+    for (const { utteranceId, claimIndex } of this.corrected.get(id) ?? []) {
+      for (const { alert } of this.entries.get(utteranceId)?.values() ?? []) {
+        if (
+          alert.category === "information_risk" ||
+          alert.claimIndex !== claimIndex
+        ) {
+          continue;
+        }
+        const route = deliveryReceipt(alert);
+        if (route) {
+          routes.push({ ...route, utteranceId });
+        }
+      }
+    }
+    return routes.length ? routes : undefined;
+  }
+
   restore({ utterance, checkpoint }: StoredAnalysis) {
     const { utteranceId, speaker } = utterance;
     this.claims.remember(utterance);
     const outcome = checkpoint.outcome;
-    const missing = outcome?.undelivered ?? [];
-    for (const route of [...missing, ...(outcome?.delivered ?? [])]) {
-      const alert = createAlert({
-        ...route,
-        severity: "high",
-        title: "",
-        message: "",
-        triggerUtteranceId: utteranceId,
-        speaker,
-        routing: personalCategory(route.category) ? "personal" : "shared",
-      });
-      if (
-        !deliveryReceipt(alert) ||
-        (alert.routing === "shared" && alert.targetUserId)
-      ) {
-        continue;
-      }
-      const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
-      group.set(alert.id, {
-        alert,
-        sent: Promise.resolve(),
-        failed: missing.includes(route),
-      });
-      this.entries.set(utteranceId, group);
+    for (const route of outcome?.undelivered ?? []) {
+      this.restoreRoute(utteranceId, speaker, route, true);
+    }
+    for (const route of outcome?.delivered ?? []) {
+      this.restoreRoute(utteranceId, speaker, route, false);
     }
     for (const edit of outcome?.corrections ?? []) {
       const target = this.claims.restoreTarget(
@@ -134,8 +142,56 @@ export class LiveRevisions {
       }
     }
     if (outcome?.withdrawalPending) {
+      this.restoreWithdrawals(utterance, outcome);
       this.withdrawalFailed(utteranceId, outcome.findings);
     }
+  }
+
+  private restoreWithdrawals(turn: Utterance, outcome: Outcome) {
+    const targets = this.corrected.get(turn.utteranceId);
+    for (const route of outcome.withdrawalRoutes ?? []) {
+      const verified = targets?.some(
+        (t) =>
+          t.utteranceId === route.utteranceId &&
+          t.claimIndex === route.claimIndex
+      );
+      if (
+        verified &&
+        route.category !== "information_risk" &&
+        !this.entries.get(route.utteranceId)?.has(route.id)
+      ) {
+        this.restoreRoute(route.utteranceId, turn.speaker, route, true);
+      }
+    }
+  }
+
+  private restoreRoute(
+    utteranceId: string,
+    speaker: Utterance["speaker"],
+    route: Receipt,
+    failed: boolean
+  ) {
+    const alert = createAlert({
+      id: route.id,
+      category: route.category,
+      claimIndex: route.claimIndex,
+      targetUserId: route.targetUserId,
+      severity: "high",
+      title: "",
+      message: "",
+      triggerUtteranceId: utteranceId,
+      speaker,
+      routing: personalCategory(route.category) ? "personal" : "shared",
+    });
+    if (
+      !deliveryReceipt(alert) ||
+      (alert.routing === "shared" && alert.targetUserId)
+    ) {
+      return;
+    }
+    const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
+    group.set(alert.id, { alert, sent: Promise.resolve(), failed });
+    this.entries.set(utteranceId, group);
   }
 
   noteCorrection(turn: Utterance, target: ClaimReference) {
@@ -168,12 +224,31 @@ export class LiveRevisions {
     if (!(refs?.length && pub.retract)) {
       throw new Error("Missing verified withdrawal target or delivery path");
     }
+    let attempted = 0;
     for (const ref of refs) {
-      await this.withdraw(pub, turn.sessionId, ref.utteranceId, ref.claimIndex);
+      const sent = await this.withdraw(
+        pub,
+        turn.sessionId,
+        ref.utteranceId,
+        ref.claimIndex
+      );
+      attempted += sent.length;
+    }
+    if (!attempted) {
+      throw new Error("No verified withdrawal route");
     }
     const findings = this.pendingWithdrawals.get(turn.utteranceId);
     this.pendingWithdrawals.delete(turn.utteranceId);
     return findings;
+  }
+
+  permitsReplacement(targets: ClaimReference[], receipt: Receipt) {
+    return targets.every(({ utteranceId, claimIndex }) =>
+      sameDeliveryAudience(this.snapshot(utteranceId), {
+        ...receipt,
+        claimIndex,
+      })
+    );
   }
 
   hasVisibleWarning(target: ClaimReference) {
@@ -182,8 +257,8 @@ export class LiveRevisions {
       return false;
     }
     return Array.from(entries.values()).some(
-      ({ alert, failed }) =>
-        !failed &&
+      // A rejected publish may already be visible to one recipient.
+      ({ alert }) =>
         alert.category !== "information_risk" &&
         alert.claimIndex === target.claimIndex &&
         !this.suppressed(alert)

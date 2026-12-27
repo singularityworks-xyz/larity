@@ -48,6 +48,23 @@ const clean = {
   ledgerMatches: [],
   memoryMatches: [],
 };
+// Match the current owner's durable CAS rule in saveTurnAnalysis. A reserved
+// attempt can be settled exactly once without incrementing the attempt again.
+function writable(previous, next) {
+  if (!(previous && ["pending", "deferred"].includes(previous.state))) {
+    return false;
+  }
+  if (previous.attempt !== next.attempt) {
+    return previous.attempt < next.attempt;
+  }
+  return (
+    previous.state === "deferred" &&
+    previous.reason === "recovering" &&
+    (["recovered", "unresolved"].includes(next.state) ||
+      (next.state === "deferred" &&
+        ["delivery", "withdrawal"].includes(next.reason)))
+  );
+}
 function room(index) {
   const id = `room-${index}`;
   const owner = `speaker-${index}`;
@@ -64,7 +81,7 @@ function room(index) {
       ),
     save: (turn, checkpoint) => {
       const entry = archive.get(turn.utteranceId);
-      if (!entry || entry.checkpoint.attempt >= checkpoint.attempt) {
+      if (!writable(entry?.checkpoint, checkpoint)) {
         return Promise.resolve(false);
       }
       if (checkpoint.state !== "deferred") {

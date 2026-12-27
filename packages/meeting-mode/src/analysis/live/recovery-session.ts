@@ -12,11 +12,14 @@ import {
   type Checkpoint,
   deliveryReceipt,
   type Finding,
+  missingDelivery,
   reviewFinding,
+  sameDeliveryAudience,
 } from "./checkpoints";
 import { type ClaimReference, explicitRevision } from "./claim-index";
 import type { LiveAnalysis } from "./live-analyzer";
 import {
+  buildRecoveryBatch,
   type DeferredTurn,
   LAST_ATTEMPT,
   LiveRecovery,
@@ -80,6 +83,7 @@ function mapResponses(batch: RecoveryBatch, analysis: LiveAnalysis) {
 export class RecoverySession {
   private readonly options: Options;
   private readonly lane: LiveRecovery;
+  private readonly findings = new Map<string, Map<string, Finding>>();
   private readonly writes = new Set<Promise<void>>();
   private readonly live = new Set<string>();
   private restored?: Promise<void>;
@@ -130,6 +134,12 @@ export class RecoverySession {
     this.history.push(...rows.slice(-48).map((r) => r.utterance));
     for (const { utterance, checkpoint } of rows) {
       if (checkpoint.state === "deferred" || checkpoint.state === "pending") {
+        if (checkpoint.outcome?.findings?.length) {
+          this.findings.set(
+            utterance.utteranceId,
+            new Map(checkpoint.outcome.findings.map((f) => [f.id, f]))
+          );
+        }
         this.lane.defer({
           utterance,
           attempt: Math.max(1, checkpoint.attempt),
@@ -193,6 +203,20 @@ export class RecoverySession {
     await this.save(item, "complete");
   }
 
+  private checkpointOutcome(id: string, findings?: Finding[]) {
+    const outcome = this.options.revisions.snapshot(id);
+    const retained = this.findings.get(id);
+    if (retained) {
+      for (const route of outcome.delivered ?? []) {
+        retained.delete(route.id);
+      }
+      outcome.findings = Array.from(retained.values());
+    } else if (findings?.length) {
+      outcome.findings = findings;
+    }
+    return outcome;
+  }
+
   private async save(
     { utterance, attempt }: DeferredTurn,
     state: Checkpoint["state"],
@@ -202,16 +226,12 @@ export class RecoverySession {
     if (this.options.signal.aborted) {
       return false;
     }
-    const outcome = this.options.revisions.snapshot(utterance.utteranceId);
-    if (findings?.length) {
-      outcome.findings = findings;
-    }
     const checkpoint: Checkpoint = {
       version: 1,
       attempt,
       state,
       reason,
-      outcome,
+      outcome: this.checkpointOutcome(utterance.utteranceId, findings),
     };
     for (const delay of [0, 40, 160]) {
       if (delay) {
@@ -222,6 +242,9 @@ export class RecoverySession {
       }
       try {
         if (await this.options.store.save(utterance, checkpoint)) {
+          if (state !== "deferred") {
+            this.findings.delete(utterance.utteranceId);
+          }
           return true;
         }
         incrementCounter("pipeline.analysis_write_rejected_total");
@@ -251,7 +274,42 @@ export class RecoverySession {
     }
   }
 
+  private async reserve(item: DeferredTurn) {
+    if (item.attempt >= LAST_ATTEMPT) {
+      // A different owner spent the final attempt and died before saving.
+      await this.save(item, "unresolved", "retry_limit");
+      return false;
+    }
+    return this.save(
+      { ...item, attempt: item.attempt + 1 },
+      "deferred",
+      "recovering"
+    );
+  }
+
   private async process(batch: RecoveryBatch) {
+    const reserved = await Promise.all(
+      batch.turns.map((item) => this.reserve(item))
+    );
+    if (this.options.signal.aborted) {
+      return [];
+    }
+    if (reserved.every(Boolean)) {
+      return this.processReserved(batch);
+    }
+    // Do not send unclaimed speech to the provider or reuse its claim indexes.
+    const failed: DeferredTurn[] = [];
+    for (const [index, item] of batch.turns.entries()) {
+      if (reserved[index]) {
+        failed.push(
+          ...(await this.processReserved(buildRecoveryBatch([item])))
+        );
+      }
+    }
+    return failed;
+  }
+
+  private async processReserved(batch: RecoveryBatch) {
     const { revisions, alerts } = this.options;
     const started = performance.now();
     try {
@@ -329,17 +387,22 @@ export class RecoverySession {
     const { revisions, alerts, correct } = this.options;
     const { utterance, attempt } = item;
     const { utteranceId } = utterance;
-    const replacing = analysis?.corrections?.some(
-      (target) =>
-        candidates.includes(target) && revisions.hasVisibleWarning(target)
-    );
+    const targets =
+      analysis?.corrections?.filter(
+        (target) =>
+          candidates.includes(target) && revisions.hasVisibleWarning(target)
+      ) ?? [];
     try {
       await revisions.retryWithdrawals(utterance, alerts);
-      const findings = await this.route(utterance, risks, replacing);
+      const findings = await this.route(utterance, risks, targets);
+      const prior = revisions.snapshot(utteranceId);
+      if (
+        missingDelivery({ ...prior, findings }) ||
+        (targets.length && prior.undelivered?.length)
+      ) {
+        throw new Error("Unconfirmed alert delivery");
+      }
       if (analysis?.corrections?.length) {
-        if (replacing && revisions.snapshot(utteranceId).undelivered?.length) {
-          return false;
-        }
         await correct(utterance, analysis, candidates);
       }
       if (revisions.needsWithdrawal(utteranceId)) {
@@ -350,7 +413,7 @@ export class RecoverySession {
       return true;
     } catch (error) {
       log.warn({ err: error }, "Delayed delivery unavailable");
-      if (replacing && attempt + 1 < LAST_ATTEMPT) {
+      if (attempt + 1 < LAST_ATTEMPT) {
         await this.save(
           { ...item, attempt: attempt + 1 },
           "deferred",
@@ -364,10 +427,11 @@ export class RecoverySession {
   private async route(
     turn: Utterance,
     risks: Tier4Response[],
-    replacing = false
+    targets: ClaimReference[]
   ) {
     const { signal, revisions, alerts } = this.options;
-    const findings: Finding[] = [];
+    const findings =
+      this.findings.get(turn.utteranceId) ?? new Map<string, Finding>();
     for (const response of risks) {
       const alert = buildAlertFromTier4Response({
         response,
@@ -384,12 +448,18 @@ export class RecoverySession {
         continue;
       }
       const receipt = deliveryReceipt(alert);
-      if (!receipt) {
+      if (
+        !(
+          receipt &&
+          sameDeliveryAudience(revisions.snapshot(turn.utteranceId), receipt) &&
+          revisions.permitsReplacement(targets, receipt)
+        )
+      ) {
         throw new Error("Unverified recovery recipient");
       }
       // An ordinary late finding belongs in review. An active warning may
       // only be replaced after the replacement is actually published.
-      if (replacing || alert.severity === "critical") {
+      if (targets.length || alert.severity === "critical") {
         if (
           await revisions.publish(alerts, turn.sessionId, {
             ...alert,
@@ -399,10 +469,11 @@ export class RecoverySession {
           incrementCounter("pipeline.recovered_alerts_total");
         }
       } else {
-        findings.push(reviewFinding(alert, receipt));
+        findings.set(receipt.id, reviewFinding(alert, receipt));
+        this.findings.set(turn.utteranceId, findings);
       }
     }
-    return findings;
+    return Array.from(findings.values());
   }
 
   async idle() {
@@ -414,6 +485,7 @@ export class RecoverySession {
   close() {
     this.lane.close();
     this.live.clear();
+    this.findings.clear();
     this.history.length = 0;
   }
 }

@@ -10,8 +10,10 @@ import {
   type Checkpoint,
   deliveryReceipt,
   type Finding,
+  missingDelivery,
   reviewFinding,
   type StoredAnalysis,
+  sameDeliveryAudience,
 } from "./checkpoints";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { reviewDecision } from "./review-decision";
@@ -51,11 +53,17 @@ function matches(
   );
 }
 
-function reviewOutcome(row: StoredAnalysis, analysis: LiveAnalysis) {
+function reviewOutcome(
+  row: StoredAnalysis,
+  analysis: LiveAnalysis,
+  revisions: LiveRevisions
+) {
   const turn = row.utterance;
   const prior = row.checkpoint.outcome;
   const delivered = new Set(prior?.delivered?.map((r) => r.id));
-  const findings: Finding[] = [];
+  const findings = new Map<string, Finding>(
+    prior?.findings?.map((f) => [f.id, f])
+  );
   for (const response of analysis.responses ?? []) {
     const alert = buildAlertFromTier4Response({
       response,
@@ -67,33 +75,50 @@ function reviewOutcome(row: StoredAnalysis, analysis: LiveAnalysis) {
       continue;
     }
     const receipt = deliveryReceipt(alert);
-    if (!receipt) {
+    if (
+      !(
+        receipt &&
+        revisions.permitsReplacement(analysis.corrections ?? [], receipt)
+      )
+    ) {
       return;
     }
-    findings.push(reviewFinding(alert, receipt));
+    if (sameDeliveryAudience(prior, receipt)) {
+      findings.set(receipt.id, reviewFinding(alert, receipt));
+    }
   }
   const corrections =
     analysis.corrections?.map(({ claimIndex, utteranceId }) => ({
       claimIndex,
       utteranceId,
     })) ?? prior?.corrections;
-  return { ...prior, corrections, findings };
+  return { ...prior, corrections, findings: Array.from(findings.values()) };
 }
 
 function nextCheckpoint(
   row: StoredAnalysis,
-  analysis: LiveAnalysis
+  analysis: LiveAnalysis,
+  revisions: LiveRevisions
 ): Checkpoint {
   const attempt = Math.max(1, row.checkpoint.attempt) + 1;
   const outcome = analysis.incomplete
     ? undefined
-    : reviewOutcome(row, analysis);
+    : reviewOutcome(row, analysis, revisions);
   if (!outcome) {
     return {
       ...row.checkpoint,
       attempt,
       state: "unresolved",
       reason: "sealed_incomplete",
+    };
+  }
+  if (missingDelivery(outcome)) {
+    return {
+      version: 1,
+      state: "unresolved",
+      reason: "sealed_delivery",
+      attempt,
+      outcome,
     };
   }
   return { version: 1, state: "recovered", attempt, outcome };
@@ -191,7 +216,7 @@ export async function settleAnalysis({
     usage.promptTokens += analysis.promptTokens;
     usage.completionTokens += analysis.completionTokens;
     if (!signal.aborted) {
-      const next = nextCheckpoint(row, analysis);
+      const next = nextCheckpoint(row, analysis, revisions);
       if (!(await save(turn, next))) {
         throw new Error("Summary ownership changed");
       }

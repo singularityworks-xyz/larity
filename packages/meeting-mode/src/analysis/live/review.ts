@@ -1,6 +1,12 @@
 import { personalCategory } from "@larity/contracts/alerts";
 import { z } from "zod";
-import { checkpointSchema, type Finding, type Outcome } from "./checkpoints";
+import {
+  checkpointSchema,
+  type Finding,
+  missingDelivery,
+  type Outcome,
+  sameDeliveryAudience,
+} from "./checkpoints";
 
 export interface ReviewRow {
   analysis: unknown;
@@ -63,13 +69,25 @@ export function reviewFindings(rows: ReviewRow[], userId: string) {
       continue;
     }
     const { state, outcome } = result.data;
-    if (state === "pending" || state === "deferred" || state === "unresolved") {
+    if (
+      state === "pending" ||
+      state === "deferred" ||
+      state === "unresolved" ||
+      outcome?.withdrawalPending ||
+      missingDelivery(outcome)
+    ) {
       incomplete = true;
     }
     collectCorrections(row, outcome?.corrections, sources, revisions);
-    if (state === "recovered" || outcome?.withdrawalPending) {
+    if (
+      state === "recovered" ||
+      outcome?.withdrawalPending ||
+      state === "unresolved"
+    ) {
       for (const finding of outcome?.findings ?? []) {
-        candidates.push({ row, finding });
+        if (sameDeliveryAudience(outcome, finding)) {
+          candidates.push({ row, finding });
+        }
       }
     }
   }

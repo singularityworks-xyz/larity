@@ -42,6 +42,9 @@ export const checkpointSchema = z.object({
         .array(receipt.extend({ description: z.string().min(1).max(600) }))
         .optional(),
       withdrawalPending: z.boolean().optional(),
+      withdrawalRoutes: z
+        .array(receipt.extend({ utteranceId: z.string().min(1) }))
+        .optional(),
     })
     .optional(),
 });
@@ -80,6 +83,40 @@ export function deliveryReceipt(alert: Alert): Receipt | undefined {
     claimIndex: alert.claimIndex,
     targetUserId: alert.targetUserId,
   };
+}
+
+// A provider retry can change its category. A missed private notification
+// must never become a shared finding or be delivered to a new recipient.
+export function sameDeliveryAudience(
+  outcome: Outcome | undefined,
+  next: Receipt
+) {
+  const prior = outcome?.undelivered?.filter(
+    (r) => r.claimIndex === next.claimIndex
+  );
+  return (
+    !prior?.length ||
+    prior.some(
+      (r) =>
+        r.targetUserId === next.targetUserId &&
+        personalCategory(r.category) === personalCategory(next.category)
+    )
+  );
+}
+
+export function missingDelivery(outcome: Outcome | undefined) {
+  return (
+    outcome?.undelivered?.some(
+      (failed) =>
+        !outcome.findings?.some(
+          (item) =>
+            item.id === failed.id &&
+            item.claimIndex === failed.claimIndex &&
+            item.category === failed.category &&
+            item.targetUserId === failed.targetUserId
+        )
+    ) ?? false
+  );
 }
 
 export function reviewFinding(alert: Alert, receipt: Receipt): Finding {
