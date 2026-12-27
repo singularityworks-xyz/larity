@@ -1,0 +1,80 @@
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { scoreDiarization } from "./diarization.js";
+
+function fixture(labels) {
+  const pcm = Buffer.alloc(32_000 * labels.length, 3);
+  const digest = createHash("sha256").update(pcm).digest("hex");
+  const report = {
+    profile: "reviewed-meeting",
+    digest,
+    cases: [{ first: 47 }],
+    turns: labels.flatMap((label, i) =>
+      label === null
+        ? []
+        : [
+            {
+              uid: "private",
+              revision: 1,
+              startMs: 1504 + i * 1000,
+              durationMs: 1000,
+              ch: 1,
+              text: "secret text",
+              diarization: [label],
+            },
+          ]
+    ),
+  };
+  const gallery = {
+    sampleIntervalMs: 200,
+    edgeExclusionMs: 100,
+    minRms: 328,
+    periods: [
+      [0, 2, "A"],
+      [2, 4, "B"],
+    ],
+  };
+  return { pcm, report, gallery };
+}
+test("a global one-to-one match handles permutations, speaker splits and a merged voice", () => {
+  const input = fixture([1002, 1001, 1002, 1002]);
+  const result = scoreDiarization(input);
+  expect(result).toMatchObject({
+    voicedMs: 4000,
+    coveredMs: 4000,
+    correctMs: 3000,
+    confusedMs: 1000,
+    uncoveredMs: 0,
+  });
+  expect(result.bySpeaker.A.matched).toBe(1001);
+  expect(result.bySpeaker.B.matched).toBe(1002);
+  expect(JSON.stringify(result)).not.toContain("private");
+  expect(JSON.stringify(result)).not.toContain("secret");
+});
+test("silence, uncertain overlap and missing turns cannot inflate coverage", () => {
+  const input = fixture([1002, null, 1003, 1003]);
+  input.pcm.fill(0, 96_000);
+  input.report.digest = createHash("sha256").update(input.pcm).digest("hex");
+  const turn = input.report.turns[0];
+  input.report.turns.push(
+    { ...turn, revision: 2 },
+    { ...turn, startMs: 3504, diarization: [1004] }
+  );
+  const r = scoreDiarization(input);
+  expect(r).toMatchObject({
+    voicedMs: 3000,
+    coveredMs: 1000,
+    overlapMs: 1000,
+    uncoveredMs: 1000,
+    correctMs: 1000,
+  });
+  expect(r.bySpeaker.B.matched).toBeNull();
+});
+test("reject a mismatched recording or overlapping reference periods", () => {
+  const input = fixture([1000, 1000, 1001, 1001]);
+  expect(() =>
+    scoreDiarization({ ...input, pcm: Buffer.alloc(32_000) })
+  ).toThrow();
+  input.gallery.periods[1][0] = 1;
+  expect(() => scoreDiarization(input)).toThrow();
+});
