@@ -5,18 +5,10 @@ import {
   spokenNameEvidence,
 } from "@larity/contracts/speakers";
 import {
-  createUnidentifiedSpeaker,
+  createDisputedSpeaker,
   type SpeakerIdentity,
   type Utterance,
 } from "../utterances/types";
-
-function withheld(index: number) {
-  return {
-    ...createUnidentifiedSpeaker(index),
-    name: "Unknown speaker",
-    nameDisputed: true,
-  };
-}
 
 // A speaker number may cover several people. If the person introduced
 // themselves, never apply that confirmation to earlier anonymous turns.
@@ -74,7 +66,7 @@ export class ContactNames {
       const disputed = this.disputed.get(sessionId) ?? new Set<string>();
       disputed.add(speaker.speakerId);
       this.disputed.set(sessionId, disputed);
-      return withheld(index);
+      return createDisputedSpeaker(index);
     }
     this.disputed.get(sessionId)?.delete(speaker.speakerId);
     return speaker;
@@ -102,7 +94,7 @@ export class ContactNames {
       // competing introduction still suspends the name until a full match.
       suspended = !!speaker.nameDisputed;
       if (index !== null && earlier?.has(turn)) {
-        return { turn, speaker: withheld(index) };
+        return { turn, speaker: createDisputedSpeaker(index) };
       }
       return { turn, speaker };
     });

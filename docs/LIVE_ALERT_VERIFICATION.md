@@ -69,6 +69,8 @@ In the public engineering review, the [two preselected prompts](../.audit/alerts
 
 ### Speaker and name checks
 
+Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
+
 Freeze the speaker intervals and expected introductions before testing. Use a private JSON file with the recording `digest`, a `members` array of temporary display names, and an `expected` array of unique contacts in introduction order. The harness simulates host acceptance of only those contacts. It verifies the database mapping and both viewers. Keep the roster, clips and raw logs out of Git. Run the scorer on a failed replay too. A missing introduction counts as missed speech.
 
 ```sh

@@ -86,3 +86,32 @@ test("changing a contact into a teammate unlinks the external directory identity
   expect(mapping?.speaker.type).toBe("TEAM");
   expect(mapping?.speaker.name).not.toBe("Riley Park");
 });
+
+test("legacy host records retain measured voices without carrying shared fallback numbers across restarts", () => {
+  const legacy = {
+    diarizationIndex: 999,
+    confidence: 1,
+    confirmedAt: 1,
+    lastUtteranceTs: 2,
+    speaker: {
+      speakerId: "spk_0",
+      type: "TEAM",
+      userId: "owner",
+      name: "Host",
+      diarizationIndices: [999, 0],
+      confidence: 1,
+      isCurrentUser: true,
+      isHost: true,
+    },
+  };
+  const mappings = readSpeakerMappings({ "0": legacy, "999": legacy }, []);
+  expect([...mappings.keys()]).toEqual([0]);
+  expect(mappings.get(0)?.speaker.diarizationIndices).toEqual([0]);
+  expect(mappings.get(0)?.diarizationIndex).toBe(0);
+  const mixed = {
+    ...legacy,
+    diarizationIndex: 0,
+    speaker: { ...legacy.speaker, diarizationIndices: [0, 1001] },
+  };
+  expect(readSpeakerMappings({ "0": mixed, "1001": mixed }, []).size).toBe(0);
+});

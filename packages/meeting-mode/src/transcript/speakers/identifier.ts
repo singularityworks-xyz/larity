@@ -2,7 +2,10 @@ import { speakerLabel } from "@larity/contracts/speakers";
 import { redis } from "@larity/db/redis";
 import { createMeetingModeLogger } from "../../logger";
 import type { SpeakerIdentity } from "../utterances/types";
-import { createUnidentifiedSpeaker } from "../utterances/types";
+import {
+  createDisputedSpeaker,
+  createUnidentifiedSpeaker,
+} from "../utterances/types";
 import { ClockOffsetTracker } from "./clock-offset";
 import {
   DEFAULT_SPEAKER_CONFIG,
@@ -72,6 +75,7 @@ export class SpeakerIdentifier {
     number,
     { userId: string; count: number; lastTs: number }
   >();
+  private joinedHostId?: string;
   private readonly userIdToSpeakerId: Map<string, string> = new Map();
   private readonly teamMembers: Map<
     string,
@@ -99,6 +103,11 @@ export class SpeakerIdentifier {
     role?: "host" | "participant"
   ): void {
     const existing = this.teamMembers.get(userId);
+    if (role === "host") {
+      this.joinedHostId = userId;
+    } else if (role === "participant" && this.joinedHostId === userId) {
+      this.joinedHostId = undefined;
+    }
     this.teamMembers.set(userId, {
       userId,
       name,
@@ -136,7 +145,7 @@ export class SpeakerIdentifier {
   }
 
   changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
-    if (speakerId === "spk_1999") {
+    if (speakerId === "spk_999" || speakerId === "spk_1999") {
       return;
     }
     const mapping = this.speakerMappings.get(speakerId);
@@ -196,7 +205,7 @@ export class SpeakerIdentifier {
   hydrate(mappings: Map<number, SpeakerMapping>): void {
     this.provisionalIndexToUser.clear();
     for (const [index, mapping] of mappings) {
-      if (index === 1999) {
+      if (index === 999 || index === 1999) {
         continue;
       }
       const speakerId = mapping.speaker.speakerId;
@@ -298,6 +307,19 @@ export class SpeakerIdentifier {
     diarizationIndex: number,
     utteranceTimestamp: number
   ): SpeakerIdentity {
+    if (diarizationIndex === 999) {
+      // Only the current host can send microphone frames. Missing diarization
+      // says nothing about the person, so never persist the fallback as a voice.
+      const host = this.joinedHostId && this.teamMembers.get(this.joinedHostId);
+      return host
+        ? this.createTeamIdentity(
+            this.teamSpeakerId(host.userId),
+            host.userId,
+            host.name,
+            999
+          )
+        : createUnidentifiedSpeaker(999);
+    }
     if (diarizationIndex === 1999) {
       return createUnidentifiedSpeaker(1999);
     }
@@ -306,6 +328,15 @@ export class SpeakerIdentifier {
       mapping &&
       (mapping.speaker.type === "TEAM" || mapping.speaker.confidence > 0)
     ) {
+      if (
+        this.conflictsWithTeamVoice(
+          mapping.speaker,
+          diarizationIndex,
+          utteranceTimestamp
+        )
+      ) {
+        return createDisputedSpeaker(diarizationIndex);
+      }
       mapping.lastUtteranceTs = utteranceTimestamp;
       return mapping.speaker;
     }
@@ -346,8 +377,30 @@ export class SpeakerIdentifier {
     return this.identifySpeakerForFinal(diarizationIndex, utteranceTimestamp);
   }
 
+  // A diarization number can be reused. Only directly overlapping remote
+  // activity challenges a known teammate. Never transfer their private route.
+  private conflictsWithTeamVoice(
+    speaker: SpeakerIdentity,
+    index: number,
+    at: number
+  ) {
+    if (
+      index < 1000 ||
+      speaker.type !== "TEAM" ||
+      !speaker.userId ||
+      this.clockTracker.isUntrusted()
+    ) {
+      return false;
+    }
+    return this.getActiveMembersAt(at, 0).some(
+      (userId) =>
+        userId !== speaker.userId &&
+        this.teamMembers.get(userId)?.role === "participant"
+    );
+  }
+
   private activeCandidate(index: number, timestamp: number) {
-    if (index === 1999) {
+    if (index === 999 || index === 1999) {
       return;
     }
     const candidates = this.getActiveMembersAt(timestamp).filter((userId) => {
@@ -569,10 +622,13 @@ export class SpeakerIdentifier {
     };
   }
 
-  private getActiveMembersAt(timestamp: number): string[] {
+  private getActiveMembersAt(
+    timestamp: number,
+    windowMs = this.config.correlationWindowMs
+  ): string[] {
     const speakingMembers: string[] = [];
-    const lower = timestamp - this.config.correlationWindowMs;
-    const upper = timestamp + this.config.correlationWindowMs;
+    const lower = timestamp - windowMs;
+    const upper = timestamp + windowMs;
 
     for (const [userId, intervals] of this.vadIntervalsByUser) {
       for (let i = intervals.length - 1; i >= 0; i -= 1) {
@@ -583,7 +639,7 @@ export class SpeakerIdentifier {
         const isClosed = interval.endTs !== undefined;
         const endTs = interval.endTs ?? interval.startTs + MAX_VAD_INTERVAL_MS;
         const effectiveLower = isClosed
-          ? timestamp - this.config.vadTrailingCooldownMs
+          ? timestamp - Math.min(windowMs, this.config.vadTrailingCooldownMs)
           : lower;
 
         const overlaps = interval.startTs <= upper && endTs >= effectiveLower;

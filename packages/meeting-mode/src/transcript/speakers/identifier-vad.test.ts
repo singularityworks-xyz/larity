@@ -218,3 +218,99 @@ test("the roster name replaces the fallback ID when a join arrives after the fir
   id.registerTeamMember("u1", "Ada", "participant");
   expect(id.identifySpeakerForFinal(1002, t + 200).name).toBe("Ada");
 });
+
+test("a reused voice number cannot address a private warning to a teammate during another participant’s speech", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now() - 8000;
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.registerTeamMember("u2", "Bea", "participant");
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(1003, t).userId).toBe("u1");
+  id.processVadSignal(activity("u1", t + 1000, "vad_silence"));
+  id.processVadSignal(activity("u2", t + 2000));
+  expect(id.identifySpeakerForFinal(1003, t + 900).userId).toBe("u1");
+  const conflict = id.identifySpeakerForFinal(1003, t + 2100);
+  expect(conflict.userId).toBeUndefined();
+  expect(conflict).toMatchObject({
+    type: "EXTERNAL",
+    confidence: 0,
+    nameDisputed: true,
+  });
+  expect(id.getSpeakerMapping(1003)?.speaker.userId).toBe("u1");
+  id.processVadSignal(activity("u2", t + 3000, "vad_silence"));
+  id.processVadSignal(activity("u1", t + 3500));
+  expect(id.identifySpeakerForFinal(1003, t + 3600).userId).toBe("u1");
+});
+
+test("single track host speech does not interfere with a known remote participant", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now() - 500;
+  id.registerTeamMember("owner", "Host", "host");
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(1004, t).userId).toBe("u1");
+  id.processVadSignal({ ...activity("owner", t + 100), role: "host" });
+  expect(id.identifySpeakerForFinal(1004, t + 100).userId).toBe("u1");
+  expect(id.identifySpeakerForFinal(0, t + 100).userId).toBe("owner");
+});
+
+test("a missing microphone label represents only the joined host and never becomes a stable voice number", () => {
+  const id = new SpeakerIdentifier("voice");
+  const t = Date.now();
+  id.registerTeamMember("u1", "Ada", "participant");
+  id.processVadSignal(activity("u1", t));
+  expect(id.identifySpeakerForFinal(999, t).userId).toBeUndefined();
+  id.registerTeamMember("u2", "Host", "host");
+  const known = id.identifySpeakerForFinal(0, t);
+  const fallback = id.identifySpeakerForFinal(999, t);
+  expect(fallback).toMatchObject({
+    speakerId: known.speakerId,
+    name: "Host",
+    userId: "u2",
+    isHost: true,
+    isCurrentUser: true,
+    type: "TEAM",
+    diarizationIndices: [999],
+  });
+  expect(known.diarizationIndices).toEqual([0]);
+  expect(id.getSpeakerMapping(999)).toBeUndefined();
+  expect(id.identifySpeakerForFinal(1999, t).userId).toBeUndefined();
+});
+
+test("a restored microphone fallback cannot bind the next host or a participant without a role", () => {
+  const t = Date.now();
+  const id = new SpeakerIdentifier("voice");
+  id.hydrate(
+    new Map([
+      [
+        999,
+        {
+          diarizationIndex: 999,
+          confidence: 1,
+          confirmedAt: t,
+          lastUtteranceTs: t,
+          speaker: {
+            speakerId: "spk_1",
+            type: "TEAM",
+            userId: "former",
+            name: "Former host",
+            diarizationIndices: [999],
+            confidence: 1,
+            isCurrentUser: true,
+            isHost: true,
+          },
+        },
+      ],
+    ])
+  );
+  id.changeParticipantRole("spk_999", "TEAM");
+  id.processVadSignal({ ...activity("guest", t), role: undefined });
+  id.processSttPartial(999, t);
+  expect(
+    id.tryLateIdentification([{ diarizationIndex: 999, timestamp: t }])
+  ).toEqual([]);
+  expect(id.identifySpeakerForFinal(999, t).userId).toBeUndefined();
+  id.registerTeamMember("current", "Current host", "host");
+  expect(id.identifySpeakerForFinal(999, t).userId).toBe("current");
+  expect(id.getSpeakerMapping(999)).toBeUndefined();
+});

@@ -58,6 +58,7 @@ export function readSpeakerMappings(raw: unknown, members: readonly Member[]) {
     const index = numericIndex.test(key) ? Number(key) : remoteIndex(key);
     if (
       index === null ||
+      index === 999 ||
       index === 1999 ||
       (String(index) !== key && Object.hasOwn(raw, String(index)))
     ) {
@@ -90,6 +91,19 @@ function parseStoredMapping(
     parsed?.speaker.diarizationIndices.includes(index) &&
     parsed.speaker.diarizationIndices.includes(parsed.diarizationIndex)
   ) {
+    // Older mic mappings could absorb a missing speaker label. Keep only
+    // real voice numbers on the same track before restoring a teammate.
+    const indices = parsed.speaker.diarizationIndices.filter(
+      (i) => i !== 999 && i !== 1999
+    );
+    const channel = Math.floor(index / 1000);
+    if (indices.some((i) => Math.floor(i / 1000) !== channel)) {
+      return;
+    }
+    parsed.speaker.diarizationIndices = indices;
+    if (!indices.includes(parsed.diarizationIndex)) {
+      parsed.diarizationIndex = index;
+    }
     return parsed;
   }
 }

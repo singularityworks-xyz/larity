@@ -32,3 +32,11 @@ export function createUnidentifiedSpeaker(
     confidence: 0,
   };
 }
+
+export function createDisputedSpeaker(index: number): SpeakerIdentity {
+  return {
+    ...createUnidentifiedSpeaker(index),
+    name: "Unknown speaker",
+    nameDisputed: true,
+  };
+}
