@@ -1,7 +1,7 @@
 import type { SpeakerIdentity } from "@larity/contracts/speakers";
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
-import { getConnection, getSession } from "../../sessions/session";
+import { getConnection, getSession, staleSweep } from "../../sessions/session";
 import { type AlertMessage, offerAlert } from "../../transport/alert-receipts";
 import { sendSocketMessage } from "../../transport/outbound";
 import type { SessionConnection, SessionEntry } from "../../transport/types";
@@ -197,6 +197,11 @@ async function eligible(
   load: ReadAudience,
   source?: SpeakerIdentity
 ) {
+  // Capture before scheduling SQL. A later failed sweep must stay blocked
+  // even if the connection is otherwise still eligible.
+  const paused = targets.map(({ socket, lastCheck }) =>
+    socket.data.membershipCheck === staleSweep ? lastCheck : undefined
+  );
   const grants = await audience(session, sessionId, load);
   const allowed: SessionConnection[] = [];
   const dropped: SessionConnection[] = [];
@@ -204,7 +209,7 @@ async function eligible(
     incrementCounter("realtime.alert_displays_withheld_total", targets.length);
     return { allowed, dropped: targets, grants };
   }
-  for (const connection of targets) {
+  for (const [index, connection] of targets.entries()) {
     const { role, socket, userId } = connection;
     if (getConnection(sessionId, userId) !== connection) {
       dropped.push(connection);
@@ -219,6 +224,13 @@ async function eligible(
     ) {
       incrementCounter("realtime.alert_membership_denied_total");
       continue;
+    }
+    if (
+      paused[index] &&
+      paused[index] === connection.lastCheck &&
+      socket.data.membershipCheck === staleSweep
+    ) {
+      socket.data.membershipCheck = undefined;
     }
     allowed.push(connection);
   }

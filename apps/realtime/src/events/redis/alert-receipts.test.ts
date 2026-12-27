@@ -13,6 +13,8 @@ import {
   handleBroadcastSessionChannel,
   publishGroupedAlert,
 } from "./meeting-forwarding";
+import { createMembershipSweep } from "./membership-sweep";
+import { pauseParticipants } from "./participant-access";
 
 const channel = "meeting.alert.room.shared";
 const message = JSON.stringify({
@@ -235,8 +237,12 @@ test("legacy delivery cannot use a replaced socket after authorization", async (
   expect(replacement?.events).toHaveLength(0);
 });
 
+const unavailable = () =>
+  createMembershipSweep(() => Promise.reject(new Error("Offline")))();
+
 test("a late SQL continuation cannot beat a delayed timer and release a stale warning", async () => {
-  const { events } = connect("host");
+  const { ws, events } = connect("host");
+  await unavailable();
   const now = performance.now;
   let clock = 0;
   try {
@@ -249,6 +255,7 @@ test("a late SQL continuation cannot beat a delayed timer and release a stale wa
       })
     ).rejects.toThrow();
     expect(events).toEqual([]);
+    expect(ws.data.membershipCheck).toBeDefined();
     expect(await send()).toBe(1);
   } finally {
     performance.now = now;
@@ -405,4 +412,59 @@ test("an unrelated voice correction does not stop private delivery or a withdraw
       .filter((p) => p.type === "alert_retracted" || p.type === "alert")
       .map((p) => p.type)
   ).toEqual(["alert", "alert_retracted"]);
+});
+
+test("a fresh alert grant can resume only the same viewer paused by a failed roster sweep", async () => {
+  resetMetrics();
+  const own = connect("host");
+  const other = connect("peer");
+  await unavailable();
+  expect(own.ws.data.membershipCheck).toBeDefined();
+  expect(await send(async () => [host, { ...peer, orgId: "different" }])).toBe(
+    1
+  );
+  expect(own.ws.data.membershipCheck).toBeUndefined();
+  expect(other.ws.data.membershipCheck).toBeDefined();
+  expect(other.events).toEqual([]);
+  expect(await send()).toBe(2);
+  expect(other.events).toHaveLength(1);
+  expect(own.events).toHaveLength(1);
+  expect(
+    getMetricsSnapshot().counters["realtime.membership_sweep_unavailable_total"]
+  ).toBe(1);
+});
+
+test("a grant read before another sweep failure cannot clear it or a lost subscription", async () => {
+  const viewer = connect("host");
+  await unavailable();
+  const barrier = Promise.withResolvers<void>();
+  const reading = Promise.withResolvers<void>();
+  const attempt = send(async () => {
+    reading.resolve();
+    await barrier.promise;
+    return [host];
+  });
+  await reading.promise;
+  await unavailable();
+  barrier.resolve();
+  await expect(attempt).rejects.toThrow();
+  pauseParticipants();
+  await expect(send()).rejects.toThrow();
+  expect(viewer.events).toEqual([]);
+});
+
+test("a fresh alert grant cannot hide a concurrent revocation from the next sweep", async () => {
+  const viewer = connect("host");
+  await unavailable();
+  const barrier = Promise.withResolvers<void>();
+  const tick = createMembershipSweep(async () => {
+    await barrier.promise;
+    return [];
+  })();
+  expect(await send()).toBe(1);
+  barrier.resolve();
+  await tick;
+  expect(viewer.ws.data.membershipCheck).toBeDefined();
+  await expect(send()).rejects.toThrow();
+  expect(viewer.events).toHaveLength(1);
 });

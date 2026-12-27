@@ -1,11 +1,14 @@
 import { incrementCounter, recordHistogram } from "@larity/stt/metrics";
-import { getAllSessionIds, getSession } from "../../sessions/session";
+import {
+  getAllSessionIds,
+  getSession,
+  staleSweep,
+} from "../../sessions/session";
 import type { SessionConnection } from "../../transport/types";
 import { disconnected, enforceGrant } from "./participant-access";
 import { type Roster, readRosters } from "./read-rosters";
 
 type Load = (sessions: string[]) => Promise<Roster[]>;
-const stale = Symbol("roster unavailable");
 const members: Load = (sessions) => readRosters(sessions, false);
 interface Target {
   check?: symbol;
@@ -19,7 +22,7 @@ function snapshot() {
     const targets: Target[] = [];
     for (const connection of getSession(id)?.connections.values() ?? []) {
       const check = connection.socket.data.membershipCheck;
-      if (!check || check === stale || check === disconnected) {
+      if (!check || check === staleSweep || check === disconnected) {
         targets.push({
           connection,
           check,
@@ -35,19 +38,25 @@ function snapshot() {
 }
 
 function apply(rooms: ReturnType<typeof snapshot>, rows?: Roster[]) {
+  const failure = Symbol("failed sweep");
   const allowed = new Map(rows?.map((row) => [row.sessionId, row]));
   for (const [id, targets] of rooms) {
     const room = allowed.get(id);
     for (const { connection, check, lastCheck } of targets) {
+      const current = connection.socket.data.membershipCheck;
+      // An alert can resume output while this query runs. Its success must
+      // not hide a revocation unless a later membership check superseded us.
+      const resumed = check === staleSweep && !current;
       if (
         connection.lastCheck !== lastCheck ||
-        connection.socket.data.membershipCheck !== check
+        (current !== check && !resumed)
       ) {
         continue;
       }
       if (!rows) {
         if (check !== disconnected) {
-          connection.socket.data.membershipCheck = stale;
+          connection.lastCheck = failure;
+          connection.socket.data.membershipCheck = staleSweep;
         }
         continue;
       }
@@ -55,7 +64,7 @@ function apply(rooms: ReturnType<typeof snapshot>, rows?: Roster[]) {
       const role = room?.roles[userId];
       enforceGrant(
         connection,
-        check,
+        current,
         room && role ? { role, userId, orgId: room.orgId } : undefined
       );
     }

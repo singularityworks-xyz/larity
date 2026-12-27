@@ -15,6 +15,9 @@ const log = createRealtimeLogger("session");
 
 const sessions = new Map<string, SessionEntry>();
 
+// Only this gate may be cleared by a fresh per-alert membership lookup.
+export const staleSweep = Symbol("roster unavailable");
+
 export function addConnection(sessionId: string, socket: RealtimeSocket): void {
   const now = Date.now();
   const { userId, role } = socket.data;
