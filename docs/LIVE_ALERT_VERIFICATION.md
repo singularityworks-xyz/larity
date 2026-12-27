@@ -112,6 +112,10 @@ The [receipt-verified repeat](../.audit/alerts/engineering-review-receipts.json)
 
 In the [turn-level comparison](../.audit/alerts/speaker-boundaries.json) the confirmed name matched 13 of 13 samples for the delivered alert and nine of nine for the missed one. The earlier agreement still had the wrong name on eight of eight. A retrospective check flagged 5.6 of the 10.8 seconds with the wrong name and zero correctly named seconds in the scored windows. It required 7.16 to 12.72 seconds of subsequent speech. This is a repeat on the same recording.
 
+The [instrumented repeat](../.audit/alerts/engineering-review-diagnostics.json) at `16f24ac2` matched both medium follow-ups with no other alerts. The last viewer saw the [postponed attribution discussion](https://www.youtube.com/watch?v=qGFoZ8yodc4&t=230s) after 1,569 ms and the [security reporting handoff](https://www.youtube.com/watch?v=qGFoZ8yodc4&t=1215s) after 2,002 ms. The second exceeded the target by less than the precision of the cue estimate. Counting from the earlier proposal gives 10,742 ms. Both classifiers succeeded on the alerts, while 15 of 190 timed out across the meeting. All 199 turns were accounted for, including three recovered turns and six filtered acknowledgements. The [independent model review](../.audit/alerts/engineering-review-blind.json) considered the second prompt optional. This repeatedly tuned recording has no labeled critical cases and cannot establish production accuracy.
+
+The latest replay had ten clusters for nine reference speakers. On 821.2 seconds of stable gallery samples, 794.8 seconds matched, 22.0 conflicted and 4.4 had no coverage. After simulated host confirmation, one name was correct for 211.0 seconds and incorrect for 15.2 seconds across seven turns. Both alerts agreed with the gallery throughout their sampled windows. The [archive simulations](../.audit/alerts/public-correlation.json) transferred the correct name for 154.8 or 156.8 seconds, depending on batch segmentation. Mixed voices explain most of the loss. The dispute fix had no effect on this recording because no one gave a conflicting introduction. A stricter timing filter also removed correct speech near transitions in two runs. Leave it out of the live path.
+
 Use the [name boundary diagnostic](../scripts/verification/alerts/speaker-boundaries.js) to identify turns worth listening to after a replay. Run it on the same private inputs and anonymous letters used by the name check.
 
 ```sh
@@ -132,6 +136,12 @@ The [100-room forecast](../.audit/alerts/provider-capacity.json) uses the engine
 
 Track transcription, decision, classifier, embeddings, retries, recovery and infrastructure separately. Exclude duplicate line items from the total. The estimates use [Deepgram list prices](https://deepgram.com/pricing) and [Meta token prices](https://dev.meta.ai/docs/pricing-rate-limits). Rates, cache discounts, timed-out usage and final invoices may differ. Missing costs stay unknown.
 
+### Recording and alert delivery
+
+The [matched recording trials](../.audit/alerts/transport-trials.json) used 100 rooms and 1,500 local sockets for 24 seconds per run. Each variant had a warmup and five measured runs in alternating order. Pacing upload starts alone still allowed an authorization timeout in one run per variant. The failed runs withheld 16 displays before pacing and 1,600 with pacing. Authorization stayed closed when the roster check exceeded its 500 ms budget.
+
+In the second comparison all five runs passed for each schedule. Staggering the first cut across rooms reduced median upload wait p95 from 798.5 to 511.1 ms and recording wait p95 from 249.3 to 89.3 ms. These histograms retain the last 1,024 completed waits. Median full-run personal socket p95 moved from 211 to 202 ms. Median worst audio-clock lag rose from 341 to 347 ms. Median object count increased from 1,200 to 1,346 on these short runs. The first cut adds at most one object per uninterrupted channel. The following objects retain their original size.
+
 ### Simulated results at 100 meetings
 
 On the same 263,000-turn schedule, the [earlier run](../.audit/alerts/simulated-hour.json) delivered 6,197 of 6,575 scripted critical risks live. The [priority and retry run](../.audit/alerts/simulated-hour-priority.json) delivered 6,516 live (99.10%) and recovered the other 59. It left zero unresolved or unaccounted turns, duplicates or detected crossing between meetings. All 165 overload risks arrived live at 110 rooms. Both runs had a peak backlog of ten. The later run also uses shorter speaker aliases, explicit 429/503 errors and stricter checks for data crossing rooms. This comparison measures the combined changes.
@@ -143,6 +153,12 @@ The [burst scheduling run](../.audit/alerts/simulated-hour-burst.json) published
 The [healthy simulation](../.audit/alerts/simulated-hour-healthy.json) published all 6,575 scripted risks live and 6,567 within two seconds. Median time from final submission to publication was 1,243 ms and p95 was 1,569 ms. In the two rooms with a real browser renderer, all 135 live warnings appeared and 134 appeared within two seconds. The display median was 1,263 ms and p95 was 1,587 ms. The 110-room follow-on published 165 of 165 warnings within two seconds.
 
 The first and last ten minutes had publication p95 of 1,484 and 1,620 ms. Submission to first analysis, including deferred turns, rose from 131 to 301 ms at p95. Of 263,000 turns, 6,551 finished via background analysis. Peak outstanding work was seven turns in one room. All work drained within 677 ms after the target interval. The [per-room results](../.audit/alerts/simulated-hour-healthy-rooms.csv) include the slowest display and the longest wait. The harness holds turn rows throughout the run. Its memory and scheduler measurements include that cost. The experiment did not isolate the cause of the increase.
+
+### Cost of the experiments
+
+The [reconciliation](../.audit/alerts/test-spend.json) estimates $4.5621 for 45 two-channel replays, $0.2534 for separate text experiments, $0.2146 for additional speech endpoint probes and $0.2513 for prerecorded transcription. The estimated subtotal is $5.28, or $5.38 with a separate batch diarization charge at $0.002 per minute. The eight public-meeting runs already contribute $3.34 to the replay line. Count each run once even if it has several score reports. Simulated traffic adds no model requests. The last public replay alone cost an estimated $0.4082 for 1,461.76 seconds including padding, about $1.0053 per meeting-hour at that workload.
+
+These figures use [Deepgram](https://deepgram.com/pricing) and [Meta](https://dev.meta.ai/docs/pricing-rate-limits) list prices. Embeddings, missing usage receipts, unobserved retries, audio generation and infrastructure remain unpriced. No provider invoice was available. Do not use these numbers in place of the signed billing reconciliation.
 
 ## Signed English evidence
 
