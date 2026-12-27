@@ -63,6 +63,8 @@ bun scripts/verification/alerts/meeting-report.js "$private/current.log"
 
 Source and display positions are relative to playback after removing the leading silence. Cite both the last meaningful word and the provider's final segment endpoint if the speaker continues talking. Count one issue across multiple viewers, then report display performance per recipient. The report omits transcript text, model-generated prose, user IDs and credentials. The meeting is a development case once used for tuning.
 
+In the public engineering review, the [two preselected prompts](../.audit/alerts/engineering-review-labels.json) were both displayed in the [replay](../.audit/alerts/engineering-review-recheck.json). A [second model reviewer](../.audit/alerts/engineering-review-blind.json) saw only the anonymized transcript. It agreed about deferring the attribution question, preferred asking when an assigned metric change would take effect, and considered the unowned security reporting gap an optional prompt. Only one of its two medium prompts overlapped the two issued warnings. Keep both label sets. Resolve these judgment calls through independent human review before drawing accuracy conclusions.
+
 ### Speaker and name checks
 
 Freeze the speaker intervals and expected introductions before testing. Use a private JSON file with the recording `digest`, a `members` array of temporary display names, and an `expected` array of unique contacts in introduction order. The harness simulates host acceptance of only those contacts. It verifies the database mapping and both viewers. Keep the roster, clips and raw logs out of Git. Run the scorer on a failed replay too. A missing introduction counts as missed speech.
