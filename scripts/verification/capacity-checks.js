@@ -3,22 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import { frameBytes, frameSamples } from "@larity/contracts/audio";
 import { GetObjectCommand } from "@larity/infra/s3";
 
-export function checkReceipts(checks, expected, dropFirstAck) {
-  for (const key of [
-    "receiptFailures",
-    "delayedChecks",
-    "withheld",
-    "timeouts",
-  ]) {
-    assert.equal(checks[key], 0, key);
-  }
-  assert.equal(checks.receipts, expected);
-  assert.equal(checks.skippedReceipt, dropFirstAck);
-  const retries = dropFirstAck ? 1 : 0;
-  assert.equal(checks.receiptTimeouts, retries, "Unexpected receipt timeout");
-  assert.equal(checks.retryPackets, retries, "Unexpected receipt retry");
-}
-
 // The first burst goes to different sockets, so arrival order across viewers
 // is arbitrary. Only the one deliberately skipped packet can be retried.
 export function personalReceipts(dropFirstAck) {

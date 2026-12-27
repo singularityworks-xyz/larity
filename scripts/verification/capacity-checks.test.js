@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  checkReceipts,
-  personalReceipts,
-  replayRecordings,
-} from "./capacity-checks.js";
+import { personalReceipts, replayRecordings } from "./capacity-checks.js";
+import { checkReceipts } from "./transport-evidence.js";
 
 function fixture(count = 3, frames = 260, batch = 128) {
   const rows = [];

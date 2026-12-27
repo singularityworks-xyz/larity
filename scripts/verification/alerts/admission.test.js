@@ -817,3 +817,43 @@ test("allow source rounding and concurrent speech on another turn without moving
   row.renders[0].renderedMs = 5000;
   expect(() => admit(report)).toThrow();
 });
+
+test("grouped admission needs the matching four-hour transport run and replay", () => {
+  const report = simulatedProofForTests();
+  const { soak } = report;
+  expect(admit(report)).toContain("capacity=5");
+  for (const changed of [
+    { transport: "redis" },
+    { elapsedMs: 14_399_999 },
+    { elapsedMs: 15_120_001 },
+    { audioFrames: soak.audioFrames - 1 },
+    { vad: 0 },
+    { sharedDeliveries: 0, receipts: soak.deliveries },
+    { deliveries: 0, receipts: soak.sharedDeliveries },
+    { receipts: soak.receipts - 1 },
+    { receiptFailures: 1 },
+    { withheld: 1 },
+    { drainMs: 3001 },
+    { maxLagMs: 1501 },
+    { publishToPersonalSocketP95Ms: 801 },
+    { segments: 0, replay: { ...soak.replay, objects: 0 } },
+    { replay: undefined },
+    { replay: { ...soak.replay, objects: soak.segments - 1 } },
+    { replay: { ...soak.replay, bytes: soak.logicalPcmBytes - 1 } },
+    { logicalPcmBytes: 0, replay: { ...soak.replay, bytes: 0 } },
+  ]) {
+    expect(() => admit({ ...report, soak: { ...soak, ...changed } })).toThrow();
+  }
+});
+
+test("the transport proof can include exactly one deliberate receipt retry", () => {
+  const report = simulatedProofForTests();
+  Object.assign(report.soak, {
+    skippedReceipt: true,
+    receiptTimeouts: 1,
+    retryPackets: 1,
+  });
+  expect(admit(report)).toContain("capacity=5");
+  report.soak.retryPackets = 2;
+  expect(() => admit(report)).toThrow();
+});

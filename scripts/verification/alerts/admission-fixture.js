@@ -109,6 +109,31 @@ export function simulatedProofForTests(capacity = 5) {
   report.realConcurrentMeetings = 100;
   report.realConcurrentUsers = 1500;
 
+  // Four hours with one 32 ms audio frame per channel per meeting.
+  Object.assign(report.soak, {
+    profile: "loopback-stub-speech",
+    transport: "grouped-receipts",
+    elapsedMs: 14_400_010,
+    audioFrames: 90_000_000,
+    segments: 703_200,
+    logicalPcmBytes: 92_160_000_000,
+    replay: { objects: 703_200, bytes: 92_160_000_000 },
+    vad: 10_548_000,
+    sharedDeliveries: 10_548_000,
+    deliveries: 704_600,
+    receipts: 11_252_600,
+    skippedReceipt: false,
+    retryPackets: 0,
+    receiptTimeouts: 0,
+    receiptFailures: 0,
+    delayedChecks: 0,
+    withheld: 0,
+    timeouts: 0,
+    drainMs: 50,
+    maxLagMs: 30,
+    publishToPersonalSocketP50Ms: 14,
+    publishToPersonalSocketP95Ms: 42,
+  });
   report.totalUsd = 129;
   report.billing = {
     transcription: 85,

@@ -25,11 +25,11 @@ import {
 import { startServer } from "../../apps/realtime/src/server";
 import { getConnection } from "../../apps/realtime/src/sessions/session";
 import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
+import { personalReceipts, replayRecordings } from "./capacity-checks.js";
 import {
   checkReceipts,
-  personalReceipts,
-  replayRecordings,
-} from "./capacity-checks.js";
+  validateGroupedTransport,
+} from "./transport-evidence.js";
 
 const grouped = process.env.LIVE_ALERT_MODE === "grouped";
 const dropFirstAck = process.env.DROP_FIRST_ALERT_ACK === "1";
@@ -522,6 +522,9 @@ function rosterChecks() {
 let summary;
 try {
   summary = await run();
+  if (grouped) {
+    validateGroupedTransport(summary);
+  }
 } catch (error) {
   console.error(
     JSON.stringify({

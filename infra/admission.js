@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { validateGroupedTransport } from "../scripts/verification/transport-evidence.js";
 import { validateLiveAlerts } from "./alert-evidence";
 import { releaseId } from "./platform";
 
@@ -108,6 +109,9 @@ function validate(report, release, env) {
   assert.equal(report.soak.failures, 0);
   assert.equal(report.soak.overloadRecovered, true);
   count(report.soak.seconds, 14_400);
+  if (grouped) {
+    validateGroupedTransport(report.soak);
+  }
   const proofCapacity = grouped ? 100 : report.capacity;
   count(
     report.sustainedSeconds,
