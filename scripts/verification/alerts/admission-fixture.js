@@ -80,6 +80,7 @@ export function simulatedProofForTests(capacity = 5) {
       stt: reference.stt,
       reference: reference.commit,
       profile: "provider-backed",
+      embeddingMode: "provider",
       clock: "last-word-to-desktop",
       labelsSha256: "c".repeat(64),
       referenceLabelsSha256: "c".repeat(64),

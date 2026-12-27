@@ -179,6 +179,7 @@ function sessionSamples(room, commonStart, commonEnd) {
 export function validateLiveAlerts(report) {
   const evidence = report.languages.en;
   assert.equal(evidence.profile, "provider-backed");
+  assert.equal(evidence.embeddingMode, "provider");
   assert.equal(evidence.stt, reference.stt);
   assert.equal(evidence.model, reference.model);
   assert.equal(evidence.reference, reference.commit);

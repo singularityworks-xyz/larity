@@ -36,6 +36,8 @@ for (const key of ["DEEPGRAM_API_KEY", "META_API_KEY", "GEMINI_API_KEY"]) {
   assert(env[key], `Missing ${key}`);
 }
 const meeting = process.argv[3] === "--meeting";
+const outage = env.REPLAY_EMBEDDING_OUTAGE === "1";
+assert(["0", "1", undefined].includes(env.REPLAY_EMBEDDING_OUTAGE));
 const channel = meeting ? 1 : 0;
 const clips = meeting
   ? [reviewedPcm(readFileSync(process.argv[2]), process.argv[4])]
@@ -44,6 +46,8 @@ const report = {
   mode: env.LIVE_ALERT_MODE,
   revision: env.REPLAY_REFERENCE,
   profile: meeting ? "reviewed-meeting" : "deepgram-ember",
+  embeddingMode: outage ? "outage" : "provider",
+  failedEmbeddings: 0,
   channel,
   digest: meeting ? process.argv[4] : undefined,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
@@ -57,6 +61,18 @@ const report = {
   faults: [],
   cases: [],
 };
+if (outage) {
+  // This process exercises only local fixtures. Inject the same failure
+  // in the pinned reference and candidate before either service starts.
+  assert.equal(env.NODE_ENV, "test");
+  const { GoogleGenAIEmbedder } = await import(
+    "../../../packages/meeting-mode/src/topic/embedder"
+  );
+  GoogleGenAIEmbedder.prototype.embed = () => {
+    report.failedEmbeddings++;
+    return Promise.reject(new Error("Simulated embedding outage"));
+  };
+}
 let origin = performance.now();
 const now = () => Math.round(performance.now() - origin);
 let browser, server, probe, names;
@@ -405,6 +421,14 @@ async function finalize(sessionId, base) {
     reason: t.analysis?.reason,
   }));
   report.counters = getMetricsSnapshot().counters;
+  if (outage) {
+    assert(report.failedEmbeddings > 0, "Embedding fault was not exercised");
+    assert.equal(report.counters["pipeline.embedding_requests_total"] ?? 0, 0);
+  } else {
+    report.failedEmbeddings =
+      (report.counters["pipeline.embedding_errors_total"] ?? 0) +
+      (report.counters["pipeline.embedding_cooldown_total"] ?? 0);
+  }
   report.transcriptionCounters = sttMetrics().counters;
   const durable =
     report.state === "SEALED" &&

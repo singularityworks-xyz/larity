@@ -323,3 +323,11 @@ test("sign-off only permits the measured speech endpoint mode", () => {
     }
   }
 });
+
+test("a forced vector outage or an unspecified embedding profile cannot sign off a production release", () => {
+  const report = simulatedProofForTests();
+  report.languages.en.embeddingMode = "outage";
+  expect(() => admit(report)).toThrow();
+  report.languages.en.embeddingMode = undefined;
+  expect(() => admit(report)).toThrow();
+});

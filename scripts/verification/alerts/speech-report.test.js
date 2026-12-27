@@ -145,3 +145,14 @@ test("two viewers with different publication IDs cannot complete a shared alert"
     underTwoSeconds: 3,
   });
 });
+
+test("a replay isolates embedding outage measurements and never accepts them for provider sign-off", () => {
+  const live = { ...sample(), embeddingMode: "provider" };
+  const outage = { ...sample(), embeddingMode: "outage", failedEmbeddings: 7 };
+  expect(() => speechReport([live, outage])).toThrow();
+  expect(speechReport([outage])).toMatchObject({
+    embeddingMode: "outage",
+    runs: [{ failedEmbeddings: 7 }],
+    releaseEvidence: false,
+  });
+});

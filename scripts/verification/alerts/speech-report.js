@@ -133,6 +133,7 @@ export function speechReport(reports) {
     revision,
     reference,
     cueEndpoints,
+    embeddingMode,
     profile,
     channel,
   } = reports[0];
@@ -146,10 +147,20 @@ export function speechReport(reports) {
         report.revision,
         report.reference,
         report.cueEndpoints,
+        report.embeddingMode,
         report.profile,
         report.channel,
       ],
-      [mode, language, revision, reference, cueEndpoints, profile, channel],
+      [
+        mode,
+        language,
+        revision,
+        reference,
+        cueEndpoints,
+        embeddingMode,
+        profile,
+        channel,
+      ],
       "Mixed replay configurations"
     );
     routingErrors += report.events.filter(
@@ -180,6 +191,7 @@ export function speechReport(reports) {
       });
     runs.push({
       integrity: report.integrity,
+      failedEmbeddings: report.failedEmbeddings ?? null,
       turns: report.turns.length,
       lagMs: report.lagMs,
       counters: report.counters,
@@ -195,6 +207,7 @@ export function speechReport(reports) {
     mode,
     language,
     cueEndpoints,
+    embeddingMode,
     channel,
     profile,
     revision,

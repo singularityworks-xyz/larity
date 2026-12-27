@@ -52,6 +52,8 @@ bun scripts/verification/alerts/speech-report.js "$private"/grouped-[1-5].log
 
 The scorer uses the last active ten-millisecond window above −40 dBFS in each clip as a proxy for the last word. It measures the first visible paint in Chromium. Read the strict rule-aware result and the category-only comparison separately. Delayed or recovered misses, alerts before the clip ends, wrong audiences, absent render times and unaccounted turns cannot earn full credit. A nonzero exit means at least one check failed.
 
+If the embedding provider is unavailable, set `REPLAY_EMBEDDING_OUTAGE=1` in both replay commands to exercise a failed vector lookup without calling the embedding API. The disposable harness counts rejected embeddings and verifies the injected fault. Keep these runs separate. Deepgram and Ember still receive audio and text respectively and can incur charges. Signed production evidence requires `languages.en.embeddingMode` set to `provider`.
+
 For a longer meeting, freeze expected claims, controls, time windows and recipients before testing. Supply approved mono 16 kHz signed little-endian PCM and its SHA-256 digest. The harness plays it in real time on the remote channel, sends silence on the microphone, opens two viewers and does not seed sales policies. Run both commands with identical inputs. Afterward, inspect the source of each alert and the speech around each missed claim privately. Time proximity alone cannot establish a match.
 
 ```sh

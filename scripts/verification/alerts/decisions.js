@@ -111,6 +111,7 @@ export function replayState(item) {
     {
       topicId: "prior",
       label: "Delivery",
+      commitmentsMentioned: [],
       utteranceCount: 5,
       completeness: { hasOwner: done, hasDeadline: done, hasActionItems: true },
     },
