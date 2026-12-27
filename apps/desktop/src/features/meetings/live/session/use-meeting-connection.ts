@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useEffect } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
 import { closeOverlayWindow, createOverlayWindow } from "../../overlay/window";
 import type { AudioStreamingClient } from "../capture/audio-streaming";
 
@@ -10,7 +10,6 @@ interface UseMeetingConnectionOptions {
   meetingDisplayTitle: string;
   meetingStartedAtMs: number;
   onMetricsSync: () => void;
-  refreshStatus: () => Promise<void>;
   role: "host" | "participant";
   sessionId: string;
   setWarning: Dispatch<SetStateAction<string>>;
@@ -21,85 +20,81 @@ interface UseMeetingConnectionOptions {
   userId: string;
 }
 
-export function useMeetingConnection({
-  allowNameCustomization,
-  clearAudioChannel,
-  clientDisplayName,
-  configuredName,
-  meetingDisplayTitle,
-  meetingStartedAtMs,
-  onMetricsSync,
-  refreshStatus,
-  role,
-  sessionId,
-  setWarning,
-  startCapture,
-  stopCapture,
-  streamingClient,
-  syncFrameMetrics,
-  userId,
-}: UseMeetingConnectionOptions): void {
+// The overlay label is shared across navigations. An old close must settle
+// before the next create, independently of microphone or socket startup.
+let overlay = Promise.resolve();
+function updateOverlay(change: () => Promise<void>) {
+  overlay = overlay.then(change).catch(() => undefined);
+}
+
+export function useMeetingConnection(
+  options: UseMeetingConnectionOptions
+): void {
+  const { sessionId, userId, role, streamingClient } = options;
+  const ready =
+    !!sessionId &&
+    (!options.allowNameCustomization || options.configuredName !== null);
+  const latest = useRef(options);
   useEffect(() => {
-    if (!sessionId) {
+    latest.current = options;
+  }, [options]);
+
+  // A normal host socket close ends the meeting. Changes to available
+  // devices, labels or callbacks must not tear down a live transport.
+  useEffect(() => {
+    if (!ready) {
       return;
     }
-
-    if (allowNameCustomization && configuredName === null) {
-      return;
-    }
-
-    streamingClient.connect(sessionId);
-    refreshStatus().catch(() => undefined);
-    startCapture().catch(() => undefined);
-
-    createOverlayWindow({
-      sessionId,
-      role,
-      clientName: clientDisplayName,
-      meetingTitle: meetingDisplayTitle,
-      startedAt: meetingStartedAtMs,
-      userId,
-    }).catch(() => undefined);
-
+    const initial = latest.current;
     let mounted = true;
-    let lastSyncedWarning = streamingClient.getWarning();
-    const metricsSyncInterval = setInterval(() => {
+    let started = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    queueMicrotask(() => {
       if (!mounted) {
         return;
       }
-      syncFrameMetrics();
-      const clientWarning = streamingClient.getWarning();
-      if (clientWarning !== lastSyncedWarning) {
-        lastSyncedWarning = clientWarning;
-        setWarning(clientWarning);
-      }
-      onMetricsSync();
-    }, 1000);
+      started = true;
+      streamingClient.connect(sessionId);
+      initial.startCapture().catch(() => undefined);
+      updateOverlay(() =>
+        mounted
+          ? createOverlayWindow({
+              sessionId,
+              role,
+              userId,
+              clientName: initial.clientDisplayName,
+              meetingTitle: initial.meetingDisplayTitle,
+              startedAt: initial.meetingStartedAtMs,
+            })
+          : Promise.resolve()
+      );
+
+      let lastSyncedWarning = streamingClient.getWarning();
+      timer = setInterval(() => {
+        if (!mounted) {
+          return;
+        }
+        const current = latest.current;
+        current.syncFrameMetrics();
+        const warning = streamingClient.getWarning();
+        if (warning !== lastSyncedWarning) {
+          lastSyncedWarning = warning;
+          current.setWarning(warning);
+        }
+        current.onMetricsSync();
+      }, 1000);
+    });
 
     return () => {
       mounted = false;
-      clearInterval(metricsSyncInterval);
-      clearAudioChannel();
-      closeOverlayWindow().catch(() => undefined);
-      stopCapture().catch(() => undefined);
+      if (!started) {
+        return;
+      }
+      clearInterval(timer);
+      initial.stopCapture().catch(() => undefined);
+      initial.clearAudioChannel();
+      updateOverlay(closeOverlayWindow);
       streamingClient.disconnect();
     };
-  }, [
-    allowNameCustomization,
-    clearAudioChannel,
-    clientDisplayName,
-    configuredName,
-    meetingDisplayTitle,
-    meetingStartedAtMs,
-    onMetricsSync,
-    refreshStatus,
-    role,
-    sessionId,
-    setWarning,
-    startCapture,
-    stopCapture,
-    streamingClient,
-    syncFrameMetrics,
-    userId,
-  ]);
+  }, [ready, sessionId, userId, role, streamingClient]);
 }

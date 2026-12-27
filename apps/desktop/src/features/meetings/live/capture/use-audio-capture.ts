@@ -12,6 +12,15 @@ interface AudioDevice {
   name: string;
 }
 
+// Tauri owns one capture engine per app. Serialize its native transitions
+// across unmounts so a late stop cannot tear down a replacement capture.
+let nativeTransition = Promise.resolve();
+function changeCapture(change: () => Promise<void>) {
+  const result = nativeTransition.then(change);
+  nativeTransition = result.catch(() => undefined);
+  return result;
+}
+
 export function useAudioCapture({
   role,
   sessionId,
@@ -48,16 +57,23 @@ export function useAudioCapture({
   }, []);
 
   const refreshStatus = useCallback(async (): Promise<void> => {
+    const channel = audioChannelRef.current;
     try {
       const nextStatus = await invoke<AudioStatusSnapshot>(
         "audio_capture_status"
       );
+      if (channel !== audioChannelRef.current) {
+        return;
+      }
       setStatus(nextStatus);
       if (nextStatus.error) {
         setWarning(`System audio unavailable: ${nextStatus.error}`);
       }
       setIsStreamActive(nextStatus?.active ?? false);
     } catch (error) {
+      if (channel !== audioChannelRef.current) {
+        return;
+      }
       setWarning(`Unable to read capture status: ${String(error)}`);
       setIsStreamActive(false);
     }
@@ -70,7 +86,6 @@ export function useAudioCapture({
 
     const audioChannel = new Channel<ArrayBuffer>();
     try {
-      streamingClient.connect(sessionId);
       audioChannel.onmessage = (buffer) => {
         if (audioChannelRef.current !== audioChannel) {
           return;
@@ -84,20 +99,28 @@ export function useAudioCapture({
         counts.lastTs = frame.ts;
         streamingClient.handleRawAudioFrame(frame, sessionId);
       };
-      streamingClient.beginCapture();
       audioChannelRef.current = audioChannel;
-      await invoke("audio_capture_start", {
-        sessionId,
-        micDeviceId: micDeviceId || null,
-        sysDeviceId: sysDeviceId || null,
-        role,
-        onAudio: audioChannel,
+      await changeCapture(async () => {
+        if (audioChannelRef.current !== audioChannel) {
+          return;
+        }
+        streamingClient.beginCapture();
+        await invoke("audio_capture_start", {
+          sessionId,
+          micDeviceId: micDeviceId || null,
+          sysDeviceId: sysDeviceId || null,
+          role,
+          onAudio: audioChannel,
+        });
       });
-      await refreshStatus();
-    } catch (error) {
       if (audioChannelRef.current === audioChannel) {
-        audioChannelRef.current = null;
+        await refreshStatus();
       }
+    } catch (error) {
+      if (audioChannelRef.current !== audioChannel) {
+        return;
+      }
+      audioChannelRef.current = null;
       const message = String(error);
       if (!message.includes("already running")) {
         setWarning(`Failed to start capture: ${message}`);
@@ -114,16 +137,27 @@ export function useAudioCapture({
   ]);
 
   const stopCapture = useCallback(async (): Promise<void> => {
+    const channel = audioChannelRef.current;
+    if (!channel) {
+      return;
+    }
     try {
-      await invoke("audio_capture_stop");
-      await refreshStatus();
+      await changeCapture(() => invoke<void>("audio_capture_stop"));
+      if (audioChannelRef.current === channel) {
+        await refreshStatus();
+      }
     } catch (error) {
       const message = String(error);
-      if (!message.includes("not running")) {
+      if (
+        audioChannelRef.current === channel &&
+        !message.includes("not running")
+      ) {
         setWarning(`Failed to stop capture: ${message}`);
       }
     } finally {
-      clearAudioChannel();
+      if (audioChannelRef.current === channel) {
+        clearAudioChannel();
+      }
     }
   }, [clearAudioChannel, refreshStatus, setWarning]);
 
@@ -155,7 +189,6 @@ export function useAudioCapture({
     isStreamActive,
     lastTs,
     micDeviceId,
-    refreshStatus,
     setMicDeviceId,
     setSysDeviceId,
     startCapture,

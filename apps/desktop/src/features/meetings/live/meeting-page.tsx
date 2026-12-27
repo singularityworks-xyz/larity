@@ -18,7 +18,6 @@ import {
 import { useAuthSession } from "../../auth/use-session";
 import { AlertGroup } from "../alerts/alert-group";
 import { useAlertQueue } from "../alerts/use-alert-queue";
-import { closeOverlayWindow } from "../overlay/window";
 import { AmbientStatusBar } from "./ambient-status-bar";
 import { AudioStreamingClient } from "./capture/audio-streaming";
 import { useAudioCapture } from "./capture/use-audio-capture";
@@ -154,7 +153,6 @@ export function MeetingPage() {
     isStreamActive,
     lastTs,
     micDeviceId,
-    refreshStatus,
     setMicDeviceId,
     setSysDeviceId,
     startCapture,
@@ -286,9 +284,6 @@ export function MeetingPage() {
           : "Failed to close meeting cleanly"
       );
     } finally {
-      closeOverlayWindow().catch(() => {
-        /* overlay may already be closed */
-      });
       streamingClient.disconnect();
       setIsBusy(false);
       if (postProcessingMeetingId) {
@@ -375,7 +370,6 @@ export function MeetingPage() {
     meetingDisplayTitle,
     meetingStartedAtMs,
     onMetricsSync: syncLatencyMetrics,
-    refreshStatus,
     role,
     sessionId,
     setWarning,
