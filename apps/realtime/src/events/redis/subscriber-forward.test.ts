@@ -108,3 +108,36 @@ describe("verbatim Redis forwarding (P5.1)", () => {
     expect(socket.sent).toEqual([message]);
   });
 });
+
+test("misrouted private events, mismatched sessions and forged targets never reach a socket", () => {
+  resetSessions();
+  const one = connectUser("s1", "u1");
+  const two = connectUser("s1", "u2");
+  const other = connectUser("s2", "u1");
+  const warning = {
+    id: "x",
+    type: "alert",
+    category: "risky_commitment",
+    routing: "personal",
+    targetUserId: "u1",
+    sessionId: "s1",
+    speaker: { userId: "u1", type: "TEAM", confidence: 1 },
+  };
+  const payload = JSON.stringify(warning);
+  handleAlertChannel("meeting.alert.s1.shared", payload);
+  handleAlertChannel(
+    "meeting.alert.s1.shared",
+    JSON.stringify({ ...warning, routing: "shared", targetUserId: undefined })
+  );
+  handleAlertChannel("meeting.alert.s1.user.u2", payload);
+  handleAlertChannel(
+    "meeting.alert.s1.user.u2",
+    JSON.stringify({ ...warning, targetUserId: "u2" })
+  );
+  handleAlertChannel("meeting.alert.s2.user.u1", payload);
+  handleAlertChannel("meeting.alert.s1.user.u1.extra", payload);
+  expect([one.sent, two.sent, other.sent]).toEqual([[], [], []]);
+  handleAlertChannel("meeting.alert.s1.user.u1", payload);
+  expect([one.sent, two.sent, other.sent]).toEqual([[payload], [], []]);
+  resetSessions();
+});

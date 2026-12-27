@@ -1,3 +1,4 @@
+import { personalCategory } from "@larity/contracts/alerts";
 import { createRealtimeLogger } from "../../logger";
 import { broadcast, sendToUser } from "../../sessions/session";
 
@@ -70,6 +71,43 @@ export function handleSystemEventChannel(
   return true;
 }
 
+function allowedAlert(message: string, sessionId: string, recipient?: string) {
+  try {
+    const alert = JSON.parse(message);
+    if (!alert || typeof alert.id !== "string" || !alert.id) {
+      return false;
+    }
+    if (alert.sessionId !== undefined && alert.sessionId !== sessionId) {
+      return false;
+    }
+    if (alert.type === "alert_retracted") {
+      return Object.keys(alert).every((k) => k === "type" || k === "id");
+    }
+    if (alert.type !== "alert") {
+      return false;
+    }
+    if (alert.targetUserId && alert.targetUserId !== recipient) {
+      return false;
+    }
+    if (alert.routing === "personal" && !recipient) {
+      return false;
+    }
+    if (personalCategory(alert.category)) {
+      return (
+        !!recipient &&
+        alert.routing === "personal" &&
+        recipient === alert.targetUserId &&
+        alert.speaker?.type === "TEAM" &&
+        alert.speaker.confidence > 0 &&
+        alert.speaker.userId === recipient
+      );
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function handleAlertChannel(channel: string, message: string): void {
   const parts = channel.split(".");
   const sessionId = parts[2];
@@ -79,16 +117,13 @@ export function handleAlertChannel(channel: string, message: string): void {
     return;
   }
 
-  let wrapped: string;
-  try {
-    JSON.parse(message) as unknown;
-    wrapped = message;
-  } catch {
+  const shared = route === "shared" && parts.length === 4;
+  const personal = route === "user" && parts.length === 5 && parts[4];
+  if (!((shared || personal) && allowedAlert(message, sessionId, parts[4]))) {
     return;
   }
-
   if (route === "shared") {
-    broadcast(sessionId, wrapped);
+    broadcast(sessionId, message);
     log.info(
       {
         sessionId,
@@ -108,5 +143,5 @@ export function handleAlertChannel(channel: string, message: string): void {
     return;
   }
 
-  sendToUser(sessionId, userId, wrapped);
+  sendToUser(sessionId, userId, message);
 }

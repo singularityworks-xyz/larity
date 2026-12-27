@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.10.0",
+    "@larity/contracts": "workspace:*",
     "@larity/db": "workspace:*",
     "@larity/logger": "workspace:*",
     "@prisma/adapter-pg": "^7.8.0",

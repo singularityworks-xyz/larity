@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { personalCategory } from "@larity/contracts/alerts";
 import OpenAI from "openai";
 import { z } from "zod";
 import {
@@ -243,7 +244,7 @@ function allowedDecision(
 function decisionRouting(
   kind: Exclude<Tier4AlertKind, "none">
 ): Tier4Response["routing"] {
-  if (kind === "self_contradiction" || kind === "risky_commitment") {
+  if (personalCategory(kind)) {
     return "personal";
   }
   return "shared";

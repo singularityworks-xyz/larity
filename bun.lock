@@ -244,6 +244,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@google/genai": "^2.10.0",
+        "@larity/contracts": "workspace:*",
         "@larity/db": "workspace:*",
         "@larity/logger": "workspace:*",
         "@larity/stt": "workspace:*",

@@ -227,6 +227,7 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
         return null;
       }
     },
+    getTopics: (sessionId) => finalizer?.getTopics(sessionId) ?? [],
     getCurrentTopicLabel: async (sessionId, topicId) =>
       finalizer?.getTopicLabel(sessionId, topicId),
     getKnownClientMembers: async (sessionId) => {

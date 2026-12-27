@@ -1,18 +1,11 @@
+import {
+  type AlertCategory,
+  type AlertGuardrail,
+  alertPriority,
+} from "@larity/contracts/alerts";
 import type { SpeakerIdentity } from "../transcript/utterances/types";
 
-export type AlertCategory =
-  | "self_contradiction"
-  | "team_inconsistency"
-  | "risky_commitment"
-  | "scope_creep"
-  | "client_backtrack"
-  | "missing_clarity"
-  | "information_risk"
-  | "tone_warning"
-  | "pressure_detected"
-  | "policy_violation"
-  | "client_disengagement"
-  | "undiscussed_agenda";
+export type { AlertCategory } from "@larity/contracts/alerts";
 
 export type AlertSeverity = "low" | "medium" | "high" | "critical";
 
@@ -25,6 +18,7 @@ export interface Alert {
   claimIndex?: number;
   confidence: number;
   expiresAt?: number;
+  guardrail?: AlertGuardrail;
   id: string;
   message: string;
   reasoning?: string;
@@ -47,20 +41,7 @@ export interface Alert {
   triggerUtteranceId: string;
 }
 
-export const ALERT_PRIORITY: Record<AlertCategory, number> = {
-  policy_violation: 1,
-  information_risk: 2,
-  self_contradiction: 3,
-  team_inconsistency: 4,
-  client_backtrack: 5,
-  pressure_detected: 6,
-  risky_commitment: 7,
-  scope_creep: 8,
-  tone_warning: 9,
-  client_disengagement: 10,
-  missing_clarity: 11,
-  undiscussed_agenda: 12,
-} as const;
+export const ALERT_PRIORITY = alertPriority;
 
 export const ALERT_UX_RULES = {
   maxVisibleAlerts: 2,

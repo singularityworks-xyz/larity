@@ -102,7 +102,8 @@ function fixture(
   history: Utterance[] = [],
   enrichment?: () => Promise<Tier2InvokeResult>,
   liveTier2Enricher?: LiveTier2Enricher,
-  onPublish?: (alert: Alert) => Promise<void>
+  onPublish?: (alert: Alert) => Promise<void>,
+  agenda: string[] = []
 ) {
   const alerts: Alert[] = [];
   const removed: Alert[] = [];
@@ -144,6 +145,7 @@ function fixture(
       },
     },
     liveConcurrency: 2,
+    getAgendaItems: () => agenda,
     liveTier2Enricher,
     costManager,
     onLiveTier2Degraded: degraded,
@@ -936,4 +938,72 @@ describe("meeting-wide claim revisions", () => {
     ]);
     f.engine.closeAll();
   });
+});
+
+test("keeps tone feedback private and sends one agenda warning during drain", async () => {
+  let i = 0;
+  const f = fixture(
+    {
+      analyze: () => {
+        const classification = analysis().classification;
+        if (!classification) {
+          throw new Error("missing classification");
+        }
+        const tone =
+          (["neutral", "defensive", "aggressive"] as const)[i++] ?? "neutral";
+        return Promise.resolve({
+          ...analysis(),
+          classification: { ...classification, tone },
+          response: null,
+        });
+      },
+    },
+    [],
+    undefined,
+    undefined,
+    undefined,
+    ["Renewal"]
+  );
+  for (let n = 0; n < 3; n++) {
+    await f.engine.evaluateUtterance(utterance(n));
+  }
+  expect(f.alerts.map((a) => [a.category, a.routing, a.targetUserId])).toEqual([
+    ["tone_warning", "personal", "ada"],
+  ]);
+  await f.engine.drain("live-test");
+  await f.engine.drain("live-test");
+  expect(f.alerts.map((a) => a.category)).toEqual([
+    "tone_warning",
+    "undiscussed_agenda",
+  ]);
+  expect(f.alerts[1]?.title).toContain("Renewal");
+  f.engine.closeAll();
+});
+
+test("a missing speaker recipient cannot turn private coaching into a shared event", async () => {
+  let i = 0;
+  const f = fixture({
+    analyze: () => {
+      const classification = analysis().classification;
+      if (!classification) {
+        throw new Error("missing classification");
+      }
+      const tone =
+        (["neutral", "defensive", "aggressive"] as const)[i++] ?? "neutral";
+      return Promise.resolve({
+        ...analysis(),
+        classification: { ...classification, tone },
+        response: null,
+      });
+    },
+  });
+  for (let n = 0; n < 3; n++) {
+    const u = utterance(n);
+    await f.engine.evaluateUtterance({
+      ...u,
+      speaker: { ...u.speaker, userId: undefined },
+    });
+  }
+  expect(f.alerts).toEqual([]);
+  f.engine.closeAll();
 });

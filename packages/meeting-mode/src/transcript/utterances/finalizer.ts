@@ -493,6 +493,10 @@ export class UtteranceFinalizer {
     await this.topicManager.applyTier2TopicDelta(sessionId, topicId, delta);
   }
 
+  getTopics(sessionId: string) {
+    return this.topicManager.getTopics(sessionId);
+  }
+
   getTopicLabel(
     sessionId: string,
     topicId: string | undefined

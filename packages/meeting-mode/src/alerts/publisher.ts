@@ -1,3 +1,4 @@
+import { personalCategory } from "@larity/contracts/alerts";
 import { redisKeys } from "@larity/db/redis/keys";
 
 import type { Alert } from "./types";
@@ -17,7 +18,10 @@ export class AlertPublisher {
   }
 
   publish(alert: Alert): Promise<void> {
-    return this.deliver(alert, JSON.stringify({ ...alert, type: "alert" }));
+    return this.deliver(
+      alert,
+      JSON.stringify({ ...alert, sessionId: this.sessionId, type: "alert" })
+    );
   }
   retract(alert: Alert) {
     return this.deliver(
@@ -26,6 +30,15 @@ export class AlertPublisher {
     );
   }
   private async deliver(alert: Alert, payload: string) {
+    if (
+      personalCategory(alert.category) &&
+      (alert.routing !== "personal" ||
+        alert.speaker.type !== "TEAM" ||
+        !(alert.speaker.confidence > 0) ||
+        alert.targetUserId !== alert.speaker.userId)
+    ) {
+      throw new Error("Invalid private alert recipient");
+    }
     const keys: string[] = [];
     if (alert.routing === "personal" || alert.routing === "both") {
       if (!alert.targetUserId) {
