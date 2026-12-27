@@ -1,0 +1,21 @@
+# Live alert verification
+
+## Reference
+
+The English decision path at `89452586` is preserved in the integration commit. The first diagnostic ran on `97944659` with Muse Ember 1.1, minimal decision effort and no speculative reasoning. The first ten transcripts match the earlier complex speech clips. The remaining cases include two claims in one turn, two rules of the same category, changes of speaker, benign controls and the four stateful detectors. The production path also uses low effort for parallel classification. The [case list](../scripts/verification/alerts/english.js) maps each category to its detector, audience and evidence.
+
+Run `bun test scripts/verification/alerts` for scorer regressions and state checks. For a billable synthetic **text-only** replay, set `META_API_KEY` in the process environment and run the following from the repository root.
+
+```sh
+LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/decisions.js --live
+```
+
+Optionally append case IDs such as `combined two-rules pressure`. Nonzero exit means at least one selected case failed. The [initial sample](../.audit/alerts/english-baseline.json) records category matches only. It caught missed sibling warnings, a pressure detection gap, a failed scope decision and a free-support promise routed as a shared policy warning. Do not interpret a category match as proof of correct evidence, recipient or UI display.
+
+## Measure speech through display
+
+Use labeled audio with claim end times on the same monotonic clock as playback. Run `observeDisplay` from [display.js](../scripts/verification/alerts/display.js) in the desktop renderer before playback. The observer records the first visible live card after a paint opportunity and skips history copies. Join alert IDs to evidence and delivery receipts. A grouped indicator alone does not prove a hidden card was displayed. Record the leading card separately from expansion delays. Check native capture and device rendering independently from browser tests.
+
+Run `bun scripts/verification/alerts/report.js traces.jsonl` with one line per session and case. Each line includes `session`, case `id`, `endByClaim` in milliseconds, `evaluations`, `accounted`, arrays of `errors`, `charges` in USD (null for an unmetered request), `withdrawals` and `renders`. A render has the actual source session, alert ID, claim, category, rule ID when applicable, recipient, renderedMs and recovery flag. Use the synthetic roles speaker and teammate for recipients. Withdrawal entries identify alert ID and recipient. The fixture supplies ground truth. Supply independently reviewed labels for held-out recordings. Keep raw recordings and provider credentials out of git.
+
+The scorer reports raw counts, Wilson intervals, category breakdowns, precision, recall, critical recall and nearest-rank latency percentiles. Early, recovered, duplicate and wrong-audience events do not earn a true positive. A score marked eligible applies only to the submitted cases. It cannot certify production provider capacity or real-world accuracy. Record network failures and incomplete telemetry separately. Compare repeated interleaved runs with identical audio before claiming a speedup.

@@ -1,0 +1,210 @@
+import { strict as assert } from "node:assert/strict";
+import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysis/live/live-decision";
+import { SpeakerStateTracker } from "../../../packages/meeting-mode/src/analysis/speaker-state/tracker";
+import { buildAlertFromTier4Response } from "../../../packages/meeting-mode/src/analysis/tiers/tier4/tier4-alert";
+import { cases, reference, rules } from "./english.js";
+
+const speaker = {
+  type: "TEAM",
+  userId: "ada",
+  speakerId: "1",
+  confidence: 1,
+  name: "Ada",
+  isCurrentUser: true,
+  diarizationIndices: [0],
+};
+const external = {
+  ...speaker,
+  type: "EXTERNAL",
+  userId: undefined,
+  speakerId: "3",
+  isCurrentUser: false,
+  name: "Charlie",
+};
+const teammate = {
+  ...speaker,
+  userId: "ben",
+  speakerId: "2",
+  name: "Ben",
+  isCurrentUser: false,
+};
+const constraints = rules.map((rule) => ({
+  id: `preloaded-guardrail-${rule.id}`,
+  type: "policy",
+  value: `${rule.name}: ${rule.description}`,
+  severity: rule.severity,
+  source: "preloaded",
+  confidence: 1,
+  topicIds: [],
+  guardrail: { id: rule.id, name: rule.name, severity: rule.severity },
+}));
+const neutral = {
+  intent: "general",
+  commitmentType: null,
+  tone: "neutral",
+  riskSignals: [],
+  extractedData: {},
+  confidence: 1,
+};
+export function contextFor(item) {
+  const current = item.role === "external" ? external : speaker;
+  const prior = item.role === "teammate" ? teammate : current;
+  return {
+    utterance: item.text,
+    sessionId: item.id,
+    triggerUtteranceId: "current",
+    speaker: current,
+    topicSummary: "Delivery",
+    tier2Classification: neutral,
+    tier1Result: {
+      detections: [],
+      blocklistHit: false,
+      technicalHit: false,
+      pricingHit: false,
+    },
+    matchedCommitments: [],
+    matchedHistoricalItems: [],
+    relevantConstraints: constraints,
+    recentUtterances: item.prior
+      ? [
+          {
+            text: item.prior,
+            speaker: prior,
+            utteranceId: "baseline",
+            timestamp: 0,
+            duration: 1,
+            sessionId: item.id,
+          },
+        ]
+      : [],
+  };
+}
+
+export function replayState(item) {
+  const tracker = new SpeakerStateTracker();
+  const { id } = item;
+  const disengaged = id === "client_disengagement";
+  const turn = {
+    sessionId: id,
+    speaker:
+      disengaged || item.control === "client_disengagement"
+        ? external
+        : speaker,
+    topicId: "next",
+    text: item.text,
+    wordCount: disengaged ? 1 : 12,
+  };
+  const topic = id === "missing_clarity" || item.control === "missing_clarity";
+  const classification = {
+    ...neutral,
+    topicDelta: topic ? { labelHint: "next" } : undefined,
+  };
+  for (const [i, tone] of (id === "tone_warning"
+    ? ["neutral", "defensive", "aggressive"]
+    : new Array(5).fill("neutral")
+  ).entries()) {
+    tracker.ingest(
+      id,
+      { ...turn, timestamp: 1000 * i },
+      { ...classification, tone }
+    );
+  }
+  const done = id !== "missing_clarity";
+  const topics = [
+    {
+      topicId: "prior",
+      label: "Delivery",
+      utteranceCount: 5,
+      completeness: { hasOwner: done, hasDeadline: done, hasActionItems: true },
+    },
+    { topicId: "next", label: "Pricing" },
+  ];
+  const end =
+    id === "undiscussed_agenda" || item.control === "undiscussed_agenda";
+  const result = tracker.checkAlerts(
+    id,
+    turn,
+    classification,
+    topics,
+    [id === "undiscussed_agenda" ? "Renewal" : "Delivery"],
+    end
+  );
+  tracker.closeSession(id);
+  return result;
+}
+
+async function replayDecision(analyzer, item) {
+  const context = contextFor(item);
+  const start = performance.now();
+  const result = await analyzer.analyze(
+    context,
+    { speaker: context.speaker, utterance: item.text, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  const elapsed = Math.round(performance.now() - start);
+  const responses =
+    result.responses ?? (result.response ? [result.response] : []);
+  const alerts = responses
+    .map((response) =>
+      buildAlertFromTier4Response({
+        response,
+        speaker: context.speaker,
+        triggerUtteranceId: "current",
+      })
+    )
+    .filter(Boolean);
+  return {
+    id: item.id,
+    called: true,
+    elapsed,
+    prompt: result.promptTokens,
+    completion: result.completionTokens,
+    failed: result.failed || !(result.response || result.responses),
+    alerts: alerts.map((a) => ({
+      category: a.category,
+      recipient: a.routing === "personal" ? a.targetUserId : "team",
+      ruleId: a.guardrail?.id,
+      reason: a.reasoning,
+    })),
+  };
+}
+
+if (import.meta.main) {
+  assert.equal(process.env.LIVE_AI_PROVIDER, "meta");
+  assert(
+    process.env.META_API_KEY,
+    "Supply META_API_KEY for billable synthetic text replay"
+  );
+  assert(process.argv.includes("--live"), "Requires --live");
+  const analyzer = new LiveDecisionAnalyzer();
+  const selected = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const suite = cases.filter(
+    (item) => !selected.length || selected.includes(item.id)
+  );
+  assert(suite.length > 0, "No matching cases");
+  let failures = 0;
+  for (const item of suite) {
+    const result = item.state
+      ? { id: item.id, called: false, alerts: replayState(item) }
+      : await replayDecision(analyzer, item);
+    const actual = result.alerts.map((alert) => alert.category).sort();
+    const expected = item.expected.map((r) => r.category).sort();
+    const passed =
+      !result.failed && JSON.stringify(actual) === JSON.stringify(expected);
+    if (!passed) {
+      failures++;
+    }
+    console.log(JSON.stringify({ ...result, expected, passed }));
+  }
+  console.log(
+    JSON.stringify({
+      reference,
+      cases: suite.length,
+      failures,
+      scope: "text and state detectors only",
+    })
+  );
+  if (failures) {
+    process.exitCode = 1;
+  }
+}

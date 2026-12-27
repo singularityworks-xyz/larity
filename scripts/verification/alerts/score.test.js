@@ -1,0 +1,142 @@
+import { expect, test } from "bun:test";
+import { ALERT_PRIORITY } from "../../../packages/meeting-mode/src/alerts/types";
+import { cases, coverage } from "./english.js";
+import { scoreLive } from "./score.js";
+
+const expected = [
+  {
+    claim: "date",
+    category: "self_contradiction",
+    recipient: "speaker",
+    critical: false,
+    speechEndMs: 200,
+  },
+  {
+    claim: "discount",
+    category: "policy_violation",
+    recipient: "speaker",
+    critical: true,
+    speechEndMs: 1000,
+  },
+];
+const sample = () => ({
+  session: "one",
+  id: "paired",
+  expected,
+  renders: expected.map((risk, i) => ({
+    ...risk,
+    id: String(i),
+    session: "one",
+    renderedMs: risk.speechEndMs + 1200,
+  })),
+  withdrawals: [],
+  errors: [],
+  charges: [0.02],
+  evaluations: 1,
+  accounted: 1,
+});
+
+test("covers every category and includes paired controls", () => {
+  expect(Object.keys(coverage).sort()).toEqual(
+    Object.keys(ALERT_PRIORITY).sort()
+  );
+  expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
+  for (const category of Object.keys(coverage)) {
+    expect(
+      cases.some((c) => c.expected.some((r) => r.category === category))
+    ).toBe(true);
+    expect(
+      cases.some((c) => c.control === category && !c.expected.length)
+    ).toBe(true);
+  }
+});
+test("one shared and one personal risk must be scored separately", () => {
+  const run = sample();
+  const result = scoreLive([run]);
+  expect(result).toMatchObject({
+    precision: 1,
+    recall: 1,
+    criticalRecall: 1,
+    p50: 1200,
+    p95: 1200,
+    eligible: true,
+    chargeUsd: 0.02,
+  });
+  run.renders[0].recipient = "teammate";
+  expect(scoreLive([run])).toMatchObject({
+    wrongRecipient: 1,
+    recall: 0.5,
+    precision: 0.5,
+    eligible: false,
+  });
+});
+test("recovered, premature, foreign, and duplicate warnings cannot improve scores", () => {
+  const run = sample();
+  run.renders[0].renderedMs = 199;
+  run.renders[1].recovered = true;
+  expect(scoreLive([run])).toMatchObject({
+    early: 1,
+    recovered: 1,
+    p95: null,
+    recall: 0,
+    criticalRecall: 0,
+    eligible: false,
+  });
+  const repeat = sample();
+  repeat.renders.push({ ...repeat.renders[1], id: "another-id" });
+  repeat.renders[0].session = "two";
+  expect(scoreLive([repeat])).toMatchObject({
+    duplicates: 1,
+    leaks: 1,
+    eligible: false,
+  });
+});
+test("enforces strict latency, accounting and correction gates", () => {
+  const run = sample();
+  run.renders[1].renderedMs = 3000;
+  run.accounted = 0;
+  run.withdrawals = [{ id: "0", recipient: "speaker" }];
+  expect(scoreLive([run])).toMatchObject({
+    p95: 2000,
+    late: 1,
+    unaccounted: 1,
+    wrongWithdrawals: 1,
+    eligible: false,
+  });
+  expect(() => scoreLive([run, run])).toThrow("duplicate");
+  expect(() => scoreLive([])).toThrow("empty");
+  expect(() => scoreLive([{ ...sample(), charges: [-1] }])).toThrow();
+});
+
+test("replays speaker, topic and agenda fixtures through the production detectors", async () => {
+  const { replayState } = await import("./decisions.js");
+  for (const item of cases.filter((c) => c.state)) {
+    expect(replayState(item).map((a) => a.category)).toEqual(
+      item.expected.map((r) => r.category)
+    );
+  }
+});
+
+test("requires every English case and both recipients of shared alerts", async () => {
+  const { scoreEnglish } = await import("./report.js");
+  const traces = cases.map((c) => ({
+    ...sample(),
+    id: c.id,
+    endByClaim: Object.fromEntries(c.expected.map((r) => [r.claim, 500])),
+    renders: c.expected.flatMap((r) =>
+      (r.recipient === "team" ? ["speaker", "teammate"] : ["speaker"]).map(
+        (recipient) => ({
+          ...r,
+          recipient,
+          id: r.claim,
+          session: "one",
+          renderedMs: 1300,
+        })
+      )
+    ),
+  }));
+  expect(scoreEnglish(traces).eligible).toBe(true);
+  expect(() => scoreEnglish(traces.slice(1))).toThrow("incomplete");
+  traces.find((t) => t.id === "hotel").renders.pop();
+  expect(scoreEnglish(traces).eligible).toBe(false);
+});

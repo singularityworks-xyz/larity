@@ -76,6 +76,7 @@ export function AlertCard({
   return (
     <div
       className={`relative flex w-full flex-col rounded-none border border-border text-sm ${bgClass} border-l-[2px] backdrop-blur-md ${routingColorClass} ${isExiting ? "alert-card-exit" : ""}`}
+      data-live-alert-id={isHistoryView ? undefined : alert.id}
       style={style}
     >
       <div className="flex flex-col gap-2 p-3 px-4">
