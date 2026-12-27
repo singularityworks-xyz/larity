@@ -24,6 +24,7 @@ import type {
 } from "../types";
 import { tier2ClassificationSchema, tier4ResponseSchema } from "../types";
 import type { ClaimReference } from "./claim-index";
+import type { FollowUpTrace } from "./follow-up";
 
 const log = createMeetingModeLogger("live-analyzer");
 
@@ -38,6 +39,7 @@ export interface LiveAnalysis {
   completionTokens: number;
   correctedUtteranceId?: string;
   corrections?: ClaimReference[];
+  followUpTrace?: FollowUpTrace;
   incomplete?: boolean;
   more?: ReviewedRisk[];
   promptTokens: number;

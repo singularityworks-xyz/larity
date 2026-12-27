@@ -3,6 +3,7 @@ import { pipelineTraceChannel } from "../events/channels";
 import { createMeetingModeLogger } from "../logger";
 import type { Utterance } from "../transcript/utterances/types";
 import type { PipelineEvaluationResult } from "./engine";
+import type { FollowUpTrace } from "./live/follow-up";
 import type { Tier1Result, Tier2Classification, Tier3Result } from "./types";
 
 export const PIPELINE_TRACE_VERSION = 1 as const;
@@ -38,6 +39,7 @@ export interface PipelineTracePayload {
   };
   tier4?: {
     deliveries?: import("./engine-types").LiveDelivery[];
+    followUpTrace?: FollowUpTrace;
     incomplete?: boolean;
     invoked: boolean;
     surfaced?: boolean;
@@ -85,6 +87,7 @@ function assembleTier4Trace(result: PipelineEvaluationResult): Tier4TraceSnap {
     tokens: t4Outcome?.tokens,
     invoked: t4Outcome?.invoked ?? false,
     deliveries: t4Outcome?.deliveries,
+    followUpTrace: t4Outcome?.followUpTrace,
     incomplete: t4Outcome?.incomplete,
     surfaced: t4Outcome?.surfaced,
     ms:

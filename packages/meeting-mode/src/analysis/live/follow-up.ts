@@ -28,6 +28,39 @@ export function followUpCue(text: string) {
   return transition.test(text) || (proposal.test(text) && defer.test(text));
 }
 
+// No speaker, transcript, model output or evidence identifiers leave the decision.
+export type FollowUpTrace =
+  | { gate: "blocked" }
+  | {
+      gate: "deferral" | "handoff";
+      intervening?: number;
+      result:
+        | "request_failed"
+        | "incomplete"
+        | "no_nomination"
+        | "invalid_citation"
+        | "below_threshold"
+        | "accepted";
+    };
+
+export function startFollowUpTrace(
+  current: string,
+  candidate: FollowUp | undefined,
+  historySize: number
+): FollowUpTrace | undefined {
+  if (!candidate) {
+    return followUpCue(current) ? { gate: "blocked" } : undefined;
+  }
+  if (candidate.ref === 0) {
+    return { gate: "deferral", result: "request_failed" };
+  }
+  return {
+    gate: "handoff",
+    intervening: historySize - candidate.ref,
+    result: "request_failed",
+  };
+}
+
 function settled(text: string) {
   return deadline.test(text) || assigned.test(text) || namedOwner.test(text);
 }

@@ -59,6 +59,15 @@ function complete(
   };
 }
 
+function recordReviewTrace(page: number, trace: LiveAnalysis["followUpTrace"]) {
+  // Background requests have no live display trace. Supplemental guardrail
+  // pages cannot introduce follow-ups, so exclude them from this count.
+  if (page === 0 && trace) {
+    const status = trace.gate === "blocked" ? "blocked" : trace.result;
+    incrementCounter(`pipeline.review_follow_up_${status}_requests_total`);
+  }
+}
+
 export async function reviewDecision(
   analyzer: LiveAnalyzer,
   context: Tier4Context,
@@ -99,6 +108,7 @@ export async function reviewDecision(
       signal
     );
     onRequest?.(decision);
+    recordReviewTrace(page, decision.followUpTrace);
     result.promptTokens += decision.promptTokens;
     result.completionTokens += decision.completionTokens;
     if (signal.aborted) {

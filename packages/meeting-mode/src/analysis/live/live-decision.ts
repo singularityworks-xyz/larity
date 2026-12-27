@@ -33,7 +33,12 @@ import {
 } from "./claims";
 import { DecisionRequests } from "./decision-requests";
 import { recentEvidence } from "./evidence";
-import { type FollowUp, followUpCandidate } from "./follow-up";
+import {
+  type FollowUp,
+  type FollowUpTrace,
+  followUpCandidate,
+  startFollowUpTrace,
+} from "./follow-up";
 import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import {
@@ -516,6 +521,48 @@ function buildRisk(
     : null;
 }
 
+function readGroupedBatch(
+  value: string,
+  context: Tier4Context,
+  evidence: Evidence[],
+  spans: ClaimSpan[],
+  followUp: FollowUp | undefined,
+  followUpTrace: FollowUpTrace | undefined
+) {
+  const offered = followUpTrace?.gate === "blocked" ? undefined : followUpTrace;
+  if (offered) {
+    offered.result = "incomplete";
+  }
+  let nominated = false;
+  let grounded = false;
+  const batch = readBatch(
+    JSON.parse(value),
+    (risk) => {
+      const response = buildRisk(context, evidence, spans, risk, followUp);
+      if (risk.kind === "missing_clarity") {
+        nominated = true;
+        grounded ||= !!response;
+      }
+      return response;
+    },
+    context.correctionCandidates
+  );
+  if (offered) {
+    if (batch.responses?.some((r) => r.alertType === "missing_clarity")) {
+      offered.result = "accepted";
+    } else if (grounded) {
+      // Grounded follow-ups have fixed content and routing. The remaining
+      // gate is the category confidence threshold in shouldTier4Respond.
+      offered.result = "below_threshold";
+    } else if (nominated) {
+      offered.result = "invalid_citation";
+    } else if (!batch.incomplete) {
+      offered.result = "no_nomination";
+    }
+  }
+  return batch;
+}
+
 export class LiveDecisionAnalyzer implements LiveAnalyzer {
   readonly grouped: boolean;
   readonly requiresClassification = true;
@@ -726,6 +773,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
     const timer = setTimeout(cancel, this.timeoutMs);
     let rejectAbort: (() => void) | undefined;
     let usage = { promptTokens: 0, completionTokens: 0 };
+    let followUpTrace: FollowUpTrace | undefined;
     try {
       const aborted = new Promise<never>((_, reject) => {
         rejectAbort = () => reject(new Error("Decision cancelled"));
@@ -739,6 +787,13 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       const followUp = spans
         ? followUpCandidate(spans, recent, context.triggerTimestamp)
         : undefined;
+      if (spans) {
+        followUpTrace = startFollowUpTrace(
+          context.utterance,
+          followUp,
+          recent.length
+        );
+      }
       const prompt = spans
         ? groupedPrompt(context, evidence, spans, this.ember, followUp)
         : singlePrompt(context, evidence, this.ember);
@@ -763,15 +818,18 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           : invoke(),
       ]);
       usage = result;
-      const value: unknown = JSON.parse(result.text);
       if (spans) {
-        const batch = readBatch(
-          value,
-          (risk) => buildRisk(context, evidence, spans, risk, followUp),
-          context.correctionCandidates
+        const batch = readGroupedBatch(
+          result.text,
+          context,
+          evidence,
+          spans,
+          followUp,
+          followUpTrace
         );
         return {
           ...batch,
+          followUpTrace,
           ...(context.deferredGuardrails?.length
             ? { incomplete: true, corrections: undefined }
             : {}),
@@ -780,6 +838,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           completionTokens: result.completionTokens,
         };
       }
+      const value: unknown = JSON.parse(result.text);
       return this.singleDecision(value, result, evidence, context);
     } catch {
       if (!signal.aborted) {
@@ -791,6 +850,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       }
       return {
         ...empty,
+        followUpTrace,
         incomplete: true,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,

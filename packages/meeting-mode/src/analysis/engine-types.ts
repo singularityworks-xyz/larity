@@ -5,6 +5,7 @@ import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
 import type { AnalysisStore } from "./live/checkpoints";
+import type { FollowUpTrace } from "./live/follow-up";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import type { LiveTier2Enricher } from "./live/tier2-enrichment";
 import type { PreFilter } from "./pre-filter";
@@ -151,6 +152,7 @@ export interface LiveDelivery {
 
 export interface Tier4EvaluationSummary {
   deliveries?: LiveDelivery[];
+  followUpTrace?: FollowUpTrace;
   incomplete?: boolean;
   invoked: boolean;
   latencyMs?: number;

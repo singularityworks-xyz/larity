@@ -36,3 +36,28 @@ test("default traces exclude speech and private alert content for both processed
   }
   engine.closeAll();
 });
+
+test("a grouped live abstention reports only bounded handoff diagnostics", async () => {
+  const followUpTrace = {
+    gate: "handoff",
+    intervening: 1,
+    result: "no_nomination",
+  } as const;
+  const { engine } = fixture({
+    grouped: true,
+    analyze: () =>
+      Promise.resolve({
+        ...analysis(),
+        response: null,
+        responses: [],
+        followUpTrace,
+      }),
+  });
+  const turn = utterance(0, "Back to you, private speaker.");
+  const result = await engine.evaluateUtterance(turn);
+  const payload = buildPipelineTracePayload(turn, result);
+  expect(payload.tier4?.followUpTrace).toEqual(followUpTrace);
+  expect(payload.tier4?.surfaced).toBe(false);
+  expect(stringifyPipelineTracePayload(payload)).not.toContain(turn.text);
+  engine.closeAll();
+});
