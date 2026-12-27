@@ -33,10 +33,14 @@ export LARITY_RELEASE=fixture
 "${stack[@]}" exec -T database psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE meeting_admission SET release='fixture', capacity=100"
 export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
-if [[ ${1:-} == alert-audio ]]; then
+if [[ ${1:-} == alert-audio || ${1:-} == alert-reference ]]; then
   export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=false REALTIME_PORT=0 LOG_LEVEL=error NODE_ENV=test
   export DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true
   export LIVE_ALERT_MODE="${LIVE_ALERT_MODE:-grouped}" TIER2_REASONING_EFFORT=low
+  if [[ $1 == alert-reference ]]; then
+    bash scripts/verification/alerts/reference.sh "${2:?Pass the reviewed complex-speech HTML fixture}"
+    exit
+  fi
   timeout -k 10 205 bun scripts/verification/alerts/speech-live.js "${2:?Pass the reviewed complex-speech HTML fixture}"
   exit
 fi

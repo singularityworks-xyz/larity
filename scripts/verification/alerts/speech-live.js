@@ -37,6 +37,7 @@ for (const key of ["DEEPGRAM_API_KEY", "META_API_KEY", "GEMINI_API_KEY"]) {
 const clips = decodeFixture(readFileSync(process.argv[2], "utf8"));
 const report = {
   mode: env.LIVE_ALERT_MODE,
+  revision: env.REPLAY_REFERENCE,
   profile: "deepgram-ember",
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   reference:
