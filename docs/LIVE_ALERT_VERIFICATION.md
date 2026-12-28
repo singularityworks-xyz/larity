@@ -160,6 +160,19 @@ The [healthy simulation](../.audit/alerts/simulated-hour-healthy.json) published
 
 The first and last ten minutes had publication p95 of 1,484 and 1,620 ms. Submission to first analysis, including deferred turns, rose from 131 to 301 ms at p95. Of 263,000 turns, 6,551 finished via background analysis. Peak outstanding work was seven turns in one room. All work drained within 677 ms after the target interval. The [per-room results](../.audit/alerts/simulated-hour-healthy-rooms.csv) include the slowest display and the longest wait. The harness holds turn rows throughout the run. Its memory and scheduler measurements include that cost. The experiment did not isolate the cause of the increase.
 
+The [healthy](../.audit/alerts/simulated-hour-healthy-repeat.json) and [degraded](../.audit/alerts/simulated-hour-burst-repeat.json) repeats ran separately with Bun 1.3.14 and the same engine. Both reconciled every turn, with zero duplicates, audience violations or unresolved outcomes. The clocks start at scripted turn submission. Only two rooms had Chromium displays.
+
+| One hour at 100 meetings | Healthy | Degraded |
+| --- | ---: | ---: |
+| Live / recovered / missing warnings | 6,575 / 0 / 0 | 6,570 / 5 / 0 |
+| Published under two seconds | 6,575 / 6,575 | 6,179 / 6,575 |
+| Publication median / P95 | 1,149 / 1,464 ms | 1,182 / 2,622 ms |
+| First / last ten-minute publication P95 | 1,462 / 1,464 ms | 2,616 / 2,452 ms |
+| Desktop displays under two seconds | 135 / 135 | 133 / 135 |
+| End drain | 524 ms | 2,005 ms |
+
+The degraded P95 missed the release target despite the small scheduler wait. Some scripted model calls alone last 2,750 ms. An ordinary one-hour workload showed no cumulative queue growth in this test. Confirm the result with actual providers before admitting a pilot.
+
 ### Cost of the experiments
 
 The [reconciliation](../.audit/alerts/test-spend.json) estimates $4.9664 for 46 two-channel replays, $0.2534 for separate text experiments, $0.2146 for additional speech endpoint probes and $0.2513 for prerecorded transcription. The estimated subtotal is $5.69, or $5.78 with a separate batch diarization charge at $0.002 per minute. The nine public-meeting runs already contribute $3.74 to the replay line. Count each run once even if it has several score reports. Simulated traffic adds no model requests. The last public replay alone cost an estimated $0.4043 for 1,461.76 seconds including padding, about $0.9957 per meeting-hour at that workload.
