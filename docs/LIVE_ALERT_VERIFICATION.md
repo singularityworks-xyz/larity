@@ -38,7 +38,7 @@ The owner sends grouped alerts directly to its local authorized sockets. Deploy 
 
 ## Real speech replay
 
-Use a private temporary directory with restrictive permissions. The live harness sends audio to Deepgram, context to Meta and text for embeddings to Google. It also writes text and provider diagnostics to stdout. Use only approved material, review provider retention, and remove the private inputs, browser profiles and logs after saving redacted measurements. Export `DEEPGRAM_API_KEY`, `META_API_KEY`, and `GEMINI_API_KEY` from the secret store. These runs are billable. Install the workspace dependencies, generate Prisma, and start the local Docker engine. No remote database is needed.
+Use a private temporary directory with restrictive permissions. By default the live harness sends audio to Deepgram, context to Meta and text for embeddings to Google. It also writes text and provider diagnostics to stdout. Use only approved material, review provider retention, and remove the private inputs, browser profiles and logs after saving redacted measurements. Export `DEEPGRAM_API_KEY`, `META_API_KEY`, and `GEMINI_API_KEY` from the secret store. These runs are billable. Install the workspace dependencies, generate Prisma, and start the local Docker engine. No remote database is needed.
 
 For the reviewed ten-clip complex speech fixture, use the identical private HTML file in each arm. The reference runner archives the pinned Git revision into a temporary directory and adds counters for the same viewers. It keeps its original multilingual Deepgram setting. The grouped candidate uses English. This comparison measures the whole configuration change. To isolate changes in reasoning, repeat with the same language in both arms. Run one warm-up followed by at least five interleaved pairs, record machine load, and keep failures in the denominator.
 
@@ -88,6 +88,41 @@ bun scripts/verification/alerts/meeting-report.js "$private/current.log"
 Source and display positions are relative to playback after removing the leading silence. Cite both the last meaningful word and the provider's final segment endpoint if the speaker continues talking. Count one issue across multiple viewers, then report display performance per recipient. The report omits transcript text, model-generated prose, user IDs and credentials. The meeting is a development case once used for tuning.
 
 In the public engineering review, the [two preselected prompts](../.audit/alerts/engineering-review-labels.json) were both displayed in the [replay](../.audit/alerts/engineering-review-recheck.json). A [second model reviewer](../.audit/alerts/engineering-review-blind.json) saw only the anonymized transcript. It agreed about deferring the attribution question, preferred asking when an assigned metric change would take effect, and considered the unowned security reporting gap an optional prompt. Only one of its two medium prompts overlapped the two issued warnings. Keep both label sets. Resolve these judgment calls through independent human review before drawing accuracy conclusions.
+
+### On-device MiniLM replay
+
+The grouped diagnostic can compute topic embeddings on the machine running the verification harness. Only the embedding step moves locally. Deepgram receives the two audio streams and Muse receives meeting context. Use a new disposable fixture with no pre-existing client vectors. The subprocess talks over private pipes, checks both model files against pinned hashes and receives no provider credentials. The harness leaves production settings, the 0.65 topic cutoff and the 768-dimensional archive unchanged.
+
+Prepare the [INT8 ONNX export](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/main/onnx) in a private temporary directory. Use Linux, Python 3.12 and the dependency versions below. Do not point the replay at an untrusted virtual environment. The [worker](../scripts/verification/alerts/minilm.py) verifies the ONNX and tokenizer files before inference.
+
+```sh
+umask 077
+private=$(mktemp -d)
+model="$private/minilm"
+mkdir "$model"
+uv venv --python 3.12 --no-cache "$model/venv"
+uv pip install --no-cache --python "$model/venv/bin/python" onnxruntime==1.32.0 tokenizers==1.0.1 numpy==2.5.5
+curl -fsSL https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx -o "$model/model.onnx"
+curl -fsSL https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/tokenizer.json -o "$model/tokenizer.json"
+```
+
+For the GitLab engineering review use the approved 1,450-second mono PCM with the [reference digest](../.audit/alerts/engineering-review-integrated.json), original muted intervals and the private roster described below. Supply the original host as the one expected introduction, corresponding to gallery slot A. Export the Deepgram and Meta keys before starting. Confirm budget and available provider quotas. Keep all logs inside the private directory.
+
+```sh
+SHA256=8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe
+REPLAY_REFERENCE=$(git rev-parse HEAD) REPLAY_NAMES="$private/roster.json" \
+  REPLAY_MINILM_DIR="$model" REPLAY_EMBEDDING_OUTAGE=0 GEMINI_API_KEY=disabled-local-replay \
+  LIVE_ALERT_MODE=grouped DEEPGRAM_STREAM_LANGUAGE=en DEEPGRAM_CUE_ENDPOINTS=true \
+  bash scripts/verification/services.sh alert-meeting "$PCM" "$SHA256" >"$private/local.log" 2>&1
+bun scripts/verification/alerts/meeting-report.js "$private/local.log"
+gallery=.audit/alerts/engineering-review-gallery.json
+bun scripts/verification/alerts/diarization.js "$private/local.log" "$PCM" "$gallery" A
+bun scripts/verification/alerts/speaker-boundaries.js "$private/local.log" "$PCM" "$gallery" A
+NODE_ENV=test LARITY_RELEASE=fixture REPLAY_MINILM_DIR="$model" \
+  bun scripts/verification/alerts/minilm-retrieval.js "$private/local.log"
+```
+
+Require a successful exit and all integrity checks. Confirm that the local model completed every counted request, the worker generated 384-dimensional unit vectors, no embeddings failed, and the audio digest matches. Report truncations. Latency includes local pipe round trips after warm-up. CPU time covers tokenization through pooling, excluding startup, IPC and serialization. Peak resident memory covers the Python process. Check the alert content against the original labels and required viewers, including all unscheduled prompts. Score timing at the last rendered viewer. The extra offline retrieval diagnostic re-embeds durable turns and searches them using the prewritten label reasons. Broad or overlapping windows can overstate retrieval quality. Do not choose a production threshold from this single meeting.
 
 ### Speaker and name checks
 
