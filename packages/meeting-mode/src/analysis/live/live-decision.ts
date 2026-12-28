@@ -312,7 +312,14 @@ function standaloneHandoff(context: Tier4Context, candidate: FollowUp) {
   const flags = context.tier1Result;
   return (
     candidate.ref > 0 &&
-    !context.relevantConstraints.length &&
+    context.relevantConstraints.every(
+      (item) =>
+        item.source === "meeting" &&
+        !item.guardrail &&
+        (item.type === "date" ||
+          item.type === "capacity" ||
+          item.type === "dependency")
+    ) &&
     !context.omittedGuardrails &&
     !context.deferredGuardrails?.length &&
     !context.correctionCandidates?.length &&

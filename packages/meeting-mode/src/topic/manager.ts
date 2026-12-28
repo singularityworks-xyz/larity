@@ -218,6 +218,10 @@ export class TopicManager {
           dueDate: delta.deadline,
         }
       );
+      if (!topic.completeness.actionItems.includes(delta.commitment)) {
+        topic.completeness.actionItems.push(delta.commitment);
+      }
+      topic.completeness.hasActionItems = true;
       summarySegments.push(`Commitment: ${delta.commitment}`);
     }
 
@@ -228,13 +232,6 @@ export class TopicManager {
         severity: "medium",
       });
       summarySegments.push(`Risk: ${delta.risk}`);
-    }
-
-    for (const action of [delta.commitment, delta.openQuestion]) {
-      if (action && !topic.completeness.actionItems.includes(action)) {
-        topic.completeness.actionItems.push(action);
-        topic.completeness.hasActionItems = true;
-      }
     }
 
     if (delta.openQuestion) {

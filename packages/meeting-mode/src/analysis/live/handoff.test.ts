@@ -125,3 +125,21 @@ test("mixed risks, uncertainty, corrections and guardrails retain the full proto
   ).toBe(false);
   expect((await run({ ...ctx, recentUtterances: [] })).compact).toBe(false);
 });
+
+test("historical meeting dates stay in evidence without expanding standalone handoff instructions", async () => {
+  const ctx = sample();
+  const date = {
+    id: "m",
+    source: "meeting",
+    type: "date",
+    confidence: 1,
+    topicIds: [],
+    value: "Earlier rollout was in February",
+  } as const;
+  ctx.relevantConstraints = [{ ...date, topicIds: [] }];
+  const reply = await run(ctx);
+  expect(reply.compact).toBe(true);
+  expect(reply.prompt).toContain(date.value);
+  ctx.relevantConstraints = [{ ...date, topicIds: [], type: "legal" }];
+  expect((await run(ctx)).compact).toBe(false);
+});
