@@ -20,6 +20,7 @@ import { PreFilter } from "./analysis/pre-filter";
 import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
 import { requestClefTier2 } from "./analysis/tiers/tier2/clef";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
+import { Tier3SearchEngine } from "./analysis/tiers/tier3/tier3";
 import { CommitmentManager } from "./commitment/manager";
 import { loadMeetingContext } from "./constraint/context";
 import { ConstraintManager } from "./constraint/manager";
@@ -38,6 +39,7 @@ import {
 } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
 import { rootLogger } from "./logger";
+import type { GoogleGenAIEmbedder } from "./topic/embedder";
 import { SpeakerManager } from "./transcript/speakers/manager";
 import { UtteranceFinalizer } from "./transcript/utterances/finalizer";
 
@@ -129,8 +131,16 @@ export function abandonLiveAnalysis(sessionId: string) {
 
 export function startMeetingModeService(
   leaseFor: (id: string) => Lease,
-  publishGroupedAlert?: AlertPublisherConfig["redis"]["publish"]
+  publishGroupedAlert?: AlertPublisherConfig["redis"]["publish"],
+  replayMiniLM?: Pick<GoogleGenAIEmbedder, "embed">
 ): void {
+  if (
+    replayMiniLM &&
+    (process.env.NODE_ENV !== "test" ||
+      process.env.LARITY_RELEASE !== "fixture")
+  ) {
+    throw new Error("Local embedding replay requires an isolated test fixture");
+  }
   if (LIVE_ALERT_MODE === "grouped" && !publishGroupedAlert) {
     throw new Error(
       "Grouped alerts require an acknowledged delivery transport"
@@ -197,7 +207,10 @@ export function startMeetingModeService(
           LIVE_ALERT_MODE === "grouped"
         );
       },
+      dependencies: replayMiniLM ? { embedder: replayMiniLM } : undefined,
       topicManager: {
+        minilm: !!replayMiniLM,
+        embedder: replayMiniLM,
         enableAsyncSummarization: false,
       },
     }
@@ -231,6 +244,7 @@ export function startMeetingModeService(
     preFilter: new PreFilter(),
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
+    tier3: new Tier3SearchEngine({ minilm: !!replayMiniLM }),
     liveAnalyzer: new LiveDecisionAnalyzer(),
     liveCostPolicy: LIVE_ALERT_MODE === "grouped" ? "meter" : "legacy",
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),

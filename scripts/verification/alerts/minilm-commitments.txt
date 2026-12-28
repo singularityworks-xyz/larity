@@ -1,0 +1,20 @@
+We can deliver the mobile app by Friday.|Correction, the phone app won't ship until Monday.
+We can deliver the web app by Friday.|Actually the browser version slips to Tuesday.
+The mobile app is priced at twelve thousand dollars.|Scratch that, the quote for the phone application is fifteen grand.
+The web app is priced at fifteen thousand dollars.|The website estimate was wrong, it will cost eighteen thousand.
+I'll send the signed agreement to Acme tomorrow.|I take back my promise to email Acme the contract.
+I'll send the signed agreement to Atlas tomorrow.|Actually Atlas needs to wait a week for the paperwork I promised them.
+Support is included in Acme's renewal at no extra charge.|Correction, Acme will have to pay for help desk coverage next year.
+Support is included in Atlas's renewal at no extra charge.|We can't bundle support for free on the Atlas extension after all.
+We will store all European customer data in Frankfurt.|Correction, records for EU accounts will be kept in Paris.
+We will store all Indian customer data in Mumbai.|Actually India's data residency location is Delhi.
+Priya owns the security review before launch.|Sam is taking over the prelaunch security check from Priya.
+Sam owns the accessibility review before launch.|Priya will replace Sam for the accessibility audit.
+The pilot includes single sign on but excludes audit logs.|Actually the trial does cover audit history.
+The enterprise plan includes audit logs but excludes single sign on.|Enterprise customers do get SSO after all.
+We guarantee a response to critical incidents within one hour.|Correction, our urgent ticket acknowledgement window is two hours.
+We guarantee resolution of critical incidents within one day.|We need three days to fix a severe outage, I retract the earlier deadline.
+We promised ten percent off annual subscriptions.|Actually yearly customers will only save five percent.
+We promised five percent off monthly subscriptions.|Cancel the discount on month to month billing.
+We can delete backups after thirty days.|Correction, recovery copies must be kept for ninety days.
+We can delete activity logs after ninety days.|Actually event history should expire in a month.

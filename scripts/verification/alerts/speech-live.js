@@ -73,6 +73,7 @@ const report = {
   cases: [],
 };
 let mini;
+let replayEmbedder;
 if (local) {
   assert(meeting && !outage && env.LIVE_ALERT_MODE === "grouped");
   const { startMiniLM } = await import("./minilm.js");
@@ -82,8 +83,7 @@ if (local) {
   mini = await startMiniLM(local);
   report.embeddingMode = "minilm";
   // Keep the standard deadline, counters and failure path for both callers.
-  const embedder = new GoogleGenAIEmbedder(mini.request);
-  GoogleGenAIEmbedder.prototype.embed = embedder.embed.bind(embedder);
+  replayEmbedder = new GoogleGenAIEmbedder(mini.request);
 }
 if (outage) {
   // This process exercises only local fixtures. Inject the same failure
@@ -142,7 +142,7 @@ async function setup() {
           )
         ).publishGroupedAlert
       : undefined;
-  startMeetingModeService(transcriptLease, transport);
+  startMeetingModeService(transcriptLease, transport, replayEmbedder);
   subscribeLocalEvents((channel, message) => {
     if (channel.startsWith("meeting.stt.")) {
       handleSttChannel(channel, message);

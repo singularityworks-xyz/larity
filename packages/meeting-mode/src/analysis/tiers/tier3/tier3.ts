@@ -1,6 +1,7 @@
 import { prisma } from "@larity/db/client";
 import type { PreloadedContextPayload } from "../../../constraint/types";
 import { createMeetingModeLogger } from "../../../logger";
+import { miniLMRanker, miniLMThresholds } from "../../../topic/minilm";
 import { cosineSimilarity } from "../../../topic/similarity";
 import type { Utterance } from "../../../transcript/utterances/types";
 import { selectGuardrails } from "../../live/guardrails";
@@ -15,7 +16,7 @@ export interface CommitmentLedgerSearchAdapter {
     embedding: number[],
     options?: { k?: number; minSimilarity?: number }
   ): Array<
-    | { commitment: { id: string }; similarity: number }
+    | { commitment: { id: string; statement?: string }; similarity: number }
     | { id: string; score: number }
   >;
 }
@@ -41,7 +42,8 @@ const probeMemory: MemoryProbe = (clientId) => prisma.$queryRaw<
 
 export class Tier3SearchEngine {
   private readonly MEMORY_THRESHOLD = 0.7;
-  private readonly LEDGER_THRESHOLD = 0.8;
+  private readonly minilm: boolean;
+  private readonly ledgerThreshold: number;
 
   private readonly queryMemory: OrganizationMemoryQuery;
 
@@ -49,10 +51,13 @@ export class Tier3SearchEngine {
 
   constructor(
     options: {
+      minilm?: boolean;
       queryMemory?: OrganizationMemoryQuery;
       probeMemory?: MemoryProbe;
     } = {}
   ) {
+    this.minilm = options.minilm ?? false;
+    this.ledgerThreshold = this.minilm ? miniLMThresholds.commitment : 0.8;
     this.probeMemory = options.probeMemory ?? probeMemory;
     this.queryMemory =
       options.queryMemory ??
@@ -107,7 +112,7 @@ export class Tier3SearchEngine {
     if (!payload) {
       const ledgerProbe = commitmentManager.search(sessionId, embedding, {
         k: 1,
-        minSimilarity: this.LEDGER_THRESHOLD,
+        minSimilarity: this.ledgerThreshold,
       });
       if (ledgerProbe.length === 0) {
         const noveltyScore = await this.checkNovelty(
@@ -126,7 +131,12 @@ export class Tier3SearchEngine {
 
     const tasks = [
       this.checkNovelty(embedding, recentEmbeddings),
-      this.searchCommitmentLedger(sessionId, embedding, commitmentManager),
+      this.searchCommitmentLedger(
+        sessionId,
+        embedding,
+        commitmentManager,
+        utterance.text
+      ),
       this.searchMemory(embedding, payload),
     ] as const;
 
@@ -162,13 +172,34 @@ export class Tier3SearchEngine {
   private searchCommitmentLedger(
     sessionId: string,
     embedding: number[],
-    commitmentManager: CommitmentLedgerSearchAdapter
+    commitmentManager: CommitmentLedgerSearchAdapter,
+    text: string
   ): Promise<Array<{ id: string; score: number }>> {
     try {
       const matches = commitmentManager.search(sessionId, embedding, {
-        k: 3,
-        minSimilarity: this.LEDGER_THRESHOLD,
+        k: this.minilm ? 12 : 3,
+        minSimilarity: this.ledgerThreshold,
       });
+      if (this.minilm) {
+        incrementCounter("pipeline.minilm_ledger_queries_total");
+        if (matches.length) {
+          incrementCounter("pipeline.minilm_ledger_hits_total");
+        }
+        const rank = miniLMRanker(text);
+        const ranked = matches.map((m) => {
+          const row = normalizeLedgerSearchRow(m);
+          const statement =
+            "commitment" in m ? m.commitment.statement : undefined;
+          return { row, rank: rank(row.score, statement ?? "") };
+        });
+        return Promise.resolve(
+          ranked
+            .filter((m) => m.row.id)
+            .sort((a, b) => b.rank - a.rank)
+            .slice(0, 3)
+            .map((m) => m.row)
+        );
+      }
       return Promise.resolve(
         matches.map((m) => normalizeLedgerSearchRow(m)).filter((row) => row.id)
       );
@@ -192,6 +223,14 @@ export class Tier3SearchEngine {
       return { matches: [], status: "not_configured" };
     }
 
+    // The archive is still in Gemini's vector space. Never compare the
+    // two models or claim historical coverage when a client has memory.
+    if (this.minilm) {
+      return {
+        matches: [],
+        status: (await this.canSkipMemory(payload)) ? "ok" : "unavailable",
+      };
+    }
     const { clientId, orgId } = payload;
     const vectorStr = `[${embedding.join(",")}]`;
     try {

@@ -1,0 +1,16 @@
+The Northwind migration is in July.|Correction, Northwind will move its data in August.
+The Contoso migration is in August.|We have to push Contoso's data transfer to September.
+The annual plan renews automatically.|Actually year-long subscriptions require manual renewal.
+We give refunds on the monthly plan.|We can't reimburse monthly subscribers after all.
+The design review is with Maya.|Lara is taking over from Maya on design feedback.
+The release review is with Lara.|Correction, Maya will sign off on the release instead of Lara.
+We export customer records as CSV.|The customer data download will use spreadsheets instead.
+We export payment transactions as CSV.|Actually the payments file will be JSON.
+The trial includes private support.|Correction, help during evaluation is via public forums only.
+The trial includes an admin dashboard.|The admin console is unavailable during the evaluation.
+Invoices are due after thirty days.|We now require invoice settlement in two weeks.
+Backups are kept for thirty days.|Correction, old backup copies expire after a week.
+The vendor promised to replace broken devices.|Our supplier now refuses to swap faulty hardware.
+We can provide two training sessions in Spanish.|We only have budget for one Spanish workshop.
+We'll handle unlimited mobile requests.|I retract the offer of unbounded API traffic from phones.
+We can host files in Canada.|Our Canadian file storage option has been withdrawn.
