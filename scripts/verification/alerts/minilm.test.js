@@ -1,0 +1,67 @@
+import { expect, test } from "bun:test";
+import { startMiniLM, validateEmbedding } from "./minilm.js";
+import { partition, rankWindow } from "./minilm-retrieval.js";
+
+const valid = {
+  vector: [1, ...new Array(383).fill(0)],
+  cpuMs: 4.1,
+  rssKiB: 98_200,
+  truncated: false,
+};
+
+test("local replay accepts only normalized finite MiniLM vectors and valid metrics", () => {
+  expect(() => validateEmbedding(valid)).not.toThrow();
+  for (const patch of [
+    { vector: [] },
+    { vector: new Array(384).fill(0) },
+    { vector: new Array(768).fill(1 / Math.sqrt(768)) },
+    { vector: [Number.NaN, ...valid.vector.slice(1)] },
+    { vector: [2, ...valid.vector.slice(1)] },
+    { truncated: 0 },
+    { rssKiB: 0 },
+    { cpuMs: -1 },
+    { cpuMs: Number.POSITIVE_INFINITY },
+  ]) {
+    expect(() => validateEmbedding({ ...valid, ...patch })).toThrow();
+  }
+});
+
+test("the local inference subprocess cannot start outside verification", async () => {
+  const previous = process.env.LARITY_RELEASE;
+  try {
+    process.env.LARITY_RELEASE = "not-a-fixture";
+    await expect(startMiniLM("/unused")).rejects.toThrow("fixture");
+  } finally {
+    if (previous === undefined) {
+      delete process.env.LARITY_RELEASE;
+    } else {
+      process.env.LARITY_RELEASE = previous;
+    }
+  }
+});
+
+test("window ranking uses time, excludes the right edge and handles a missing window", () => {
+  const turns = [
+    { midpoint: 2000, vector: [1, 0] },
+    { midpoint: 1000, vector: [0, 1] },
+  ];
+  expect(rankWindow(turns, [1, 0], { start: 1, end: 2 }).rank).toBe(2);
+  expect(rankWindow(turns, [1, 0], { start: 3, end: 4 }).rank).toBeNull();
+});
+
+test("topic sensitivity compares the current centroid rather than the last turn", () => {
+  expect(
+    partition(
+      [
+        [1, 0],
+        [0.8, 0.6],
+        [0.28, 0.96],
+      ],
+      0.75
+    )
+  ).toMatchObject({
+    groups: 2,
+    singletons: 1,
+    largest: 2,
+  });
+});
