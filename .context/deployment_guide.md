@@ -1,4 +1,7 @@
-# Larity — Deployment Guide (Dokploy)
+# Historical Dokploy deployment notes
+
+> Start with the [current single-VM deployment guide](../docs/DEPLOYMENT.md) for the $100 Mumbai budget, service layout, provider settings and capacity tests. The steps below describe an older deployment using R2, a separate meeting-mode service and different VM settings. Do not apply them as a current release checklist.
+
 > Every step explained: what it does, why it matters, what to expect
 >
 > **Target:** Dokploy-managed stack on a GCE VM, domains `larity-api.aamn.dev` and `larity-ws.aamn.dev` (DNS on Cloudflare).
