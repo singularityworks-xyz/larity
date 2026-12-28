@@ -158,6 +158,24 @@ On 16 separate English commitment queries, the new floor admitted 14 correct pai
 
 The grouped Ember decision and classification run separately. A stand-alone floor transfer with an unresolved obligation can use shorter instructions when no competing evidence or rules require the full prompt. With the default three-second classifier timeout, grouped Ember jobs expire if still queued at three seconds. Admitted jobs have up to five seconds including queue time. Custom timeouts remain unchanged. Track requests exceeding three seconds, late successes, queue expiries and hard timeouts separately. Extra time can recover background evidence but cannot establish a faster alert. Monitor ordered commit lag under load before rollout.
 
+#### Recalibrated GitLab results
+
+**Hold production rollout.** The [four complete replays](../.audit/alerts/engineering-review-minilm-tuned.json) used the same PCM digest, two viewers, live Deepgram and Muse Ember 1.1. The two expected alerts are medium clarity prompts. Times run from the same estimated cue to the slower viewer's display. A miss counts against the target. The security cue is the handoff, 8.74 seconds after the initial proposal.
+
+| Revision | Attribution | Security | Extra issues | Classifier timeouts | Metered estimate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prior MiniLM | 1,648 ms | 2,198 ms | 0 | 24/216 | $0.4149 |
+| d6f785a8 | 1,391 ms | 2,341 ms¹ | 3 | 0/193 | $0.4136 |
+| 97c2d7e5 | Miss | 1,609 ms | 2 | 2/189 | $0.4121 |
+| 85976fbd | 1,701 ms | 2,384 ms | 0 | 1/200 | $0.4172 |
+| 6cc74b47 | 8,111 ms | Miss | 1 | 0/193 | $0.4144 |
+
+¹ The topic tracker generated this generic prompt at the handoff. Muse's nomination fell below the confidence floor. The first two trials exposed false prompts from treating topic changes as proof of unfinished work. The third and fourth trials require a grounded decision for grouped MiniLM clarity alerts. This removes an independent fallback for implicit transitions. The shorter stand-alone handoff prompt was never selected. The third trial's two correct displays had a median of 2,042.5 ms versus 1,923 ms before tuning.
+
+The latest trial had 14 successful classifications taking over three seconds. Longer bounded background processing reduced observed timeouts. Two live decisions were incomplete, including one pipeline timeout. The additional client backtrack during the metrics discussion lacked conflicting terms. Its source turn was later marked recovered. The security handoff reached the model and received no nomination. For attribution, Deepgram combined speech after the cue into the final transcript. Final receipt took 6,476 ms from the cue and display took another 1,635 ms. Only one quiet-cue finalization was sent, compared with two in the preceding run. Inspect endpoint detection against the interim stream and assess grounded decisions on independent recordings before changing confidence thresholds.
+
+All 209 local embeddings completed on the latest replay, with 5 ms median, 14 ms p95, 1.219 CPU seconds, 148 MiB peak worker memory and zero truncations. For those same 203 durable first revisions, the previous topic floor reconstructed 185 groups with 173 singletons. Adaptive thresholds produced 111 groups with 82 singletons. Fewer singletons do not establish topic accuracy. Top-three label-window hits stayed at 10/13 versus the earlier MiniLM run. Sentence splitting cost 227 additional embeddings without improving top-three hits. Simulated speaker naming reached 94.28% precision and 98.41% recall for one confirmed contact. Voiced agreement was 96.91%. The four estimates total $1.6573 before unmetered work, infrastructure and post-meeting processing.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
