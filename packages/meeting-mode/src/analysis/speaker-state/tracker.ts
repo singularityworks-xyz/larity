@@ -107,7 +107,9 @@ export class SpeakerStateTracker {
       this.collectSpeakerAlerts(sessionId, state, alerts);
     }
 
-    this.collectClarityAlert(sessionId, topics, utterance, alerts);
+    if (this.config.clarityFromTopicShift) {
+      this.collectClarityAlert(sessionId, topics, utterance, alerts);
+    }
 
     if (isMeetingEnd) {
       this.collectAgendaAlert(sessionId, topics, agendaItems, alerts);

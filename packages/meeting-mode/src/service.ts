@@ -17,6 +17,7 @@ import {
 import { getMetricsSnapshot } from "./analysis/metrics";
 import { publishPipelineEvaluationTrace } from "./analysis/pipeline-trace";
 import { PreFilter } from "./analysis/pre-filter";
+import { SpeakerStateTracker } from "./analysis/speaker-state/tracker";
 import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
 import { requestClefTier2 } from "./analysis/tiers/tier2/clef";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
@@ -245,6 +246,12 @@ export function startMeetingModeService(
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
     tier3: new Tier3SearchEngine({ minilm: !!replayMiniLM }),
+    // MiniLM clusters are retrieval hints. A cluster boundary cannot
+    // independently establish that the meeting has left an issue unresolved.
+    speakerStateTracker:
+      replayMiniLM && LIVE_ALERT_MODE === "grouped"
+        ? new SpeakerStateTracker({ clarityFromTopicShift: false })
+        : undefined,
     liveAnalyzer: new LiveDecisionAnalyzer(),
     liveCostPolicy: LIVE_ALERT_MODE === "grouped" ? "meter" : "legacy",
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),

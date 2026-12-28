@@ -204,3 +204,13 @@ test("an unresolved promise needs an owner and date without exposing a topic ide
   expect(warnings[0]?.message).not.toContain("action items");
   expect(warnings[0]?.surfaceReason).not.toContain("private-topic-id");
 });
+
+test("semantic clustering alone cannot overrule a grouped clarity decision", () => {
+  const tracker = new SpeakerStateTracker({ clarityFromTopicShift: false });
+  const topics = [topic("one", true), topic("two", false)];
+  for (const topicId of ["one", "two"]) {
+    const turn = { ...makeUtterance("s", topicId), topicId };
+    tracker.ingest("s", turn, makeClassification());
+    expect(tracker.checkAlerts("s", turn, topics, [], false)).toEqual([]);
+  }
+});
