@@ -94,3 +94,27 @@ test("calibration applies the raw cosine floor before lexical ranking", () => {
     rerankedTop3: 0,
   });
 });
+
+test("adaptive partition only relaxes the threshold for the last topic within 30 seconds", () => {
+  const vectors = [
+    [1, 0],
+    [0.4, Math.sqrt(0.84)],
+  ];
+  expect(partition(vectors, "adaptive", [0, 30_000]).groups).toBe(1);
+  expect(partition(vectors, "adaptive", [0, 30_001]).groups).toBe(2);
+});
+
+test("sentence retrieval preserves the turn midpoint and gives each turn one rank", () => {
+  const turns = [
+    {
+      midpoint: 2000,
+      vector: [0, 1],
+      children: [
+        [1, 0],
+        [1, 0],
+      ],
+    },
+    { midpoint: 1000, vector: [0.8, 0.6] },
+  ];
+  expect(rankWindow(turns, [1, 0], { start: 1, end: 2 }).rank).toBe(2);
+});

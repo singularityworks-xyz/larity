@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { miniLMTopicThreshold } from "../../../packages/meeting-mode/src/topic/minilm";
 import {
   cosineSimilarity,
   updateCentroid,
@@ -11,24 +12,35 @@ import { readAudioReport } from "./speech-report.js";
 // Offline sensitivity analysis. The topic manager sees pre-merge utterances.
 // This reconstruction uses durable first revisions and cannot identify a
 // correct production threshold without independent topic labels.
-export function partition(vectors, threshold) {
+export function partition(vectors, threshold, starts = []) {
   const groups = [];
-  for (const vector of vectors) {
+  let prior;
+  if (threshold === "adaptive") {
+    assert.equal(vectors.length, starts.length);
+  }
+  for (const [index, vector] of vectors.entries()) {
+    const at = starts[index];
     let best;
     let score = -1;
     for (const group of groups) {
       const candidate = cosineSimilarity(group.centroid, vector);
-      if (candidate > score) {
+      const floor =
+        threshold === "adaptive"
+          ? miniLMTopicThreshold(group.id, at, prior)
+          : threshold;
+      if (candidate >= floor && candidate > score) {
         score = candidate;
         best = group;
       }
     }
-    if (best && score >= threshold) {
+    if (best) {
       best.centroid = updateCentroid(best.centroid, vector, best.size);
       best.size++;
     } else {
-      groups.push({ centroid: vector, size: 1 });
+      best = { id: String(groups.length), centroid: vector, size: 1 };
+      groups.push(best);
     }
+    prior = { id: best.id, at };
   }
   return {
     threshold,
@@ -43,7 +55,10 @@ export function rankWindow(turns, query, window) {
   const ranked = turns
     .map((turn) => ({
       midpoint: turn.midpoint,
-      score: cosineSimilarity(turn.vector, query),
+      score: Math.max(
+        cosineSimilarity(turn.vector, query),
+        ...(turn.children ?? []).map((v) => cosineSimilarity(v, query))
+      ),
     }))
     .sort((a, b) => b.score - a.score);
   const match = ranked.findIndex(
@@ -65,6 +80,8 @@ export function trailingText(turns, index) {
     .map((t) => t.text)
     .join(" ");
 }
+
+const wordBoundary = /\s+/u;
 
 async function evaluate(report, labels, request) {
   assert.equal(report.profile, "reviewed-meeting");
@@ -88,7 +105,19 @@ async function evaluate(report, labels, request) {
   assert(turns.length);
   turns.sort((a, b) => a.start - b.start);
   const contextual = [];
+  const sentences = [];
+  let extraEmbeddings = 0;
+  const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   for (const [index, turn] of turns.entries()) {
+    const children = [];
+    for (const { segment } of segmenter.segment(turn.text)) {
+      const text = segment.trim();
+      if (text !== turn.text.trim() && text.split(wordBoundary).length >= 5) {
+        children.push(await embed(text));
+        extraEmbeddings++;
+      }
+    }
+    sentences.push({ ...turn, children });
     contextual.push({
       midpoint: turn.midpoint,
       vector: await embed(trailingText(turns, index)),
@@ -99,7 +128,13 @@ async function evaluate(report, labels, request) {
     for (const window of labels[group]) {
       const query = await embed(window.reason);
       const contextRank = rankWindow(contextual, query, window).rank;
-      queries.push({ group, ...rankWindow(turns, query, window), contextRank });
+      const sentenceRank = rankWindow(sentences, query, window).rank;
+      queries.push({
+        group,
+        sentenceRank,
+        ...rankWindow(turns, query, window),
+        contextRank,
+      });
     }
   }
   return {
@@ -109,6 +144,20 @@ async function evaluate(report, labels, request) {
     turns: turns.length,
     top1: queries.filter(({ rank }) => rank === 1).length,
     top3: queries.filter(({ rank }) => rank !== null && rank <= 3).length,
+    adaptiveTopics: partition(
+      turns.map((t) => t.vector),
+      "adaptive",
+      turns.map((t) => t.start)
+    ),
+    exploratorySentences: {
+      method:
+        "Maximum cosine of full turn or constituent sentences with at least five words, one rank per turn. Offline only.",
+      extraEmbeddings,
+      top1: queries.filter((q) => q.sentenceRank === 1).length,
+      top3: queries.filter(
+        (q) => q.sentenceRank !== null && q.sentenceRank <= 3
+      ).length,
+    },
     exploratoryContext: {
       method:
         "After observing the single-turn result, re-embed each turn with up to two preceding turns. Score using only the newest midpoint. Offline only.",
