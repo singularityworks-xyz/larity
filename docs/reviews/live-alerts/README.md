@@ -6,6 +6,18 @@ Keep the current meeting owner and improve it incrementally. Rewriting the produ
 
 The review uses the integrated adaptive work at `7df4fb66` for code structure and the pinned adaptive reference at `89452586` for speech comparisons. The [verification runbook](../../LIVE_ALERT_VERIFICATION.md) gives the commands and rollout steps. Each result below has its own revision and workload. Later source changes do not inherit earlier measurements.
 
+## Latest measurements
+
+| Workload | Measured result | Release interpretation |
+| --- | --- | --- |
+| [Public meeting](02_speech.md) | Two selected alerts, 1.576 and 1.860 s to the last viewer | The 1.718 s median misses the target. The reviewers disagreed on both interruptions. |
+| [Complex English clips](02_speech.md#what-can-move-the-latency-numbers) | 20/20 expected with exact rules, 12/20 timely from clip end and 2/20 from deciding words | Ten clips repeated five times with a forced embedding outage leave ten categories unmeasured. |
+| [Four hours of transport](03_operations.md#recording-pressure-and-authorization) | 100 rooms, all 11,252,600 receipts reconciled, 92.16 GB verified | Transport passed with synthetic audio and stubbed speech recognition. |
+| [Healthy simulation](03_operations.md#saturation-latency-and-accounting) | 6,575/6,575 scripted risks published within two seconds | Server publication P95 was 1.464 s. Two rooms measured desktop rendering. |
+| [Degraded simulation](03_operations.md#saturation-latency-and-accounting) | 6,570 live, five recovered, zero lost | Publication P95 was 2.622 s. No sustained delay increase in the last ten minutes. |
+
+No provider-backed hour at 100 rooms was attempted. The [operations review](03_operations.md) covers costs, quotas and the remaining Linux dependency constraint. Do not use these local checks as signed production evidence.
+
 ## Findings in release order
 
 ### 1. Verify the warning each viewer actually sees
