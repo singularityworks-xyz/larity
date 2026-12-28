@@ -141,6 +141,23 @@ All 230 MiniLM calls succeeded. The local median was 6 ms and p95 was 15 ms. The
 
 The [offline scorer](../scripts/verification/alerts/minilm-retrieval.js) found a matching window among the first three results for 10 of 13 label prompts. The attribution prompt ranked 52nd. In an exploratory follow-up, appending up to two prior turns left top-three hits unchanged and reduced first-place hits from nine to seven. Reconstructing topics at 0.65 yielded 203 groups for 225 turns, including 188 singletons. Validate topic grouping and search separately on held-out meetings before migrating the archive.
 
+#### Calibration and classifier budgets
+
+Run the [calibration](../scripts/verification/alerts/minilm-calibration.js) in the same private environment. No meeting or provider credentials are required.
+
+```sh
+NODE_ENV=test LARITY_RELEASE=fixture REPLAY_MINILM_DIR="$model" \
+  bun scripts/verification/alerts/minilm-calibration.js
+```
+
+[All-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) learns sentence similarity from paired texts. The local CPU worker tokenizes one unpadded utterance at a time, limits input to 256 WordPieces including special tokens, averages the contextual token vectors and normalizes the 384-dimensional result. All tokens are attended because there is no padding. Cosine measures direction in that embedding space. A high score can reflect the same subject with a different owner, date or polarity. A match only supplies evidence for the decision. Keep Gemini's 768-dimensional archive separate. Where historical coverage is required, the local path reports unavailable memory.
+
+The [synthetic sweep](../.audit/alerts/minilm-calibration.json) tests 20 topic and 20 commitment queries against all statements in their respective sets. A 0.35 floor for continuing the last topic and 0.45 for commitment candidates gave the best pairwise F1 on the tested grid. Use the lower floor only for the immediately preceding topic within 30 seconds. The stricter 0.45 return threshold and 30-second limit are conservative choices pending labeled meeting boundaries. Gemini retains 0.65 and 0.80.
+
+On 16 separate English commitment queries, the new floor admitted 14 correct pairs and 3 of 240 distractors. All 14 correct pairs ranked first. The old floor admitted nothing. With no floor, 15 ranked first, but every distractor was eligible. A lexical boost reduced development top-one hits from 14 to 13 and did not help on the holdout. Keep plain cosine and at most three matches. Track sentence and trailing-context searches offline to avoid adding inference to live decisions.
+
+The grouped Ember decision and classification run separately. A stand-alone floor transfer with an unresolved obligation can use shorter instructions when no competing evidence or rules require the full prompt. With the default three-second classifier timeout, grouped Ember jobs starting in under 500 ms get up to five seconds including queue time. Other grouped Ember jobs on that default budget have three seconds including queue time. Custom timeouts remain unchanged. Track requests exceeding three seconds, late successes, queue expiries and hard timeouts separately. Extra time can recover background evidence but cannot establish a faster alert. Monitor ordered commit lag under load before rollout.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
