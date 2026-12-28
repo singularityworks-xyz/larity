@@ -67,7 +67,11 @@ function providerFailure(error: unknown): NonNullable<Tier2Outcome["failure"]> {
 }
 
 export interface Tier2ClassifierOptions {
-  invoke?: (input: Tier2Input, timeoutMs: number) => Promise<Tier2InvokeResult>;
+  invoke?: (
+    input: Tier2Input,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ) => Promise<Tier2InvokeResult>;
   publishWarning?: typeof publishSystemEvent;
   timeoutMs?: number;
 }
@@ -76,10 +80,7 @@ export class Tier2Classifier {
   private readonly publishWarning: typeof publishSystemEvent;
   private readonly openai: OpenAI | undefined;
   private readonly timeoutMs: number;
-  private readonly invoke: (
-    input: Tier2Input,
-    timeoutMs: number
-  ) => Promise<Tier2InvokeResult>;
+  private readonly invoke: NonNullable<Tier2ClassifierOptions["invoke"]>;
 
   constructor(options: Tier2ClassifierOptions = {}) {
     this.publishWarning = options.publishWarning ?? publishSystemEvent;
@@ -93,7 +94,8 @@ export class Tier2Classifier {
         baseURL: EMBER_ENABLED ? META_BASE_URL : GENERALCOMPUTE_BASE_URL,
         maxRetries: 0,
       });
-      this.invoke = (input, timeoutMs) => this.invokeTier2(input, timeoutMs);
+      this.invoke = (input, timeoutMs, signal) =>
+        this.invokeTier2(input, timeoutMs, signal);
     } else {
       this.openai = undefined;
       this.invoke = async () => ({
@@ -108,12 +110,47 @@ export class Tier2Classifier {
     }
   }
 
-  async classify(input: Tier2Input, sessionId?: string): Promise<Tier2Outcome> {
+  private async invokeBounded(
+    input: Tier2Input,
+    timeoutMs: number,
+    session: AbortSignal
+  ) {
+    session.throwIfAborted();
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([session, deadline.signal]);
+    const timer = setTimeout(
+      () =>
+        deadline.abort(
+          new DOMException("Classification deadline", "TimeoutError")
+        ),
+      timeoutMs
+    );
+    const aborted = Promise.withResolvers<never>();
+    const cancel = () => aborted.reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
     try {
-      const { text, promptTokens, completionTokens } = await this.invoke(
-        input,
-        this.timeoutMs
-      );
+      return await Promise.race([
+        aborted.promise,
+        Promise.resolve().then(() => {
+          signal.throwIfAborted();
+          return this.invoke(input, timeoutMs, signal);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+
+  async classify(
+    input: Tier2Input,
+    sessionId?: string,
+    budget?: { signal: AbortSignal; timeoutMs: number }
+  ): Promise<Tier2Outcome> {
+    try {
+      const { text, promptTokens, completionTokens } = budget
+        ? await this.invokeBounded(input, budget.timeoutMs, budget.signal)
+        : await this.invoke(input, this.timeoutMs);
       const parsed = parseTier2Response(text);
       const validation = tier2ClassificationSchema.safeParse(parsed);
       if (!validation.success) {
@@ -146,6 +183,7 @@ export class Tier2Classifier {
         completionTokens: completionTokens || 0,
       };
     } catch (error) {
+      budget?.signal.throwIfAborted();
       const failure = providerFailure(error);
       log.warn({ failure }, "Tier2 classification unavailable");
       if (failure === "timeout") {
@@ -174,7 +212,8 @@ export class Tier2Classifier {
 
   private async invokeTier2(
     input: Tier2Input,
-    timeoutMs: number
+    timeoutMs: number,
+    signal?: AbortSignal
   ): Promise<Tier2InvokeResult> {
     if (!this.openai) {
       throw new Error("Tier2 client not initialized");
@@ -183,6 +222,7 @@ export class Tier2Classifier {
     const request = buildTier2Request(input);
     const completion = await this.openai.chat.completions.create(request, {
       timeout: timeoutMs,
+      signal,
     });
 
     // A response can still carry billable usage when its content is empty.

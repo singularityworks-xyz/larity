@@ -1,5 +1,9 @@
 import type { CostManager } from "../../cost/manager";
-import { LIVE_CLASSIFIER_MODEL } from "../../env";
+import {
+  EMBER_ENABLED,
+  GENERALCOMPUTE_TIER2_TIMEOUT_MS,
+  LIVE_CLASSIFIER_MODEL,
+} from "../../env";
 import { createMeetingModeLogger } from "../../logger";
 import { incrementCounter } from "../metrics";
 import type { Tier2Classifier } from "../tiers/tier2/tier2";
@@ -9,6 +13,14 @@ import type { LiveTier2Enricher } from "./tier2-enrichment";
 import { recordUsage } from "./usage";
 
 const log = createMeetingModeLogger("live-enrichment");
+
+const softDeadlineMs = 3000;
+
+// Mirror ordinary live admission: queued work loses the optional grace after 500 ms.
+export function groupedClassifierBudget(queueMs: number) {
+  const limit = queueMs < 500 ? 5000 : softDeadlineMs;
+  return Math.max(0, Math.floor(limit - queueMs));
+}
 
 export interface ClassifierTrace {
   queueMs: number;
@@ -34,17 +46,26 @@ interface Options {
 // Every admitted, deferred or closed job settles the ordered commit waiting on it.
 export class LiveEnrichment {
   readonly scheduler: LiveEvaluationScheduler;
+  private readonly bounded: boolean;
   private readonly options: Options;
 
   constructor(options: Options) {
     this.options = options;
+    this.bounded =
+      !!options.grouped &&
+      EMBER_ENABLED &&
+      !options.enricher &&
+      GENERALCOMPUTE_TIER2_TIMEOUT_MS === softDeadlineMs;
     this.scheduler = new LiveEvaluationScheduler(options.concurrency);
   }
 
   start(input: Tier2Input, sessionId: string, signal: AbortSignal) {
     const queuedAt = performance.now();
     const { promise, resolve } = Promise.withResolvers<EnrichmentResult>();
-    const degraded = () => {
+    const degraded = (reason?: string) => {
+      if (reason === "expired" && !signal.aborted) {
+        incrementCounter("pipeline.live_classifier_queue_expired_total");
+      }
       if (!signal.aborted) {
         incrementCounter("pipeline.live_enrichment_unavailable_total");
         this.warn(sessionId);
@@ -55,22 +76,27 @@ export class LiveEnrichment {
       sessionId,
       async () => {
         try {
+          const queueMs = performance.now() - queuedAt;
+          if (this.bounded && !groupedClassifierBudget(queueMs)) {
+            degraded("expired");
+            return;
+          }
           resolve(
             signal.aborted
               ? { classification: null }
-              : await this.classify(
-                  input,
-                  sessionId,
-                  signal,
-                  performance.now() - queuedAt
-                )
+              : await this.classify(input, sessionId, signal, queueMs)
           );
         } catch {
-          log.warn("Live classification failed");
+          if (!signal.aborted) {
+            log.warn("Live classification failed");
+          }
           degraded();
         }
       },
-      { onDeferred: degraded }
+      {
+        onDeferred: degraded,
+        deadline: this.bounded ? queuedAt + softDeadlineMs : undefined,
+      }
     );
     if (!accepted) {
       degraded();
@@ -103,7 +129,20 @@ export class LiveEnrichment {
       }
       return { classification: outcome.classification };
     }
-    const outcome = await classifier.classify(input, sessionId);
+    const start = performance.now();
+    const outcome = this.bounded
+      ? await classifier.classify(input, sessionId, {
+          signal,
+          timeoutMs: groupedClassifierBudget(queueMs),
+        })
+      : await classifier.classify(input, sessionId);
+    const duration = performance.now() - start;
+    if (this.bounded && duration >= softDeadlineMs) {
+      incrementCounter("pipeline.live_classifier_over_3000ms_total");
+      if (!outcome.isFallback) {
+        incrementCounter("pipeline.live_classifier_late_success_total");
+      }
+    }
     incrementCounter("pipeline.live_classifier_requests_total");
     if (outcome.isFallback) {
       incrementCounter("pipeline.live_classifier_degraded_total");

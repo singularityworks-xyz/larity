@@ -151,3 +151,46 @@ test("a classifier outage reports one health warning per scoped failure without 
     input.utterance
   );
 });
+
+test("live request budget is per call and session cancellation is silent", async () => {
+  const controller = new AbortController();
+  const publishWarning = mock(async () => undefined);
+  const budgets: number[] = [];
+  const tier2 = new Tier2Classifier({
+    timeoutMs: 3000,
+    publishWarning,
+    invoke: async (_, timeoutMs, signal) => {
+      budgets.push(timeoutMs);
+      await Promise.resolve();
+      if (signal) {
+        controller.abort();
+        signal.throwIfAborted();
+      }
+      return {
+        text: VALID_CLASSIFICATION,
+        promptTokens: 1,
+        completionTokens: 2,
+      };
+    },
+  });
+  await expect(
+    tier2.classify(makeInput(), "room", {
+      signal: controller.signal,
+      timeoutMs: 4600,
+    })
+  ).rejects.toThrow();
+  await tier2.classify(makeInput(), "room");
+  expect(budgets).toEqual([4600, 3000]);
+  expect(publishWarning).not.toHaveBeenCalled();
+});
+
+test("live budget bounds even a classifier that ignores cancellation", async () => {
+  const classifier = new Tier2Classifier({
+    invoke: () => new Promise(() => undefined),
+  });
+  const result = await classifier.classify(makeInput(), undefined, {
+    signal: new AbortController().signal,
+    timeoutMs: 15,
+  });
+  expect(result.failure).toBe("timeout");
+}, 300);
