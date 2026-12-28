@@ -57,8 +57,8 @@ test("local ledger retrieves relevant commitments without promoting weak matches
   };
   const engine = new Tier3SearchEngine({ minilm: true });
   const result = await engine.evaluate(turn(1), null, ledger, []);
-  expect(result.ledgerMatches.map((m) => m.id)).toEqual(["right", "other"]);
-  expect(result.ledgerMatches[0]?.score).toBe(0.49);
+  expect(result.ledgerMatches.map((m) => m.id)).toEqual(["other", "right"]);
+  expect(result.ledgerMatches[0]?.score).toBe(0.51);
   expect(
     (await new Tier3SearchEngine().evaluate(turn(1), null, ledger, []))
       .ledgerMatches

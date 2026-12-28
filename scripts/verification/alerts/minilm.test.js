@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { startMiniLM, validateEmbedding } from "./minilm.js";
+import { atThreshold } from "./minilm-calibration";
 import { partition, rankWindow, trailingText } from "./minilm-retrieval.js";
 
 const valid = {
@@ -73,4 +74,23 @@ test("contextual retrieval includes at most two earlier turns and no future word
   expect(trailingText(turns, 0)).toBe("first");
   expect(trailingText(turns, 1)).toBe("first second");
   expect(trailingText(turns, 3)).toBe("second third fourth");
+});
+
+test("calibration applies the raw cosine floor before lexical ranking", () => {
+  const scores = atThreshold(
+    [
+      [
+        { correct: true, score: 0.4, rank: 0.52 },
+        { correct: false, score: 0.45, rank: 0.45 },
+      ],
+    ],
+    0.45
+  );
+  expect(scores).toMatchObject({
+    tp: 0,
+    fp: 1,
+    fn: 1,
+    rerankedTop1: 0,
+    rerankedTop3: 0,
+  });
 });

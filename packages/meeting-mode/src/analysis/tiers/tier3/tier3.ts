@@ -1,7 +1,7 @@
 import { prisma } from "@larity/db/client";
 import type { PreloadedContextPayload } from "../../../constraint/types";
 import { createMeetingModeLogger } from "../../../logger";
-import { miniLMRanker, miniLMThresholds } from "../../../topic/minilm";
+import { miniLMThresholds } from "../../../topic/minilm";
 import { cosineSimilarity } from "../../../topic/similarity";
 import type { Utterance } from "../../../transcript/utterances/types";
 import { selectGuardrails } from "../../live/guardrails";
@@ -16,7 +16,7 @@ export interface CommitmentLedgerSearchAdapter {
     embedding: number[],
     options?: { k?: number; minSimilarity?: number }
   ): Array<
-    | { commitment: { id: string; statement?: string }; similarity: number }
+    | { commitment: { id: string }; similarity: number }
     | { id: string; score: number }
   >;
 }
@@ -131,12 +131,7 @@ export class Tier3SearchEngine {
 
     const tasks = [
       this.checkNovelty(embedding, recentEmbeddings),
-      this.searchCommitmentLedger(
-        sessionId,
-        embedding,
-        commitmentManager,
-        utterance.text
-      ),
+      this.searchCommitmentLedger(sessionId, embedding, commitmentManager),
       this.searchMemory(embedding, payload),
     ] as const;
 
@@ -172,12 +167,11 @@ export class Tier3SearchEngine {
   private searchCommitmentLedger(
     sessionId: string,
     embedding: number[],
-    commitmentManager: CommitmentLedgerSearchAdapter,
-    text: string
+    commitmentManager: CommitmentLedgerSearchAdapter
   ): Promise<Array<{ id: string; score: number }>> {
     try {
       const matches = commitmentManager.search(sessionId, embedding, {
-        k: this.minilm ? 12 : 3,
+        k: 3,
         minSimilarity: this.ledgerThreshold,
       });
       if (this.minilm) {
@@ -185,20 +179,6 @@ export class Tier3SearchEngine {
         if (matches.length) {
           incrementCounter("pipeline.minilm_ledger_hits_total");
         }
-        const rank = miniLMRanker(text);
-        const ranked = matches.map((m) => {
-          const row = normalizeLedgerSearchRow(m);
-          const statement =
-            "commitment" in m ? m.commitment.statement : undefined;
-          return { row, rank: rank(row.score, statement ?? "") };
-        });
-        return Promise.resolve(
-          ranked
-            .filter((m) => m.row.id)
-            .sort((a, b) => b.rank - a.rank)
-            .slice(0, 3)
-            .map((m) => m.row)
-        );
       }
       return Promise.resolve(
         matches.map((m) => normalizeLedgerSearchRow(m)).filter((row) => row.id)

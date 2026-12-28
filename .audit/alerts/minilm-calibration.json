@@ -1,0 +1,380 @@
+{
+  "releaseEvidence": false,
+  "method": "Synthetic English statement pairs. Sweep 0.25 to 0.80 in steps of 0.05 for topic and commitment F1 separately. Use separate synthetic holdout for commitment retrieval. No production labels. Reranked scores show an offline lexical experiment.",
+  "topics": {
+    "queries": 20,
+    "before": {
+      "threshold": 0.65,
+      "tp": 1,
+      "fp": 0,
+      "fn": 19,
+      "f1": 0.0952,
+      "top1": 1,
+      "top3": 1,
+      "rerankedTop1": 1,
+      "rerankedTop3": 1
+    },
+    "after": {
+      "threshold": 0.35,
+      "tp": 12,
+      "fp": 3,
+      "fn": 8,
+      "f1": 0.6857,
+      "top1": 11,
+      "top3": 12,
+      "rerankedTop1": 11,
+      "rerankedTop3": 12
+    },
+    "noCutoff": {
+      "threshold": -1,
+      "tp": 20,
+      "fp": 380,
+      "fn": 0,
+      "f1": 0.0952,
+      "top1": 16,
+      "top3": 20,
+      "rerankedTop1": 16,
+      "rerankedTop3": 20
+    },
+    "sweep": [
+      {
+        "threshold": 0.25,
+        "tp": 19,
+        "fp": 36,
+        "fn": 1,
+        "f1": 0.5067,
+        "top1": 15,
+        "top3": 19,
+        "rerankedTop1": 15,
+        "rerankedTop3": 19
+      },
+      {
+        "threshold": 0.3,
+        "tp": 16,
+        "fp": 13,
+        "fn": 4,
+        "f1": 0.6531,
+        "top1": 14,
+        "top3": 16,
+        "rerankedTop1": 14,
+        "rerankedTop3": 16
+      },
+      {
+        "threshold": 0.35,
+        "tp": 12,
+        "fp": 3,
+        "fn": 8,
+        "f1": 0.6857,
+        "top1": 11,
+        "top3": 12,
+        "rerankedTop1": 11,
+        "rerankedTop3": 12
+      },
+      {
+        "threshold": 0.4,
+        "tp": 9,
+        "fp": 1,
+        "fn": 11,
+        "f1": 0.6,
+        "top1": 8,
+        "top3": 9,
+        "rerankedTop1": 8,
+        "rerankedTop3": 9
+      },
+      {
+        "threshold": 0.45,
+        "tp": 5,
+        "fp": 0,
+        "fn": 15,
+        "f1": 0.4,
+        "top1": 5,
+        "top3": 5,
+        "rerankedTop1": 5,
+        "rerankedTop3": 5
+      },
+      {
+        "threshold": 0.5,
+        "tp": 1,
+        "fp": 0,
+        "fn": 19,
+        "f1": 0.0952,
+        "top1": 1,
+        "top3": 1,
+        "rerankedTop1": 1,
+        "rerankedTop3": 1
+      },
+      {
+        "threshold": 0.55,
+        "tp": 1,
+        "fp": 0,
+        "fn": 19,
+        "f1": 0.0952,
+        "top1": 1,
+        "top3": 1,
+        "rerankedTop1": 1,
+        "rerankedTop3": 1
+      },
+      {
+        "threshold": 0.6,
+        "tp": 1,
+        "fp": 0,
+        "fn": 19,
+        "f1": 0.0952,
+        "top1": 1,
+        "top3": 1,
+        "rerankedTop1": 1,
+        "rerankedTop3": 1
+      },
+      {
+        "threshold": 0.65,
+        "tp": 1,
+        "fp": 0,
+        "fn": 19,
+        "f1": 0.0952,
+        "top1": 1,
+        "top3": 1,
+        "rerankedTop1": 1,
+        "rerankedTop3": 1
+      },
+      {
+        "threshold": 0.7,
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "f1": 0,
+        "top1": 0,
+        "top3": 0,
+        "rerankedTop1": 0,
+        "rerankedTop3": 0
+      },
+      {
+        "threshold": 0.75,
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "f1": 0,
+        "top1": 0,
+        "top3": 0,
+        "rerankedTop1": 0,
+        "rerankedTop3": 0
+      },
+      {
+        "threshold": 0.8,
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "f1": 0,
+        "top1": 0,
+        "top3": 0,
+        "rerankedTop1": 0,
+        "rerankedTop3": 0
+      }
+    ]
+  },
+  "commitments": {
+    "queries": 20,
+    "before": {
+      "threshold": 0.8,
+      "tp": 0,
+      "fp": 0,
+      "fn": 20,
+      "f1": 0,
+      "top1": 0,
+      "top3": 0,
+      "rerankedTop1": 0,
+      "rerankedTop3": 0
+    },
+    "after": {
+      "threshold": 0.45,
+      "tp": 16,
+      "fp": 8,
+      "fn": 4,
+      "f1": 0.7273,
+      "top1": 14,
+      "top3": 16,
+      "rerankedTop1": 13,
+      "rerankedTop3": 16
+    },
+    "noCutoff": {
+      "threshold": -1,
+      "tp": 20,
+      "fp": 380,
+      "fn": 0,
+      "f1": 0.0952,
+      "top1": 17,
+      "top3": 20,
+      "rerankedTop1": 16,
+      "rerankedTop3": 20
+    },
+    "sweep": [
+      {
+        "threshold": 0.25,
+        "tp": 20,
+        "fp": 63,
+        "fn": 0,
+        "f1": 0.3883,
+        "top1": 17,
+        "top3": 20,
+        "rerankedTop1": 16,
+        "rerankedTop3": 20
+      },
+      {
+        "threshold": 0.3,
+        "tp": 20,
+        "fp": 39,
+        "fn": 0,
+        "f1": 0.5063,
+        "top1": 17,
+        "top3": 20,
+        "rerankedTop1": 16,
+        "rerankedTop3": 20
+      },
+      {
+        "threshold": 0.35,
+        "tp": 19,
+        "fp": 26,
+        "fn": 1,
+        "f1": 0.5846,
+        "top1": 17,
+        "top3": 19,
+        "rerankedTop1": 16,
+        "rerankedTop3": 19
+      },
+      {
+        "threshold": 0.4,
+        "tp": 19,
+        "fp": 14,
+        "fn": 1,
+        "f1": 0.717,
+        "top1": 17,
+        "top3": 19,
+        "rerankedTop1": 16,
+        "rerankedTop3": 19
+      },
+      {
+        "threshold": 0.45,
+        "tp": 16,
+        "fp": 8,
+        "fn": 4,
+        "f1": 0.7273,
+        "top1": 14,
+        "top3": 16,
+        "rerankedTop1": 13,
+        "rerankedTop3": 16
+      },
+      {
+        "threshold": 0.5,
+        "tp": 13,
+        "fp": 6,
+        "fn": 7,
+        "f1": 0.6667,
+        "top1": 12,
+        "top3": 13,
+        "rerankedTop1": 11,
+        "rerankedTop3": 13
+      },
+      {
+        "threshold": 0.55,
+        "tp": 8,
+        "fp": 3,
+        "fn": 12,
+        "f1": 0.5161,
+        "top1": 8,
+        "top3": 8,
+        "rerankedTop1": 8,
+        "rerankedTop3": 8
+      },
+      {
+        "threshold": 0.6,
+        "tp": 5,
+        "fp": 2,
+        "fn": 15,
+        "f1": 0.3704,
+        "top1": 5,
+        "top3": 5,
+        "rerankedTop1": 5,
+        "rerankedTop3": 5
+      },
+      {
+        "threshold": 0.65,
+        "tp": 3,
+        "fp": 0,
+        "fn": 17,
+        "f1": 0.2609,
+        "top1": 3,
+        "top3": 3,
+        "rerankedTop1": 3,
+        "rerankedTop3": 3
+      },
+      {
+        "threshold": 0.7,
+        "tp": 2,
+        "fp": 0,
+        "fn": 18,
+        "f1": 0.1818,
+        "top1": 2,
+        "top3": 2,
+        "rerankedTop1": 2,
+        "rerankedTop3": 2
+      },
+      {
+        "threshold": 0.75,
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "f1": 0,
+        "top1": 0,
+        "top3": 0,
+        "rerankedTop1": 0,
+        "rerankedTop3": 0
+      },
+      {
+        "threshold": 0.8,
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "f1": 0,
+        "top1": 0,
+        "top3": 0,
+        "rerankedTop1": 0,
+        "rerankedTop3": 0
+      }
+    ]
+  },
+  "holdout": {
+    "queries": 16,
+    "before": {
+      "threshold": 0.8,
+      "tp": 0,
+      "fp": 0,
+      "fn": 16,
+      "f1": 0,
+      "top1": 0,
+      "top3": 0,
+      "rerankedTop1": 0,
+      "rerankedTop3": 0
+    },
+    "after": {
+      "threshold": 0.45,
+      "tp": 14,
+      "fp": 3,
+      "fn": 2,
+      "f1": 0.8485,
+      "top1": 14,
+      "top3": 14,
+      "rerankedTop1": 14,
+      "rerankedTop3": 14
+    },
+    "noCutoff": {
+      "threshold": -1,
+      "tp": 16,
+      "fp": 240,
+      "fn": 0,
+      "f1": 0.1176,
+      "top1": 15,
+      "top3": 16,
+      "rerankedTop1": 15,
+      "rerankedTop3": 16
+    }
+  }
+}
