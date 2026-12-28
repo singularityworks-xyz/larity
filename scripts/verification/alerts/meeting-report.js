@@ -113,6 +113,8 @@ export function meetingReport(report) {
     releaseEvidence: false,
     digest: report.digest,
     mode: report.mode,
+    embeddingMode: report.embeddingMode,
+    localEmbedding: report.localEmbedding,
     language: report.language,
     integrity: report.integrity,
     framesPerStream: report.frames,

@@ -38,7 +38,12 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   assert.equal(new URL(env[key]).hostname, "127.0.0.1");
 }
 assert.equal(new URL(env.DATABASE_URL).password, "fixture");
-for (const key of ["DEEPGRAM_API_KEY", "META_API_KEY", "GEMINI_API_KEY"]) {
+const local = env.REPLAY_MINILM_DIR;
+for (const key of [
+  "DEEPGRAM_API_KEY",
+  "META_API_KEY",
+  ...(local ? [] : ["GEMINI_API_KEY"]),
+]) {
   assert(env[key], `Missing ${key}`);
 }
 const meeting = process.argv[3] === "--meeting";
@@ -67,6 +72,19 @@ const report = {
   faults: [],
   cases: [],
 };
+let mini;
+if (local) {
+  assert(meeting && !outage && env.LIVE_ALERT_MODE === "grouped");
+  const { startMiniLM } = await import("./minilm.js");
+  const { GoogleGenAIEmbedder } = await import(
+    "../../../packages/meeting-mode/src/topic/embedder"
+  );
+  mini = await startMiniLM(local);
+  report.embeddingMode = "minilm";
+  // Keep the standard deadline, counters and failure path for both callers.
+  const embedder = new GoogleGenAIEmbedder(mini.request);
+  GoogleGenAIEmbedder.prototype.embed = embedder.embed.bind(embedder);
+}
 if (outage) {
   // This process exercises only local fixtures. Inject the same failure
   // in the pinned reference and candidate before either service starts.
@@ -523,6 +541,15 @@ async function run() {
   const { host, sessionId } = await setup();
   const base = await play(host);
   await finalize(sessionId, base);
+  if (mini) {
+    report.localEmbedding = mini.stats();
+    const { requests, completed } = report.localEmbedding;
+    report.integrity.localEmbeddings =
+      completed > 0 &&
+      completed === requests &&
+      requests === report.counters["pipeline.embedding_requests_total"] &&
+      report.failedEmbeddings === 0;
+  }
   console.log(`LARITY_AUDIO ${JSON.stringify(report)}`);
   return (
     Object.values(report.integrity).every(Boolean) &&
@@ -537,6 +564,7 @@ try {
   for (const socket of sockets.values()) {
     socket.close(1000);
   }
+  mini?.close();
   probe?.disconnect();
   server?.stop();
   await browser?.close();
