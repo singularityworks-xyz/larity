@@ -124,6 +124,23 @@ NODE_ENV=test LARITY_RELEASE=fixture REPLAY_MINILM_DIR="$model" \
 
 Require a successful exit and all integrity checks. Confirm that the local model completed every counted request, the worker generated 384-dimensional unit vectors, no embeddings failed, and the audio digest matches. Report truncations. Latency includes local pipe round trips after warm-up. CPU time covers tokenization through pooling, excluding startup, IPC and serialization. Peak resident memory covers the Python process. Check the alert content against the original labels and required viewers, including all unscheduled prompts. Score timing at the last rendered viewer. The extra offline retrieval diagnostic re-embeds durable turns and searches them using the prewritten label reasons. Broad or overlapping windows can overstate retrieval quality. Do not choose a production threshold from this single meeting.
 
+#### GitLab diagnostic result
+
+The [MiniLM recording replay](../.audit/alerts/engineering-review-minilm.json) used the exact PCM digest, English quiet cues, simulated host confirmation and two viewer roles from the [earlier outage test](../.audit/alerts/engineering-review-integrated.json). These were separate live runs with different speech segmentation and model timings. We cannot attribute differences to MiniLM alone.
+
+| Measurement | Forced embedding outage | Local MiniLM |
+| --- | ---: | ---: |
+| Final transcripts | 196 | 230 |
+| Expected issues displayed, extra issues | 2/2, 0 | 2/2, 0 |
+| Attribution deferral to last viewer | 1,576 ms | 1,648 ms |
+| Security handoff to last viewer | 1,860 ms | 2,198 ms |
+| Classifier timeouts | 17/182 | 24/216 |
+| Estimated metered speech and reasoning cost | $0.4043 | $0.4149 |
+
+All 230 MiniLM calls succeeded. The local median was 6 ms and p95 was 15 ms. The Python process peaked at 152.2 MiB and used 1.334 seconds of measured inference CPU time. The second alert missed the two-second target. Its retrieval took about 2.5 ms and its decision took 1,606 ms. From the earlier security proposal it took 10,938 ms. Two labels cannot establish tail latency or critical recall.
+
+The [offline scorer](../scripts/verification/alerts/minilm-retrieval.js) found a matching window among the first three results for 10 of 13 label prompts. The attribution prompt ranked 52nd. In an exploratory follow-up, appending up to two prior turns left top-three hits unchanged and reduced first-place hits from nine to seven. Reconstructing topics at 0.65 yielded 203 groups for 225 turns, including 188 singletons. Validate topic grouping and search separately on held-out meetings before migrating the archive.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.

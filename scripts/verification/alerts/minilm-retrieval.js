@@ -58,6 +58,14 @@ export function rankWindow(turns, query, window) {
   };
 }
 
+// Exploratory only. Use already spoken context without looking ahead.
+export function trailingText(turns, index) {
+  return turns
+    .slice(Math.max(0, index - 2), index + 1)
+    .map((t) => t.text)
+    .join(" ");
+}
+
 async function evaluate(report, labels, request) {
   assert.equal(report.profile, "reviewed-meeting");
   assert.equal(report.channel, 1);
@@ -71,6 +79,7 @@ async function evaluate(report, labels, request) {
       continue;
     }
     turns.push({
+      text: turn.text,
       start: turn.startMs,
       midpoint: turn.startMs + turn.durationMs / 2 - origin,
       vector: await embed(turn.text),
@@ -78,11 +87,19 @@ async function evaluate(report, labels, request) {
   }
   assert(turns.length);
   turns.sort((a, b) => a.start - b.start);
+  const contextual = [];
+  for (const [index, turn] of turns.entries()) {
+    contextual.push({
+      midpoint: turn.midpoint,
+      vector: await embed(trailingText(turns, index)),
+    });
+  }
   const queries = [];
   for (const group of ["expected", "controls"]) {
     for (const window of labels[group]) {
       const query = await embed(window.reason);
-      queries.push({ group, ...rankWindow(turns, query, window) });
+      const contextRank = rankWindow(contextual, query, window).rank;
+      queries.push({ group, ...rankWindow(turns, query, window), contextRank });
     }
   }
   return {
@@ -92,6 +109,14 @@ async function evaluate(report, labels, request) {
     turns: turns.length,
     top1: queries.filter(({ rank }) => rank === 1).length,
     top3: queries.filter(({ rank }) => rank !== null && rank <= 3).length,
+    exploratoryContext: {
+      method:
+        "After observing the single-turn result, re-embed each turn with up to two preceding turns. Score using only the newest midpoint. Offline only.",
+      top1: queries.filter(({ contextRank }) => contextRank === 1).length,
+      top3: queries.filter(
+        ({ contextRank }) => contextRank !== null && contextRank <= 3
+      ).length,
+    },
     queries,
     topicSensitivity: [0.35, 0.45, 0.55, 0.65].map((threshold) =>
       partition(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { startMiniLM, validateEmbedding } from "./minilm.js";
-import { partition, rankWindow } from "./minilm-retrieval.js";
+import { partition, rankWindow, trailingText } from "./minilm-retrieval.js";
 
 const valid = {
   vector: [1, ...new Array(383).fill(0)],
@@ -64,4 +64,13 @@ test("topic sensitivity compares the current centroid rather than the last turn"
     singletons: 1,
     largest: 2,
   });
+});
+
+test("contextual retrieval includes at most two earlier turns and no future words", () => {
+  const turns = ["first", "second", "third", "fourth", "fifth"].map((text) => ({
+    text,
+  }));
+  expect(trailingText(turns, 0)).toBe("first");
+  expect(trailingText(turns, 1)).toBe("first second");
+  expect(trailingText(turns, 3)).toBe("second third fourth");
 });
