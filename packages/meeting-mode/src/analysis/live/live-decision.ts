@@ -303,6 +303,32 @@ function aliasForRequest() {
   };
 }
 
+// Only a complete floor transfer, optionally followed by a standalone
+// agenda number. Any substantive clause keeps the general instructions.
+const floorTransfer =
+  /^(?:(?:so|okay|ok|and|thanks)[, ]+)?(?:back|over) to you(?:, +\p{L}[\p{L}’'-]{0,31})?[.!]?(?: +\d{1,2}\.)?$/iu;
+
+function standaloneHandoff(context: Tier4Context, candidate: FollowUp) {
+  const flags = context.tier1Result;
+  return (
+    candidate.ref > 0 &&
+    !context.relevantConstraints.length &&
+    !context.omittedGuardrails &&
+    !context.deferredGuardrails?.length &&
+    !context.correctionCandidates?.length &&
+    !context.reviewed?.length &&
+    !context.revisedClaims?.length &&
+    !context.matchedCommitments.length &&
+    !context.matchedHistoricalItems.length &&
+    context.memoryStatus !== "unavailable" &&
+    !flags.blocklistHit &&
+    !flags.technicalHit &&
+    !flags.pricingHit &&
+    !flags.detections.length &&
+    floorTransfer.test(context.utterance.trim())
+  );
+}
+
 function groupedPrompt(
   context: Tier4Context,
   evidence: Evidence[],
@@ -639,6 +665,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       const prompt = spans
         ? groupedPrompt(context, evidence, spans, this.ember, followUp)
         : singlePrompt(context, evidence, this.ember);
+      const handoff =
+        this.ember && !!followUp && standaloneHandoff(context, followUp);
       const invoke = () =>
         this.invoke(
           prompt,
@@ -646,7 +674,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           spans
             ? !!context.correctionCandidates?.length
             : repair.test(context.utterance),
-          !!followUp
+          !!followUp,
+          handoff
         );
       const result = await Promise.race([
         aborted,

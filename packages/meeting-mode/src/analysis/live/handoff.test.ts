@@ -1,0 +1,127 @@
+import { expect, test } from "bun:test";
+import { decisionInstructions } from "./decision-provider";
+import { LiveDecisionAnalyzer } from "./live-decision";
+import { context } from "./live-decision.fixture";
+
+function sample() {
+  const ctx = context();
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("Missing history");
+  }
+  prior.text = "We still need to review the documentation.";
+  ctx.utterance = "So back to you, Alex. 7.";
+  return ctx;
+}
+
+async function run(
+  ctx: ReturnType<typeof sample>,
+  provider: "meta" | "gemini" = "meta",
+  ref = 1
+) {
+  let compact = false;
+  let prompt = "";
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    provider,
+    invoke: (text, _signal, _revision, _clarity, handoff) => {
+      compact = handoff === true;
+      prompt = text;
+      return Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "missing_clarity",
+              ref,
+              claim: 0,
+              severity: "medium",
+              confidence: 0.98,
+            },
+          ],
+        }),
+        promptTokens: 1,
+        completionTokens: 1,
+      });
+    },
+  });
+  const result = await analyzer.analyze(
+    ctx,
+    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  return { compact, prompt, result };
+}
+
+test("a standalone handoff can use shorter Muse instructions with unchanged evidence and citation checks", async () => {
+  const { compact, prompt, result } = await run(sample());
+  expect(compact).toBe(true);
+  const input = JSON.parse(prompt);
+  expect(input.followUp).toEqual({ claim: 0, ref: 1 });
+  expect(input.history[0].text).toBe(
+    "We still need to review the documentation."
+  );
+  expect(input.CURRENT.clauses).toHaveLength(2);
+  expect(result.responses?.[0]?.alertType).toBe("missing_clarity");
+  expect((await run(sample(), "meta", 0)).result.responses).toEqual([]);
+  expect(decisionInstructions(true, false, true, true).length).toBeLessThan(
+    decisionInstructions(true, false, true).length
+  );
+});
+
+test("mixed risks, uncertainty, corrections and guardrails retain the full protocol", async () => {
+  for (const text of [
+    "Back to you, Alex. I guarantee delivery.",
+    "Over to you, Alex. 7%.",
+    "Back to you, Alex?",
+    "We should discuss this separately.",
+    "I will take this. Over to you.",
+  ]) {
+    expect((await run({ ...sample(), utterance: text })).compact).toBe(false);
+  }
+  const ctx = sample();
+  expect((await run(ctx, "gemini")).compact).toBe(false);
+  expect((await run({ ...ctx, utterance: "Over to you." })).compact).toBe(true);
+  expect(
+    (
+      await run({
+        ...ctx,
+        relevantConstraints: [
+          {
+            id: "rule",
+            source: "preloaded",
+            type: "policy",
+            confidence: 1,
+            topicIds: [],
+            value: "No customer names.",
+          },
+        ],
+      })
+    ).compact
+  ).toBe(false);
+  expect((await run({ ...ctx, memoryStatus: "unavailable" })).compact).toBe(
+    false
+  );
+  expect(decisionInstructions(true, true, true, true)).toBe(
+    decisionInstructions(true, true, true)
+  );
+  expect((await run({ ...ctx, omittedGuardrails: 1 })).compact).toBe(false);
+  expect(
+    (
+      await run({
+        ...ctx,
+        tier1Result: { ...ctx.tier1Result, pricingHit: true },
+      })
+    ).compact
+  ).toBe(false);
+  expect(
+    (
+      await run({
+        ...ctx,
+        correctionCandidates: [
+          { text: "We promise", utteranceId: "s:0", claimIndex: 0 },
+        ],
+      })
+    ).compact
+  ).toBe(false);
+  expect((await run({ ...ctx, recentUtterances: [] })).compact).toBe(false);
+});
