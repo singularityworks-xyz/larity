@@ -16,10 +16,11 @@ const log = createMeetingModeLogger("live-enrichment");
 
 const softDeadlineMs = 3000;
 
-// Mirror ordinary live admission: queued work loses the optional grace after 500 ms.
+// Do not start stale work. Charge queue age once against the same hard
+// deadline for every admitted job, including jobs queued behind a slow call.
+const hardDeadlineMs = 5000;
 export function groupedClassifierBudget(queueMs: number) {
-  const limit = queueMs < 500 ? 5000 : softDeadlineMs;
-  return Math.max(0, Math.floor(limit - queueMs));
+  return queueMs >= softDeadlineMs ? 0 : Math.floor(hardDeadlineMs - queueMs);
 }
 
 export interface ClassifierTrace {
