@@ -9,7 +9,7 @@ interface Queue {
 type QueueAction =
   | { type: "add"; alert: MeetingAlert }
   | { type: "retract" | "dismiss"; id: string }
-  | { type: "toggle" | "reset" };
+  | { type: "toggle" | "reset" | "collapse" };
 
 export function emptyQueue(): Queue {
   return { active: [], history: [], seen: new Set(), expanded: false };
@@ -29,6 +29,8 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
   switch (action.type) {
     case "reset":
       return emptyQueue();
+    case "collapse":
+      return state.expanded ? { ...state, expanded: false } : state;
     case "toggle":
       return state.active.length > 1
         ? { ...state, expanded: !state.expanded }
@@ -66,7 +68,11 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
   }
 }
 
-export function queueView(state: Queue, chronological = false) {
+export function queueView(
+  state: Queue,
+  chronological = false,
+  dualUrgent = false
+) {
   const grouped = state.active.some((a) => a.grouped);
   if (!grouped) {
     const visibleAlerts = chronological
@@ -79,10 +85,15 @@ export function queueView(state: Queue, chronological = false) {
     return { visibleAlerts, expanded: false, pendingCount: 0, groupSize: 0 };
   }
   const ordered = [...state.active].sort(rank);
-  const visibleAlerts = state.expanded ? ordered : ordered.slice(0, 1);
+  const count =
+    dualUrgent && ordered[1] && weight[ordered[1].severity] >= weight.high
+      ? 2
+      : 1;
+  const expanded = state.expanded && ordered.length > count;
+  const visibleAlerts = expanded ? ordered : ordered.slice(0, count);
   return {
     visibleAlerts,
-    expanded: state.expanded,
+    expanded,
     pendingCount: ordered.length - visibleAlerts.length,
     groupSize: ordered.length,
   };

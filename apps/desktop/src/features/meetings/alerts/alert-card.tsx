@@ -22,6 +22,7 @@ import { ALERT_CATEGORY_META, type MeetingAlert } from "./types";
 
 interface AlertCardProps {
   alert: MeetingAlert;
+  compact?: boolean;
   expandedId?: string | null;
   isHistoryView?: boolean;
   onDismiss?: () => void;
@@ -57,10 +58,12 @@ export function AlertCard({
   expandedId,
   onToggleExpand,
   isHistoryView = false,
+  compact = false,
   style,
 }: AlertCardProps) {
   const isExpanded = expandedId === alert.id;
 
+  const condensed = compact && !isExpanded;
   const meta = ALERT_CATEGORY_META[alert.category];
 
   const routingColorClass =
@@ -76,7 +79,13 @@ export function AlertCard({
       data-live-alert-id={isHistoryView ? undefined : alert.id}
       style={style}
     >
-      <div className="flex flex-col gap-2 p-3 px-4">
+      <div
+        className={
+          condensed
+            ? "flex flex-col gap-0.5 px-2 py-1"
+            : "flex flex-col gap-2 p-3 px-4"
+        }
+      >
         <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-0.5">
           <div className="flex min-w-0 items-center gap-1.5 font-medium text-[13px]">
             <IconComponent
@@ -99,7 +108,10 @@ export function AlertCard({
               {meta.title}
             </span>
           </div>
-          <div className="whitespace-nowrap font-mono text-[11px] text-text-secondary">
+          <div
+            className="whitespace-nowrap font-mono text-[11px] text-text-secondary"
+            hidden={condensed}
+          >
             {new Date(alert.timestamp).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
@@ -120,12 +132,15 @@ export function AlertCard({
               {alert.guardrail.name}
             </div>
           )}
-          <div className="text-[13px]">
+          <div
+            className={condensed ? "text-xs leading-4" : "text-[13px]"}
+            data-alert-reason=""
+          >
             {alert.surfaceReason || alert.message || alert.title}
           </div>
         </div>
 
-        {alert.suggestion && (
+        {!condensed && alert.suggestion && (
           <div className="mt-1 flex items-start gap-1.5 rounded-[3px] bg-accent-muted px-2 py-1.5 font-medium text-fg text-xs">
             <Lightbulb className="mt-[1px] shrink-0" size={13} />
             <span className="leading-snug">{alert.suggestion}</span>

@@ -5,6 +5,7 @@ import { ALERT_EXPIRY_MS, type MeetingAlert } from "./types";
 interface QueueOptions {
   chronological?: boolean;
   disableExpiry?: boolean;
+  dualUrgent?: boolean;
   sessionId: string;
   userId: string;
 }
@@ -13,6 +14,7 @@ export function useAlertQueue({
   sessionId,
   userId,
   chronological = false,
+  dualUrgent = false,
   disableExpiry = false,
 }: QueueOptions) {
   const [state, dispatch] = useReducer(alertReducer, undefined, emptyQueue);
@@ -27,9 +29,14 @@ export function useAlertQueue({
   }, [identity, clearAll]);
   const queue = previous.current === identity ? state : emptyQueue();
   const view = useMemo(
-    () => queueView(queue, chronological),
-    [queue, chronological]
+    () => queueView(queue, chronological, dualUrgent),
+    [queue, chronological, dualUrgent]
   );
+  useEffect(() => {
+    if (queue.expanded && !view.expanded) {
+      dispatch({ type: "collapse" });
+    }
+  }, [queue.expanded, view.expanded]);
   const timers = useRef(new Map<string, number>());
   const addAlert = useCallback(
     (alert: MeetingAlert) => dispatch({ type: "add", alert }),
@@ -49,12 +56,12 @@ export function useAlertQueue({
     const expiries = timers.current;
     const active = new Set(queue.active.map((a) => a.id));
     for (const [id, timer] of expiries) {
-      if (!active.has(id) || disableExpiry || queue.expanded) {
+      if (!active.has(id) || disableExpiry || view.expanded) {
         window.clearTimeout(timer);
         expiries.delete(id);
       }
     }
-    if (disableExpiry || queue.expanded) {
+    if (disableExpiry || view.expanded) {
       return;
     }
     for (const alert of queue.active) {
@@ -67,7 +74,7 @@ export function useAlertQueue({
         window.setTimeout(() => dismissAlert(alert.id), ms)
       );
     }
-  }, [queue, disableExpiry, dismissAlert]);
+  }, [queue, disableExpiry, dismissAlert, view.expanded]);
   useEffect(() => {
     const expiries = timers.current;
     return () => {

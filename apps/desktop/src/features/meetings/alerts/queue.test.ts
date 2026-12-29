@@ -95,3 +95,33 @@ describe("recipient-specific alert groups", () => {
     expect(alertReducer(state, add(price))).toBe(state);
   });
 });
+
+test("dual urgent mode shows both independent warnings before expansion and promotes the next on dismissal", () => {
+  const date = mapped(rawDate);
+  const price = mapped(rawDiscount);
+  const later = { ...date, id: "other", severity: "medium" as const };
+  for (const pair of [
+    [date, price],
+    [price, date],
+  ]) {
+    let state = emptyQueue();
+    for (const item of [...pair, later]) {
+      state = alertReducer(state, add(item));
+    }
+    const view = queueView(state, false, true);
+    expect(view.visibleAlerts.map((a) => a.id)).toEqual(["price", "date"]);
+    expect(view.pendingCount).toBe(1);
+    expect(
+      queueView(alertReducer(state, { type: "toggle" }), false, true)
+        .visibleAlerts
+    ).toHaveLength(3);
+    state = alertReducer(state, { type: "dismiss", id: "price" });
+    expect(
+      queueView(state, false, true).visibleAlerts.map((a) => a.id)
+    ).toEqual(["date"]);
+    state = alertReducer(state, { type: "retract", id: "date" });
+    expect(
+      queueView(state, false, true).visibleAlerts.map((a) => a.id)
+    ).toEqual(["other"]);
+  }
+});

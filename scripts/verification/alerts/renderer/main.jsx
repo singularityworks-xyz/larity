@@ -103,6 +103,23 @@ function snapshot() {
       ids: [...root.querySelectorAll("[data-live-alert-id]")].map(
         (card) => card.dataset.liveAlertId
       ),
+      visibleReasons: [...root.querySelectorAll("[data-alert-reason]")]
+        .filter((reason) => {
+          const box = reason.getBoundingClientRect();
+          const viewport = reason
+            .closest("[data-live-alert-id]")
+            .parentElement.getBoundingClientRect();
+          const panel = root.getBoundingClientRect();
+          return (
+            box.height > 0 &&
+            box.top >= Math.max(viewport.top, panel.top, 0) - 1 &&
+            box.bottom <=
+              Math.min(viewport.bottom, panel.bottom, innerHeight) + 1
+          );
+        })
+        .map(
+          (reason) => reason.closest("[data-live-alert-id]").dataset.liveAlertId
+        ),
       history: queue.alertHistory.map((alert) => alert.id),
       speakers: [...root.querySelectorAll("[data-transcript-speaker]")].map(
         (chip) => chip.textContent
@@ -155,6 +172,17 @@ channel.onmessage = async ({ data }) => {
       if (turn.sessionId === viewer.sessionId) {
         const incoming = mapBackendUtteranceToLive(turn, viewer.userId);
         panel.setTurns((prev) => upsertLiveUtterance(prev, incoming));
+      }
+      break;
+    }
+    case "dismiss": {
+      const card = [...root.querySelectorAll("[data-live-alert-id]")].find(
+        (el) => el.dataset.liveAlertId === packet.id
+      );
+      if (card) {
+        [...card.querySelectorAll("button")]
+          .find((el) => el.textContent.includes("Dismiss"))
+          ?.click();
       }
       break;
     }

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { sleep } from "bun";
 import { openRenderer } from "./browser.js";
 
+const dualUrgent = process.argv.includes("--dual-urgent");
 const sessionId = "meeting";
 const viewer = (userId) => ({
   sessionId,
   userId,
+  dualUrgent,
+  disableExpiry: !dualUrgent,
   width: userId === "ada" ? 320 : 376,
   height: userId === "ada" ? 360 : 480,
   dark: userId === "ada",
@@ -82,18 +86,30 @@ try {
     "The wrong viewer cannot accept a private warning"
   );
   assert(a.styled && b.styled, "Missing desktop stylesheet");
-  assert.deepEqual(a.ids, ["discount"]);
+  assert.deepEqual(a.ids, dualUrgent ? ["discount", "promise"] : ["discount"]);
   assert.deepEqual(b.ids, ["discount"]);
-  assert.equal(a.pending, 1);
+  assert.equal(a.pending, dualUrgent ? 0 : 1);
   assert.equal(b.pending, 0);
   assert(
     a.text.includes("Discount approval") &&
-      a.text.includes("Show 1 more warning")
+      a.text.includes("Show 1 more warning") === !dualUrgent
   );
   assert(!(b.text.includes("Show") || b.text.includes("museum")));
   assert(!(a.overflow || b.overflow), "Horizontal overflow");
   assert.deepEqual(b.history, ["discount"]);
-  browser.send({ type: "toggle", viewer: "ada" });
+  if (dualUrgent) {
+    assert.deepEqual(a.visibleReasons, ["discount", "promise"]);
+    assert.deepEqual(b.visibleReasons, ["discount"]);
+    await browser.snapshot();
+    assert(
+      browser.events.some((e) => e.id === "promise" && e.viewer === "ada")
+    );
+    assert(
+      browser.events.some((e) => e.id === "discount" && e.viewer === "ada")
+    );
+  } else {
+    browser.send({ type: "toggle", viewer: "ada" });
+  }
   const [expanded] = await browser.snapshot();
   assert.deepEqual(expanded.ids, ["discount", "promise"]);
   assert(!expanded.overflow, JSON.stringify(expanded.overflowing));
@@ -128,9 +144,13 @@ try {
     displays.filter((d) => d.id === "promise" && d.viewer === "ben").length,
     0
   );
+  if (dualUrgent) {
+    await checkUrgentPair(browser);
+  }
   await checkSpokenNames(browser);
   console.log(
     JSON.stringify({
+      dualUrgent,
       spokenNames: true,
       widths: [a.width, b.width],
       displays,
@@ -200,4 +220,56 @@ async function checkSpokenNames(renderer) {
     assert(screen.speakers.includes("Sam Baker"));
     assert(screen.ids.includes("during-transcript"));
   }
+}
+
+async function checkUrgentPair(renderer) {
+  const viewer = "ada";
+  const send = (type, extra = {}) => renderer.send({ type, viewer, ...extra });
+  const state = async () => (await renderer.snapshot())[0];
+  send("mute", { value: false });
+  for (const reverse of [true, false]) {
+    send("clear");
+    const guarantee = {
+      ...date,
+      id: `guarantee-${reverse}`,
+      category: "risky_commitment",
+      surfaceReason: "The outcome was guaranteed without conditions.",
+    };
+    const conflict = {
+      ...date,
+      id: `conflict-${reverse}`,
+      surfaceReason: "Check the earlier agreement before changing it.",
+    };
+    const pair = [guarantee, conflict];
+    for (const event of reverse ? pair.toReversed() : pair) {
+      renderer.event(viewer, event);
+    }
+    const initial = await state();
+    assert.deepEqual(
+      initial.visibleReasons.toSorted(),
+      pair.map((a) => a.id).toSorted()
+    );
+    assert(!initial.overflow);
+    const extra = { ...date, id: `third-${reverse}`, severity: "medium" };
+    renderer.event(viewer, extra);
+    const collapsed = await state();
+    assert.equal(collapsed.pending, 1);
+    assert(collapsed.text.includes("Show 1 more warning"));
+    send("toggle");
+    assert.equal((await state()).ids.length, 3);
+    send("toggle");
+    assert.equal((await state()).pending, 1);
+    send("dismiss", { id: conflict.id });
+    assert.deepEqual((await state()).ids, [guarantee.id]);
+    send("dismiss", { id: guarantee.id });
+    assert.deepEqual((await state()).ids, [extra.id]);
+  }
+  send("clear");
+  renderer.event(viewer, { ...date, id: "expire", severity: "low" });
+  assert.deepEqual((await state()).ids, ["expire"]);
+  await sleep(10_300);
+  const expired = await state();
+  assert.deepEqual(expired.ids, []);
+  assert.deepEqual(expired.history, ["expire"]);
+  send("mute", { value: true });
 }
