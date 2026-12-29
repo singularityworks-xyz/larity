@@ -30,6 +30,9 @@ function tally() {
   return {
     expected: 0,
     critical: 0,
+    incorrectEvidence: 0,
+    incorrectSeverity: 0,
+    expired: 0,
     correct: 0,
     correctCritical: 0,
     rendered: 0,
@@ -57,16 +60,72 @@ function findMatch(row, render, counts) {
   return match;
 }
 
+function issueKey(risk) {
+  return JSON.stringify([
+    risk.turnId,
+    risk.category,
+    risk.claim,
+    risk.ruleId,
+    risk.replacesId,
+  ]);
+}
+
 function countExpected(expected, counts) {
+  const seen = new Set();
   for (const risk of expected) {
     ok(
       Number.isFinite(risk.speechEndMs) && risk.speechEndMs >= 0,
       "missing speech timestamp"
     );
     ok(typeof risk.critical === "boolean", "missing criticality");
+    const address = JSON.stringify([issueKey(risk), risk.recipient]);
+    ok(!seen.has(address), "duplicate risk label for recipient");
+    seen.add(address);
+    if (risk.usefulUntilMs !== undefined) {
+      ok(
+        Number.isFinite(risk.usefulUntilMs) &&
+          risk.usefulUntilMs >= risk.speechEndMs,
+        "invalid useful deadline"
+      );
+    }
+    if (risk.severity !== undefined) {
+      ok(
+        ["low", "medium", "high", "critical"].includes(risk.severity) &&
+          (risk.severity === "critical") === risk.critical,
+        "inconsistent severity label"
+      );
+    }
+    if (risk.evidenceId !== undefined) {
+      ok(
+        typeof risk.evidenceId === "string" && risk.evidenceId.length > 0,
+        "invalid evidence label"
+      );
+    }
     counts.expected++;
     counts.critical += Number(risk.critical);
   }
+}
+
+function supportedDisplay(match, render, counts) {
+  if (match.severity !== undefined && render.severity !== match.severity) {
+    counts.incorrectSeverity++;
+    return false;
+  }
+  if (
+    match.evidenceId !== undefined &&
+    render.evidenceId !== match.evidenceId
+  ) {
+    counts.incorrectEvidence++;
+    return false;
+  }
+  if (
+    match.usefulUntilMs !== undefined &&
+    render.renderedMs > match.usefulUntilMs
+  ) {
+    counts.expired++;
+    return false;
+  }
+  return true;
 }
 
 function measure(row, counts, delays, issues) {
@@ -109,10 +168,11 @@ function measure(row, counts, delays, issues) {
       counts.early++;
       continue;
     }
-    counts.correct++;
-    if (match.critical) {
-      counts.correctCritical++;
+    if (!supportedDisplay(match, render, counts)) {
+      continue;
     }
+    counts.correct++;
+    counts.correctCritical += Number(match.critical);
     if (delay >= 2000) {
       counts.late++;
     }
@@ -129,21 +189,29 @@ function measure(row, counts, delays, issues) {
 function collectIssues({ expected, renders }, displayed, issues) {
   const groups = new Map();
   for (const risk of expected) {
-    const key = JSON.stringify([
-      risk.turnId,
-      risk.category,
-      risk.claim,
-      risk.ruleId,
-    ]);
+    const key = issueKey(risk);
     const group = groups.get(key) ?? { critical: risk.critical, views: [] };
     ok(group.critical === risk.critical, "inconsistent criticality");
     group.views.push(displayed.get(risk));
     groups.set(key, group);
   }
   issues.expected += groups.size;
-  issues.rendered += new Set(renders.map((r) => r.id)).size;
+  const byId = new Map();
+  const conflicts = new Set();
+  for (const render of renders) {
+    const key = issueKey(render);
+    if (byId.has(render.id) && byId.get(render.id) !== key) {
+      conflicts.add(render.id);
+    }
+    byId.set(render.id, key);
+  }
+  issues.inconsistentIds += conflicts.size;
+  issues.rendered += byId.size;
   for (const { critical, views } of groups.values()) {
     issues.critical += Number(critical);
+    if (views.some((view) => view && conflicts.has(view.render.id))) {
+      continue;
+    }
     if (new Set(views.filter(Boolean).map((r) => r.render.id)).size > 1) {
       issues.inconsistentIds++;
     } else if (views.every(Boolean)) {

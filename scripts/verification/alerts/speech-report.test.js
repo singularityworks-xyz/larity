@@ -401,3 +401,11 @@ test("a different channel cannot earn credit by overlapping a labeled clip", () 
   expect(result.categoryOnly.issues.delivered).toBe(3);
   expect(result.runs[0].events[1].source).toBeNull();
 });
+
+test("strict audio scoring rejects a downgraded built-in warning", () => {
+  const row = sample();
+  row.events[0].severity = "low";
+  const report = speechReport([row]);
+  expect(report.categoryOnly.correct).toBe(7);
+  expect(report.live.correct).toBe(6);
+});

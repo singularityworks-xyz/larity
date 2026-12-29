@@ -60,6 +60,7 @@ function collectEvents(report, row, sources, strict) {
       session: e.wrongSession ? "foreign" : row.session,
       claim: recovered || source?.state === "complete" ? source?.id : undefined,
       category: e.category,
+      severity: e.severity,
       recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
       renderedMs: e.renderMs,
       id: e.id,
@@ -67,6 +68,13 @@ function collectEvents(report, row, sources, strict) {
       recovered: recovered || e.recovered,
     });
   }
+}
+
+function expectedSeverity(risk, strict) {
+  if (!strict) {
+    return;
+  }
+  return risk.critical ? "critical" : "high";
 }
 
 function collectExpected(report, fixtures, row, sources, strict) {
@@ -85,6 +93,7 @@ function collectExpected(report, fixtures, row, sources, strict) {
         : ["speaker"]) {
         row.expected.push({
           ...risk,
+          severity: expectedSeverity(risk, strict),
           recipient,
           claim: clip.id,
           speechEndMs: clip.endMs,

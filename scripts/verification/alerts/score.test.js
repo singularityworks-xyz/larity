@@ -218,3 +218,47 @@ test("an observed replacement must name the same prior display as the label", ()
   run.renders[0].replacesId = "different";
   expect(scoreLive([run]).correct).toBe(0);
 });
+
+test("a category match needs the labeled severity and evidence before its deadline", () => {
+  for (const change of [
+    { severity: "high" },
+    { severity: undefined },
+    { evidenceId: "other" },
+    { evidenceId: undefined },
+    { renderedMs: 2501 },
+  ]) {
+    const run = sample();
+    const proof = { severity: "critical", evidenceId: "prior:1" };
+    run.expected = run.expected.map((risk, i) =>
+      i ? { ...risk, ...proof, usefulUntilMs: 2500 } : risk
+    );
+    Object.assign(run.renders[1], proof, { renderedMs: 2500 });
+    expect(scoreLive([run]).eligible).toBe(true);
+    Object.assign(run.renders[1], change);
+    expect(scoreLive([run])).toMatchObject({
+      correct: 1,
+      criticalRecall: 0,
+      eligible: false,
+      issues: { delivered: 1 },
+    });
+  }
+});
+
+test("one display id cannot be credited to different risks across viewers", () => {
+  const run = sample();
+  run.expected = [expected[0], { ...expected[1], recipient: "teammate" }];
+  Object.assign(run.renders[1], { recipient: "teammate", id: "0" });
+  expect(scoreLive([run])).toMatchObject({
+    eligible: false,
+    inconsistentIds: 1,
+    issues: { delivered: 0 },
+  });
+});
+
+test("ambiguous labels and impossible useful windows cannot produce a score", () => {
+  const run = sample();
+  run.expected = [expected[0], expected[0]];
+  expect(() => scoreLive([run])).toThrow("duplicate");
+  run.expected = [{ ...expected[1], usefulUntilMs: 999 }];
+  expect(() => scoreLive([run])).toThrow("deadline");
+});
