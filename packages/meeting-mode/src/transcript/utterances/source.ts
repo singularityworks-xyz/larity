@@ -26,16 +26,22 @@ export function attachSource(
   result: SttResult,
   evidence?: SpeechEvidence
 ) {
+  if (!evidence) {
+    if (turn[speechSource]) {
+      turn[speechSource] = undefined;
+    }
+    return;
+  }
   const { sessionId, utteranceId, text } = turn;
   const { channel, diarizationIndex, start, duration } = result;
   const matches =
-    evidence?.parts.map((p) => p.text).join(" ") === result.transcript;
+    evidence.parts.map((p) => p.text).join(" ") === result.transcript;
   turn[speechSource] = {
     sessionId,
     utteranceId,
     text,
-    revision: 0,
-    complete: !!(matches && evidence?.complete),
+    revision: turn.revision ?? 0,
+    complete: !!(matches && evidence.complete),
     fragments: [
       {
         channel,
@@ -84,7 +90,9 @@ export function sourceFor(turn: Utterance) {
     source.sessionId === turn.sessionId &&
     source.utteranceId === turn.utteranceId &&
     source.revision === (turn.revision ?? 0) &&
-    source.text === turn.text
+    source.text === turn.text &&
+    (turn.channel === undefined ||
+      source.fragments.every((part) => part.channel === turn.channel))
   ) {
     return source;
   }

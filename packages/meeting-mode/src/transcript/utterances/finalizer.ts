@@ -325,6 +325,7 @@ export class UtteranceFinalizer {
           duration: result.duration,
           confidenceScore: result.confidence,
         });
+        attachSource(echo, result, evidence);
         if (this.mergers.get(sessionId)?.peekPending() === echo) {
           this.scheduleMergerGapFlush(
             sessionId,
@@ -350,9 +351,7 @@ export class UtteranceFinalizer {
       mergedCount: 1,
     };
 
-    if (evidence) {
-      attachSource(utterance, result, evidence);
-    }
+    attachSource(utterance, result, evidence);
     this.publishTrack.set(utterance.utteranceId, {
       finalizeStartPerf: finalizeStart,
       sttTs: result.ts,

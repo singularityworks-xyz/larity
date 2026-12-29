@@ -4,6 +4,7 @@ import { SpeakerIdentifier } from "../speakers/identifier";
 import { readSpeakerMappings } from "../speakers/mappings";
 import type { UtterancePublishOptions } from "./finalizer";
 import { UtteranceFinalizer } from "./finalizer";
+import { sourceFor } from "./source";
 
 const finalizerDependencies = {
   embedder: { embed: () => Promise.resolve([0.1, 0.2]) },
@@ -419,4 +420,46 @@ test("detaching a teammate preserves each real voice on stored and still-pending
   expect([...latest.values()]).toEqual(["spk_1000"]);
   await finalizer.closeSession(session);
   expect([...latest.values()]).toEqual(["spk_1000", "spk_1001"]);
+});
+
+test("remote echo correction discards local speech evidence even if the new source has no words", async () => {
+  for (const hasWords of [false, true]) {
+    const channels: (number | undefined)[] = [];
+    const finalizer = new UtteranceFinalizer(
+      { hset: async () => 0, publish: async () => 1 },
+      { dependencies: finalizerDependencies }
+    );
+    finalizer.onUtterancePublished((turn) => {
+      if (turn.utteranceId === "test-session:0") {
+        channels.push(sourceFor(turn)?.fragments[0]?.channel);
+      }
+      return Promise.resolve();
+    });
+    const evidence = {
+      complete: true,
+      parts: [
+        {
+          text: "$100",
+          words: [
+            {
+              raw: "$100",
+              formatted: "$100",
+              startSample: 0,
+              endSample: 16_000,
+              confidence: 1,
+              speaker: 0,
+            },
+          ],
+        },
+      ],
+    };
+    await finalizer.process({ ...makeFinal(0, "$100"), channel: 0 }, evidence);
+    await finalizer.process({ ...makeFinal(1, "other"), start: 2 });
+    await finalizer.process(
+      makeFinal(1000, "$100"),
+      hasWords ? evidence : undefined
+    );
+    await finalizer.closeSession("test-session");
+    expect(channels).toEqual([0, hasWords ? 1 : undefined]);
+  }
 });
