@@ -131,3 +131,40 @@ test("separate enriched recall, quiet hours and uncertainty on sparse data", () 
   expect(sparse.interval95.recall).toBeNull();
   expect(run([b]).representative.metrics.precision).toBeNull();
 });
+
+test("a connected set of perfect meetings cannot establish independent support", () => {
+  const rows = Array.from({ length: 4 }, (_, i) => meeting(i + 1));
+  rows[0].organization = rows[1].organization;
+  rows[2].series = rows[3].series;
+  rows[1].speakers.push(rows[2].speakers[0]);
+  for (const room of rows) {
+    const [sample] = room.samples;
+    room.samples = Array.from({ length: 100 }, (_, i) => ({
+      ...sample,
+      id: String(i),
+      expected: [{ ...sample.expected[0], claim: String(i) }],
+      renders: [{ ...sample.renders[0], claim: String(i), id: String(i) }],
+    }));
+  }
+  const summary = run(rows).representative;
+  expect(summary.metrics.criticalRecall).toBe(1);
+  expect(summary.support.criticalRecall.sufficient).toBe(false);
+  expect(summary.clusters.count).toBe(1);
+  expect(summary.clusters.interval95).toBeNull();
+  rows[1].speakers.pop();
+  const split = run(rows).representative;
+  expect(split.clusters.count).toBe(2);
+  expect(split.clusters.interval95.recall).toEqual([1, 1]);
+  expect(split.support.criticalRecall.sufficient).toBe(true);
+});
+
+test("leaving out an entire related group exposes failures hidden by sibling meetings", () => {
+  const rows = [meeting(1), meeting(2), meeting(3)];
+  rows[0].scenario = rows[2].scenario;
+  rows[1].samples[0].renders = [];
+  const { clusters } = run(rows).representative;
+  expect(clusters?.leaveOneOut).toContainEqual(
+    expect.objectContaining({ excluded: ["room-1", "room-3"], recall: 0 })
+  );
+  expect(JSON.stringify(clusters)).not.toContain("person-");
+});

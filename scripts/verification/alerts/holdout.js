@@ -186,7 +186,7 @@ function uncertainty(rooms) {
     return rooms[Math.floor((seed / 4_294_967_296) * rooms.length)];
   };
   const runs = Array.from({ length: 2000 }, () =>
-    metrics(totals(Array.from({ length: rooms.length }, draw)))
+    metrics(totals(Array.from({ length: rooms.length }, draw).flat()))
   );
   return Object.fromEntries(
     Object.keys(runs[0]).map((key) => {
@@ -202,7 +202,58 @@ function uncertainty(rooms) {
   );
 }
 
-function support(counts, interval, omissions) {
+function indexDimensions(rooms) {
+  const byDimension = new Map();
+  for (const room of rooms) {
+    for (const field of dimensions(room)) {
+      const members = byDimension.get(field) ?? [];
+      members.push(room);
+      byDimension.set(field, members);
+    }
+  }
+  return byDimension;
+}
+
+// A guest can link two otherwise disjoint series. Resample the entire
+// connected component so neither side can stand in for the omitted group.
+function connectedGroups(rooms) {
+  const byDimension = indexDimensions(rooms);
+  const unseen = new Set(rooms);
+  const groups = [];
+  for (const root of rooms) {
+    if (!unseen.delete(root)) {
+      continue;
+    }
+    const group = [root];
+    for (const room of group) {
+      for (const key of dimensions(room)) {
+        for (const neighbor of byDimension.get(key) ?? []) {
+          if (unseen.delete(neighbor)) {
+            group.push(neighbor);
+          }
+        }
+        byDimension.delete(key);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function clusterSummary(rooms, interval95) {
+  const groups = connectedGroups(rooms);
+  return {
+    count: groups.length,
+    interval95:
+      groups.length === rooms.length ? interval95 : uncertainty(groups),
+    leaveOneOut: groups.map((group) => ({
+      excluded: group.map((room) => room.session),
+      ...metrics(totals(groups.filter((g) => g !== group).flat())),
+    })),
+  };
+}
+
+function support(counts, interval, omissions, clusters) {
   const assess = (key, hits, total, target) => {
     const wilson = proportion(hits, total).interval95;
     return {
@@ -213,7 +264,10 @@ function support(counts, interval, omissions) {
         wilson &&
           wilson[0] >= target &&
           interval?.[key]?.[0] >= target &&
-          omissions.every((m) => m[key] !== null && m[key] >= target)
+          clusters.interval95?.[key]?.[0] >= target &&
+          [...omissions, ...clusters.leaveOneOut].every(
+            (m) => m[key] !== null && m[key] >= target
+          )
       ),
     };
   };
@@ -236,6 +290,7 @@ function summarize(rooms) {
   const aggregate = scoreLive(rooms.flatMap((r) => r.samples));
   const counts = totals(rooms);
   const interval95 = uncertainty(rooms);
+  const clusters = clusterSummary(rooms, interval95);
   const leaveOneOut = rooms.map((r) => ({
     excluded: r.session,
     ...metrics(totals(rooms.filter((other) => other !== r))),
@@ -246,7 +301,8 @@ function summarize(rooms) {
     metrics: metrics(counts),
     interval95,
     leaveOneOut,
-    support: support(counts, interval95, leaveOneOut),
+    clusters,
+    support: support(counts, interval95, leaveOneOut, clusters),
     errors: aggregate.errors,
     unaccounted: aggregate.unaccounted,
     unresolved: aggregate.unresolved,
