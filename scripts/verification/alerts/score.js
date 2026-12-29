@@ -5,7 +5,7 @@ function ratio(numerator, denominator) {
 }
 
 // Wilson interval. A perfect sample of a handful of alerts is weak evidence.
-function proportion(hits, total) {
+export function proportion(hits, total) {
   if (!total) {
     return { hits, total, rate: null, interval95: null };
   }

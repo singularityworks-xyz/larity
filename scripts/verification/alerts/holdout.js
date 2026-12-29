@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { alertPriority } from "@larity/contracts/alerts";
+import { frozenMeetings } from "./frozen-meetings.js";
+import { proportion, scoreLive } from "./score.js";
+
+const known = [
+  ...Object.values(frozenMeetings),
+  {
+    source: "qGFoZ8yodc4",
+    digest: "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  },
+  {
+    source: "Of39LKmX6iM",
+    digest: "b610477a10b3efa6d7ce0d6041e9f8ef24c797b4a779a5ea71964f623ebf9b25",
+  },
+];
+const digest = /^[a-f0-9]{64}$/u;
+const id = /^[a-zA-Z0-9_-]+$/u;
+function identifier(value) {
+  assert(
+    typeof value === "string" && id.test(value),
+    "Use nonempty opaque identifiers"
+  );
+  return value;
+}
+function dimensions(row) {
+  assert(Array.isArray(row.speakers) && row.speakers.length);
+  return [
+    ["organization", row.organization],
+    ["scenario", row.scenario],
+    ["series", row.series],
+    ...row.speakers.map((v) => ["speaker", v]),
+  ].map(([key, value]) => `${key}/${identifier(value)}`);
+}
+
+function checkPartitions(meetings) {
+  const sources = new Set(known.map((m) => m.source));
+  const hashes = new Set(known.map((m) => m.digest));
+  const sessions = new Set();
+  const groups = new Map();
+  for (const row of meetings.toSorted(
+    (a, b) =>
+      Number(b.partition === "development") -
+      Number(a.partition === "development")
+  )) {
+    assert(
+      ["development", "representative", "challenge"].includes(row.partition),
+      "Unknown partition"
+    );
+    identifier(row.session);
+    assert(!sessions.has(row.session), "Duplicate meeting");
+    sessions.add(row.session);
+    for (const field of dimensions(row)) {
+      const prior = groups.get(field);
+      assert(!prior || prior === row.partition, "Partition overlap");
+      groups.set(field, row.partition);
+    }
+    identifier(row.source);
+    assert(typeof row.digest === "string" && digest.test(row.digest));
+    if (row.partition !== "development") {
+      assert(
+        !(sources.has(row.source) || hashes.has(row.digest)),
+        "Repeated or development recording"
+      );
+    }
+    sources.add(row.source);
+    hashes.add(row.digest);
+  }
+}
+
+function label(row) {
+  const { samples, ...fields } = row;
+  return {
+    ...fields,
+    samples: samples?.map(
+      ({ id, evaluations, expected, expectedWithdrawals }) => ({
+        id,
+        evaluations,
+        expected,
+        expectedWithdrawals,
+      })
+    ),
+  };
+}
+// Store the expected hash in a trusted location before inference.
+export function labelsDigest(meetings) {
+  return createHash("sha256")
+    .update(JSON.stringify(meetings.map(label)))
+    .digest("hex");
+}
+
+function checkMeeting(row) {
+  assert(Number.isSafeInteger(row.durationMs) && row.durationMs > 0);
+  assert(
+    Array.isArray(row.reviewers) &&
+      new Set(row.reviewers.map(identifier)).size >= 2,
+    "Independent reviewers required"
+  );
+  const labels = new Set();
+  const deliveries = new Set();
+  for (const sample of row.samples) {
+    assert.equal(sample.session, row.session);
+    const ids = new Set();
+    for (const render of sample.renders) {
+      assert(
+        typeof render.category === "string" &&
+          Object.hasOwn(alertPriority, render.category),
+        "Unknown render category"
+      );
+      assert(!deliveries.has(render.id), "Repeated delivery across samples");
+      ids.add(render.id);
+    }
+    for (const key of ids) {
+      deliveries.add(key);
+    }
+    const current = new Set();
+    for (const risk of sample.expected) {
+      assert(
+        typeof risk.category === "string" &&
+          Object.hasOwn(alertPriority, risk.category)
+      );
+      assert(
+        risk.evidenceId && risk.severity && risk.usefulUntilMs !== undefined,
+        "Incomplete adjudication"
+      );
+      assert(
+        risk.turnId &&
+          risk.claim &&
+          risk.recipient &&
+          risk.speechEndMs <= row.durationMs
+      );
+      const key = JSON.stringify([
+        risk.turnId,
+        risk.claim,
+        risk.category,
+        risk.ruleId,
+        risk.replacesId,
+      ]);
+      assert(!labels.has(key), "Repeated label across samples");
+      current.add(key);
+    }
+    for (const key of current) {
+      labels.add(key);
+    }
+  }
+  return scoreLive(row.samples);
+}
+
+function totals(rooms) {
+  const sum = {
+    hits: 0,
+    required: 0,
+    critical: 0,
+    criticalHits: 0,
+    rendered: 0,
+    hours: 0,
+  };
+  for (const { score, durationMs } of rooms) {
+    sum.hits += score.issues.delivered;
+    sum.required += score.issues.expected;
+    sum.critical += score.issueQuality.critical;
+    sum.criticalHits += score.issueQuality.correctCritical;
+    sum.rendered += score.issueQuality.rendered;
+    sum.hours += durationMs / 3_600_000;
+  }
+  return sum;
+}
+const ratio = (a, b) => (b ? a / b : null);
+function metrics(sum) {
+  return {
+    recall: ratio(sum.hits, sum.required),
+    criticalRecall: ratio(sum.criticalHits, sum.critical),
+    precision: ratio(sum.hits, sum.rendered),
+    unmatchedPerHour: ratio(sum.rendered - sum.hits, sum.hours),
+  };
+}
+
+// Fixed seed for repeatable meeting-level percentile intervals. Repeated
+// measurements of one meeting are not additional draws.
+function uncertainty(rooms) {
+  if (rooms.length < 2) {
+    return null;
+  }
+  let seed = 123_456_789;
+  const draw = () => {
+    seed = (1_664_525 * seed + 1_013_904_223) % 4_294_967_296;
+    return rooms[Math.floor((seed / 4_294_967_296) * rooms.length)];
+  };
+  const runs = Array.from({ length: 2000 }, () =>
+    metrics(totals(Array.from({ length: rooms.length }, draw)))
+  );
+  return Object.fromEntries(
+    Object.keys(runs[0]).map((key) => {
+      const values = runs
+        .map((r) => r[key])
+        .filter((v) => v !== null)
+        .sort((a, b) => a - b);
+      return [
+        key,
+        values.length === runs.length ? [values[49], values[1949]] : null,
+      ];
+    })
+  );
+}
+
+function support(counts, interval, omissions) {
+  const assess = (key, hits, total, target) => {
+    const wilson = proportion(hits, total).interval95;
+    return {
+      target,
+      wilson95: wilson,
+      minimumIfPerfect: Math.ceil((1.96 ** 2 * target) / (1 - target)),
+      sufficient: Boolean(
+        wilson &&
+          wilson[0] >= target &&
+          interval?.[key]?.[0] >= target &&
+          omissions.every((m) => m[key] !== null && m[key] >= target)
+      ),
+    };
+  };
+  return {
+    recall: assess("recall", counts.hits, counts.required, 0.97),
+    precision: assess("precision", counts.hits, counts.rendered, 0.98),
+    criticalRecall: assess(
+      "criticalRecall",
+      counts.criticalHits,
+      counts.critical,
+      0.99
+    ),
+  };
+}
+
+function summarize(rooms) {
+  if (!rooms.length) {
+    return null;
+  }
+  const aggregate = scoreLive(rooms.flatMap((r) => r.samples));
+  const counts = totals(rooms);
+  const interval95 = uncertainty(rooms);
+  const leaveOneOut = rooms.map((r) => ({
+    excluded: r.session,
+    ...metrics(totals(rooms.filter((other) => other !== r))),
+  }));
+  return {
+    meetings: rooms.length,
+    counts,
+    metrics: metrics(counts),
+    interval95,
+    leaveOneOut,
+    support: support(counts, interval95, leaveOneOut),
+    errors: aggregate.errors,
+    unaccounted: aggregate.unaccounted,
+    unresolved: aggregate.unresolved,
+    missingRenderTimes: aggregate.missingRenderTimes,
+    categories: aggregate.categories,
+    perMeeting: rooms.map(({ session, score }) => ({
+      session,
+      issues: score.issues,
+      quality: score.issueQuality,
+      byCategory: score.categories,
+    })),
+    eligibleOnPointEstimates: aggregate.eligible && aggregate.errors === 0,
+  };
+}
+
+export function evaluateHoldout(meetings, hash) {
+  assert.equal(labelsDigest(meetings), hash, "Labels or partition changed");
+  checkPartitions(meetings);
+  const rooms = meetings
+    .filter((m) => m.partition !== "development")
+    .map((row) => ({ ...row, score: checkMeeting(row) }));
+  assert(rooms.length, "Missing holdout");
+  return {
+    releaseEvidence: false,
+    labelsSha256: hash,
+    representative: summarize(
+      rooms.filter((m) => m.partition === "representative")
+    ),
+    challenge: summarize(rooms.filter((m) => m.partition === "challenge")),
+  };
+}
+
+if (import.meta.main) {
+  const [path, hash] = process.argv.slice(2);
+  const rows = JSON.parse(readFileSync(path, "utf8"));
+  console.log(
+    hash === "--digest"
+      ? labelsDigest(rows)
+      : JSON.stringify(evaluateHoldout(rows, hash), null, 2)
+  );
+}
