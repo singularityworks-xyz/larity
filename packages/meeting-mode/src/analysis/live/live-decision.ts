@@ -1,5 +1,4 @@
 import { personalCategory } from "@larity/contracts/alerts";
-
 import { z } from "zod";
 import type { Constraint } from "../../constraint/types";
 import {
@@ -8,6 +7,11 @@ import {
   LIVE_ALERT_MODE,
 } from "../../env";
 import { repair } from "../../transcript/utterances/endpoint";
+import {
+  sourceFor,
+  speechSource,
+  type TurnSource,
+} from "../../transcript/utterances/source";
 import type { SpeakerIdentity } from "../../transcript/utterances/types";
 import { incrementCounter } from "../metrics";
 import { CATEGORY_PROMPT_BLOCK } from "../tiers/tier4/tier4";
@@ -19,6 +23,7 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
+import { amounts, comparableAmounts } from "./amounts";
 import {
   type ClaimSpan,
   claimSpans,
@@ -61,6 +66,7 @@ interface Evidence {
   id: string;
   speaker?: SpeakerIdentity;
   text: string;
+  [speechSource]?: TurnSource;
 }
 
 const SUGGESTIONS: Record<Exclude<Tier4AlertKind, "none">, string> = {
@@ -96,6 +102,7 @@ function evidenceFor(
   return [
     { id: "current", text: context.utterance, speaker: context.speaker },
     ...recent.map((u) => ({
+      [speechSource]: sourceFor(u),
       id: `utterance:${u.utteranceId}`,
       text: u.text,
       speaker: u.speaker,
@@ -481,6 +488,35 @@ function compatibleStatements(
   return false;
 }
 
+function supportsAmounts(
+  context: Tier4Context,
+  cited: Evidence,
+  prior: ClaimSpan,
+  span: ClaimSpan,
+  required: boolean
+) {
+  const previous = cited[speechSource];
+  const current = context[speechSource];
+  const left = amounts(prior, previous);
+  const right = amounts(span, current);
+  if (
+    !(
+      required ||
+      [...left.terms, ...right.terms].some((t) => t.unit || t.currency)
+    )
+  ) {
+    return true;
+  }
+  return (
+    required &&
+    previous?.sessionId === context.sessionId &&
+    current?.sessionId === context.sessionId &&
+    current.utteranceId === context.triggerUtteranceId &&
+    current.text === context.utterance &&
+    comparableAmounts(left, right)
+  );
+}
+
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
@@ -499,6 +535,18 @@ function buildComparison(
   const prior = assessComparison(risk.comparison, cited.text);
   if (!prior || prior === "compatible") {
     return prior;
+  }
+  if (
+    !supportsAmounts(
+      context,
+      cited,
+      prior,
+      span,
+      risk.comparison.quantity === "supported"
+    )
+  ) {
+    incrementCounter("pipeline.live_unverified_comparison_amount_total");
+    return null;
   }
   if (compatibleStatements(risk.kind, cited, span.text, context.utterance)) {
     return "compatible";

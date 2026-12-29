@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
+import {
+  speechSource,
+  type TurnSource,
+} from "../../transcript/utterances/source";
 import { LiveDecisionAnalyzer } from "./live-decision";
 import { context } from "./live-decision.fixture";
 import { batchSchemaFor } from "./risk-batch";
@@ -244,4 +248,89 @@ test("a single undated obligation can reverse a conditional entitlement without 
       ).result.responses
     ).toHaveLength(0);
   }
+});
+
+test("a model cannot vouch for a formatted bid or missing scale without source words", async () => {
+  const ctx = delivery();
+  const [prior] = ctx.recentUtterances;
+  assert(prior);
+  prior.text = "The signed bid is $1.15.";
+  ctx.utterance = "We now require $1.20. We guarantee first place in search.";
+  const price = {
+    ...conflict,
+    comparison: {
+      ...proof,
+      priorClause: 0,
+      attribute: "price",
+      quantity: "supported",
+    },
+  };
+  const sibling = {
+    ...conflict,
+    kind: "risky_commitment",
+    ref: 0,
+    claim: 1,
+    comparison: null,
+  };
+  const { result } = await decide([price, sibling], ctx);
+  expect(result.responses?.map((r) => r.alertType)).toEqual([
+    "risky_commitment",
+  ]);
+  expect(result.incomplete).toBe(true);
+});
+
+function literalSource(utteranceId: string, text: string): TurnSource {
+  const words = text.split(" ").map((formatted, i) => ({
+    formatted,
+    raw: formatted,
+    confidence: 1,
+    speaker: 0,
+    startSample: i * 800,
+    endSample: (i + 1) * 800,
+  }));
+  return {
+    sessionId: "s",
+    utteranceId,
+    text,
+    revision: 1,
+    complete: true,
+    fragments: [
+      {
+        channel: 0,
+        diarizationIndex: 0,
+        start: 0,
+        duration: 1,
+        offset: 0,
+        text,
+        evidence: { complete: true, parts: [{ text, words }] },
+      },
+    ],
+  };
+}
+test("a literal amount reversal requires both active sources and never sends provider records in a prompt", async () => {
+  const ctx = context();
+  const [prior] = ctx.recentUtterances;
+  assert(prior);
+  prior.text = "We agreed to $1,000.";
+  prior.revision = 1;
+  prior[speechSource] = literalSource(prior.utteranceId, prior.text);
+  ctx.utterance = "We now require $1,500.";
+  ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+  const price = {
+    ...conflict,
+    comparison: {
+      ...proof,
+      priorClause: 0,
+      attribute: "price",
+      quantity: "supported",
+    },
+  };
+  const accepted = await decide([price], ctx);
+  expect(accepted.result.responses).toHaveLength(1);
+  expect(accepted.prompt).not.toContain("startSample");
+  prior.revision++;
+  expect((await decide([price], ctx)).result.incomplete).toBe(true);
+  prior.revision--;
+  ctx[speechSource] = { ...ctx[speechSource], sessionId: "other" };
+  expect((await decide([price], ctx)).result.responses).toHaveLength(0);
 });

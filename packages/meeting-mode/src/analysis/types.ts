@@ -2,6 +2,7 @@ import type { AlertGuardrail } from "@larity/contracts/alerts";
 import { z } from "zod";
 import type { Commitment } from "../commitment/types";
 import type { Constraint } from "../constraint/types";
+import type { speechSource, TurnSource } from "../transcript/utterances/source";
 import type {
   SpeakerIdentity,
   Utterance,
@@ -191,6 +192,7 @@ export interface Tier4Context {
   triggerTimestamp?: number;
   triggerUtteranceId: string;
   utterance: string;
+  [speechSource]?: TurnSource;
 }
 
 export const tier4AlertTypeLiterals = [

@@ -3,6 +3,7 @@ import type {
   Constraint,
   PreloadedContextPayload,
 } from "../../../constraint/types";
+import { sourceFor, speechSource } from "../../../transcript/utterances/source";
 import type { Utterance } from "../../../transcript/utterances/types";
 import { selectGuardrails } from "../../live/guardrails";
 import type { SpeakerStateSummary } from "../../speaker-state/types";
@@ -305,6 +306,7 @@ export function assembleTier4Context(input: Tier4AssemblyInput): Tier4Context {
     deferredGuardrails: activeRules?.deferred.length
       ? activeRules.deferred
       : undefined,
+    [speechSource]: sourceFor(input.utterance),
     triggerTimestamp: input.utterance.timestamp,
     triggerUtteranceId: input.utterance.utteranceId,
     sessionId: input.utterance.sessionId,
