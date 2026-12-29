@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { alertPriority } from "@larity/contracts/alerts";
+import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { frozenMeetings } from "./frozen-meetings.js";
-import { proportion, requireAdjudication, scoreLive } from "./score.js";
+import {
+  issueKey,
+  proportion,
+  requireAdjudication,
+  scoreLive,
+  validateExpected,
+} from "./score.js";
 
 const known = [
   ...Object.values(frozenMeetings),
@@ -86,19 +92,122 @@ function label(row) {
 }
 // Store the expected hash in a trusted location before inference.
 export function labelsDigest(meetings) {
+  checkPartitions(meetings);
+  const reviewed = meetings.filter((m) => m.partition !== "development");
+  assert(reviewed.length, "Missing holdout");
+  for (const room of reviewed) {
+    checkLabels(room);
+  }
   return createHash("sha256")
     .update(JSON.stringify(meetings.map(label)))
     .digest("hex");
 }
 
-function checkMeeting(row) {
+function viewersFor(row) {
+  const list = row.authorizedViewers;
+  assert(
+    Array.isArray(list) &&
+      list.includes("speaker") &&
+      new Set(list).size === list.length,
+    "Invalid holdout audience"
+  );
+  return new Set(list.map(identifier));
+}
+
+function validateAudience(expected, viewers) {
+  const groups = new Map();
+  for (const risk of expected) {
+    assert(viewers.has(risk.recipient), "Invalid holdout audience");
+    if (personalCategory(risk.category)) {
+      assert.equal(risk.recipient, "speaker", "Private holdout label");
+      continue;
+    }
+    const key = issueKey(risk);
+    const recipients = groups.get(key) ?? new Set();
+    recipients.add(risk.recipient);
+    groups.set(key, recipients);
+  }
+  for (const group of groups.values()) {
+    assert.equal(group.size, viewers.size, "Incomplete holdout audience");
+  }
+}
+
+function routingErrors(row, viewers) {
+  let errors = 0;
+  for (const sample of row.samples) {
+    for (const render of sample.renders) {
+      if (
+        render.session !== row.session ||
+        !viewers.has(render.recipient) ||
+        (personalCategory(render.category) && render.recipient !== "speaker")
+      ) {
+        errors++;
+      }
+    }
+    for (const removal of sample.withdrawals) {
+      if (
+        !viewers.has(removal.recipient) ||
+        (removal.session !== undefined && removal.session !== row.session)
+      ) {
+        errors++;
+      }
+    }
+  }
+  return errors;
+}
+
+function checkLabels(row) {
   assert(Number.isSafeInteger(row.durationMs) && row.durationMs > 0);
   assert(
     Array.isArray(row.reviewers) &&
       new Set(row.reviewers.map(identifier)).size >= 2,
     "Independent reviewers required"
   );
+  const viewers = viewersFor(row);
+  assert(
+    Array.isArray(row.samples) && row.samples.length,
+    "Missing holdout observations"
+  );
   const labels = new Set();
+  const ids = new Set();
+  for (const sample of row.samples) {
+    identifier(sample.id);
+    assert(!ids.has(sample.id), "Duplicate sample");
+    ids.add(sample.id);
+    assert(
+      Number.isSafeInteger(sample.evaluations) && sample.evaluations > 0,
+      "Missing evaluation count"
+    );
+    validateExpected(sample.expected);
+    for (const withdrawal of sample.expectedWithdrawals ?? []) {
+      assert(viewers.has(withdrawal.recipient), "Invalid withdrawal recipient");
+    }
+    requireAdjudication(sample.expected);
+    validateAudience(sample.expected, viewers);
+    const current = new Set();
+    for (const risk of sample.expected) {
+      assert(
+        typeof risk.category === "string" &&
+          Object.hasOwn(alertPriority, risk.category)
+      );
+      assert(
+        risk.turnId &&
+          risk.claim &&
+          risk.recipient &&
+          risk.speechEndMs <= row.durationMs
+      );
+      const key = issueKey(risk);
+      assert(!labels.has(key), "Repeated label across samples");
+      current.add(key);
+    }
+    for (const key of current) {
+      labels.add(key);
+    }
+  }
+}
+
+function checkMeeting(row) {
+  const viewers = viewersFor(row);
   const deliveries = new Set();
   for (const sample of row.samples) {
     assert.equal(sample.session, row.session);
@@ -115,34 +224,11 @@ function checkMeeting(row) {
     for (const key of ids) {
       deliveries.add(key);
     }
-    requireAdjudication(sample.expected);
-    const current = new Set();
-    for (const risk of sample.expected) {
-      assert(
-        typeof risk.category === "string" &&
-          Object.hasOwn(alertPriority, risk.category)
-      );
-      assert(
-        risk.turnId &&
-          risk.claim &&
-          risk.recipient &&
-          risk.speechEndMs <= row.durationMs
-      );
-      const key = JSON.stringify([
-        risk.turnId,
-        risk.claim,
-        risk.category,
-        risk.ruleId,
-        risk.replacesId,
-      ]);
-      assert(!labels.has(key), "Repeated label across samples");
-      current.add(key);
-    }
-    for (const key of current) {
-      labels.add(key);
-    }
   }
-  return scoreLive(row.samples);
+  return {
+    ...scoreLive(row.samples),
+    routingErrors: routingErrors(row, viewers),
+  };
 }
 
 function totals(rooms) {
@@ -287,6 +373,10 @@ function summarize(rooms) {
   if (!rooms.length) {
     return null;
   }
+  const invalidRoutes = rooms.reduce(
+    (count, r) => count + r.score.routingErrors,
+    0
+  );
   const aggregate = scoreLive(rooms.flatMap((r) => r.samples));
   const counts = totals(rooms);
   const interval95 = uncertainty(rooms);
@@ -303,6 +393,7 @@ function summarize(rooms) {
     leaveOneOut,
     clusters,
     support: support(counts, interval95, leaveOneOut, clusters),
+    routingErrors: invalidRoutes,
     errors: aggregate.errors,
     unaccounted: aggregate.unaccounted,
     unresolved: aggregate.unresolved,
@@ -310,21 +401,22 @@ function summarize(rooms) {
     categories: aggregate.categories,
     perMeeting: rooms.map(({ session, score }) => ({
       session,
+      routingErrors: score.routingErrors,
       issues: score.issues,
       quality: score.issueQuality,
       byCategory: score.categories,
     })),
-    eligibleOnPointEstimates: aggregate.eligible && aggregate.errors === 0,
+    eligibleOnPointEstimates:
+      aggregate.eligible && aggregate.errors === 0 && invalidRoutes === 0,
   };
 }
 
 export function evaluateHoldout(meetings, hash) {
   assert.equal(labelsDigest(meetings), hash, "Labels or partition changed");
-  checkPartitions(meetings);
   const rooms = meetings
     .filter((m) => m.partition !== "development")
     .map((row) => ({ ...row, score: checkMeeting(row) }));
-  assert(rooms.length, "Missing holdout");
+
   return {
     releaseEvidence: false,
     labelsSha256: hash,

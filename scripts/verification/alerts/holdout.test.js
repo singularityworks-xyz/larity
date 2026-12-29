@@ -29,6 +29,7 @@ function meeting(i) {
     partition: "representative",
     durationMs: 60_000,
     reviewers: ["review-a", "review-b"],
+    authorizedViewers: ["speaker", "teammate"],
     samples: [
       {
         id: "case",
@@ -167,4 +168,76 @@ test("leaving out an entire related group exposes failures hidden by sibling mee
     expect.objectContaining({ excluded: ["room-1", "room-3"], recall: 0 })
   );
   expect(JSON.stringify(clusters)).not.toContain("person-");
+});
+
+test("a shared risk cannot pass with a speaker-only label, even on a perfect match", () => {
+  const row = meeting(1);
+  row.authorizedViewers.push("observer");
+  const [sample] = row.samples;
+  for (const list of [sample.expected, sample.renders]) {
+    list[0].category = "scope_creep";
+    list.push({ ...list[0], recipient: "teammate" });
+  }
+  expect(() => run([row])).toThrow("Incomplete holdout audience");
+  sample.expected.push({ ...sample.expected[0], recipient: "observer" });
+  expect(run([row]).representative.metrics.recall).toBe(0);
+  sample.renders.push({ ...sample.renders[0], recipient: "observer" });
+  expect(run([row]).representative.metrics.recall).toBe(1);
+});
+
+test("the holdout rejects invalid reviewers' audiences and empty sessions before scoring", () => {
+  for (const audience of [undefined, ["teammate"], ["speaker", "speaker"]]) {
+    expect(() => run([{ ...meeting(1), authorizedViewers: audience }])).toThrow(
+      "Invalid holdout audience"
+    );
+  }
+  const a = meeting(1);
+  a.samples[0].expected[0].recipient = "teammate";
+  expect(() => run([a])).toThrow("Private holdout label");
+  expect(() => run([{ ...meeting(1), samples: [] }])).toThrow(
+    "Missing holdout observations"
+  );
+});
+
+test("an unmatched private display to a teammate is a routing failure even on a quiet sample", () => {
+  const row = meeting(1),
+    [sample] = row.samples;
+  sample.expected = [];
+  sample.renders[0].recipient = "teammate";
+  const result = run([row]).representative;
+  expect(result.routingErrors).toBe(1);
+  expect(result.metrics.unmatchedPerHour).toBe(60);
+  expect(result.eligibleOnPointEstimates).toBe(false);
+});
+
+test("preflight freezes labels before observations and rejects an incomplete audience immediately", () => {
+  const room = meeting(1);
+  const [sample] = room.samples;
+  const hash = labelsDigest([room]);
+  room.samples = [{ id: sample.id, evaluations: 1, expected: sample.expected }];
+  expect(labelsDigest([room])).toBe(hash);
+  room.samples[0].expected[0].category = "scope_creep";
+  expect(() => labelsDigest([room])).toThrow("Incomplete holdout audience");
+});
+
+test("one unauthorized interruption blocks otherwise passing holdout scores", () => {
+  const a = meeting(1);
+  const [sample] = a.samples;
+  a.samples = Array.from({ length: 60 }, (_, i) => ({
+    ...sample,
+    id: String(i),
+    expected: [{ ...sample.expected[0], claim: String(i) }],
+    renders: [{ ...sample.renders[0], claim: String(i), id: String(i) }],
+  }));
+  sample.renders[0].recipient = "teammate";
+  a.samples[0].renders.push({
+    ...sample.renders[0],
+    id: "unexpected",
+    claim: "extra",
+  });
+  expect(scoreLive(a.samples).eligible).toBe(true);
+  const report = run([a]).representative;
+  expect(report.metrics.precision).toBeGreaterThan(0.98);
+  expect(report.routingErrors).toBe(1);
+  expect(report.eligibleOnPointEstimates).toBe(false);
 });

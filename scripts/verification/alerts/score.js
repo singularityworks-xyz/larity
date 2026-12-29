@@ -60,7 +60,7 @@ function findMatch(row, render, counts) {
   return match;
 }
 
-function issueKey(risk) {
+export function issueKey(risk) {
   return JSON.stringify([
     risk.turnId,
     risk.category,
@@ -94,7 +94,7 @@ export function requireAdjudication(expected) {
   }
 }
 
-function countExpected(expected, counts) {
+export function validateExpected(expected, counts = tally()) {
   const seen = new Set();
   for (const risk of expected) {
     ok(
@@ -156,7 +156,7 @@ function measure(row, counts, delays, issues) {
   const claimed = new Set();
   const seen = new Set();
   const displayed = new Map();
-  countExpected(row.expected, counts);
+  validateExpected(row.expected, counts);
   for (const render of row.renders.toSorted(
     (a, b) => a.renderedMs - b.renderedMs
   )) {
