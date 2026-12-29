@@ -34,7 +34,10 @@ export function endpointWindow(text: string, words: number) {
 // All unassigned system voices share one fallback. Unlike an authenticated
 // host microphone, it cannot establish continuity across provider endpoints.
 export function unassignedRemote(turn: Utterance) {
-  return turn.speaker.diarizationIndices.includes(1999);
+  return (
+    turn.speaker.speakerId === "spk_1999" ||
+    turn.speaker.diarizationIndices.includes(1999)
+  );
 }
 
 export function continuesPending(turn: Utterance, result: SttResult) {
@@ -54,5 +57,40 @@ export function continuesPending(turn: Utterance, result: SttResult) {
     repair.test(result.transcript.trim()) ||
     unfinishedRepair.test(turn.text) ||
     openClause.test(turn.text.replace(terminal, ""))
+  );
+}
+
+// Both transcript assembly and delayed analysis must stop at a change of
+// ownership. A provider index can be reassigned while a fragment is held.
+export function continuousVoice(previous: Utterance, current: Utterance) {
+  const a = previous.speaker;
+  const b = current.speaker;
+  if (
+    previous.channel !== current.channel ||
+    a.nameDisputed ||
+    b.nameDisputed ||
+    !a.speakerId ||
+    a.speakerId !== b.speakerId ||
+    a.type !== b.type ||
+    a.userId !== b.userId ||
+    a.isCurrentUser !== b.isCurrentUser ||
+    Boolean(a.confidence > 0) !== Boolean(b.confidence > 0) ||
+    unassignedRemote(previous) ||
+    unassignedRemote(current)
+  ) {
+    return false;
+  }
+  if (a.type === "TEAM" && a.userId && a.confidence > 0) {
+    // A mapped teammate can have several voice indices. Only the authenticated
+    // host microphone can rely on the missing-diarization fallback.
+    return (
+      (previous.channel === 0 && a.isCurrentUser) ||
+      !(
+        a.diarizationIndices.includes(999) || b.diarizationIndices.includes(999)
+      )
+    );
+  }
+  return a.diarizationIndices.some(
+    (i) => i !== 999 && b.diarizationIndices.includes(i)
   );
 }

@@ -4,7 +4,7 @@ const syntheticPeriod = /([,;:])\.$/u;
 
 import { startsSpeakerStatement } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
-import { unassignedRemote } from "./endpoint";
+import { continuousVoice } from "./endpoint";
 import type { Utterance } from "./types";
 
 export class UtteranceMerger {
@@ -49,41 +49,15 @@ export class UtteranceMerger {
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
     if (
       prev.sessionId !== next.sessionId ||
-      prev.channel !== next.channel ||
       next.startOffset < prev.startOffset ||
-      unassignedRemote(prev) ||
-      unassignedRemote(next)
+      !continuousVoice(prev, next)
     ) {
       return false;
     }
     // Preserve the point where a name was asserted or disputed, even
     // if the host confirms the contact after these two turns arrived.
-    if (
-      prev.speaker.nameDisputed !== next.speaker.nameDisputed ||
-      (next.channel === 1 && startsSpeakerStatement(next.text))
-    ) {
+    if (next.channel === 1 && startsSpeakerStatement(next.text)) {
       return false;
-    }
-    if (
-      prev.speaker.userId &&
-      next.speaker.userId &&
-      prev.speaker.userId !== next.speaker.userId
-    ) {
-      return false;
-    }
-    if (prev.speaker.speakerId !== next.speaker.speakerId) {
-      // Fallback: if speakerId differs because speaker identification
-      // resolved between utterances (e.g. "spk_1" → "user123"), check
-      // whether Deepgram assigned the same diarization index.
-      const sharesDiarization =
-        prev.speaker.diarizationIndices.length > 0 &&
-        next.speaker.diarizationIndices.length > 0 &&
-        prev.speaker.diarizationIndices.some((di) =>
-          next.speaker.diarizationIndices.includes(di)
-        );
-      if (!sharesDiarization) {
-        return false;
-      }
     }
 
     const prevEndTime = prev.timestamp + prev.duration * 1000;

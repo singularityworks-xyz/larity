@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { UtteranceMerger } from "../../transcript/utterances/merger";
 import { sourceFor, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { buildRecoveryBatch, LiveRecovery } from "./recovery";
@@ -247,4 +248,80 @@ test("a scoped retry keeps its own clause numbering in either batch order", () =
   ]) {
     expect(buildRecoveryBatch(rows).turns).toEqual(rows.slice(0, 1));
   }
+});
+
+function joins(a: Utterance, b: Utterance) {
+  const merger = new UtteranceMerger(400);
+  merger.push(a);
+  const live = merger.push(b) === null;
+  const recovery =
+    buildRecoveryBatch([a, b].map((utterance) => ({ utterance, attempt: 1 })))
+      .turns.length === 2;
+  return { live, recovery };
+}
+
+test("a shared diarization index cannot transfer a promise to a different speaker or role", () => {
+  const a = turn(0, "I guarantee"),
+    b = turn(1, "first place.");
+  const client = {
+    speakerId: "client",
+    type: "EXTERNAL" as const,
+    confidence: 1,
+    name: "Client",
+    diarizationIndices: [1001],
+    isCurrentUser: false,
+  };
+  const first = { ...a, channel: 1, speaker: client };
+  const next = { ...b, channel: 1, speaker: client };
+  const separate = { live: false, recovery: false };
+  expect(joins(first, next)).toEqual({ live: true, recovery: true });
+  expect(
+    joins(first, { ...next, speaker: { ...client, speakerId: "replacement" } })
+  ).toEqual(separate);
+  expect(
+    joins(first, { ...next, speaker: { ...client, type: "TEAM", userId: "b" } })
+  ).toEqual(separate);
+  expect(
+    joins(first, {
+      ...next,
+      utteranceId: "other",
+      speaker: { ...client, diarizationIndices: [1002] },
+    })
+  ).toEqual(separate);
+  for (const change of [
+    { nameDisputed: true },
+    { speakerId: "spk_1999" },
+    { diarizationIndices: [1999], speakerId: "spk_1999" },
+  ]) {
+    const speaker = { ...client, ...change };
+    expect(joins({ ...first, speaker }, { ...next, speaker })).toEqual(
+      separate
+    );
+  }
+});
+
+test("recovery refuses disputed and fallback remote speech even with positive role confidence", () => {
+  for (const change of [
+    { nameDisputed: true },
+    { speakerId: "spk_1999" },
+    { diarizationIndices: [1999], speakerId: "spk_1999" },
+  ]) {
+    const speaker = { ...turn(1).speaker, ...change, isCurrentUser: false };
+    expect(
+      joins(
+        { ...turn(1), channel: 1, speaker },
+        { ...turn(2), channel: 1, speaker }
+      ).recovery
+    ).toBe(false);
+  }
+});
+
+test("a stable authenticated microphone may carry a trailing negation across finals", () => {
+  const speaker = { ...turn(0).speaker, diarizationIndices: [999] };
+  expect(
+    joins(
+      { ...turn(0, "We will"), speaker },
+      { ...turn(1, "not approve this."), speaker }
+    )
+  ).toEqual({ live: true, recovery: true });
 });

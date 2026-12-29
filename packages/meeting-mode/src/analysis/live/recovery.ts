@@ -1,4 +1,5 @@
 import { createMeetingModeLogger } from "../../logger";
+import { continuousVoice } from "../../transcript/utterances/endpoint";
 import { joinSources, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { incrementCounter, recordHistogram } from "../metrics";
@@ -19,19 +20,13 @@ export interface DeferredTurn {
 
 function adjacent(previous: Utterance, current: Utterance) {
   const a = previous.speaker;
-  const b = current.speaker;
   const gap = current.timestamp - previous.timestamp - previous.duration * 1000;
   return (
     previous.sessionId === current.sessionId &&
     previous.channel !== undefined &&
-    previous.channel === current.channel &&
+    continuousVoice(previous, current) &&
     previous.topicId === current.topicId &&
     a.confidence > 0 &&
-    b.confidence > 0 &&
-    a.type === b.type &&
-    !!a.speakerId &&
-    a.speakerId === b.speakerId &&
-    a.userId === b.userId &&
     (a.type === "EXTERNAL" || !!a.userId) &&
     gap >= -200 &&
     gap <= 350 &&
