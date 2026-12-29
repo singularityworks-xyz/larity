@@ -1,4 +1,5 @@
 import { createMeetingModeLogger } from "../../logger";
+import { joinSources, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { incrementCounter, recordHistogram } from "../metrics";
 import { explicitRevision } from "./claim-index";
@@ -71,6 +72,7 @@ export function buildRecoveryBatch(items: DeferredTurn[]) {
     turns.push(item);
     utterance = {
       ...initial,
+      [speechSource]: joinSources(utterance, next, text),
       text,
       wordCount: utterance.wordCount + next.wordCount,
       duration: (next.timestamp - initial.timestamp) / 1000 + next.duration,

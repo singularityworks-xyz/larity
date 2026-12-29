@@ -56,18 +56,19 @@ export function attachSource(
   };
 }
 
+const syntheticPeriod = /([,;:])\.$/u;
 export function joinSources(
   prev: Utterance,
   next: Utterance,
   text: string
 ): TurnSource | undefined {
-  const first = prev[speechSource];
-  const second = next[speechSource];
+  const first = sourceFor(prev);
+  const second = sourceFor(next);
   if (
     !(first && second) ||
     first.sessionId !== second.sessionId ||
-    first.text !== prev.text ||
-    second.text !== next.text
+    !text.endsWith(second.text) ||
+    !text.startsWith(first.text.replace(syntheticPeriod, "$1"))
   ) {
     return;
   }

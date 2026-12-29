@@ -394,3 +394,117 @@ test("withholding a reclassified replacement keeps the original warning active",
     expect(edit.checkpoint.state).toBe("unresolved");
   }
 });
+
+test("minute 25 correction after 80 unrelated warnings preserves the other project and audience on two restarts", async () => {
+  for (const specific of [true, false]) {
+    const rows = Array.from({ length: 82 }, (_, i) => {
+      const id = ["Atlas", "Sol"][i] ?? `other-${i}`;
+      const text =
+        i < 2
+          ? `We guarantee Friday delivery for ${id}.`
+          : `The maintenance budget for item ${i} is fixed.`;
+      const row = turn(i + 1, {
+        state: "complete",
+        outcome: {
+          delivered: [
+            {
+              id,
+              category: "risky_commitment",
+              targetUserId: "ada",
+              claimIndex: 0,
+            },
+          ],
+        },
+      });
+      row.utterance.text = text;
+      return row;
+    });
+    const edit = turn(1501);
+    edit.utterance.text = specific
+      ? "Correction: Friday delivery for Atlas is an estimate, not a guarantee."
+      : "Correction: Friday delivery is an estimate.";
+    rows.push(edit);
+    const analyze: LiveAnalyzer["analyze"] = (ctx) =>
+      Promise.resolve({
+        ...empty,
+        corrections: ctx.correctionCandidates,
+      });
+    const first = await resume(rows, analyze);
+    expect(first.removed.map((a) => [a.id, a.targetUserId])).toEqual(
+      specific ? [["Atlas", "ada"]] : []
+    );
+    expect(first.alerts).toHaveLength(0);
+    expect(edit.checkpoint.state).toBe("recovered");
+    expect(edit.checkpoint.outcome?.corrections ?? []).toEqual(
+      specific ? [{ utteranceId: "live-test:1", claimIndex: 0 }] : []
+    );
+    const second = await resume(rows, analyze);
+    expect(second.removed).toHaveLength(0);
+    expect(second.alerts).toHaveLength(0);
+    expect(second.contexts).toHaveLength(0);
+    expect(rows[1]?.checkpoint.outcome?.delivered?.[0]).toMatchObject({
+      id: "Sol",
+      targetUserId: "ada",
+    });
+  }
+});
+
+test("three deferred decisions and a correction recover one live critical and one private review finding exactly once", async () => {
+  const rows = [
+    "We guarantee Friday delivery for Atlas.",
+    "We will waive all charges for Sol.",
+    "We guarantee delivery of the Harbor project.",
+    "Correction: Friday delivery for Atlas is an estimate, not a guarantee.",
+  ].map((text, i) => {
+    const row = turn(10 * i + 1, { reason: "timeout" });
+    row.utterance.text = text;
+    return row;
+  });
+  const analyze: LiveAnalyzer["analyze"] = (ctx) => {
+    if (ctx.utterance.startsWith("Correction")) {
+      return Promise.resolve({
+        ...empty,
+        corrections: ctx.correctionCandidates,
+      });
+    }
+    const personal = {
+      ...risk,
+      alertType: "risky_commitment" as const,
+      routing: "personal" as const,
+      targetUserId: "ada",
+      severity: "high" as const,
+    };
+    return Promise.resolve({
+      ...empty,
+      responses: [
+        ctx.utterance.includes("Harbor")
+          ? personal
+          : { ...risk, severity: "critical" },
+      ],
+    });
+  };
+  const first = await resume(rows, analyze);
+  expect(first.alerts.map((a) => a.triggerUtteranceId)).toEqual([
+    "live-test:11",
+  ]);
+  expect(first.alerts[0]?.recovered).toBe(true);
+  expect(first.removed).toHaveLength(0);
+  const project = (user: string) =>
+    reviewFindings(
+      rows.map(({ utterance: t, checkpoint }) => ({
+        turnId: t.utteranceId,
+        analysis: checkpoint,
+        speaker: t.speaker,
+        channel: 0,
+        offsetSamples: BigInt(t.startOffset * 16_000),
+      })),
+      user
+    );
+  expect(project("ada").findings).toHaveLength(1);
+  expect(project("ben").findings).toHaveLength(0);
+  expect(project("ada").incomplete).toBe(false);
+  const again = await resume(rows, analyze);
+  expect(again.alerts).toHaveLength(0);
+  expect(again.removed).toHaveLength(0);
+  expect(project("ada").findings).toHaveLength(1);
+});

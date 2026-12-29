@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { sourceFor, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { buildRecoveryBatch, LiveRecovery } from "./recovery";
 
@@ -195,4 +196,37 @@ test("sustained pressure can borrow one recovery slot, while pending corrections
   expect(laneRuns[2]).toBe(37_000);
   expect(new Set(laneRuns).size).toBe(11);
   lane.close();
+});
+
+test("recovery preserves offsets across adjacent source-backed turns without borrowing stale revisions", () => {
+  const a = item(1, "We offer 15%.");
+  const b = item(2, "We offer 18%.");
+  for (const { utterance: u } of [a, b]) {
+    u[speechSource] = {
+      sessionId: "s",
+      utteranceId: u.utteranceId,
+      text: u.text,
+      revision: 1,
+      complete: false,
+      fragments: [
+        {
+          channel: 0,
+          diarizationIndex: 0,
+          start: u.startOffset,
+          duration: 1,
+          text: u.text,
+          offset: 0,
+        },
+      ],
+    };
+  }
+  const { utterance } = buildRecoveryBatch([a, b]);
+  const source = sourceFor(utterance);
+  expect(
+    source?.fragments.map((f) =>
+      utterance.text.slice(f.offset, f.offset + f.text.length)
+    ) ?? []
+  ).toEqual([a.utterance.text, b.utterance.text]);
+  b.utterance.revision = 2;
+  expect(sourceFor(buildRecoveryBatch([a, b]).utterance)).toBeUndefined();
 });
