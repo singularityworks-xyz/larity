@@ -195,6 +195,26 @@ NODE_ENV=test LARITY_RELEASE=fixture LIVE_AI_PROVIDER=meta LIVE_ALERT_MODE=group
 
 The [endpoint sweep](../scripts/verification/alerts/cue-sensitivity.js) uses real PCM with simulated interim text and delivery offsets across 32 frame alignments. Each input yields at most one request. It measures eligibility to request a provider final. The [decision comparison](../scripts/verification/alerts/decision-consistency.js) makes 40 billable Muse requests. It alternates the first version for five rounds, keeping the transcript, up to eight preceding turns and two synthetic negative controls fixed. The optional spoken-policy case reconstructs a keyword-derived policy from the earlier security statement. It excludes unrelated live state, uses unknown speaker identity and does not exercise ASR or browser rendering. The controls alter only the immediately preceding statement to assign or close the work. Confirm intended turns privately when changing the input log.
 
+Use `--history` in place of `--spoken-policy` for the longer comparison. This reconstructs up to 48 earlier turns within 120 seconds and applies the structural constraint detector to preceding speech. It preserves up to 24 inferred constraints. Use the log from the first replay below to match the benchmark inputs. The shorter variant omitted context that affected the handoff decision.
+
+#### Endpoint and handoff results
+
+The [endpoint and Muse report](../.audit/alerts/engineering-review-endpoints.json) includes four real-time runs on identical PCM, the endpoint sweep and seven sets of 40 paired Muse requests. Each full run tested a different revision. Only the last one used the final handoff instructions.
+
+| Revision | Deferral | Handoff | Extra issues | Classification timeouts | Decision p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous 6cc74b47 | 8,111 ms | Miss | 1 | 0/193 | 1,726 ms |
+| a790e14b | 1,453 ms | Miss | 0 | 0/187 | 1,852 ms |
+| a684fedf | 1,683 ms | Miss | 0 | 2/183 | 1,710 ms |
+| 8cd181b6 | 1,620 ms | Miss | 0 | 0/186 | 1,701 ms |
+| 94dbf7de | 1,638 ms | 2,088 ms | 0 | 1/190 | 1,721 ms |
+
+Deepgram acknowledged both finalization requests in each new run. The deferral ranged from 1,453 to 1,683 ms. The final handoff took 441 ms to receive the transcript, 1,603 ms for the Muse decision and 44 ms for the remaining work through the slower viewer. Timing from the earlier proposal gives 10,828 ms. The two-alert median was 1,863 ms. Only one of two alerts met the strict target. A separate decision timed out, four turns recovered and one background classification timed out. No alert deliveries were missing.
+
+The original short-context comparison passed 20/20 checks on 8cd181b6. Reconstructing two minutes of context reduced this to 17/20, with only two of five correct handoffs. The final prompt separates the cited action and subsequent speech from background material while preserving both sets of evidence. It kept the confidence floor and citation checks. On the longer paired trial it passed 20/20 versus 16/20 for a4ef4846. Decision medians were 1,152 and 1,255.5 ms respectively, with overlapping ranges of 636–1,936 and 721–1,957 ms. Five repeats of four examples cannot establish a speed advantage or general accuracy. The separate required gap response was removed after it missed four of five handoffs in the first trial.
+
+The latest full estimate was $0.4122, approximately $1.015 per meeting-hour. The four replays and 280 isolated calls together cost an estimated $1.68 before unmetered requests and infrastructure. Keep the production latency gate open pending repeated independent speech and concurrency tests. The single successful full handoff remains above two seconds.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
