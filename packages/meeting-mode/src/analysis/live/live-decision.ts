@@ -344,7 +344,8 @@ function groupedPrompt(
   evidence: Evidence[],
   spans: ClaimSpan[],
   ember: boolean,
-  followUp?: FollowUp
+  followUp?: FollowUp,
+  handoff = false
 ) {
   const alias = aliasForRequest();
   const speaker = alias(context.speaker);
@@ -381,8 +382,19 @@ function groupedPrompt(
     text,
   }));
   const flags = context.tier1Result;
+  // Keep the original numeric IDs. A policy extracted from an older turn
+  // is background evidence, never speech following the proposed task.
+  const discussion =
+    handoff && followUp
+      ? history.filter(
+          (item) => item.kind === "utterance" && item.id >= followUp.ref
+        )
+      : undefined;
   const serialized = JSON.stringify({
-    history,
+    history: discussion
+      ? history.filter((item) => !discussion.includes(item))
+      : history,
+    discussion,
     reviewed: context.reviewed,
     candidates: candidates?.length ? candidates : undefined,
     topic: context.topicSummary || undefined,
@@ -700,11 +712,11 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           recent.length
         );
       }
-      const prompt = spans
-        ? groupedPrompt(context, evidence, spans, this.ember, followUp)
-        : singlePrompt(context, evidence, this.ember);
       const handoff =
         this.ember && !!followUp && standaloneHandoff(context, followUp);
+      const prompt = spans
+        ? groupedPrompt(context, evidence, spans, this.ember, followUp, handoff)
+        : singlePrompt(context, evidence, this.ember);
       const invoke = () =>
         this.invoke(
           prompt,
