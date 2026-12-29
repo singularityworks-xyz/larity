@@ -92,12 +92,56 @@ export function sourceClip(clips, { startMs, durationMs }) {
   return best;
 }
 
-export function reviewedPcm(pcm, sha256) {
+function windows(ranges, seconds, apply) {
+  assert(Array.isArray(ranges), "Missing recording windows");
+  let previous = 0;
+  for (const interval of ranges) {
+    assert(Array.isArray(interval) && interval.length === 2);
+    const [start, end] = interval;
+    // Labels are allowed to extend past the last partial frame.
+    assert(
+      Number.isFinite(start) &&
+        Number.isFinite(end) &&
+        start >= previous &&
+        start < end &&
+        start < seconds,
+      "Invalid recording window"
+    );
+    apply(start, Math.min(end, seconds));
+    previous = end;
+  }
+}
+
+function prepareChannels(pcm, sha256, map) {
+  assert.equal(map.digest, sha256, "Recording does not match the frozen map");
+  assert.equal(map.seconds, pcm.length / 32_000, "Unexpected recording length");
+  const channels = new Uint8Array(Math.ceil(pcm.length / 1024));
+  windows(map.remote, map.seconds, (start, end) => {
+    // Each frame follows its start time, including when a speaker switches mid-frame.
+    channels.fill(
+      1,
+      Math.ceil((start * 1000) / 32),
+      Math.ceil((end * 1000) / 32)
+    );
+  });
+  windows(map.mute, map.seconds, (start, end) => {
+    pcm.fill(
+      0,
+      Math.floor(start * sampleRate) * 2,
+      Math.min(pcm.length, Math.ceil(end * sampleRate) * 2)
+    );
+  });
+  return channels;
+}
+
+// Takes ownership of the recording. Redactions precede digest verification and playback.
+export function reviewedPcm(pcm, sha256, map) {
   assert(pcm.length > 0 && pcm.length <= 3600 * 32_000 && pcm.length % 2 === 0);
+  const channels = map ? prepareChannels(pcm, sha256, map) : undefined;
   assert.equal(
     createHash("sha256").update(pcm).digest("hex"),
     sha256,
     "Unreviewed recording. Supply the agreed SHA-256 of 16 kHz mono signed 16-bit PCM."
   );
-  return { id: "meeting", pcm, speechMs: lastSpeechMs(pcm) };
+  return { id: "meeting", pcm, channels, speechMs: lastSpeechMs(pcm) };
 }

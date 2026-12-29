@@ -356,3 +356,17 @@ Resolve sample errors and reconcile any unknown charges before submitting signed
 5. Drain the affected release as above, restore the previous approved image and secret versions, select `LIVE_ALERT_MODE=baseline` and repeat the rollout. Preserve the additive database schema and existing checkpoints. Confirm health, the stable release ID and the original evidence policy before resuming at five rooms. Verify remaining work, withdrawals, queue age and costs before expanding again.
 
 The disposable database rehearsal checks admission changes, stale hashes, mixed-release rejection and rollback. It cannot certify a live cluster rollout, native displays or regional failover.
+
+### Reproduce the six reviewed English recordings
+
+Run `bun scripts/verification/alerts/audit-baseline.js` offline. It recomputes counts from the six issue audits and checks the recordings against pinned labels. The 22 generated risks, 19 individually observed cards and 18 complete live displays have different denominators. A recovered card is visible but cannot earn live credit. The two GitLab reports use separate scoring. Never transfer old verdicts to a new run.
+
+Use a private copy of the authorized 16 kHz signed little-endian mono PCM. Use the whole recording for `0K` (SaaS), `gu` (property), `Lg` (web design), `Lj` (Comcast) or `iw` (huddle). Use the first 2,700 seconds for `sales`. The following command checks duration, applies frozen mutes in memory and verifies the resulting digest before any provider connection. The file on disk remains unredacted. Keep it private and remove temporary copies after verification.
+
+```sh
+bun scripts/verification/alerts/frozen-meetings.js gu "$PCM"
+```
+
+For a billable replay follow the MiniLM instructions above. Set `REPLAY_FROZEN_MEETING=gu` for that invocation, unset `REPLAY_NAMES`, use the verified digest and supply the same PCM. The harness checks the redacted digest again. Each 32 ms frame follows the estimated role at its start. A silent frame goes to the opposite channel. This is a diagnostic split of mono audio. It cannot verify diarization. Without the variable the existing single-channel fixtures keep their original behavior.
+
+In the strict scorer a label can require `severity`, `evidenceId` and `usefulUntilMs`. Use the same clock for the deadline and speech end. An observed render must carry the corresponding severity and evidence reference when labeled. The ten-clip audio fixture enforces critical versus high severity. A correct reference alone cannot establish semantic accuracy. Review the cited words independently.

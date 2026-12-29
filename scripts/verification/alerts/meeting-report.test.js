@@ -134,3 +134,27 @@ test("a duplicate or a missing, foreign or unfinished source voids live credit",
   row.events.push({ ...row.events[0] });
   expect(meetingReport(row).issues[0].completeLiveDisplay).toBe(false);
 });
+
+test("mixed-channel replays preserve attribution and never credit an unverified host", () => {
+  const data = sample();
+  data.channel = undefined;
+  data.frozenMeeting = "gu";
+  data.startUtc = "2026-12-29T17:25:49.410Z";
+  const turn = data.turns[0];
+  turn.ch = 0;
+  turn.verified = false;
+  const result = meetingReport(data);
+  expect(result.issues[0].completeLiveDisplay).toBe(false);
+  expect(result).toMatchObject({
+    frozenMeeting: "gu",
+    startUtc: data.startUtc,
+  });
+  turn.verified = true;
+  expect(meetingReport(data).issues[0]).toMatchObject({
+    sourceChannel: 0,
+    verifiedHost: true,
+    completeLiveDisplay: true,
+  });
+  turn.ch = 2;
+  expect(meetingReport(data).issues[0].completeLiveDisplay).toBe(false);
+});

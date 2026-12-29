@@ -50,8 +50,15 @@ const meeting = process.argv[3] === "--meeting";
 const outage = env.REPLAY_EMBEDDING_OUTAGE === "1";
 assert(["0", "1", undefined].includes(env.REPLAY_EMBEDDING_OUTAGE));
 const channel = meeting ? 1 : 0;
+const frozen = env.REPLAY_FROZEN_MEETING;
+let map;
+if (frozen !== undefined) {
+  assert(meeting && env.LIVE_ALERT_MODE === "grouped" && !env.REPLAY_NAMES);
+  const { frozenMeeting } = await import("./frozen-meetings.js");
+  map = frozenMeeting(frozen);
+}
 const clips = meeting
-  ? [reviewedPcm(readFileSync(process.argv[2]), process.argv[4])]
+  ? [reviewedPcm(readFileSync(process.argv[2]), process.argv[4], map)]
   : decodeFixture(readFileSync(process.argv[2], "utf8"));
 const report = {
   mode: env.LIVE_ALERT_MODE,
@@ -59,7 +66,8 @@ const report = {
   profile: meeting ? "reviewed-meeting" : "deepgram-ember",
   embeddingMode: outage ? "outage" : "provider",
   failedEmbeddings: 0,
-  channel,
+  channel: map ? undefined : channel,
+  frozenMeeting: frozen,
   digest: meeting ? process.argv[4] : fixtureDigest,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   cueEndpoints: env.DEEPGRAM_CUE_ENDPOINTS === "true",
@@ -358,8 +366,9 @@ function sendFrame(socket, seq, frameTs, signal, blank) {
       c.phraseEndMs = sent + clip.phraseMs - until;
     }
   }
-  socket.send(encodeAudio(0, seq, frameTs, channel === 0 ? data : blank));
-  socket.send(encodeAudio(1, seq, frameTs, channel === 1 ? data : blank));
+  const track = clip?.channels?.[seq - c.first] ?? channel;
+  socket.send(encodeAudio(0, seq, frameTs, track === 0 ? data : blank));
+  socket.send(encodeAudio(1, seq, frameTs, track === 1 ? data : blank));
   if (meeting && seq % 1875 === 0) {
     console.log(
       "LARITY_PROGRESS " +
@@ -389,6 +398,7 @@ async function play(socket) {
     socket.send(
       JSON.stringify({ type, clientSendTs: Date.now(), clientTs: Date.now() })
     );
+  report.startUtc = new Date().toISOString();
   signal("audio_stream_start");
   origin = performance.now();
   const base = Date.now();
@@ -507,12 +517,15 @@ async function finalize(sessionId, base) {
     report.state === "SEALED" &&
     report.acks.every((n) => n === report.frames) &&
     report.finalSamples.every((n) => n === report.frames * 512);
+  const tracks = map ? [...new Set(clips[0].channels)] : [channel];
   const recorded = report.cases.every(
     (c) =>
       Number.isFinite(c.endMs) &&
-      report.turns.some(
-        (t) =>
-          t.ch === channel && t.text.trim() && sourceClip(report.cases, t) === c
+      tracks.every((track) =>
+        report.turns.some(
+          (t) =>
+            t.ch === track && t.text.trim() && sourceClip(report.cases, t) === c
+        )
       )
   );
   const receipts =

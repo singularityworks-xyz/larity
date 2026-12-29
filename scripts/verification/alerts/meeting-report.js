@@ -15,12 +15,22 @@ function audience(category) {
   return personalCategory(category) ? ["speaker"] : ["speaker", "teammate"];
 }
 
+function matchesTrack(source, channel) {
+  if (channel !== undefined) {
+    return source.ch === channel;
+  }
+  return (
+    (source.ch === 0 && source.verified === true) ||
+    (source.ch === 1 && source.verified === false)
+  );
+}
+
 // A shared id alone does not prove both viewers saw the same live warning.
 function completeDisplay(events, source, channel) {
   const first = events[0];
   if (
     source?.state !== "complete" ||
-    (channel !== undefined && source.ch !== channel) ||
+    !matchesTrack(source, channel) ||
     !Object.hasOwn(alertPriority, first.category)
   ) {
     return false;
@@ -61,6 +71,8 @@ function issueSummary(events, turns, origin, channel, duplicates) {
     recovered: source?.state === "recovered" || events.some((e) => e.recovered),
     completeLiveDisplay:
       !duplicates.has(event.id) && completeDisplay(events, source, channel),
+    sourceChannel: source?.ch,
+    verifiedHost: source?.verified,
     sourceStartMs: source ? Math.round(source.startMs - origin) : null,
     sourceEndMs: source
       ? Math.round(source.startMs + source.durationMs - origin)
@@ -112,6 +124,8 @@ export function meetingReport(report) {
   return {
     releaseEvidence: false,
     digest: report.digest,
+    frozenMeeting: report.frozenMeeting,
+    startUtc: report.startUtc,
     mode: report.mode,
     embeddingMode: report.embeddingMode,
     localEmbedding: report.localEmbedding,

@@ -45,3 +45,59 @@ test("public speech replay requires the exact reviewed 16 kHz mono input and fai
   expect(() => reviewedPcm(pcm, undefined)).toThrow();
   expect(() => reviewedPcm(Buffer.alloc(32_000), hash)).toThrow();
 });
+
+test("redact samples and route mixed speech by the start of each 32 ms frame", () => {
+  const pcm = Buffer.alloc(32_000, 60);
+  const expected = Buffer.from(pcm).fill(0, 1600, 4800);
+  const digest = createHash("sha256").update(expected).digest("hex");
+  const map = {
+    seconds: 1,
+    digest,
+    mute: [[0.05, 0.15]],
+    remote: [
+      [0.05, 0.16],
+      [0.32, 2],
+    ],
+  };
+  const clip = reviewedPcm(pcm, digest, map);
+  expect(clip.pcm).toEqual(expected);
+  expect([...clip.channels.slice(0, 6)]).toEqual([0, 0, 1, 1, 1, 0]);
+  expect(clip.channels[10]).toBe(1);
+  expect(clip.channels.length).toBe(32);
+});
+
+test("a frozen speaker map cannot be applied to unrelated or invalid audio", () => {
+  const pcm = Buffer.alloc(32_000, 60);
+  const digest = createHash("sha256").update(pcm).digest("hex");
+  const map = { seconds: 1, digest, mute: [], remote: [[0, 1]] };
+  for (const change of [
+    { seconds: 2 },
+    { digest: "another" },
+    { remote: [[-1, 1]] },
+    { remote: [[0.2, 0.1]] },
+    { mute: [[0, 2]] },
+    {
+      remote: [
+        [0, 1],
+        [0.5, 1],
+      ],
+    },
+  ]) {
+    expect(() =>
+      reviewedPcm(Buffer.from(pcm), digest, { ...map, ...change })
+    ).toThrow();
+  }
+});
+
+test("a trailing mute stops at the last sample even when the duration rounds up", () => {
+  const pcm = Buffer.alloc(32_002, 60);
+  const expected = Buffer.from(pcm).fill(0, 32_000);
+  const digest = createHash("sha256").update(expected).digest("hex");
+  const clip = reviewedPcm(pcm, digest, {
+    seconds: 16_001 / 16_000,
+    digest,
+    remote: [[0, 2]],
+    mute: [[1, 2]],
+  });
+  expect(clip.pcm.readInt16LE(32_000)).toBe(0);
+});
