@@ -41,6 +41,7 @@ import {
 } from "./decision-provider";
 import { DecisionRequests } from "./decision-requests";
 import { recentEvidence } from "./evidence";
+import { pairedReason } from "./excerpts";
 import {
   type FollowUp,
   type FollowUpTrace,
@@ -562,7 +563,16 @@ function buildComparison(
     { ...cited, text: prior.text }
   );
   return response
-    ? { ...response, claimIndex: span.index, evidenceId: cited.id }
+    ? {
+        ...response,
+        surfaceReason: pairedReason(response, context.utterance, span, {
+          text: cited.text,
+          span: prior,
+          numericVerified: risk.comparison.quantity === "supported",
+        }),
+        claimIndex: span.index,
+        evidenceId: cited.id,
+      }
     : null;
 }
 
@@ -586,7 +596,14 @@ function buildRisk(
       return null;
     }
   }
-  return evaluateRisk(context, risk, cited, span, followUp);
+  const result = evaluateRisk(context, risk, cited, span, followUp);
+  if (risk.comparison === null && result && result !== "compatible") {
+    return {
+      ...result,
+      surfaceReason: pairedReason(result, context.utterance, span),
+    };
+  }
+  return result;
 }
 
 function evaluateRisk(

@@ -334,3 +334,53 @@ test("a literal amount reversal requires both active sources and never sends pro
   ctx[speechSource] = { ...ctx[speechSource], sessionId: "other" };
   expect((await decide([price], ctx)).result.responses).toHaveLength(0);
 });
+
+test("paired warnings never cut away a trailing exception or quote unverified amounts", async () => {
+  const ctx = delivery();
+  const guarantee = {
+    ...conflict,
+    kind: "risky_commitment",
+    ref: 0,
+    comparison: null,
+  };
+  ctx.utterance =
+    "We guarantee the full campaign will deliver the required subscriber growth before the new season starts unless the client pauses advertising.";
+  const long = (await decide([guarantee], ctx)).result.response;
+  expect(long?.surfaceReason).toContain("unless the client pauses advertising");
+  ctx.utterance = "We guarantee first place for $41,400.";
+  const ambiguous = (await decide([guarantee], ctx)).result.response;
+  expect(ambiguous?.alertType).toBe("risky_commitment");
+  expect(ambiguous?.surfaceReason).not.toContain("$41,400");
+  ctx.utterance = "We guarantee the result, but only if approved.";
+  expect(
+    (await decide([guarantee], ctx)).result.response?.surfaceReason
+  ).toContain("but only if approved");
+});
+
+test("oversized, adjacent and private evidence does not enter paired excerpts", async () => {
+  const ctx = delivery();
+  const guarantee = {
+    ...conflict,
+    kind: "risky_commitment",
+    ref: 0,
+    comparison: null,
+  };
+  for (const text of [
+    "We guarantee first place and the secret is blue.",
+    `We guarantee ${"immediate ".repeat(30)}success.`,
+  ]) {
+    ctx.utterance = text;
+    const response = (await decide([guarantee], ctx)).result.response;
+    expect(response?.surfaceReason).toContain("original statement");
+    expect(response?.surfaceReason?.length).toBeLessThanOrEqual(240);
+  }
+  ctx.utterance = "The secret is blue.";
+  const disclosure = await decide(
+    [{ ...guarantee, kind: "information_risk" }],
+    ctx
+  );
+  expect(disclosure.result.response?.surfaceReason).toContain(
+    "restricted information"
+  );
+  expect(disclosure.result.response?.surfaceReason).not.toContain("blue");
+});
