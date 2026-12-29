@@ -86,3 +86,31 @@ test("ignore stale provider clocks, silence without speech, and a cue followed b
   feed(voice, 18);
   expect(feed(silence, 16)).toBe(0);
 });
+
+test("agenda numbers and split offline tokens survive interim formatting changes", () => {
+  for (const text of [
+    "So back to you, Alex. 10.",
+    "Back to you 3",
+    "Okay, over to you, Jo. 4",
+    "Let's take this off line.",
+    "We should review this in a separate discussion.",
+  ]) {
+    expect(completeCue(text)).toBe(true);
+  }
+  for (const text of [
+    "Back to you, Alex. 10%.",
+    "Over to you, 10 days.",
+    "We should discuss this in a separate call, actually",
+    "We should review this in a separate discussion if needed",
+  ]) {
+    expect(completeCue(text)).toBe(false);
+  }
+});
+
+test("a voice resuming before quiet invalidates an armed cue", () => {
+  const { detector, feed } = stream();
+  detector.partial(phrase, 2);
+  feed(silence, 2);
+  feed(voice, 1);
+  expect(feed(silence, 4)).toBe(0);
+});

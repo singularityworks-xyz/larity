@@ -1,9 +1,11 @@
+import { incrementCounter, recordHistogram } from "../../metrics";
+
 // Only an endpoint hint. A provider final remains the sole source of text
 // for classification, even if the interim transcript sounds complete.
 const deferral =
-  /\b(?:talk|address|review|discuss|handle|resolve|take|follow up|cover|revisit)\b[^.!?]{0,96}\b(?:offline|later|separately|another time)[.,!]*$/iu;
+  /\b(?:talk|address|review|discuss|handle|resolve|take|follow up|cover|revisit)\b[^.!?]{0,96}\b(?:off ?line|later|separately|another time|(?:a |another )?separate (?:call|meeting|discussion|conversation))[.,!]*$/iu;
 const handoff =
-  /^(?:(?:and|so|okay|ok|all right|thanks|then)[, .]+){0,3}(?:back|over) to you(?:[,. ]+\p{L}[\p{L}'’-]*){0,2}[.,!]*$/iu;
+  /^(?:(?:and|so|okay|ok|all right|thanks|then)[, .]+){0,3}(?:back|over) to you(?:[,. ]+\p{L}[\p{L}'’-]*){0,2}[.,!]*(?: +\d{1,2}\.?)?$/iu;
 const transition =
   /^(?:(?:and|so|okay|ok|all right|let['’]s)[, .]+){0,3}(?:(?:moving|move) on|wrap (?:this |it )?up)[.,!]*$/iu;
 const uncertain =
@@ -40,6 +42,13 @@ export class CueEndpoint {
       for (let i = start; i < end; i += 2) {
         energy += pcm.readInt16LE(i) ** 2;
         if (energy >= threshold) {
+          // A restart after a pause may qualify or retract the cue.
+          if (
+            this.sentSamples - samples - this.lastVoiced >=
+            64 * samplesPerMs
+          ) {
+            this.cancel();
+          }
           this.lastVoiced = this.sentSamples;
           break;
         }
@@ -49,10 +58,17 @@ export class CueEndpoint {
   }
   partial(text: string, endSeconds: number): boolean {
     const lag = this.sentSamples - Math.round(endSeconds * 16_000);
-    this.armedUntil =
-      lag >= -32 * samplesPerMs && lag <= maxLag && completeCue(text)
-        ? this.sentSamples + freshness
-        : -1;
+    this.cancel();
+    if (!completeCue(text)) {
+      return false;
+    }
+    if (!(lag >= -32 * samplesPerMs && lag <= maxLag)) {
+      incrementCounter("stt.cue_stale_total");
+      return false;
+    }
+    recordHistogram("stt.cue_provider_lag_ms", Math.max(0, lag / samplesPerMs));
+    incrementCounter("stt.cue_armed_total");
+    this.armedUntil = this.sentSamples + freshness;
     return this.ready();
   }
   cancel() {
@@ -70,6 +86,7 @@ export class CueEndpoint {
     ) {
       return false;
     }
+    recordHistogram("stt.cue_quiet_ms", quiet / samplesPerMs);
     this.lastRequested = this.sentSamples;
     this.cancel();
     return true;

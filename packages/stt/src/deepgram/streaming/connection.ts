@@ -579,12 +579,17 @@ export class DeepgramConnection {
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
       }
-      this.transcript.append({
+      const accumulated = this.transcript.append({
         ...turn,
         diarizationIndex,
         confidence: alternative.confidence || 0,
       });
       if (endpoint || i < turns.length - 1) {
+        deliveries.push(this.flushAccumulatedFinal());
+      } else if (this.cue?.partial(accumulated, start + duration)) {
+        // The text is already provider-final. Do not wait for speech_final
+        // when a fresh complete cue coincides with observed silence.
+        incrementCounter("stt.cue_buffered_final_total");
         deliveries.push(this.flushAccumulatedFinal());
       }
     }

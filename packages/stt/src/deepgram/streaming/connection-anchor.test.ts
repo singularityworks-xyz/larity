@@ -227,6 +227,29 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     expect(published[0]?.channel).toBe("meeting.stt.final.test-session");
   });
 
+  test("a confirmed deferral during quiet finishes even without speech_final or an interim", async () => {
+    const conn = new DeepgramConnection("test-session", 1, true);
+    conn.sendAudio(Buffer.alloc(1024, 20));
+    await tick(10);
+    const socket = createdSockets.at(-1) as ManualLiveSocket;
+    socket.emit("open");
+    for (let i = 0; i < 5; i++) {
+      conn.sendAudio(Buffer.alloc(1024));
+    }
+    const text = "We should discuss this separately.";
+    socket.emit("message", {
+      ...finalResult(0, 0.032),
+      channel: { alternatives: [{ transcript: text }] },
+      speech_final: false,
+    });
+    await tick(5);
+    expect(published.map((r) => r.result.transcript)).toEqual([text]);
+    socket.emit("message", { type: "UtteranceEnd" });
+    await tick(5);
+    expect(published).toHaveLength(1);
+    expect(socket.finalized).toBe(0);
+  });
+
   test("an optional finalize failure cannot replay PCM or publish interim words as a final", async () => {
     for (const enabled of [false, true]) {
       const conn = new DeepgramConnection("test-session", 1, enabled);
