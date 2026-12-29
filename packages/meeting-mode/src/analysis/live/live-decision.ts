@@ -24,6 +24,7 @@ import {
   claimSpans,
   confirmsUnderstanding,
   reportsDifferentPeriods,
+  reportsMeasurementCoverage,
 } from "./claims";
 import {
   type DecisionInvocation,
@@ -420,6 +421,14 @@ function compatibleStatements(
     )
   ) {
     return false;
+  }
+  if (
+    kind === "client_backtrack" &&
+    utterance.trimEnd().endsWith(claim) &&
+    reportsMeasurementCoverage(source.text, claim)
+  ) {
+    incrementCounter("pipeline.live_metric_coverage_total");
+    return true;
   }
   if (reportsDifferentPeriods(source.text, claim)) {
     incrementCounter("pipeline.live_historical_comparisons_total");

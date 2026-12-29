@@ -69,3 +69,27 @@ export function confirmsUnderstanding(prior: string, current: string) {
     !contraryPosition.test(prior)
   );
 }
+
+// A coverage statement identifies a measurement, without specifying a
+// value or changing its terms. Keep denials, limits and mixed claims open.
+const measurementCoverage =
+  /^we (?:do )?have (?:metrics?|(?:key )?(?:performance )?indicators?|k?pis?) (?:on|for|of) [\p{L}-]+(?: [\p{L}-]+){0,9}[,.!]*$/iu;
+const coverageChange =
+  /\b(?:only|just|except|exclusively|without|none|nothing|zero|lack\w*|missing|absent|unavailable|exclude\w*|stop\w*|drop\w*|discontinu\w*|forbid\w*|prohibit\w*|yet to)\b/iu;
+
+function hasCoverageConflict(text: string) {
+  return (
+    coverageChange.test(text) ||
+    activeAgreement.test(text) ||
+    contraryPosition.test(text) ||
+    repudiation.test(text)
+  );
+}
+
+export function reportsMeasurementCoverage(prior: string, claim: string) {
+  return (
+    measurementCoverage.test(claim) &&
+    !hasCoverageConflict(prior) &&
+    !hasCoverageConflict(claim)
+  );
+}

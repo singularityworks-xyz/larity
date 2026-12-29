@@ -620,6 +620,45 @@ describe("effective periods in raw contradiction evidence", () => {
       new AbortController().signal
     );
   }
+  test("reporting what we measure is not by itself a change of terms", async () => {
+    for (const [prior, current] of [
+      [
+        "We use two names instead of the taxonomy.",
+        "We do have PIs on the raw number of contributions,.",
+      ],
+      [
+        "The dashboard shows monthly totals.",
+        "We have metrics for the retention rate.",
+      ],
+      [
+        "I was explaining how the categories are named.",
+        "We have performance indicators on response times.",
+      ],
+    ] as const) {
+      const result = await evaluate(prior, current);
+      expect(result.responses).toEqual([]);
+      expect(result.incomplete).not.toBe(true);
+    }
+  });
+
+  test("a metric coverage claim can contradict a denial, restriction or commitment", async () => {
+    for (const [prior, current] of [
+      ["We have no metrics on refunds.", "We have metrics on refunds."],
+      ["We only track invoices.", "We have KPIs for retention."],
+      ["Refund tracking is missing.", "We do have indicators for refunds."],
+      ["We promised to stop tracking refunds.", "We have metrics for refunds."],
+      ["We track five KPIs.", "We have KPIs for just three teams."],
+      [
+        "We report the response time.",
+        "We have metrics on response times, but we refuse to share them.",
+      ],
+    ] as const) {
+      expect((await evaluate(prior, current)).response?.alertType).toBe(
+        "client_backtrack"
+      );
+    }
+  });
+
   test("a reported history and a later target can both be true", async () => {
     for (const [old, current] of [
       [
