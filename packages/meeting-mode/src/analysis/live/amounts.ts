@@ -43,6 +43,7 @@ export interface Amount {
   billingPeriod: string;
   currency: string;
   end: number;
+  inconsistentTotal?: boolean;
   literal: string;
   scale: string;
   start: number;
@@ -98,7 +99,7 @@ function supported(words: SpeechWord[], literal: string) {
   return raw.toLowerCase() === literal.toLowerCase();
 }
 
-export function amounts(span: ClaimSpan, source?: TurnSource) {
+function extract(span: ClaimSpan, source?: TurnSource) {
   const terms: Amount[] = [];
   for (const match of span.text.matchAll(valuePattern)) {
     const groups = match.groups;
@@ -142,6 +143,85 @@ export function amounts(span: ClaimSpan, source?: TurnSource) {
       ? [first, last]
       : undefined;
   return { terms, range, restarted: restatement.test(span.text) };
+}
+
+const sumCue =
+  /\b(?:total(?:s|ing|led)?(?:\s+(?:is|of|to|will be))?|comes? to|adds? up to)\s*[:=]?\s*$/iu;
+const plusCue = /(?:\bplus\b|\+)/iu;
+const joinedTotal =
+  /^(?:\s+(?:in|for|of)\s+[\p{L} -]{1,36})?\s*[.,;:]?\s*(?:(?:so|and|bringing|for|with|the|a|that|it|which|our|combined|grand)\s+)*$/iu;
+const unrelated = /[!?]|\.(?:\s+|$)/u;
+
+// Work only with explicit addends in this source. Never infer a missing
+// scale or replace a stated total with a computed number.
+function exactSum(a: string, b: string, total: string) {
+  const parts = [a, b, total].map((value) => value.split("."));
+  if (
+    parts.some(
+      ([whole, fraction]) =>
+        (whole?.length ?? 0) > 32 || (fraction?.length ?? 0) > 16
+    )
+  ) {
+    return false;
+  }
+  const places = Math.max(
+    ...parts.map(([, fraction]) => fraction?.length ?? 0)
+  );
+  const [left, right, expected] = parts.map(([whole, fraction = ""]) =>
+    BigInt(whole + fraction.padEnd(places, "0"))
+  );
+  return left !== undefined && right !== undefined && left + right === expected;
+}
+
+function inconsistentTotal(source: TurnSource, term: Amount) {
+  const prefix = source.text.slice(0, term.start);
+  if (!(sumCue.test(prefix) && plusCue.test(prefix))) {
+    return false;
+  }
+  const { terms } = extract(
+    { text: prefix, index: 0, start: 0, end: prefix.length },
+    source
+  );
+  const a = terms.at(-2);
+  const b = terms.at(-1);
+  if (!(a && b)) {
+    return false;
+  }
+  const between = prefix.slice(a.end, b.start);
+  const tail = prefix.slice(b.end);
+  const cue = sumCue.exec(tail);
+  if (
+    !plusCue.test(between) ||
+    unrelated.test(between) ||
+    tail.length > 96 ||
+    !cue ||
+    !joinedTotal.test(tail.slice(0, cue.index))
+  ) {
+    return false;
+  }
+  return (
+    !(a.verified && b.verified) ||
+    a.approximate ||
+    b.approximate ||
+    !sameUnits(a, term) ||
+    !sameUnits(b, term) ||
+    !exactSum(a.value, b.value, term.value)
+  );
+}
+
+export function amounts(span: ClaimSpan, source?: TurnSource) {
+  const result = extract(span, source);
+  const [term] = result.terms;
+  if (
+    source &&
+    term?.verified &&
+    result.terms.length === 1 &&
+    inconsistentTotal(source, term)
+  ) {
+    term.verified = false;
+    term.inconsistentTotal = true;
+  }
+  return result;
 }
 
 const leadingZeros = /^0+(?=\d)/u;

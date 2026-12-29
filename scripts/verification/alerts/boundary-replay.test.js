@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { context } from "../../../packages/meeting-mode/src/analysis/live/live-decision.fixture";
+import { finalAmountEvidence } from "./amount-audit.js";
 import { replayBoundary } from "./boundary-replay.js";
 
 function recorded(transcript, start, raw) {
@@ -184,4 +185,49 @@ test("two projects with identical numbers remain separate even on the same speak
   });
   expect(result.views[0].queued).toHaveLength(2);
   expect(result.alerts[0].issue.id).not.toBe(result.alerts[1].issue.id);
+});
+
+test("silent pricing errors leave a redacted sample trace without creating a warning", async () => {
+  const { input } = replay();
+  const line = "Our fee is $9.97 plus $420 in ads. The total is $41,400.";
+  input.finals = [recorded(line, 2)];
+  input.invoke = () =>
+    Promise.resolve({
+      text: '{"risks":[]}',
+      promptTokens: 1,
+      completionTokens: 1,
+    });
+  const result = await replayBoundary({ ...input, stage: "finals" });
+  expect(result.alerts).toEqual([]);
+  const trace = result.evaluations[0].amountEvidence;
+  expect(trace.map((t) => t.status)).toEqual([
+    "literal",
+    "literal",
+    "inconsistent_total",
+  ]);
+  expect(trace[2]).toMatchObject({
+    claim: 2,
+    startSample: 40_800,
+    endSample: 41_600,
+  });
+  expect(JSON.stringify(trace)).not.toContain("$");
+  expect(JSON.stringify(trace)).not.toContain("fee");
+});
+
+test("final-level diagnostics distinguish missing speech, formatting changes and shorthand", () => {
+  const sample = recorded("The bid is $1.15.", 0, "115");
+  const [changed] = finalAmountEvidence(sample.result, sample.evidence);
+  expect(changed.status).toBe("unverified");
+  expect(finalAmountEvidence(sample.result)[0].status).toBe("missing_source");
+  const shorthand = recorded("The bid is 115.", 0);
+  expect(
+    finalAmountEvidence(shorthand.result, shorthand.evidence)[0].status
+  ).toBe("unspecified_unit");
+  const exact = recorded(
+    "The fee is $997 plus $420 in ads. The total is $1,417.",
+    0
+  );
+  expect(
+    finalAmountEvidence(exact.result, exact.evidence).map((t) => t.status)
+  ).toEqual(["literal", "literal", "literal"]);
 });

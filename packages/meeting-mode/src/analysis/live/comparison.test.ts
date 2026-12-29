@@ -586,3 +586,74 @@ test("literal agreement cannot substantiate an asserted price change", async () 
     ).result.responses
   ).toHaveLength(1);
 });
+
+test("an inconsistent total cannot support a price warning or erase an independent guarantee", async () => {
+  const current =
+    "The fee is $9.97 plus $420 in ads. The total is $41,400. We guarantee first place in search.";
+  const ctx = pricePair("The total was $1,000.", current);
+  const guarantee = {
+    ...conflict,
+    claim: 3,
+    kind: "risky_commitment",
+    ref: 0,
+    comparison: null,
+  };
+  const total = { ...bid, claim: 2 };
+  const { result } = await decide([total, guarantee], ctx);
+  expect(result.responses?.map((r) => r.alertType)).toEqual([
+    "risky_commitment",
+  ]);
+  expect(result.incomplete).toBe(true);
+  expect(ctx.utterance).toBe(current);
+  expect(result.response?.surfaceReason).not.toContain("$41,400");
+});
+test("consistent totals retain exact decimal evidence and remain comparable", async () => {
+  for (const [fee, ads, total] of [
+    ["$997", "$420", "$1,417"],
+    ["$0.10", "$0.20", "$0.30"],
+  ]) {
+    const ctx = pricePair(
+      "The total was $1,000.",
+      `The fee is ${fee} plus ${ads} in ads. The total is ${total}.`
+    );
+    const { result } = await decide([{ ...bid, claim: 2 }], ctx);
+    expect(result.responses).toHaveLength(1);
+  }
+});
+
+test("a guardrail cannot use an inconsistent total even if its literal is clear", async () => {
+  const ctx = pricePair(
+    "Review the budget.",
+    "The fee is $997 plus $420 in ads. That comes to $41,400."
+  );
+  ctx.relevantConstraints = [
+    {
+      id: "cap",
+      type: "policy",
+      source: "preloaded",
+      topicIds: [],
+      confidence: 1,
+      value: "The total must not exceed $1,500.",
+    },
+  ];
+  const policy = {
+    ...conflict,
+    kind: "policy_violation",
+    claim: 2,
+    ref: 2,
+    comparison: null,
+  };
+  const { result } = await decide([policy], ctx);
+  expect(result.responses).toHaveLength(0);
+  expect(result.incomplete).toBe(true);
+});
+
+test("an unrelated project's total does not have to equal a previous sum", async () => {
+  const ctx = pricePair(
+    "The Orion total was $1,000.",
+    "Atlas costs $997 plus $420 in ads. The Orion total is $1,600."
+  );
+  expect(
+    (await decide([{ ...bid, claim: 2 }], ctx)).result.responses
+  ).toHaveLength(1);
+});

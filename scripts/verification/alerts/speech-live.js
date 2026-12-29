@@ -158,6 +158,9 @@ async function setupNames(clientId) {
 }
 
 async function setup() {
+  const audit = profile?.evidence
+    ? await import("./amount-audit.js")
+    : undefined;
   await connectRedis();
   await startSubscriber();
   // The pinned reference predates client receipts and uses its Redis publisher.
@@ -172,9 +175,11 @@ async function setup() {
   startMeetingModeService(transcriptLease, transport, replayEmbedder);
   subscribeLocalEvents((channel, message, evidence) => {
     if (report.wordEvidence && channel.startsWith("meeting.stt.final.")) {
-      const { channel: track, start, duration } = JSON.parse(message);
+      const final = JSON.parse(message);
+      const { channel: track, start, duration } = final;
       const words = evidence?.parts.flatMap((part) => part.words) ?? [];
       report.wordEvidence.push({
+        amountEvidence: audit?.finalAmountEvidence(final, evidence),
         track,
         start,
         duration,

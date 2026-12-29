@@ -10,6 +10,7 @@ import { context } from "../../../packages/meeting-mode/src/analysis/live/live-d
 import { buildAlertFromTier4Response } from "../../../packages/meeting-mode/src/analysis/tiers/tier4/tier4-alert";
 import { assembleTier4Context } from "../../../packages/meeting-mode/src/analysis/tiers/tier4/tier4-context";
 import { UtteranceFinalizer } from "../../../packages/meeting-mode/src/transcript/utterances/finalizer";
+import { amountEvidence } from "./amount-audit.js";
 
 // Replay the STT boundary without sockets, provider credentials or wall-time
 // pacing. A corrected record can change words only. Speaker assignments,
@@ -136,6 +137,7 @@ async function evaluate(input, turns) {
     evaluations.push({
       id: turn.utteranceId,
       revision: turn.revision,
+      amountEvidence: amountEvidence(turn),
       incomplete: !!result.incomplete || !result.responses,
       history: earlier.map((t) => t.utteranceId),
     });
