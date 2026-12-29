@@ -7,6 +7,7 @@ const comparison = z
     priorClause: z.number().int().nonnegative(),
     attribute: z.enum([
       "price",
+      "entitlement",
       "scope",
       "deadline",
       "quantity",
@@ -15,7 +16,7 @@ const comparison = z
       "unknown",
     ]),
     scope: z.enum(["same", "different", "unknown"]),
-    period: z.enum(["overlap", "disjoint", "unknown"]),
+    period: z.enum(["overlap", "same_event", "disjoint", "unknown"]),
     conditions: z.enum(["same", "different", "unknown"]),
     priorStatus: z.enum([
       "settled",
@@ -64,7 +65,7 @@ export const comparisonSchema = {
   ],
 };
 
-export const comparisonInstructions = ` For self_contradiction, team_inconsistency and client_backtrack, supply comparison with priorClause indexing the cited history item's clauses. For every other kind use comparison:null. Compare the same obligation, affected party, product, attribute, effective period and conditions. Read adjacent qualifiers. Distinguish standard vs negotiated terms, conditional alternatives, questions, offers and mutually agreed amendments from a refusal to honor settled terms. An explicit denial of a binding term is repudiation. Only nominate a reversal if the two statements cannot coexist. Use unknown for missing context. For quantity use none when no amount is needed, supported only for unambiguous comparable amounts with consistent units and scale, uncertain for shorthand or suspicious formatting. Never add a missing unit or scale.`;
+export const comparisonInstructions = ` For self_contradiction, team_inconsistency and client_backtrack, supply comparison with priorClause indexing the cited history item's clauses. For every other kind use comparison:null. Compare the same obligation, affected party, product, attribute, effective period and conditions. Read adjacent qualifiers. Period compares the obligations, not speaking dates. Use same_event for one identifiable transaction, commitment or decision even without dates, overlap for overlapping effective windows, disjoint for separate windows, unknown if the connection is unclear. A common topic alone is insufficient. A definite promise under a condition is settled for that condition even if not yet triggered. Compare the consequences only under the same condition. Use entitlement for whether something is included, waived or owed without comparing amounts. Use price for monetary amounts. Distinguish standard vs negotiated terms, conditional alternatives, questions, offers and mutually agreed amendments from a refusal to honor settled terms. An explicit denial of a binding term is repudiation. Only nominate a reversal if the two statements cannot coexist. Use unknown for missing context. For quantity use none when no amount is needed, supported only for unambiguous comparable amounts with consistent units and scale, uncertain for shorthand or suspicious formatting. Never add a missing unit or scale.`;
 
 export function comparesClaims(kind: Tier4AlertKind) {
   return (
@@ -93,7 +94,7 @@ export function assessComparison(proof: Comparison, history: string) {
   if (
     proof.scope !== "same" ||
     proof.conditions !== "same" ||
-    proof.period !== "overlap" ||
+    (proof.period !== "overlap" && proof.period !== "same_event") ||
     proof.priorStatus !== "settled" ||
     !["assertion", "repudiation"].includes(proof.currentStatus) ||
     proof.relation !== "incompatible"

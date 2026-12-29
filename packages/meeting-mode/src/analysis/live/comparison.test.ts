@@ -211,3 +211,37 @@ test("the same citations cannot be reused for a cross-speaker conflict", async (
     (await decide([{ ...conflict, comparison: proof }], ctx)).result.responses
   ).toHaveLength(0);
 });
+
+test("a single undated obligation can reverse a conditional entitlement without a numeric amount", async () => {
+  const ctx = delivery();
+  assert(ctx.recentUtterances[0]);
+  ctx.recentUtterances[0].text =
+    "For order X, if you collect it yourself, packing is free.";
+  ctx.utterance =
+    "For order X, if you collect it yourself, packing is mandatory at extra cost.";
+  const comparison = {
+    ...proof,
+    priorClause: 0,
+    period: "same_event",
+    attribute: "entitlement",
+    currentStatus: "assertion",
+  };
+  expect(
+    (await decide([{ ...conflict, comparison }], ctx)).result.responses
+  ).toHaveLength(1);
+  for (const change of [
+    { period: "unknown" },
+    { attribute: "price" },
+    { conditions: "different" },
+    { priorStatus: "proposal" },
+  ]) {
+    expect(
+      (
+        await decide(
+          [{ ...conflict, comparison: { ...comparison, ...change } }],
+          ctx
+        )
+      ).result.responses
+    ).toHaveLength(0);
+  }
+});
