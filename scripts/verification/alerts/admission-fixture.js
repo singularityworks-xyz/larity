@@ -4,6 +4,13 @@ import { releaseId } from "../../../infra/platform";
 import { fixtureEnv, passingFixture } from "../readiness-fixture.js";
 import { reference } from "./english.js";
 
+import { workloadDigest } from "./workload.js";
+
+export function freezeSyntheticWorkload(report) {
+  const en = report.languages.en;
+  en.labelsSha256 = workloadDigest(en.rooms);
+  en.referenceLabelsSha256 = en.labelsSha256;
+}
 export const groupedFixtureEnv = {
   ...fixtureEnv,
   APPROVED_USD_PER_MEETING_HOUR: "",
@@ -76,6 +83,7 @@ function syntheticRoom(n, billing) {
   return {
     session,
     authorizedViewers,
+    sourceSha256: (n + 1).toString(16).padStart(64, "0"),
     startMs: 100,
     endMs: 3_600_100,
     samples: [
@@ -155,12 +163,11 @@ export function simulatedProofForTests(capacity = 5) {
       profile: "provider-backed",
       embeddingMode: "provider",
       clock: "last-word-to-desktop",
-      labelsSha256: "c".repeat(64),
-      referenceLabelsSha256: "c".repeat(64),
       rooms: Array.from({ length: 100 }, (_, i) =>
         syntheticRoom(i, report.billing)
       ),
     },
   };
+  freezeSyntheticWorkload(report);
   return report;
 }

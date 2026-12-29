@@ -6,6 +6,8 @@ import {
   scoreLive,
 } from "../scripts/verification/alerts/score.js";
 
+import { workloadDigest } from "../scripts/verification/alerts/workload.js";
+
 const hour = 3_600_000;
 const digest = /^[0-9a-f]{64}$/;
 const lineItems = [
@@ -437,4 +439,9 @@ export function validateLiveAlerts(report) {
     "Missing correction cases"
   );
   costs(report, samples, score.chargeUsd);
+  assert.equal(
+    workloadDigest(rooms),
+    evidence.labelsSha256,
+    "Reviewed workload changed"
+  );
 }

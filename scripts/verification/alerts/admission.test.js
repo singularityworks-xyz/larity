@@ -4,6 +4,7 @@ import { releaseId, render } from "../../../infra/platform";
 import { fixtureEnv, passingFixture } from "../readiness-fixture.js";
 import {
   groupedFixtureEnv as env,
+  freezeSyntheticWorkload,
   simulatedProofForTests,
 } from "./admission-fixture.js";
 import { scoreLive } from "./score.js";
@@ -227,6 +228,7 @@ function proofWithExtraSamples(copies = 4) {
     }
     room.samples.push(copy);
   }
+  freezeSyntheticWorkload(report);
   expect(admit(report)).toContain("capacity=5");
   return report;
 }
@@ -343,6 +345,7 @@ test("an additional authorized teammate receives all shared warnings and correct
   const report = simulatedProofForTests();
   dropViewer(report.languages.en.rooms[1]);
   addViewer(report.languages.en.rooms[0], "observer");
+  freezeSyntheticWorkload(report);
   expect(admit(report)).toContain("capacity=5");
 });
 
@@ -727,6 +730,7 @@ function privateRevision() {
     expectedWithdrawals: [{ ...target, speechEndMs: 609_000 }],
     withdrawals: [{ ...target, withdrawnMs: 610_500 }],
   });
+  freezeSyntheticWorkload(report);
   return report;
 }
 
@@ -757,6 +761,7 @@ test("a withdrawn warning needs every labeled replacement display", () => {
     critical: false,
   }));
   row.expected.push(...replacements);
+  freezeSyntheticWorkload(report);
   expect(() => admit(report)).toThrow("Missing replacement display");
   for (const risk of replacements) {
     row.renders.push({
@@ -886,6 +891,7 @@ test("allow source rounding and concurrent speech on another turn without moving
   });
   row.evaluations++;
   row.accounted++;
+  freezeSyntheticWorkload(report);
   expect(admit(report)).toContain("capacity=5");
   expect(scoreLive(samples).issues.p95).toBe(1400);
   row.renders[0].renderedMs = 5000;
@@ -977,4 +983,52 @@ test("one team warning must share one adjudication across recipients", () => {
   event.evidenceId = "different";
   row.renders.find((e) => e.recipient === "teammate").evidenceId = "different";
   expect(() => admit(report)).toThrow("Inconsistent adjudication");
+});
+
+test("matching digest strings cannot certify a different reviewed workload", () => {
+  const report = simulatedProofForTests();
+  const en = report.languages.en;
+  en.labelsSha256 = "a".repeat(64);
+  en.referenceLabelsSha256 = en.labelsSha256;
+  expect(() => admit(report)).toThrow("Reviewed workload changed");
+});
+
+test("coordinated changes to expected and observed evidence still invalidate review", () => {
+  for (const change of [
+    (room) => {
+      room.sourceSha256 = "e".repeat(64);
+    },
+    (room) => {
+      room.samples[0].turns[0].startMs += 1;
+    },
+    (room) => {
+      for (const e of room.samples[0].expectedWithdrawals) {
+        e.speechEndMs += 1;
+      }
+    },
+    (room) => {
+      for (const e of room.samples[0].expected) {
+        e.usefulUntilMs += 1;
+      }
+    },
+    (room) => {
+      const row = room.samples[0];
+      for (const e of [...row.expected, ...row.renders]) {
+        e.evidenceId = "edited";
+      }
+    },
+  ]) {
+    const report = simulatedProofForTests();
+    change(report.languages.en.rooms[0]);
+    expect(() => admit(report)).toThrow("Reviewed workload changed");
+  }
+});
+
+test("a reviewed recording digest is mandatory and measured latency can vary", () => {
+  const report = simulatedProofForTests();
+  const room = report.languages.en.rooms[0];
+  room.samples[0].renders[0].renderedMs += 5;
+  expect(admit(report)).toContain("capacity=5");
+  room.sourceSha256 = undefined;
+  expect(() => admit(report)).toThrow("Missing workload source digest");
 });
