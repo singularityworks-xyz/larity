@@ -1,0 +1,131 @@
+import { z } from "zod";
+import type { TurnSource } from "../../transcript/utterances/source";
+import { amounts } from "./amounts";
+import type { ClaimSpan } from "./claims";
+
+const owner = z.enum(["speaker", "team", "other", "unknown"]);
+const force = z.enum(["explicit", "certain", "conditional", "unknown"]);
+export const assuranceField = z
+  .object({
+    owner,
+    force,
+    outcome: z.string().trim().min(1).max(120),
+  })
+  .strict()
+  .nullable();
+export const assuranceSchema = {
+  anyOf: [
+    { type: "null" },
+    {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        owner: { type: "string", enum: owner.options },
+        force: { type: "string", enum: force.options },
+        outcome: { type: "string" },
+      },
+      required: ["owner", "force", "outcome"],
+    },
+  ],
+};
+
+export const assuranceInstructions =
+  " For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. Preserve an independent promise in another clause.";
+
+const word = /[\p{L}\p{N}_]/u;
+const emptyOutcome =
+  /^(?:i|we|you|they|it|this|that|will|promise[ds]?|guarantee[ds]?|commit(?:ted)?|assure[ds]?)$/iu;
+function containsOutcome(text: string, outcome: string) {
+  const at = text.indexOf(outcome);
+  return (
+    at >= 0 &&
+    word.test(outcome) &&
+    !emptyOutcome.test(outcome) &&
+    !word.test(text[at - 1] ?? "") &&
+    !word.test(text[at + outcome.length] ?? "")
+  );
+}
+
+const question =
+  /\?|^(?:can|could|would|do|did|should|are|will) (?:we|i|you|they)\b/iu;
+const denial =
+  /\b(?:cannot|can['’]t|won['’]t|not|never|don['’]t|didn['’]t|no longer|unable to|refuse to)\s+(?:(?:make|give|offer|provide|a|any|to|going|be|making|able|ever|really|actually)\s+){0,4}(?:promis\w*|guarantee\w*|commit\w*|assur\w*)\b|\bno (?:guarantees?|promises?)\b/iu;
+const speculative =
+  /\b(?:could|may(?!\s*\d|[.!?,;]|$)|might|perhaps|possibly|probably|hopefully|expect|hope|predict|aim|estimate|forecast|would like to|think|try to|whether|considering|plan to|at best)\b/iu;
+const reported =
+  /["“”]|\b(?:they|he|she|customer|client|vendor|competitor)\s+(?:said|says|promis\w*|guarantee\w*|claim\w*|told)\b/iu;
+const indirect =
+  /\b(?:said|says|asked|told (?:me|us)|wrote|claims?|quoted)[:,]?\s*$/iu;
+const commitment =
+  /\b(?:i|we|our team|our company)\s+(?:(?:can|do|will|hereby|personally|absolutely|definitely)\s+){0,2}(?:guarantees?|promises?|commits?|pledges?|assures?|undertake|stand behind)\b/iu;
+const certainty =
+  /\b(?:i|we|you|our|your)\b[^.!?;]*?(?:\b(?:will|shall|definitely|certainly|guaranteed|assured|without fail|no doubt|count on|take responsibility|going to|certain to)\b|['’]ll\b)|\bon us\b/iu;
+const withdrawn =
+  /^\s*[,;]?\s*(?:but|and)\s+(?:(?:that(?: is|['’]s)|this is|it(?: is|['’]s)) (?:not|only|just)\b|(?:we|i) (?:can(?:not|['’]t)|do not) (?:actually )?(?:guarantee|promise) (?:that|it)\b)/iu;
+const hypothetical =
+  /^(?:if|suppose|imagine|what if) (?:we|i) (?:were to )?(?:promise|guarantee|commit)\b/iu;
+
+function asserted(text: string, basis: z.infer<typeof force>) {
+  if (speculative.test(text) || hypothetical.test(text)) {
+    return false;
+  }
+  if (commitment.test(text)) {
+    return true;
+  }
+  return basis !== "explicit" && certainty.test(text);
+}
+
+const numeric = /[0-9$£€₹%]/u;
+function groundedOutcome(text: string, span: ClaimSpan, source?: TurnSource) {
+  if (!containsOutcome(span.text, text)) {
+    return false;
+  }
+  if (!numeric.test(text)) {
+    return true;
+  }
+  const { terms, range, restarted } = amounts(span, source);
+  const [term] = terms;
+  if (
+    !term?.verified ||
+    term.approximate ||
+    terms.length !== 1 ||
+    range ||
+    restarted
+  ) {
+    return false;
+  }
+  const start = span.start + span.text.indexOf(text);
+  return (
+    start <= term.start &&
+    start + text.length >= term.start + term.literal.length
+  );
+}
+
+// Resolve the provider's evidence against this clause only. Never retain the
+// returned quote in a receipt, diagnostic event, or card.
+export function supportedAssurance(
+  proof: z.infer<typeof assuranceField> | undefined,
+  span: ClaimSpan,
+  utterance: string,
+  source?: TurnSource
+) {
+  if (
+    !proof ||
+    proof.force === "unknown" ||
+    !(proof.owner === "team" || proof.owner === "speaker")
+  ) {
+    return false;
+  }
+  const text = span.text;
+  if (
+    !groundedOutcome(proof.outcome, span, source) ||
+    question.test(text) ||
+    denial.test(text) ||
+    reported.test(text) ||
+    indirect.test(utterance.slice(0, span.start)) ||
+    withdrawn.test(utterance.slice(span.end))
+  ) {
+    return false;
+  }
+  return asserted(text, proof.force);
+}

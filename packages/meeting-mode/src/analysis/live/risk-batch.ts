@@ -6,6 +6,7 @@ import {
 } from "../tiers/tier4/tier4-alert";
 import type { ReviewedRisk, Tier4Response } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
+import { assuranceField, assuranceSchema } from "./assurance";
 import type { ClaimReference } from "./claim-index";
 import { comparisonField, comparisonSchema } from "./comparison";
 import type { LiveAnalysis } from "./live-analyzer";
@@ -24,9 +25,13 @@ const riskSchema = z
     claim: z.number().int().nonnegative(),
   })
   .strict();
-const pairedSchema = riskSchema.extend({ comparison: comparisonField });
+const pairedSchema = riskSchema.extend({
+  comparison: comparisonField,
+  assurance: assuranceField,
+});
 export type RiskDecision = z.infer<typeof riskSchema> & {
   comparison?: z.infer<typeof comparisonField>;
+  assurance?: z.infer<typeof assuranceField>;
 };
 
 export const batchInstructions = `Decide directly. Use compact JSON. No explanation or restatement.
@@ -49,7 +54,9 @@ function schemaForRisks(clarity: boolean, paired: boolean) {
           type: "object",
           additionalProperties: false,
           properties: {
-            ...(paired ? { comparison: comparisonSchema } : {}),
+            ...(paired
+              ? { comparison: comparisonSchema, assurance: assuranceSchema }
+              : {}),
             kind: {
               type: "string",
               enum: clarity
@@ -67,7 +74,7 @@ function schemaForRisks(clarity: boolean, paired: boolean) {
             "ref",
             "severity",
             "confidence",
-            ...(paired ? ["comparison"] : []),
+            ...(paired ? ["comparison", "assurance"] : []),
           ],
         },
       },

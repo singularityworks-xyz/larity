@@ -31,6 +31,7 @@ import {
   comparableAmounts,
   supportedTerm,
 } from "./amounts";
+import { supportedAssurance } from "./assurance";
 import {
   type ClaimSpan,
   claimSpans,
@@ -690,6 +691,9 @@ function buildRisk(
     return null;
   }
   if (risk.comparison !== undefined) {
+    if (risk.assurance && risk.kind !== "risky_commitment") {
+      return null;
+    }
     if (comparesClaims(risk.kind)) {
       return buildComparison(context, risk, cited, span);
     }
@@ -699,6 +703,18 @@ function buildRisk(
   }
   const result = evaluateRisk(context, risk, cited, span, followUp);
   if (risk.comparison === null && result && result !== "compatible") {
+    if (
+      result.alertType === "risky_commitment" &&
+      !supportedAssurance(
+        risk.assurance,
+        span,
+        context.utterance,
+        currentSource(context)
+      )
+    ) {
+      incrementCounter("pipeline.live_unsupported_assurance_total");
+      return null;
+    }
     return {
       ...result,
       surfaceReason: pairedReason(result, context.utterance, span),

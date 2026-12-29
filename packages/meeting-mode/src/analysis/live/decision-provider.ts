@@ -9,6 +9,7 @@ import {
 } from "../../env";
 import { incrementCounter } from "../metrics";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
+import { assuranceInstructions } from "./assurance";
 import { comparisonInstructions } from "./comparison";
 import {
   batchInstructions,
@@ -47,12 +48,15 @@ export function decisionInstructions(
   paired = false
 ) {
   if (grouped && handoff && clarity && !revision) {
-    return handoffInstructions + (paired ? comparisonInstructions : "");
+    return (
+      handoffInstructions +
+      (paired ? comparisonInstructions + assuranceInstructions : "")
+    );
   }
   if (grouped) {
     return (
       batchInstructions +
-      (paired ? comparisonInstructions : "") +
+      (paired ? comparisonInstructions + assuranceInstructions : "") +
       (revision ? correctionInstructions : "") +
       (clarity ? clarityInstructions : "")
     );

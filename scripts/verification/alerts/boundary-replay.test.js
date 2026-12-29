@@ -29,6 +29,7 @@ function recorded(transcript, start, raw) {
   };
 }
 const risk = {
+  assurance: null,
   kind: "self_contradiction",
   severity: "high",
   confidence: 0.99,
@@ -230,4 +231,50 @@ test("final-level diagnostics distinguish missing speech, formatting changes and
   expect(
     finalAmountEvidence(exact.result, exact.evidence).map((t) => t.status)
   ).toEqual(["literal", "literal", "literal"]);
+});
+
+test("a declined assurance and an independent promised result stay separate through recipient queues", async () => {
+  const { input } = replay();
+  const promise = {
+    kind: "risky_commitment",
+    severity: "high",
+    confidence: 0.99,
+    claim: 0,
+    ref: 0,
+    comparison: null,
+  };
+  const candidate = (claim, outcome) => ({
+    ...promise,
+    claim,
+    assurance: { owner: "speaker", force: "explicit", outcome },
+  });
+  const result = await replayBoundary({
+    ...input,
+    stage: "finals",
+    finals: [
+      recorded(
+        "I cannot guarantee sales. I personally guarantee free implementation support for the full year.",
+        0
+      ),
+    ],
+    invoke: () =>
+      Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            candidate(0, "sales"),
+            candidate(1, "free implementation support"),
+          ],
+        }),
+        promptTokens: 1,
+        completionTokens: 1,
+      }),
+  });
+  expect(result.evaluations[0].incomplete).toBe(true);
+  expect(result.alerts).toHaveLength(1);
+  const [warning] = result.alerts;
+  expect(warning.claimIndex).toBe(1);
+  expect(warning.surfaceReason).toContain("free implementation support");
+  expect(warning.surfaceReason).not.toContain("sales");
+  expect(warning).not.toHaveProperty("assurance");
+  expect(result.views.map((view) => view.selected)).toEqual([[warning.id], []]);
 });

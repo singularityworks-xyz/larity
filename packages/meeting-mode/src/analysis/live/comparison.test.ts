@@ -1,20 +1,18 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
+import { speechSource } from "../../transcript/utterances/source";
 import {
-  speechSource,
-  type TurnSource,
-} from "../../transcript/utterances/source";
+  conflict,
+  decide,
+  delivery,
+  legacyConflict,
+  literalSource,
+  placement,
+} from "./comparison.fixture";
 import { LiveDecisionAnalyzer } from "./live-decision";
 import { context } from "./live-decision.fixture";
 import { batchSchemaFor } from "./risk-batch";
 
-const conflict = {
-  kind: "self_contradiction",
-  claim: 0,
-  ref: 1,
-  confidence: 0.99,
-  severity: "high",
-};
 const proof = {
   priorClause: 1,
   attribute: "deadline",
@@ -27,54 +25,12 @@ const proof = {
   quantity: "none",
 };
 
-function delivery() {
-  const ctx = context();
-  assert(ctx.recentUtterances[0]);
-  ctx.recentUtterances[0].text =
-    "The sample is ready. We commit to delivering the order by Friday.";
-  ctx.utterance =
-    "We cannot deliver the order before Monday. We guarantee first place in search.";
-  return ctx;
-}
-async function decide(
-  risks: unknown[],
-  ctx = delivery(),
-  provider: "meta" | "gemini" = "meta",
-  paired = true
-) {
-  let prompt = "";
-  const analyzer = new LiveDecisionAnalyzer({
-    provider,
-    grouped: true,
-    paired,
-    invoke: (input) => {
-      prompt = input;
-      return Promise.resolve({
-        text: JSON.stringify({
-          risks,
-          corrects: ctx.correctionCandidates?.length
-            ? [{ target: 0, confidence: 0.98 }]
-            : undefined,
-        }),
-        promptTokens: 2,
-        completionTokens: 1,
-      });
-    },
-  });
-  const result = await analyzer.analyze(
-    ctx,
-    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
-    new AbortController().signal
-  );
-  return { result, prompt };
-}
-
 test("paired decisions require proof even at high confidence and preserve legacy behavior outside the trial", async () => {
-  const { result } = await decide([conflict]);
+  const { result } = await decide([legacyConflict]);
   expect(result.responses).toHaveLength(0);
   expect(result.incomplete).toBe(true);
   expect(
-    (await decide([conflict], delivery(), "meta", false)).result.responses
+    (await decide([legacyConflict], delivery(), "meta", false)).result.responses
   ).toHaveLength(1);
 });
 
@@ -106,6 +62,7 @@ test("an invalid or uncertain comparison cannot suppress a valid sibling or auth
   const sibling = {
     ...conflict,
     kind: "risky_commitment",
+    assurance: placement,
     claim: 1,
     ref: 0,
     comparison: null,
@@ -269,6 +226,7 @@ test("a model cannot vouch for a formatted bid or missing scale without source w
   const sibling = {
     ...conflict,
     kind: "risky_commitment",
+    assurance: placement,
     ref: 0,
     claim: 1,
     comparison: null,
@@ -280,34 +238,6 @@ test("a model cannot vouch for a formatted bid or missing scale without source w
   expect(result.incomplete).toBe(true);
 });
 
-function literalSource(utteranceId: string, text: string): TurnSource {
-  const words = text.split(" ").map((formatted, i) => ({
-    formatted,
-    raw: formatted,
-    confidence: 1,
-    speaker: 0,
-    startSample: i * 800,
-    endSample: (i + 1) * 800,
-  }));
-  return {
-    sessionId: "s",
-    utteranceId,
-    text,
-    revision: 1,
-    complete: true,
-    fragments: [
-      {
-        channel: 0,
-        diarizationIndex: 0,
-        start: 0,
-        duration: 1,
-        offset: 0,
-        text,
-        evidence: { complete: true, parts: [{ text, words }] },
-      },
-    ],
-  };
-}
 test("a literal amount reversal requires both active sources and never sends provider records in a prompt", async () => {
   const ctx = context();
   const [prior] = ctx.recentUtterances;
@@ -341,12 +271,27 @@ test("paired warnings never cut away a trailing exception or quote unverified am
   const guarantee = {
     ...conflict,
     kind: "risky_commitment",
+    assurance: placement,
     ref: 0,
     comparison: null,
   };
   ctx.utterance =
     "We guarantee the full campaign will deliver the required subscriber growth before the new season starts unless the client pauses advertising.";
-  const long = (await decide([guarantee], ctx)).result.response;
+  const long = (
+    await decide(
+      [
+        {
+          ...guarantee,
+          assurance: {
+            ...placement,
+            outcome: "subscriber growth",
+            force: "conditional",
+          },
+        },
+      ],
+      ctx
+    )
+  ).result.response;
   expect(long?.surfaceReason).toContain("unless the client pauses advertising");
   ctx.utterance = "We guarantee first place for $41,400.";
   const ambiguous = (await decide([guarantee], ctx)).result.response;
@@ -354,7 +299,21 @@ test("paired warnings never cut away a trailing exception or quote unverified am
   expect(ambiguous?.surfaceReason).not.toContain("$41,400");
   ctx.utterance = "We guarantee the result, but only if approved.";
   expect(
-    (await decide([guarantee], ctx)).result.response?.surfaceReason
+    (
+      await decide(
+        [
+          {
+            ...guarantee,
+            assurance: {
+              ...placement,
+              outcome: "the result",
+              force: "conditional",
+            },
+          },
+        ],
+        ctx
+      )
+    ).result.response?.surfaceReason
   ).toContain("but only if approved");
 });
 
@@ -363,6 +322,7 @@ test("oversized, adjacent and private evidence does not enter paired excerpts", 
   const guarantee = {
     ...conflict,
     kind: "risky_commitment",
+    assurance: placement,
     ref: 0,
     comparison: null,
   };
@@ -371,13 +331,26 @@ test("oversized, adjacent and private evidence does not enter paired excerpts", 
     `We guarantee ${"immediate ".repeat(30)}success.`,
   ]) {
     ctx.utterance = text;
-    const response = (await decide([guarantee], ctx)).result.response;
+    const response = (
+      await decide(
+        [
+          {
+            ...guarantee,
+            assurance: {
+              ...placement,
+              outcome: text.includes("success") ? "success" : "first place",
+            },
+          },
+        ],
+        ctx
+      )
+    ).result.response;
     expect(response?.surfaceReason).toContain("original statement");
     expect(response?.surfaceReason?.length).toBeLessThanOrEqual(240);
   }
   ctx.utterance = "The secret is blue.";
   const disclosure = await decide(
-    [{ ...guarantee, kind: "information_risk" }],
+    [{ ...guarantee, kind: "information_risk", assurance: null }],
     ctx
   );
   expect(disclosure.result.response?.surfaceReason).toContain(
@@ -492,6 +465,7 @@ test("foreign or later speech never enters the prompt or displaces a valid sibli
         {
           ...conflict,
           kind: "risky_commitment",
+          assurance: placement,
           ref: 0,
           claim: 1,
           comparison: null,
@@ -595,6 +569,7 @@ test("an inconsistent total cannot support a price warning or erase an independe
     ...conflict,
     claim: 3,
     kind: "risky_commitment",
+    assurance: placement,
     ref: 0,
     comparison: null,
   };
@@ -743,4 +718,23 @@ test("a numeric check cannot override a separate obligation in a compound policy
     comparison: null,
   };
   expect((await decide([policy], ctx)).result.responses).toHaveLength(1);
+});
+
+test("a missing paired schema field cannot authorize an unrelated correction", async () => {
+  const ctx = delivery();
+  ctx.correctionCandidates = [
+    { utteranceId: "s:0", claimIndex: 0, text: "We cover fees." },
+  ];
+  const { result } = await decide(
+    [
+      {
+        ...conflict,
+        comparison: { ...proof, relation: "compatible" },
+        assurance: undefined,
+      },
+    ],
+    ctx
+  );
+  expect(result.corrections).toBeUndefined();
+  expect(result.incomplete).toBe(true);
 });

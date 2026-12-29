@@ -1,0 +1,219 @@
+import { expect, test } from "bun:test";
+import { speechSource } from "../../transcript/utterances/source";
+import {
+  conflict,
+  decide,
+  delivery,
+  literalSource,
+  placement,
+} from "./comparison.fixture";
+import { batchSchemaFor } from "./risk-batch";
+
+const promiseRisk = {
+  ...conflict,
+  kind: "risky_commitment",
+  claim: 0,
+  ref: 0,
+  comparison: null,
+};
+for (const line of [
+  "We cannot guarantee first place in search.",
+  "Can we guarantee first place in search?",
+  "The client said, “We guarantee first place in search.”",
+  "I think every lead could close.",
+  "Our speeds are better than theirs.",
+  "We guarantee.",
+]) {
+  test(`an unsupported nomination cannot establish an assurance: ${line}`, async () => {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([promiseRisk], ctx);
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  });
+}
+
+const assured = (outcome: string, force = "explicit") => ({
+  ...promiseRisk,
+  assurance: { owner: "team", outcome, force },
+});
+test("both paired providers keep accountable implied, explicit, negative and conditional outcomes", async () => {
+  for (const provider of ["meta", "gemini"] as const) {
+    for (const [text, outcome, force] of [
+      ["You will rank first in search.", "rank first", "certain"],
+      ["We guarantee no outages.", "no outages", "explicit"],
+      ["We guarantee first place in search.", "first place", "explicit"],
+      [
+        "If you sign today, we guarantee delivery by Friday.",
+        "delivery by Friday",
+        "conditional",
+      ],
+      ["Our team will cover every overrun.", "cover every overrun", "certain"],
+    ] as const) {
+      const ctx = delivery();
+      ctx.utterance = text;
+      const { result } = await decide(
+        [{ ...assured(outcome, force), claim: text.startsWith("If") ? 1 : 0 }],
+        ctx,
+        provider
+      );
+      expect(result.response?.alertType).toBe("risky_commitment");
+      expect(result.response?.routing).toBe("personal");
+      expect(result.response).not.toHaveProperty("assurance");
+    }
+  }
+});
+test("a claimed outcome cannot override contrary words, misattribution or a different clause", async () => {
+  for (const [line, outcome] of [
+    ["We cannot guarantee first place.", "first place"],
+    ["Can we guarantee first place?", "first place"],
+    ["The client said, “We guarantee first place.”", "first place"],
+    ["The client promises first place.", "first place"],
+    ["We might deliver first place.", "first place"],
+    ["We guarantee first place, but that is not a promise.", "first place"],
+    ["Our speeds are better than theirs.", "better than theirs"],
+    ["We guarantee delivery. First place is possible.", "First place"],
+    ["We guarantee delivery.", "deliver"],
+    ["We guarantee delivery.", "guarantee"],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([assured(outcome)], ctx);
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
+
+test("date names and adjacent disclaimers do not erase independent promises", async () => {
+  for (const [line, outcome, claim, force] of [
+    ["We guarantee delivery in May.", "delivery in May", 0, "explicit"],
+    [
+      "We cannot guarantee leads, but we guarantee delivery.",
+      "delivery",
+      1,
+      "explicit",
+    ],
+    [
+      "You are certain to appear first in search.",
+      "appear first",
+      0,
+      "certain",
+    ],
+    ["Your campaign is going to rank first.", "rank first", 0, "certain"],
+    [
+      "We guarantee that the vendor will deliver.",
+      "vendor will deliver",
+      0,
+      "explicit",
+    ],
+    [
+      "We guarantee you will never lose access.",
+      "never lose access",
+      0,
+      "explicit",
+    ],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide(
+      [{ ...assured(outcome, force), claim }],
+      ctx
+    );
+    expect(result.responses?.map((r) => r.claimIndex)).toEqual([claim]);
+  }
+});
+
+test("past promises, forecasts, incomplete outcomes and assurances inside quotations cannot be adopted", async () => {
+  for (const [line, outcome, claim] of [
+    ["Last year we promised delivery.", "delivery", 0],
+    ["We guarantee it.", "it", 0],
+    ["The customer said we guarantee delivery.", "delivery", 0],
+    ["The customer said, we guarantee delivery.", "delivery", 1],
+    ["We think you will rank first.", "rank first", 0],
+    ["We will try to deliver by Friday.", "deliver by Friday", 0],
+    [
+      "We guarantee first place, but we cannot actually promise that.",
+      "first place",
+      0,
+    ],
+    ["If we guarantee delivery, would you sign?", "delivery", 0],
+    ["The previous agency will deliver by Friday.", "deliver by Friday", 0],
+    ["We will discuss whether we can guarantee delivery.", "delivery", 0],
+    ["We do not think you will rank first.", "rank first", 0],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([{ ...assured(outcome), claim }], ctx);
+    expect(result.responses?.map((r) => r.claimIndex)).toEqual([]);
+    expect(result.incomplete).toBe(true);
+  }
+});
+
+test("an amount that is itself the promise needs traceable speech", async () => {
+  const ctx = delivery();
+  ctx.utterance = "We guarantee $41,400.";
+  const promise = assured("$41,400");
+  const missing = await decide([promise], ctx);
+  expect(missing.result.responses).toHaveLength(0);
+  expect(missing.result.incomplete).toBe(true);
+  ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+  expect((await decide([promise], ctx)).result.responses).toHaveLength(1);
+});
+
+test("a quoted outcome and clipped or unassigned evidence cannot be used to retract a warning", async () => {
+  for (const change of [
+    { owner: "other" },
+    { owner: "unknown" },
+    { force: "unknown" },
+    { outcome: "first plac" },
+    { outcome: "ranked first" },
+    { outcome: "" },
+  ]) {
+    const ctx = delivery();
+    ctx.utterance = "We guarantee first place in search.";
+    ctx.correctionCandidates = [
+      { utteranceId: "s:0", claimIndex: 0, text: "We offer free support." },
+    ];
+    const { result } = await decide(
+      [{ ...promiseRisk, assurance: { ...placement, ...change } }],
+      ctx
+    );
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+    expect(result.corrections).toBeUndefined();
+  }
+});
+
+test("a weak assurance next to a separate real guarantee cannot authorize a withdrawal", async () => {
+  const ctx = delivery();
+  ctx.utterance =
+    "We think you will close every lead. We guarantee free implementation support.";
+  ctx.correctionCandidates = [
+    { utteranceId: "s:0", claimIndex: 0, text: "No support is included." },
+  ];
+  const { result } = await decide(
+    [
+      assured("close every lead", "certain"),
+      { ...assured("free implementation support"), claim: 1 },
+    ],
+    ctx
+  );
+  expect(result.responses?.map((r) => r.claimIndex)).toEqual([1]);
+  expect(result.incomplete).toBe(true);
+  expect(result.corrections).toBeUndefined();
+});
+
+test("assurance evidence is required by the paired schema alone", () => {
+  for (const revision of [true, false]) {
+    for (const clarity of [true, false]) {
+      const current = batchSchemaFor(revision, clarity, true).properties.risks
+        .items;
+      expect(current.required).toContain("assurance");
+      expect(current.properties.assurance).toBeDefined();
+      expect(
+        batchSchemaFor(revision, clarity, false).properties.risks.items
+          .properties
+      ).not.toHaveProperty("assurance");
+    }
+  }
+});
