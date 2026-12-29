@@ -145,6 +145,7 @@ try {
     0
   );
   if (dualUrgent) {
+    await checkIssueVersions(browser);
     await checkUrgentPair(browser);
   }
   await checkSpokenNames(browser);
@@ -272,4 +273,41 @@ async function checkUrgentPair(renderer) {
   assert.deepEqual(expired.ids, []);
   assert.deepEqual(expired.history, ["expire"]);
   send("mute", { value: true });
+}
+
+async function checkIssueVersions(renderer) {
+  const viewer = "ada";
+  renderer.send({ type: "mute", viewer, value: false });
+  renderer.send({ type: "clear", viewer });
+  const issue = { id: "issue_123456781234567812345678", at: 10, claim: 0 };
+  const first = {
+    ...date,
+    id: "cap1",
+    issue,
+    surfaceReason: "The Atlas cap is now $200 per day.",
+  };
+  const next = {
+    ...first,
+    id: "cap2",
+    issue: { ...issue, at: 20 },
+    surfaceReason: "The Atlas cap is now $100 per day.",
+  };
+  renderer.event(viewer, first);
+  const [initial] = await renderer.snapshot();
+  assert.deepEqual(initial.visibleReasons, ["cap1"]);
+  for (const event of [next, first, next]) {
+    renderer.event(viewer, event);
+  }
+  renderer.event(viewer, { type: "alert_retracted", id: "cap1" });
+  const [current, team] = await renderer.snapshot();
+  assert.deepEqual(current.visibleReasons, ["cap2"]);
+  assert.deepEqual(current.history, ["cap2"]);
+  assert.equal(current.pending, 0);
+  assert(current.text.includes("$100") && !current.text.includes("$200"));
+  assert(!team.text.includes("Atlas"));
+  renderer.event(viewer, { type: "alert_retracted", id: "cap2" });
+  renderer.event(viewer, { ...first, id: "old-retry" });
+  const [closed] = await renderer.snapshot();
+  assert.deepEqual(closed.ids, []);
+  assert.deepEqual(closed.history, []);
 }
