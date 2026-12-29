@@ -1,6 +1,7 @@
 import {
   type AlertGuardrail,
   alertPriority,
+  parseAlertIssue,
   personalCategory,
 } from "@larity/contracts/alerts";
 import type {
@@ -196,6 +197,7 @@ export function mapBackendAlertToMeetingAlert(
     id,
     category: rawCategory as AlertCategory,
     grouped: data.grouped === true,
+    issue: data.grouped === true ? parseAlertIssue(data.issue) : undefined,
     guardrail: guardrailFrom(data.guardrail),
     recovered: data.recovered === true,
     severity: parseSeverity(rawSeverity),

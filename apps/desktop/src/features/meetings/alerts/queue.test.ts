@@ -125,3 +125,38 @@ test("dual urgent mode shows both independent warnings before expansion and prom
     ).toEqual(["other"]);
   }
 });
+
+test("issue updates cannot erase a different rule, a disclosure or a newer withdrawn version", () => {
+  const issue = { id: "issue_123456781234567812345678", at: 100, claim: 0 };
+  const first = mapped({ ...rawDiscount, issue });
+  const other = mapped({
+    ...rawDiscount,
+    id: "other",
+    guardrail: { ...rawDiscount.guardrail, id: "second" },
+    issue,
+  });
+  const newer = mapped({
+    ...rawDiscount,
+    id: "latest",
+    issue: { ...issue, at: 200 },
+  });
+  let state = alertReducer(emptyQueue(), add(first));
+  state = alertReducer(state, add(other));
+  state = alertReducer(state, add(newer));
+  expect(state.history.map((a) => a.id)).toEqual(["latest", "other"]);
+  state = alertReducer(state, { type: "retract", id: first.id });
+  expect(state.active.map((a) => a.id)).toEqual(["latest", "other"]);
+  state = alertReducer(state, { type: "retract", id: newer.id });
+  state = alertReducer(state, add({ ...first, id: "delayed" }));
+  expect(state.history.map((a) => a.id)).toEqual(["other"]);
+  for (const id of ["one", "two"]) {
+    state = alertReducer(
+      state,
+      add({ ...first, category: "information_risk", id })
+    );
+  }
+  expect(state.history.map((a) => a.id)).toEqual(["two", "one", "other"]);
+  expect(
+    mapped({ ...rawDate, issue: { ...issue, at: -1 } }).issue
+  ).toBeUndefined();
+});

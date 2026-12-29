@@ -51,3 +51,30 @@ export function alertAcknowledgement(
     return { type: "alert_ack", id, deliveryId };
   }
 }
+
+// Delivery IDs acknowledge individual revisions. This opaque key groups
+// revisions of one verified obligation within the recipient's meeting.
+export interface AlertIssue {
+  at: number;
+  claim: number;
+  id: string;
+}
+const issueKey = /^issue_[a-zA-Z0-9_-]{24}$/u;
+export function parseAlertIssue(value: unknown): AlertIssue | undefined {
+  if (!value || typeof value !== "object") {
+    return;
+  }
+  const { id, at, claim } = value as Record<string, unknown>;
+  if (
+    typeof id === "string" &&
+    issueKey.test(id) &&
+    typeof at === "number" &&
+    Number.isSafeInteger(at) &&
+    at >= 0 &&
+    typeof claim === "number" &&
+    Number.isSafeInteger(claim) &&
+    claim >= 0
+  ) {
+    return { id, at, claim };
+  }
+}

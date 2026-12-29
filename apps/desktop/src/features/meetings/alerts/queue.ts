@@ -1,3 +1,4 @@
+import type { AlertIssue } from "@larity/contracts/alerts";
 import { ALERT_PRIORITY, MAX_VISIBLE_ALERTS, type MeetingAlert } from "./types";
 
 interface Queue {
@@ -5,6 +6,7 @@ interface Queue {
   expanded: boolean;
   history: MeetingAlert[];
   seen: Set<string>;
+  versions: Map<string, AlertIssue>;
 }
 type QueueAction =
   | { type: "add"; alert: MeetingAlert }
@@ -12,7 +14,13 @@ type QueueAction =
   | { type: "toggle" | "reset" | "collapse" };
 
 export function emptyQueue(): Queue {
-  return { active: [], history: [], seen: new Set(), expanded: false };
+  return {
+    active: [],
+    history: [],
+    seen: new Set(),
+    versions: new Map(),
+    expanded: false,
+  };
 }
 
 const weight = { critical: 4, high: 3, medium: 2, low: 1 };
@@ -25,6 +33,50 @@ function rank(a: MeetingAlert, b: MeetingAlert) {
   );
 }
 
+function issueKey(alert: MeetingAlert) {
+  if (!alert.issue || alert.category === "information_risk") {
+    return;
+  }
+  return JSON.stringify([
+    alert.issue.id,
+    alert.category,
+    alert.guardrail?.id,
+    alert.routing,
+  ]);
+}
+
+function addAlert(state: Queue, alert: MeetingAlert): Queue {
+  if (state.seen.has(alert.id)) {
+    return state;
+  }
+  const key = issueKey(alert);
+  const issue = alert.issue;
+  const seen = new Set(state.seen).add(alert.id);
+  if (!(key && issue)) {
+    return {
+      ...state,
+      seen,
+      active: [alert, ...state.active],
+      history: [alert, ...state.history],
+    };
+  }
+  const last = state.versions.get(key);
+  if (
+    last &&
+    (last.at > issue.at || (last.at === issue.at && last.claim >= issue.claim))
+  ) {
+    return { ...state, seen };
+  }
+  const keep = (a: MeetingAlert) => issueKey(a) !== key;
+  return {
+    ...state,
+    seen,
+    versions: new Map(state.versions).set(key, issue),
+    active: [alert, ...state.active.filter(keep)],
+    history: [alert, ...state.history.filter(keep)],
+  };
+}
+
 export function alertReducer(state: Queue, action: QueueAction): Queue {
   switch (action.type) {
     case "reset":
@@ -35,18 +87,8 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
       return state.active.length > 1
         ? { ...state, expanded: !state.expanded }
         : state;
-    case "add": {
-      const { alert } = action;
-      if (state.seen.has(alert.id)) {
-        return state;
-      }
-      return {
-        ...state,
-        seen: new Set(state.seen).add(alert.id),
-        active: [alert, ...state.active],
-        history: [alert, ...state.history],
-      };
-    }
+    case "add":
+      return addAlert(state, action.alert);
     case "retract":
     case "dismiss": {
       const keep = (a: MeetingAlert) => a.id !== action.id;
@@ -56,6 +98,7 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
       // the withdrawal arrived on a faster route than the original alert.
       return {
         active,
+        versions: state.versions,
         expanded: active.length > 1 && state.expanded,
         history: retract ? state.history.filter(keep) : state.history,
         seen: state.seen.has(action.id)

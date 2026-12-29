@@ -1,3 +1,4 @@
+import type { AlertIssue } from "@larity/contracts/alerts";
 import {
   type AlertCategory,
   type AlertGuardrail,
@@ -20,6 +21,7 @@ export interface Alert {
   expiresAt?: number;
   guardrail?: AlertGuardrail;
   id: string;
+  issue?: AlertIssue;
   message: string;
   reasoning?: string;
   recovered?: boolean;

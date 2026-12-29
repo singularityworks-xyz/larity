@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { personalCategory } from "@larity/contracts/alerts";
 import { replayFor } from "@larity/stt/replay";
 import { z } from "zod";
@@ -525,6 +526,46 @@ function supportsAmounts(
   );
 }
 
+// A settled prior clause is the target. Never derive identity from the
+// proposed number or warning text. One branch per verified speaking party.
+function comparisonIssue(
+  context: Tier4Context,
+  cited: Evidence,
+  prior: ClaimSpan,
+  span: ClaimSpan,
+  attribute: string,
+  kind: string
+) {
+  const at = context.triggerTimestamp;
+  if (
+    at === undefined ||
+    !Number.isFinite(at) ||
+    at < 0 ||
+    !cited.id.startsWith("utterance:") ||
+    attribute === "other"
+  ) {
+    return;
+  }
+  const speaker = context.speaker;
+  const key = JSON.stringify([
+    context.sessionId,
+    cited.id,
+    prior.index,
+    prior.text,
+    attribute,
+    kind,
+    speaker.type,
+    speaker.userId ?? speaker.speakerId,
+  ]);
+  return {
+    id:
+      "issue_" +
+      createHash("sha256").update(key).digest("base64url").slice(0, 24),
+    at: Math.round(at * 16),
+    claim: span.index,
+  };
+}
+
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
@@ -572,6 +613,14 @@ function buildComparison(
   return response
     ? {
         ...response,
+        issue: comparisonIssue(
+          context,
+          cited,
+          prior,
+          span,
+          risk.comparison.attribute,
+          risk.kind
+        ),
         surfaceReason: pairedReason(response, context.utterance, span, {
           text: cited.text,
           span: prior,

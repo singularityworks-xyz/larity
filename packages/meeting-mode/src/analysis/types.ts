@@ -1,4 +1,4 @@
-import type { AlertGuardrail } from "@larity/contracts/alerts";
+import type { AlertGuardrail, AlertIssue } from "@larity/contracts/alerts";
 import { z } from "zod";
 import type { Commitment } from "../commitment/types";
 import type { Constraint } from "../constraint/types";
@@ -278,6 +278,7 @@ export const tier4ResponseSchema = z
   });
 
 export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
+  issue?: AlertIssue;
   // Assigned locally after validation. Provider responses cannot set these fields.
   claimIndex?: number;
   clarityTopicId?: string;

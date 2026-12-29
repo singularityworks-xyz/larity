@@ -1,3 +1,4 @@
+import type { AlertIssue } from "@larity/contracts/alerts";
 import {
   type AlertGuardrail,
   alertPriority,
@@ -20,6 +21,7 @@ export interface MeetingAlert {
   guardrail?: AlertGuardrail;
   id: string;
   isShared: boolean;
+  issue?: AlertIssue;
   message: string;
   recovered?: boolean;
   routing: AlertRouting;

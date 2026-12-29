@@ -126,3 +126,62 @@ test("claim injection excludes future history and rejects stale revisions and fo
     replayBoundary({ ...input, stage: "finals", sessionId: "foreign" })
   ).rejects.toThrow("meeting");
 });
+
+test("two revisions of a supported project cap select one current issue even when older deliveries arrive late", async () => {
+  const { input } = replay();
+  const finals = [
+    recorded("The Atlas cap is $50 per day.", 0),
+    recorded("Atlas now requires $200 per day.", 3),
+    recorded("Atlas now requires $100 per day.", 6),
+  ];
+  let calls = 0;
+  const result = await replayBoundary({
+    ...input,
+    stage: "finals",
+    finals,
+    invoke: () =>
+      Promise.resolve({
+        text: JSON.stringify({ risks: calls++ ? [risk] : [] }),
+        promptTokens: 1,
+        completionTokens: 1,
+      }),
+  });
+  expect(result.alerts).toHaveLength(2);
+  const [first, latest] = result.alerts;
+  expect(first.id).not.toBe(latest.id);
+  expect(result.views[0].queued).toEqual([latest.id]);
+  expect(result.views[1].queued).toEqual([]);
+  expect(latest.issue.id).toBe(first.issue.id);
+  const retry = await replayBoundary({
+    ...input,
+    stage: "events",
+    events: [latest, first, latest],
+  });
+  expect(retry.views[0].queued).toEqual([latest.id]);
+});
+
+test("two projects with identical numbers remain separate even on the same speaker and day", async () => {
+  const { input } = replay();
+  const finals = [
+    recorded("Atlas cap is $50 per day.", 0),
+    recorded("Harbor cap is $50 per day.", 3),
+    recorded("Atlas requires $200 per day.", 6),
+    recorded("Harbor requires $200 per day.", 9),
+  ];
+  let calls = 0;
+  const result = await replayBoundary({
+    ...input,
+    stage: "finals",
+    finals,
+    invoke: () => {
+      const ref = ++calls - 2;
+      return Promise.resolve({
+        text: JSON.stringify({ risks: ref > 0 ? [{ ...risk, ref }] : [] }),
+        promptTokens: 1,
+        completionTokens: 1,
+      });
+    },
+  });
+  expect(result.views[0].queued).toHaveLength(2);
+  expect(result.alerts[0].issue.id).not.toBe(result.alerts[1].issue.id);
+});
