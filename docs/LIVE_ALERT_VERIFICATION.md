@@ -176,6 +176,25 @@ The latest trial had 14 successful classifications taking over three seconds. Lo
 
 All 209 local embeddings completed on the latest replay, with 5 ms median, 14 ms p95, 1.219 CPU seconds, 148 MiB peak worker memory and zero truncations. For those same 203 durable first revisions, the previous topic floor reconstructed 185 groups with 173 singletons. Adaptive thresholds produced 111 groups with 82 singletons. Fewer singletons do not establish topic accuracy. Top-three label-window hits stayed at 10/13 versus the earlier MiniLM run. Sentence splitting cost 227 additional embeddings without improving top-three hits. Simulated speaker naming reached 94.28% precision and 98.41% recall for one confirmed contact. Voiced agreement was 96.91%. The four estimates total $1.6573 before unmetered work, infrastructure and post-meeting processing.
 
+#### Isolating endpoint and decision variability
+
+Use the same approved 1,450-second recording and digest as the earlier full runs. The reference was decoded in five separate segments. For reproducible PCM, seek both original input tracks before demuxing, stream-copy the video and audio into a temporary MP4, then decode each segment separately to mono 16 kHz signed little-endian PCM. Copy at most the segment length into a zero-filled buffer at its start offset. The half-open intervals in seconds were [0, 30), [43, 484), [484, 925), [942, 972) and [987, 1450). A single continuous resample followed by muting produced a different digest. Verify before replaying.
+
+With the private PCM and completed local MiniLM log from the full harness, prepare a trusted comparison tree. These scripts load executable modules from the supplied tree. Run only with a reviewed baseline.
+
+```sh
+mkdir -p "$private/previous"
+git archive a4ef4846 packages/meeting-mode/src packages/stt/src | tar -xf - -C "$private/previous"
+ln -s "$PWD/node_modules" "$private/previous/node_modules"
+ln -s "$PWD/packages/meeting-mode/node_modules" "$private/previous/packages/meeting-mode/node_modules"
+bun scripts/verification/alerts/cue-sensitivity.js "$PCM" "$private/previous" > "$private/cues.json"
+NODE_ENV=test LARITY_RELEASE=fixture LIVE_AI_PROVIDER=meta LIVE_ALERT_MODE=grouped LOG_LEVEL=silent \
+  bun scripts/verification/alerts/decision-consistency.js "$private/local.log" "$private/previous" --spoken-policy \
+  > "$private/decisions.jsonl"
+```
+
+The [endpoint sweep](../scripts/verification/alerts/cue-sensitivity.js) uses real PCM with simulated interim text and delivery offsets across 32 frame alignments. Each input yields at most one request. It measures eligibility to request a provider final. The [decision comparison](../scripts/verification/alerts/decision-consistency.js) makes 40 billable Muse requests. It alternates the first version for five rounds, keeping the transcript, up to eight preceding turns and two synthetic negative controls fixed. The optional spoken-policy case reconstructs a keyword-derived policy from the earlier security statement. It excludes unrelated live state, uses unknown speaker identity and does not exercise ASR or browser rendering. The controls alter only the immediately preceding statement to assign or close the work. Confirm intended turns privately when changing the input log.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
