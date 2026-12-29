@@ -4,7 +4,7 @@ import { DEEPGRAM_CUE_ENDPOINTS } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
-import type { SttResult } from "../../types";
+import type { SpeechEvidence, SttResult } from "../../types";
 import { getDeepgramClient } from "../client";
 import type {
   DeepgramWord,
@@ -19,6 +19,7 @@ import {
 import { CueEndpoint } from "./cue-endpoint";
 import { SampleClock } from "./sample-clock";
 import { speakerTurns } from "./speaker-turns";
+import { SpeechEvidenceBuffer } from "./speech-evidence";
 import { TranscriptAccumulator } from "./transcript-accumulator";
 
 interface LiveConnection {
@@ -98,6 +99,7 @@ export class DeepgramConnection {
   private transitEstimateMs = 0;
   private transitCaptured = false;
 
+  private evidence = new SpeechEvidenceBuffer();
   private readonly transcript = new TranscriptAccumulator();
 
   private retryCount = 0;
@@ -589,6 +591,7 @@ export class DeepgramConnection {
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
       }
+      this.evidence.append(turn.text, turn.words, this.samples);
       const accumulated = this.transcript.append({
         ...turn,
         diarizationIndex,
@@ -605,13 +608,20 @@ export class DeepgramConnection {
     await Promise.all(deliveries);
   }
 
-  private async publishTranscript(result: SttResult): Promise<void> {
+  private async publishTranscript(
+    result: SttResult,
+    evidence?: SpeechEvidence
+  ): Promise<void> {
     const channel = result.isFinal
       ? redisKeys.meetingSttFinal(result.sessionId)
       : redisKeys.meetingSttPartial(result.sessionId);
 
     try {
-      const delivery = publishLocalEvent(channel, JSON.stringify(result));
+      const delivery = publishLocalEvent(
+        channel,
+        JSON.stringify(result),
+        evidence
+      );
       this.deliveries.add(delivery);
       try {
         await delivery;
@@ -667,7 +677,9 @@ export class DeepgramConnection {
         `dg_speaker=${diarizationIndex}`
     );
     this.recordAudioEndToFinal(anchorBaseMs, range.start, range.duration);
-    await this.publishTranscript(sttResult);
+    const evidence = this.evidence.snapshot();
+    this.evidence = new SpeechEvidenceBuffer();
+    await this.publishTranscript(sttResult, evidence);
   }
 
   private captureAnchor() {

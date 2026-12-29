@@ -1,4 +1,4 @@
-import type { TranscriptAlternative } from "../types";
+import type { DeepgramWord, TranscriptAlternative } from "../types";
 import { groupWords } from "../word-groups";
 
 interface Turn {
@@ -6,6 +6,7 @@ interface Turn {
   speaker: number;
   start: number;
   text: string;
+  words?: DeepgramWord[];
 }
 export function speakerTurns(
   alternative: TranscriptAlternative,
@@ -15,9 +16,10 @@ export function speakerTurns(
   const { words, transcript } = alternative;
   const speaker = words?.[0]?.speaker ?? -1;
   if (!words?.some((w) => (w.speaker ?? -1) !== speaker)) {
-    return [{ text: transcript.trim(), speaker, start, duration }];
+    return [{ words, text: transcript.trim(), speaker, start, duration }];
   }
-  return groupWords(words).map(({ text, speaker, start, end }) => ({
+  return groupWords(words).map(({ text, speaker, start, end, words }) => ({
+    words,
     text,
     speaker,
     start,

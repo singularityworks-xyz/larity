@@ -393,3 +393,102 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     ]);
   });
 });
+
+test("word evidence survives buffering and a voice switch without entering the public transcript", async () => {
+  createdSockets.length = 0;
+  const events: { raw: string; evidence: unknown }[] = [];
+  const stop = subscribeLocalEvents((_channel, raw, evidence) => {
+    events.push({ raw, evidence });
+  });
+  try {
+    const conn = new DeepgramConnection("word-test", 1);
+    const pending = conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    await pending;
+    const amount = {
+      speaker: 0,
+      word: "one-fifteen",
+      punctuated_word: "$1.15",
+      start: 0,
+      end: 0.25,
+      confidence: 0.48,
+    };
+    socket.emit("message", {
+      ...finalResult(0, 0.25),
+      speech_final: false,
+      channel: {
+        alternatives: [
+          { transcript: "$1.15", confidence: 0.99, words: [amount] },
+        ],
+      },
+    });
+    socket.emit("message", {
+      ...finalResult(0.25, 0.5),
+      channel: {
+        alternatives: [
+          {
+            transcript: "per unit. No.",
+            confidence: 0.98,
+            words: [
+              {
+                word: "each",
+                punctuated_word: "each.",
+                speaker: 0,
+                start: 0.25,
+                end: 0.5,
+                confidence: 0.92,
+              },
+              {
+                word: "no",
+                punctuated_word: "No.",
+                speaker: 1,
+                start: 0.5,
+                end: 0.75,
+                confidence: 0.95,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await tick(5);
+    expect(events.map((e) => JSON.parse(e.raw).transcript)).toEqual([
+      "$1.15 each.",
+      "No.",
+    ]);
+    expect(events[0]?.raw).not.toContain("one-fifteen");
+    expect(events[0]?.evidence ?? null).toMatchObject({
+      complete: true,
+      parts: [
+        {
+          text: "$1.15",
+          words: [
+            {
+              raw: "one-fifteen",
+              formatted: "$1.15",
+              confidence: 0.48,
+              startSample: 0,
+              endSample: 4000,
+            },
+          ],
+        },
+        {
+          text: "each.",
+          words: [{ raw: "each", startSample: 4000, endSample: 8000 }],
+        },
+      ],
+    });
+    expect(events[1]?.evidence).toMatchObject({
+      parts: [
+        {
+          text: "No.",
+          words: [{ raw: "no", startSample: 8000, endSample: 12_000 }],
+        },
+      ],
+    });
+  } finally {
+    stop();
+  }
+});
