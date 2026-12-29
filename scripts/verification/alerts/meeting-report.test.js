@@ -158,3 +158,53 @@ test("mixed-channel replays preserve attribution and never credit an unverified 
   turn.ch = 2;
   expect(meetingReport(data).issues[0].completeLiveDisplay).toBe(false);
 });
+
+test("local replay clocks separate provider confirmation, flush, decision and each receipt", () => {
+  const row = sample();
+  row.marks = [
+    { stage: "confirmed", ch: 1, endSample: 48_000, at: 3100 },
+    { stage: "flush", ch: 1, endSample: 48_000, at: 3320 },
+    { stage: "start", uid: "t", revision: 1, at: 3520 },
+    { stage: "finish", uid: "t", revision: 1, at: 4900 },
+  ];
+  row.events[1].renderMs = undefined;
+  row.events[1].at += 10;
+  const issue = () => meetingReport(row).issues[0];
+  expect(issue().stages?.[0]).toEqual({
+    recipient: "speaker",
+    confirmationMs: 100,
+    bufferMs: 220,
+    preparationMs: 200,
+    decisionMs: 1380,
+    dispatchMs: 100,
+    socketToDisplayMs: 42,
+  });
+  expect(issue().stages[1]).toEqual({
+    recipient: "teammate",
+    confirmationMs: 100,
+    bufferMs: 220,
+    preparationMs: 200,
+    decisionMs: 1380,
+    dispatchMs: 110,
+  });
+  row.marks[3].revision = 2;
+  expect(issue().stages[0].decisionMs).toBeUndefined();
+  row.marks.push({ ...row.marks[0] });
+  expect(issue().stages[0].confirmationMs).toBeUndefined();
+  row.marks[1].at = 4000;
+  expect(issue().stages[0].preparationMs).toBeUndefined();
+});
+
+test("the meeting clock retains a required viewer even without a socket receipt", () => {
+  const row = sample();
+  row.marks = [
+    { stage: "start", uid: "t", revision: 1, at: 3520 },
+    { stage: "finish", uid: "t", revision: 1, at: 4900 },
+  ];
+  row.events.pop();
+  expect(meetingReport(row).issues[0].stages[1]).toEqual({
+    recipient: "teammate",
+    decisionMs: 1380,
+    missingReceipt: true,
+  });
+});

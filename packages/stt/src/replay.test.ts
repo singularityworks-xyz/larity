@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pinReplay, replayFor } from "./replay";
+import { beginReplayDecision, pinReplay, replayFor } from "./replay";
 
 test("isolated replay flags cannot enable other meetings, change mid-session or run on production", () => {
   const settings = {
@@ -24,7 +24,25 @@ test("isolated replay flags cannot enable other meetings, change mid-session or 
     expect(() => pinReplay("replay", { ...flags, evidence: false })).toThrow(
       "word evidence"
     );
-    pinReplay("replay", flags);
+    const marks: unknown[] = [];
+    pinReplay("replay", { ...flags, mark: (m) => marks.push(m) });
+    const turn = {
+      sessionId: "replay",
+      utteranceId: "u",
+      revision: 1,
+      text: "private",
+    };
+    expect(beginReplayDecision(false, turn)).toBeUndefined();
+    expect(
+      beginReplayDecision(true, { ...turn, sessionId: "other" })
+    ).toBeUndefined();
+    const finish = beginReplayDecision(true, turn);
+    turn.revision = 2;
+    finish?.();
+    expect(marks).toEqual([
+      { stage: "start", uid: "u", revision: 1 },
+      { stage: "finish", uid: "u", revision: 1 },
+    ]);
     flags.paired = false;
     expect(replayFor("replay")?.paired).toBe(true);
     expect(replayFor("other")).toBeUndefined();

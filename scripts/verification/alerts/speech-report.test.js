@@ -471,3 +471,23 @@ test("grouped experiments cannot be pooled with controls", () => {
     ])
   ).toThrow("Mixed replay configurations");
 });
+
+test("a decision with no socket delivery keeps measured timings, avoiding inferred dispatch", () => {
+  const row = timedSample();
+  const turn = row.turns[2];
+  turn.revision = 1;
+  const end = turn.startMs + turn.durationMs;
+  row.events.shift();
+  row.marks = [
+    { stage: "confirmed", ch: 0, endSample: end * 16, at: end + 10 },
+    { stage: "flush", ch: 0, endSample: end * 16, at: end + 140 },
+    { stage: "start", uid: turn.uid, revision: 1, at: end + 220 },
+    { stage: "finish", uid: turn.uid, revision: 1, at: end + 810 },
+  ];
+  expect(speechReport([row]).timing.recipients[0].measured).toEqual({
+    confirmationMs: 10,
+    bufferMs: 130,
+    preparationMs: 80,
+    decisionMs: 590,
+  });
+});

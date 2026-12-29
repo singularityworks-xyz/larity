@@ -1,3 +1,4 @@
+import { beginReplayDecision } from "@larity/stt/replay";
 import { EMBER_ENABLED, LIVE_PIPELINE_CONCURRENCY } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { TopicState } from "../topic/types";
@@ -685,6 +686,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       this.suggestSpeaker(utterance);
       const analysisStart = performance.now();
       const check = this.evidenceCheck(context, revisions);
+      const finishReplay = beginReplayDecision(runAnalysis, utterance);
       const decision = runAnalysis
         ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
         : {
@@ -705,6 +707,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
             })
           : undefined;
       const raw: LiveAnalysis = await decision;
+      finishReplay?.();
       const analysisMs = performance.now() - analysisStart;
       let tokens: { input: number; output: number } | undefined;
       if (runAnalysis) {

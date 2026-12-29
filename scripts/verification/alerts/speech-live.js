@@ -240,9 +240,19 @@ async function setup() {
     participants.get("speaker")
   );
   const { sessionId } = session;
-  if (profile) {
+  if (profile || (report.mode === "grouped" && report.language === "en")) {
     const { pinReplay } = await import("@larity/stt/replay");
-    pinReplay(sessionId, profile);
+    report.marks = [];
+    pinReplay(sessionId, {
+      paired: false,
+      evidence: false,
+      dualUrgent: false,
+      commercialCues: false,
+      ...profile,
+      mark(point) {
+        report.marks.push({ ...point, at: now() });
+      },
+    });
   }
   const peer = await meetingSessionService.join(
     sessionId,

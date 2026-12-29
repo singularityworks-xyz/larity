@@ -1,3 +1,4 @@
+import { measuredStages } from "./replay-stages.js";
 import { scoreLive } from "./score.js";
 import { distribution } from "./soak-metrics.js";
 
@@ -209,6 +210,7 @@ function recipientTiming(report, row, risk, match, run) {
   const finalAt = finalFor(report, uid);
   const result = {
     ...base,
+    measured: measuredStages(report, uid, event, risk.speechEndMs),
     outcome: event
       ? receiptOutcome(match, risk, receipt, event)
       : missingOutcome(source.state, traces),

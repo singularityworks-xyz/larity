@@ -593,6 +593,13 @@ export class DeepgramConnection {
     const turns = speakerTurns(alternative, start, duration);
     const deliveries: Promise<void>[] = [];
     for (const [i, turn] of turns.entries()) {
+      replayFor(this.sessionId)?.mark?.({
+        stage: "confirmed",
+        ch: this.logicalChannel,
+        endSample: Math.round(
+          this.samples.seconds(turn.start + turn.duration, true) * 16_000
+        ),
+      });
       const diarizationIndex = this.voiceIndex(turn.speaker);
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
@@ -662,6 +669,11 @@ export class DeepgramConnection {
     } = segment;
 
     const range = this.samples.range(start, flushDuration);
+    replayFor(this.sessionId)?.mark?.({
+      stage: "flush",
+      ch: this.logicalChannel,
+      endSample: Math.round((range.start + range.duration) * 16_000),
+    });
     const anchorBaseMs = this.captureAnchor();
 
     const sttResult: SttResult = {

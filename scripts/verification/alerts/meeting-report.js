@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { measuredStages } from "./replay-stages.js";
 import { distribution } from "./soak-metrics.js";
 import { hasDisplayTiming, readAudioReport } from "./speech-report.js";
 import { costEstimate } from "./usage.js";
@@ -60,7 +61,8 @@ function completeDisplay(events, source, channel) {
     )
   );
 }
-function issueSummary(events, turns, origin, channel, duplicates) {
+function issueSummary(events, turns, origin, report, duplicates) {
+  const { channel } = report;
   const event = events[0];
   const source = turns.get(event.uid);
   const delivered = events.filter(hasDisplayTiming);
@@ -71,6 +73,32 @@ function issueSummary(events, turns, origin, channel, duplicates) {
     recovered: source?.state === "recovered" || events.some((e) => e.recovered),
     completeLiveDisplay:
       !duplicates.has(event.id) && completeDisplay(events, source, channel),
+    stages:
+      report.marks &&
+      audience(event.category).map((recipient) => {
+        const receipt = events.find((e) => e.viewer === recipient);
+        if (!receipt) {
+          return {
+            recipient,
+            missingReceipt: true,
+            ...measuredStages(report, event.uid),
+          };
+        }
+        if (
+          receipt.wrongSession ||
+          receipt.wrongRecipient ||
+          receipt.uid !== event.uid
+        ) {
+          return { recipient, invalidReceipt: true };
+        }
+        return {
+          recipient,
+          ...measuredStages(report, receipt.uid, receipt),
+          ...(hasDisplayTiming(receipt)
+            ? { socketToDisplayMs: receipt.renderMs - receipt.at }
+            : {}),
+        };
+      }),
     sourceChannel: source?.ch,
     verifiedHost: source?.verified,
     sourceStartMs: source ? Math.round(source.startMs - origin) : null,
@@ -160,7 +188,7 @@ export function meetingReport(report) {
       counters: report.counters,
     }),
     issues: Array.from(byIssue.values(), (group) =>
-      issueSummary(group, turns, origin, report.channel, duplicates)
+      issueSummary(group, turns, origin, report, duplicates)
     ),
   };
 }

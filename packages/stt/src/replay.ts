@@ -1,9 +1,13 @@
 // An isolated speech replay owns one meeting for the lifetime of its
 // process. No signal from a client may select a decision contract.
+type ReplayMark =
+  | { stage: "confirmed" | "flush"; ch: number; endSample: number }
+  | { stage: "start" | "finish"; uid: string; revision?: number };
 export interface ReplayProfile {
   readonly commercialCues: boolean;
   readonly dualUrgent: boolean;
   readonly evidence: boolean;
+  readonly mark?: (point: ReplayMark) => void;
   readonly paired: boolean;
 }
 let pinned: { sessionId: string; profile: ReplayProfile } | undefined;
@@ -30,4 +34,19 @@ export function pinReplay(sessionId: string, profile: ReplayProfile) {
 
 export function replayFor(sessionId: string) {
   return pinned?.sessionId === sessionId ? pinned.profile : undefined;
+}
+
+// Capture the revision before asynchronous analysis can overlap a correction.
+export function beginReplayDecision(
+  invoked: boolean,
+  turn: { sessionId: string; utteranceId: string; revision?: number }
+) {
+  const mark = invoked ? replayFor(turn.sessionId)?.mark : undefined;
+  if (!mark) {
+    return;
+  }
+  const uid = turn.utteranceId;
+  const revision = turn.revision;
+  mark({ stage: "start", uid, revision });
+  return () => mark({ stage: "finish", uid, revision });
 }
