@@ -105,3 +105,15 @@ test("an explicitly owned or scheduled separate discussion is not a new assignme
     check("We should talk about it separately.", "I will deploy tomorrow.")
   ).toBeDefined();
 });
+test("an implied object can refer back to an assigned discussion, but a new subject cannot", () => {
+  const previous = "I'll organize the follow-up tomorrow.";
+  expect(
+    check(
+      "There is still an issue that we should discuss separately.",
+      previous
+    )
+  ).toBeUndefined();
+  expect(
+    check("We should discuss invoices separately.", previous)
+  ).toBeDefined();
+});

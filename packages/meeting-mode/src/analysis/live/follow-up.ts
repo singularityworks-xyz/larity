@@ -66,7 +66,7 @@ const completion =
 const ownedDiscussion =
   /\b(?:i (?:will )?own|i['’]ll (?:own|schedule|organize)|i (?:have )?(?:scheduled|booked|organized)) (?:the |that |this )?(?:separate |offline )?(?:discussion|conversation|meeting|call|follow[- ]?up)\b/iu;
 const anaphoricDeferral =
-  /\b(?:discuss|address|review|talk about|handle|revisit|take) (?:it|this|that) (?:separately|offline|later)\b/iu;
+  /\b(?:discuss|address|review|talk about|handle|revisit|take) (?:(?:it|this|that) )?(?:separately|offline|later)\b/iu;
 
 function settled(text: string) {
   return (

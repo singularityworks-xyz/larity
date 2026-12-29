@@ -350,6 +350,7 @@ function groupedPrompt(
     .slice(1)
     .map(({ id, text, speaker: author, constraint }, i) => ({
       id: i + 1,
+      pendingReview: ember && followUp?.ref === i + 1 ? true : undefined,
       kind: constraint?.type ?? id.split(":")[0],
       speaker: author ? alias(author) : undefined,
       text,

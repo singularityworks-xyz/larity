@@ -143,3 +143,23 @@ test("historical meeting dates stay in evidence without expanding standalone han
   ctx.relevantConstraints = [{ ...date, topicIds: [], type: "legal" }];
   expect((await run(ctx)).compact).toBe(false);
 });
+
+test("a full handoff prompt highlights only the nominated action and keeps the later evidence", async () => {
+  const ctx = sample();
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("missing action");
+  }
+  ctx.recentUtterances.push({
+    ...prior,
+    utteranceId: "s:2",
+    text: "The team has been discussing the process.",
+  });
+  ctx.memoryStatus = "unavailable";
+  const { compact, prompt } = await run(ctx);
+  expect(compact).toBe(false);
+  const { history } = JSON.parse(prompt);
+  expect(history[0].pendingReview).toBe(true);
+  expect(history[1].pendingReview).toBeUndefined();
+  expect(history[1].text).toBe(ctx.recentUtterances[1]?.text);
+});
