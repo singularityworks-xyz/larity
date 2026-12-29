@@ -70,6 +70,30 @@ function issueKey(risk) {
   ]);
 }
 
+// Older replay rows may omit fields. Holdouts and grouped releases cannot.
+export function requireAdjudication(expected) {
+  const seen = new Map();
+  for (const risk of expected) {
+    ok(
+      typeof risk.evidenceId === "string" &&
+        risk.evidenceId.trim().length &&
+        typeof risk.severity === "string" &&
+        risk.severity.length &&
+        Number.isFinite(risk.usefulUntilMs),
+      "Incomplete adjudication"
+    );
+    const key = issueKey(risk);
+    const value = JSON.stringify([
+      risk.evidenceId,
+      risk.severity,
+      risk.usefulUntilMs,
+      risk.speechEndMs,
+    ]);
+    ok(!seen.has(key) || seen.get(key) === value, "Inconsistent adjudication");
+    seen.set(key, value);
+  }
+}
+
 function countExpected(expected, counts) {
   const seen = new Set();
   for (const risk of expected) {

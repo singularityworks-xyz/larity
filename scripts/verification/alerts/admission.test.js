@@ -684,6 +684,9 @@ function privateRevision() {
   const personal = {
     turnId: edit.id,
     speechEndMs: 609_000,
+    severity: "high",
+    evidenceId: "edit",
+    usefulUntilMs: 615_000,
     critical: false,
     category: "risky_commitment",
     claim: "revised",
@@ -695,6 +698,9 @@ function privateRevision() {
     ...authorizedViewers.map((recipient) => ({
       turnId: edit.id,
       speechEndMs: 609_000,
+      severity: "high",
+      evidenceId: "edit",
+      usefulUntilMs: 615_000,
       critical: false,
       category: "scope_creep",
       claim: "other",
@@ -742,6 +748,9 @@ test("a withdrawn warning needs every labeled replacement display", () => {
   const row = samples[0];
   const replacements = row.expectedWithdrawals.map(({ id, ...cue }) => ({
     ...cue,
+    severity: "high",
+    evidenceId: "edit",
+    usefulUntilMs: 15_000,
     replacesId: id,
     category: "scope_creep",
     claim: "revised",
@@ -949,4 +958,23 @@ test("billing reconciliation rejects a half-cent mismatch even near a binary rou
   expect(() => admit(report)).toThrow("Unreconciled test spend");
   report.totalUsd = 129.004_99;
   expect(() => admit(report)).not.toThrow();
+});
+
+test("grouped release requires reviewed evidence, severity and a useful deadline", () => {
+  for (const key of ["evidenceId", "severity", "usefulUntilMs"]) {
+    const report = simulatedProofForTests();
+    const row = report.languages.en.rooms[0].samples[0];
+    for (const risk of row.expected) {
+      delete risk[key];
+    }
+    expect(() => admit(report)).toThrow("Incomplete adjudication");
+  }
+});
+test("one team warning must share one adjudication across recipients", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  const event = row.expected.find((e) => e.recipient === "teammate");
+  event.evidenceId = "different";
+  row.renders.find((e) => e.recipient === "teammate").evidenceId = "different";
+  expect(() => admit(report)).toThrow("Inconsistent adjudication");
 });

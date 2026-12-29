@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { reference } from "../scripts/verification/alerts/english.js";
-import { scoreLive } from "../scripts/verification/alerts/score.js";
+import {
+  requireAdjudication,
+  scoreLive,
+} from "../scripts/verification/alerts/score.js";
 
 const hour = 3_600_000;
 const digest = /^[0-9a-f]{64}$/;
@@ -129,6 +132,7 @@ function identity(event, turn, viewers) {
 }
 
 function verifyAudience(row, turns, viewers, interval) {
+  requireAdjudication(row.expected);
   const audiences = new Map();
   for (const expected of row.expected) {
     assert.equal(typeof expected.critical, "boolean");

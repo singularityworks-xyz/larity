@@ -43,6 +43,9 @@ function syntheticRoom(n, billing) {
           claim: `c${index}`,
           speechEndMs,
           critical: index === 0,
+          severity: index === 0 ? "critical" : "high",
+          evidenceId: `source-${index}`,
+          usefulUntilMs: speechEndMs + 10_000,
           ruleId: index === 0 ? "rule" : undefined,
         })
       );

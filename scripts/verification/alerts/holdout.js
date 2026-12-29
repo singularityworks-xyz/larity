@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority } from "@larity/contracts/alerts";
 import { frozenMeetings } from "./frozen-meetings.js";
-import { proportion, scoreLive } from "./score.js";
+import { proportion, requireAdjudication, scoreLive } from "./score.js";
 
 const known = [
   ...Object.values(frozenMeetings),
@@ -115,15 +115,12 @@ function checkMeeting(row) {
     for (const key of ids) {
       deliveries.add(key);
     }
+    requireAdjudication(sample.expected);
     const current = new Set();
     for (const risk of sample.expected) {
       assert(
         typeof risk.category === "string" &&
           Object.hasOwn(alertPriority, risk.category)
-      );
-      assert(
-        risk.evidenceId && risk.severity && risk.usefulUntilMs !== undefined,
-        "Incomplete adjudication"
       );
       assert(
         risk.turnId &&
