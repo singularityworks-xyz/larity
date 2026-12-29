@@ -1,4 +1,4 @@
-import { personalCategory } from "@larity/contracts/alerts";
+import { parseAlertIssue, personalCategory } from "@larity/contracts/alerts";
 import {
   type Lease,
   readTurnAnalysis,
@@ -17,6 +17,10 @@ import { tier4AlertTypeLiterals } from "../types";
 const space = /\s+/u;
 const address = z.number().int().nonnegative();
 const receipt = z.object({
+  issue: z
+    .object({ id: z.string(), at: z.number(), claim: z.number() })
+    .refine((v) => !!parseAlertIssue(v))
+    .optional(),
   id: z.string().min(1),
   category: z.enum(tier4AlertTypeLiterals.filter((kind) => kind !== "none")),
   claimIndex: address,
@@ -103,6 +107,7 @@ export function deliveryReceipt(alert: Alert): Receipt | undefined {
   }
   return {
     id: alert.id,
+    ...(alert.issue ? { issue: alert.issue } : {}),
     category: alert.category,
     claimIndex: alert.claimIndex,
     targetUserId: alert.targetUserId,

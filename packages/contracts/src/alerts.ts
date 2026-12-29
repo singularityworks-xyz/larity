@@ -78,3 +78,10 @@ export function parseAlertIssue(value: unknown): AlertIssue | undefined {
     return { id, at, claim };
   }
 }
+
+export function newerIssue(next: AlertIssue, previous: AlertIssue) {
+  return (
+    next.at > previous.at ||
+    (next.at === previous.at && next.claim > previous.claim)
+  );
+}

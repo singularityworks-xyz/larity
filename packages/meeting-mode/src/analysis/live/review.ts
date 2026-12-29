@@ -1,4 +1,8 @@
-import { personalCategory } from "@larity/contracts/alerts";
+import {
+  type AlertIssue,
+  newerIssue,
+  personalCategory,
+} from "@larity/contracts/alerts";
 import { speakerStillAssigned } from "@larity/contracts/speakers";
 import { z } from "zod";
 import {
@@ -6,6 +10,7 @@ import {
   type Finding,
   missingDelivery,
   type Outcome,
+  type Receipt,
   type SpeakerSignal,
   sameDeliveryAudience,
 } from "./checkpoints";
@@ -56,7 +61,7 @@ function owner(row: ReviewRow, speakerMappings?: unknown) {
 
 function visible(
   row: ReviewRow,
-  finding: Finding | SpeakerSignal,
+  finding: Receipt | SpeakerSignal,
   userId: string,
   speakerMappings: unknown
 ) {
@@ -71,6 +76,53 @@ function visible(
   );
 }
 
+function issueKey(route: Receipt) {
+  if (!route.issue || route.category === "information_risk") {
+    return;
+  }
+  return JSON.stringify([route.issue.id, route.category, route.targetUserId]);
+}
+
+interface LatestIssue {
+  findingId?: string;
+  version: AlertIssue;
+}
+function rememberIssue(
+  latest: Map<string, LatestIssue>,
+  route: Receipt,
+  delivered = false
+) {
+  const key = issueKey(route);
+  if (!(key && route.issue)) {
+    return;
+  }
+  const previous = latest.get(key);
+  if (
+    !previous ||
+    newerIssue(route.issue, previous.version) ||
+    (delivered && !newerIssue(previous.version, route.issue))
+  ) {
+    latest.set(key, {
+      version: route.issue,
+      findingId: delivered ? undefined : route.id,
+    });
+  }
+}
+
+function rememberDeliveries(
+  latest: Map<string, LatestIssue>,
+  row: ReviewRow,
+  outcome: Outcome | undefined,
+  userId: string,
+  speakerMappings: unknown
+) {
+  for (const delivered of outcome?.delivered ?? []) {
+    if (visible(row, delivered, userId, speakerMappings)) {
+      rememberIssue(latest, delivered, true);
+    }
+  }
+}
+
 // Only the authenticated viewer's projection leaves the service. Do not put
 // these findings in shared prompts, search documents or shared summary JSON.
 export function reviewFindings(
@@ -78,6 +130,7 @@ export function reviewFindings(
   userId: string,
   speakerMappings?: unknown
 ) {
+  const latest = new Map<string, LatestIssue>();
   const sources = new Map(rows.map((row) => [row.turnId, row]));
   const revisions = new Map<string, Set<number>>();
   const candidates: Array<{ row: ReviewRow; finding: Finding }> = [];
@@ -104,6 +157,7 @@ export function reviewFindings(
     ) {
       incomplete = true;
     }
+    rememberDeliveries(latest, row, outcome, userId, speakerMappings);
     collectCorrections(row, outcome?.corrections, sources, revisions);
     if (
       state !== "recovered" &&
@@ -117,13 +171,14 @@ export function reviewFindings(
         sameDeliveryAudience(outcome, finding) &&
         visible(row, finding, userId, speakerMappings)
       ) {
+        rememberIssue(latest, finding);
         candidates.push({ row, finding });
       }
     }
   }
   return {
     incomplete,
-    findings: activeFindings(candidates, revisions),
+    findings: activeFindings(candidates, revisions, latest),
   };
 }
 
@@ -155,10 +210,15 @@ function collectCorrections(
 }
 function activeFindings(
   candidates: Array<{ row: ReviewRow; finding: Finding }>,
-  revisions: Map<string, Set<number>>
+  revisions: Map<string, Set<number>>,
+  latest: Map<string, LatestIssue>
 ) {
   const active = new Map<string, ReviewFinding>();
   for (const { row, finding } of candidates) {
+    const key = issueKey(finding);
+    if (key && latest.get(key)?.findingId !== finding.id) {
+      continue;
+    }
     if (
       finding.category !== "information_risk" &&
       revisions.get(row.turnId)?.has(finding.claimIndex)

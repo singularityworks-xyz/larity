@@ -508,3 +508,24 @@ test("three deferred decisions and a correction recover one live critical and on
   expect(again.removed).toHaveLength(0);
   expect(project("ada").findings).toHaveLength(1);
 });
+
+test("issue metadata round-trips in a restored private receipt without replaying a successful delivery", async () => {
+  const delivered = {
+    ...receipt,
+    category: "self_contradiction" as const,
+    targetUserId: "ada",
+    issue: { id: "issue_123456781234567812345678", at: 125, claim: 0 },
+  };
+  const stored = turn(1, {
+    state: "complete",
+    outcome: { delivered: [delivered] },
+  });
+  const revisions = new LiveRevisions();
+  revisions.restore(stored);
+  expect(revisions.snapshot(stored.utterance.utteranceId).delivered).toEqual([
+    delivered,
+  ]);
+  const restarted = await resume([stored], () => Promise.resolve(empty));
+  expect(restarted.alerts).toEqual([]);
+  expect(restarted.contexts).toEqual([]);
+});

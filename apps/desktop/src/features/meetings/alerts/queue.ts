@@ -1,4 +1,4 @@
-import type { AlertIssue } from "@larity/contracts/alerts";
+import { type AlertIssue, newerIssue } from "@larity/contracts/alerts";
 import { ALERT_PRIORITY, MAX_VISIBLE_ALERTS, type MeetingAlert } from "./types";
 
 interface Queue {
@@ -61,10 +61,7 @@ function addAlert(state: Queue, alert: MeetingAlert): Queue {
     };
   }
   const last = state.versions.get(key);
-  if (
-    last &&
-    (last.at > issue.at || (last.at === issue.at && last.claim >= issue.claim))
-  ) {
+  if (last && !newerIssue(issue, last)) {
     return { ...state, seen };
   }
   const keep = (a: MeetingAlert) => issueKey(a) !== key;

@@ -172,3 +172,34 @@ test("a later voice reassignment never resurrects an already withdrawn warning",
     reviewFindings([row], "ada")
   );
 });
+
+test("only the latest authorized issue appears in review, including after its correction or live delivery", () => {
+  function version(id: string, at: number, target = "ada", delivered = false) {
+    const record = {
+      ...finding(id, 0, "self_contradiction", target),
+      issue: { id: "issue_123456781234567812345678", at, claim: 0 },
+    };
+    return {
+      ...row,
+      turnId: id,
+      offsetSamples: BigInt(at),
+      analysis: {
+        ...row.analysis,
+        outcome: delivered ? { delivered: [record] } : { findings: [record] },
+      },
+    };
+  }
+  const first = version("first", 10);
+  const last = version("a", 20);
+  const wrong = version("foreign", 30, "ben");
+  expect(
+    reviewFindings([last, first, wrong], "ada").findings.map((f) => f.id)
+  ).toEqual(["a"]);
+  expect(reviewFindings([first, last, correct], "ada").findings).toHaveLength(
+    0
+  );
+  expect(
+    reviewFindings([first, version("a", 20, "ada", true)], "ada").findings
+  ).toHaveLength(0);
+  expect(reviewFindings([first, last, wrong], "ben").findings).toHaveLength(0);
+});

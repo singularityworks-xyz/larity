@@ -209,6 +209,7 @@ export class LiveRevisions {
   ) {
     const alert = createAlert({
       id: route.id,
+      issue: route.issue,
       category: route.category,
       claimIndex: route.claimIndex,
       targetUserId: route.targetUserId,
