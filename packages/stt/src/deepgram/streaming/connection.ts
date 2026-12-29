@@ -473,8 +473,18 @@ export class DeepgramConnection {
         break;
       }
       this.pendingFrames.shift();
-      if (this.cue?.sent(frame.pcm) && this.pendingFrames.length === 0) {
-        this.requestFinal();
+      const action = this.cue?.sent(frame.pcm);
+      if (action && this.pendingFrames.length === 0) {
+        if (action === "flush") {
+          this.flushConfirmedCue().catch((error: unknown) => {
+            log.error(
+              error as Error,
+              `Error flushing cue for ${this.sessionId}`
+            );
+          });
+        } else {
+          this.requestFinal();
+        }
       }
     }
     if (this.pendingFrames.length === 0) {
@@ -586,11 +596,10 @@ export class DeepgramConnection {
       });
       if (endpoint || i < turns.length - 1) {
         deliveries.push(this.flushAccumulatedFinal());
-      } else if (this.cue?.partial(accumulated, start + duration)) {
+      } else if (this.cue?.confirmedFinal(accumulated, start + duration)) {
         // The text is already provider-final. Do not wait for speech_final
         // when a fresh complete cue coincides with observed silence.
-        incrementCounter("stt.cue_buffered_final_total");
-        deliveries.push(this.flushAccumulatedFinal());
+        deliveries.push(this.flushConfirmedCue());
       }
     }
     await Promise.all(deliveries);
@@ -617,7 +626,13 @@ export class DeepgramConnection {
     }
   }
 
+  private flushConfirmedCue() {
+    incrementCounter("stt.cue_buffered_final_total");
+    return this.flushAccumulatedFinal();
+  }
+
   private async flushAccumulatedFinal(): Promise<void> {
+    this.cue?.cancel();
     const segment = this.transcript.flush();
     if (!segment) {
       return;

@@ -32,7 +32,9 @@ export class CueEndpoint {
   private lastRequested = Number.NEGATIVE_INFINITY;
   private armedUntil = -1;
 
-  sent(pcm: Buffer): boolean {
+  private confirmed = false;
+
+  sent(pcm: Buffer): false | "flush" | "request" {
     for (let start = 0; start + 1 < pcm.length; start += 1024) {
       const end = Math.min(start + 1024, pcm.length - (pcm.length % 2));
       const samples = (end - start) / 2;
@@ -44,8 +46,8 @@ export class CueEndpoint {
         if (energy >= threshold) {
           // A restart after a pause may qualify or retract the cue.
           if (
-            this.sentSamples - samples - this.lastVoiced >=
-            64 * samplesPerMs
+            this.confirmed ||
+            this.sentSamples - samples - this.lastVoiced >= 64 * samplesPerMs
           ) {
             this.cancel();
           }
@@ -54,9 +56,24 @@ export class CueEndpoint {
         }
       }
     }
-    return this.ready();
+    const action = this.confirmed ? "flush" : "request";
+    return this.ready() && action;
   }
+
+  confirmedFinal(text: string, endSeconds: number): boolean {
+    // Allow one analysis frame of rounding at the end of the last word.
+    if (this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs) {
+      this.cancel();
+      return false;
+    }
+    return this.arm(text, endSeconds, true);
+  }
+
   partial(text: string, endSeconds: number): boolean {
+    return this.arm(text, endSeconds, false);
+  }
+
+  private arm(text: string, endSeconds: number, confirmed: boolean): boolean {
     const lag = this.sentSamples - Math.round(endSeconds * 16_000);
     this.cancel();
     if (!completeCue(text)) {
@@ -68,10 +85,12 @@ export class CueEndpoint {
     }
     recordHistogram("stt.cue_provider_lag_ms", Math.max(0, lag / samplesPerMs));
     incrementCounter("stt.cue_armed_total");
+    this.confirmed = confirmed;
     this.armedUntil = this.sentSamples + freshness;
     return this.ready();
   }
   cancel() {
+    this.confirmed = false;
     this.armedUntil = -1;
   }
   private ready() {

@@ -227,13 +227,15 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     expect(published[0]?.channel).toBe("meeting.stt.final.test-session");
   });
 
-  test("a confirmed deferral during quiet finishes even without speech_final or an interim", async () => {
+  test.each([
+    0, 1, 2, 3, 4, 5,
+  ])("a confirmed deferral arriving after %i quiet frames finishes once without Finalize", async (frames) => {
     const conn = new DeepgramConnection("test-session", 1, true);
     conn.sendAudio(Buffer.alloc(1024, 20));
     await tick(10);
     const socket = createdSockets.at(-1) as ManualLiveSocket;
     socket.emit("open");
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < frames; i++) {
       conn.sendAudio(Buffer.alloc(1024));
     }
     const text = "We should discuss this separately.";
@@ -242,6 +244,13 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
       channel: { alternatives: [{ transcript: text }] },
       speech_final: false,
     });
+    if (frames < 4) {
+      await tick(5);
+      expect(published).toHaveLength(0);
+      for (let i = frames; i < 4; i++) {
+        conn.sendAudio(Buffer.alloc(1024));
+      }
+    }
     await tick(5);
     expect(published.map((r) => r.result.transcript)).toEqual([text]);
     socket.emit("message", { type: "UtteranceEnd" });

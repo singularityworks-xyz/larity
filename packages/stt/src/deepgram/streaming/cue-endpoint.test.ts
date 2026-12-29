@@ -114,3 +114,21 @@ test("a voice resuming before quiet invalidates an armed cue", () => {
   feed(voice, 1);
   expect(feed(silence, 4)).toBe(0);
 });
+
+test("resumed speech or a replacement interim prevents a buffered cue flush", () => {
+  for (const event of ["voice", "interim", "endpoint"]) {
+    const { detector, feed } = stream();
+    expect(detector.confirmedFinal(phrase, 2.048)).toBe(false);
+    if (event === "voice") {
+      feed(voice, 1);
+    } else if (event === "interim") {
+      detector.partial("Actually wait", 2.048);
+    } else {
+      detector.cancel();
+    }
+    expect(feed(silence, 6)).toBe(0);
+  }
+  const { detector, feed } = stream();
+  feed(silence, 4);
+  expect(detector.confirmedFinal(phrase, 1.92)).toBe(false);
+});
