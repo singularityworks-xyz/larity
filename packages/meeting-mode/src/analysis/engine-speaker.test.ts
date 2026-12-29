@@ -3,6 +3,7 @@ import { SpeakerIdentifier } from "../transcript/speakers/identifier";
 import { withoutRevokedIdentity } from "../transcript/speakers/mappings";
 import type { Utterance } from "../transcript/utterances/types";
 import { analysis, fixture, utterance } from "./engine-live.fixture";
+import { conflict, decide, placement } from "./live/comparison.fixture";
 
 test("an external role alone still allows one spoken directory suggestion without assigning a name", async () => {
   const f = fixture({
@@ -312,4 +313,94 @@ test("unchanged formatted words cannot carry proof across a new transcript revis
     expect(result.tier4Outcome?.incomplete).toBe(true);
     f.engine.closeAll();
   }
+});
+
+test("a paired promise loses publication authority when its trigger changes in flight", async () => {
+  for (const change of ["revision", "echo", "evicted", "voice"]) {
+    const turn = {
+      ...utterance(1, "We guarantee first place in search."),
+      revision: 1,
+      channel: 0,
+    };
+    const history = [turn];
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: async (ctx) => {
+          const { result } = await decide(
+            [
+              {
+                ...conflict,
+                kind: "risky_commitment",
+                comparison: null,
+                assurance: placement,
+                ref: 0,
+              },
+            ],
+            ctx
+          );
+          expect(result.response?.alertType).toBe("risky_commitment");
+          const update = {
+            revision: 2,
+            text: "We cannot guarantee first place in search.",
+          };
+          if (change === "voice") {
+            turn.speaker.diarizationIndices[0] = 1999;
+          } else if (change === "revision") {
+            history[0] = { ...turn, ...update };
+          } else {
+            if (change === "evicted") {
+              history.pop();
+            }
+            Object.assign(turn, update);
+          }
+          return result;
+        },
+      },
+      { history }
+    );
+    const result = await f.engine.evaluateUtterance(turn);
+    f.engine.closeAll();
+    expect(f.alerts).toHaveLength(0);
+    expect(result.tier4Outcome?.incomplete).toBe(true);
+  }
+});
+
+test("a surviving citation cannot silently lose the condition governing it", async () => {
+  const original = utterance(
+    0,
+    "If you sign today, we promise Friday delivery. Atlas ships in June."
+  );
+  const history = [original];
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: () => {
+        history[0] = {
+          ...original,
+          text: "we promise Friday delivery. Atlas ships in June.",
+        };
+        const base = analysis().response;
+        if (!base) {
+          throw new Error("Missing fixture response");
+        }
+        return Promise.resolve({
+          ...analysis(),
+          responses: [1, 2].map((index) => ({
+            ...base,
+            claimIndex: index - 1,
+            evidenceId: `utterance:${original.utteranceId}`,
+            evidenceClause: index,
+          })),
+        });
+      },
+    },
+    { history }
+  );
+  const result = await f.engine.evaluateUtterance(
+    utterance(1, "We cannot deliver Friday. Atlas ships in July.")
+  );
+  f.engine.closeAll();
+  expect(f.alerts.map((a) => a.claimIndex)).toEqual([1]);
+  expect(result.tier4Outcome?.incomplete).toBe(true);
 });

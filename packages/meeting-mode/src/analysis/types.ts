@@ -286,4 +286,5 @@ export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
   guardrail?: AlertGuardrail;
   evidenceId?: string;
   evidenceClause?: number;
+  recheckTrigger?: boolean;
 };

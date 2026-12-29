@@ -6,7 +6,7 @@ import type {
 } from "../../transcript/utterances/types";
 import { incrementCounter } from "../metrics";
 import type { Tier4Context, Tier4Response } from "../types";
-import { claimSpans } from "./claims";
+import { type ClaimSpan, claimSpans } from "./claims";
 import type { LiveAnalysis } from "./live-analyzer";
 import type { LiveRevisions } from "./revisions";
 
@@ -77,6 +77,24 @@ export function directCommitments(ledger: Commitment[], history: Utterance[]) {
   return direct;
 }
 
+// A claim can depend on neighboring fragments in its sentence. Keep
+// independent sentences eligible when another obligation is corrected.
+const terminal = /[.!?।]$/u;
+function sentence(spans: ClaimSpan[], index: number) {
+  let first = index;
+  let last = index;
+  while (first > 0 && !terminal.test(spans[first - 1]?.text ?? "")) {
+    first--;
+  }
+  while (last + 1 < spans.length && !terminal.test(spans[last]?.text ?? "")) {
+    last++;
+  }
+  return spans
+    .slice(first, last + 1)
+    .map((s) => s.text)
+    .join(" ");
+}
+
 // The cited index refers to the active text at inference time. A previous
 // correction can already have shifted it relative to the original transcript.
 function stillCited(before: string, after: string, index: number) {
@@ -91,7 +109,14 @@ function stillCited(before: string, after: string, index: number) {
   ) {
     return false;
   }
-  return claimSpans(after).filter((c) => c.text === cited.text).length === 1;
+  const active = claimSpans(after);
+  const matches = active.filter((c) => c.text === cited.text);
+  const [match] = matches;
+  return (
+    !!match &&
+    matches.length === 1 &&
+    sentence(original, index) === sentence(active, match.index)
+  );
 }
 
 function sameVoice(a: SpeakerIdentity, b: SpeakerIdentity) {
@@ -109,6 +134,13 @@ function sameSource(before: Utterance, after: Utterance) {
     (before.revision ?? 0) === (after.revision ?? 0) &&
     before.channel === after.channel &&
     before.timestamp === after.timestamp &&
+    before.duration === after.duration &&
+    before.startOffset === after.startOffset &&
+    before.speaker.diarizationIndices.length ===
+      after.speaker.diarizationIndices.length &&
+    before.speaker.diarizationIndices.every(
+      (value, i) => value === after.speaker.diarizationIndices[i]
+    ) &&
     sameVoice(before.speaker, after.speaker)
   );
 }
@@ -119,6 +151,7 @@ interface LiveSources {
   commitments: () => readonly Commitment[];
   constraints: () => readonly Constraint[];
   latest: () => Utterance[];
+  liveTrigger?: Utterance;
   resolve: (turn: Utterance) => Utterance;
   speaker: (speaker: SpeakerIdentity) => SpeakerIdentity;
 }
@@ -193,7 +226,7 @@ export function comparisonCheck(
   const valid = ledgerCheck(context, revisions, sources);
   const { latest, resolve } = sources;
   return (trigger, r) => {
-    if (r.evidenceClause === undefined) {
+    if (r.evidenceClause === undefined && !r.recheckTrigger) {
       return true;
     }
     const turns = new Map(
@@ -201,9 +234,14 @@ export function comparisonCheck(
         .filter((u) => u.sessionId === trigger.sessionId)
         .map((u) => [u.utteranceId, u])
     );
-    const current = resolve(turns.get(trigger.utteranceId) ?? trigger);
+    const current = resolve(
+      turns.get(trigger.utteranceId) ?? sources.liveTrigger ?? trigger
+    );
     if (!sameSource(trigger, current) || trigger.text !== current.text) {
       return false;
+    }
+    if (r.evidenceClause === undefined) {
+      return true;
     }
     if (!r.evidenceId?.startsWith("utterance:")) {
       return !!r.evidenceId && valid(r.evidenceId);

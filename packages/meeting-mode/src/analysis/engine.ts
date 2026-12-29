@@ -262,7 +262,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         return {
           ...u,
           text,
-          speaker: { ...u.speaker },
+          speaker: {
+            ...u.speaker,
+            diarizationIndices: [...u.speaker.diarizationIndices],
+          },
           embedding: text === u.text ? u.embedding : undefined,
         };
       })
@@ -355,9 +358,14 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     await this.recoveryFor(sessionId)?.resume();
   }
 
-  private evidenceCheck(context: Tier4Context, revisions: LiveRevisions) {
+  private evidenceCheck(
+    context: Tier4Context,
+    revisions: LiveRevisions,
+    liveTrigger?: Utterance
+  ) {
     const id = context.sessionId;
     return comparisonCheck(context, revisions, {
+      liveTrigger,
       latest: () =>
         this.finalizer.getRecentUtterancesChronological(id, { limit: 120 }),
       resolve: (u) => this.currentSpeaker(u),
@@ -685,7 +693,15 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       } = prepared;
       this.suggestSpeaker(utterance);
       const analysisStart = performance.now();
-      const check = this.evidenceCheck(context, revisions);
+      // Echo replacement can update the original turn in place during inference.
+      const trigger = {
+        ...utterance,
+        speaker: {
+          ...utterance.speaker,
+          diarizationIndices: [...utterance.speaker.diarizationIndices],
+        },
+      };
+      const check = this.evidenceCheck(context, revisions, utterance);
       const finishReplay = beginReplayDecision(runAnalysis, utterance);
       const decision = runAnalysis
         ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
@@ -722,7 +738,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         return emptyResult();
       }
       const deliveryStart = performance.now();
-      const analysis = recheckComparisons(raw, utterance, check);
+      const analysis = recheckComparisons(raw, trigger, check);
       const current = this.currentSpeaker(utterance);
       const deliveries = await this.delivery.publishRisks(
         revisions,
