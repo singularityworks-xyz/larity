@@ -1,4 +1,5 @@
 import { type SpeakerIdentity, speakerLabel } from "@larity/contracts/speakers";
+import type { speechSource, TurnSource } from "./source";
 
 export type { SpeakerIdentity, SpeakerType } from "@larity/contracts/speakers";
 
@@ -18,6 +19,7 @@ export interface Utterance {
   topicId?: string;
   utteranceId: string;
   wordCount: number;
+  [speechSource]?: TurnSource;
 }
 
 export function createUnidentifiedSpeaker(

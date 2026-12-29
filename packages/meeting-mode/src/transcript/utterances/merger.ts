@@ -1,3 +1,5 @@
+import { joinSources, speechSource } from "./source";
+
 const syntheticPeriod = /([,;:])\.$/u;
 
 import { startsSpeakerStatement } from "@larity/contracts/speakers";
@@ -46,6 +48,7 @@ export class UtteranceMerger {
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
     if (
+      prev.sessionId !== next.sessionId ||
       prev.channel !== next.channel ||
       next.startOffset < prev.startOffset ||
       unassignedRemote(prev) ||
@@ -110,6 +113,7 @@ export class UtteranceMerger {
     );
 
     return {
+      [speechSource]: joinSources(prev, next, combinedText),
       channel: prev.channel,
       utteranceId: prev.utteranceId,
       sessionId: prev.sessionId,

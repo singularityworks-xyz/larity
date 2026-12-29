@@ -1,4 +1,4 @@
-import type { SttResult } from "@larity/stt";
+import type { SpeechEvidence, SttResult } from "@larity/stt";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
 import {
@@ -22,6 +22,7 @@ import { withoutRevokedIdentity } from "../speakers/mappings";
 import { continuesPending, endpointWindow, maxWindowMs } from "./endpoint";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
+import { attachSource, sourceFor, speechSource } from "./source";
 import {
   createDisputedSpeaker,
   createUnidentifiedSpeaker,
@@ -230,7 +231,7 @@ export class UtteranceFinalizer {
     });
   }
 
-  async process(result: SttResult) {
+  async process(result: SttResult, evidence?: SpeechEvidence) {
     if (!result.isFinal) {
       const pending = this.mergers.get(result.sessionId)?.peekPending();
       if (this.adaptive && pending && continuesPending(pending, result)) {
@@ -251,7 +252,7 @@ export class UtteranceFinalizer {
       return;
     }
     await this.enqueue(result.sessionId, () =>
-      this.processFinal(result.sessionId, result)
+      this.processFinal(result.sessionId, result, evidence)
     );
   }
 
@@ -269,7 +270,8 @@ export class UtteranceFinalizer {
 
   private async processFinal(
     sessionId: string,
-    result: SttResult
+    result: SttResult,
+    evidence?: SpeechEvidence
   ): Promise<void> {
     const finalized = {
       text: result.transcript,
@@ -348,6 +350,7 @@ export class UtteranceFinalizer {
       mergedCount: 1,
     };
 
+    attachSource(utterance, result, evidence);
     this.publishTrack.set(utterance.utteranceId, {
       finalizeStartPerf: finalizeStart,
       sttTs: result.ts,
@@ -756,7 +759,11 @@ export class UtteranceFinalizer {
     utterance: Utterance,
     options?: UtterancePublishOptions
   ): Promise<void> {
+    const source = sourceFor(utterance);
     utterance.revision = (utterance.revision ?? 0) + 1;
+    if (source) {
+      utterance[speechSource] = { ...source, revision: utterance.revision };
+    }
     const snapshot = { ...utterance };
     if (this.persist) {
       try {

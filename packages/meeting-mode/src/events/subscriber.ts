@@ -2,7 +2,7 @@ import { remoteIndex, speakerRoleChange } from "@larity/contracts/speakers";
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
 import { TTL } from "@larity/db/redis/ttl";
-import type { SessionEndEvent, SttResult } from "@larity/stt";
+import type { SessionEndEvent, SpeechEvidence, SttResult } from "@larity/stt";
 import {
   publishLocalEvent,
   subscribeLocalEvents,
@@ -141,7 +141,8 @@ export function dispatchSpeculativePartial(
 async function handleSttResult(
   channel: string,
   message: string,
-  isPartial = false
+  isPartial = false,
+  evidence?: SpeechEvidence
 ): Promise<void> {
   try {
     const result = JSON.parse(message) as SttResult;
@@ -165,7 +166,7 @@ async function handleSttResult(
       dispatchSpeculativePartial(result, identifier, pipelineEngineRef);
     }
 
-    await finalizerRef.process(result);
+    await finalizerRef.process(result, evidence);
   } catch (error) {
     log.error({ err: error, channel }, "Error handling STT result");
   }
@@ -425,24 +426,26 @@ export function startSubscriber(
   pipelineEngineRef = pipelineEngine ?? null;
   _redisClientRef = redisClient;
 
-  unsubscribeLocal = subscribeLocalEvents(async (channel, message) => {
-    if (channel === SESSION_END) {
-      await handleSessionEnd(message);
-    } else if (channel === PARTICIPANT_JOIN) {
-      await handleParticipantJoin(message);
-    } else if (isPartialSttChannel(channel)) {
-      await handleSttResult(channel, message, true);
-    } else if (isFinalSttChannel(channel)) {
-      await handleSttResult(channel, message);
-    } else if (channel.startsWith("realtime.vad.")) {
-      await handleVadSignal(message);
-    } else if (channel.startsWith("meeting.speaker_confirmed.")) {
-      const sessionId = channel.slice("meeting.speaker_confirmed.".length);
-      await refreshConfirmedSpeaker(sessionId, message);
-    } else if (channel.startsWith("meeting.role.")) {
-      await handleParticipantRoleChange(channel, message);
+  unsubscribeLocal = subscribeLocalEvents(
+    async (channel, message, evidence) => {
+      if (channel === SESSION_END) {
+        await handleSessionEnd(message);
+      } else if (channel === PARTICIPANT_JOIN) {
+        await handleParticipantJoin(message);
+      } else if (isPartialSttChannel(channel)) {
+        await handleSttResult(channel, message, true);
+      } else if (isFinalSttChannel(channel)) {
+        await handleSttResult(channel, message, false, evidence);
+      } else if (channel.startsWith("realtime.vad.")) {
+        await handleVadSignal(message);
+      } else if (channel.startsWith("meeting.speaker_confirmed.")) {
+        const sessionId = channel.slice("meeting.speaker_confirmed.".length);
+        await refreshConfirmedSpeaker(sessionId, message);
+      } else if (channel.startsWith("meeting.role.")) {
+        await handleParticipantRoleChange(channel, message);
+      }
     }
-  });
+  );
 }
 
 export function stopSubscriber(): void {

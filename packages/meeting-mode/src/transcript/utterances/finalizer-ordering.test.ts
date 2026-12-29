@@ -316,3 +316,68 @@ for (const { first, second, channel, merge } of [
     );
   });
 }
+
+import { speechSource, type TurnSource } from "./source";
+
+test("private source offsets follow final punctuation and merges without leaking to published turns", async () => {
+  const delivered: (TurnSource | undefined)[] = [];
+  const messages: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    {
+      hset: () => Promise.resolve(0),
+      publish: (_, message) => {
+        messages.push(message);
+        return Promise.resolve(1);
+      },
+    },
+    {
+      mergerGapMs: 500,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: { embed: () => Promise.resolve([1]) },
+      },
+    }
+  );
+  finalizer.onUtterancePublished((turn) => {
+    delivered.push(turn[speechSource]);
+    return Promise.resolve();
+  });
+  const first = makeFinal(0, "the fee,", 1000);
+  const second = { ...makeFinal(0, "$41,400", 2000), start: 1 };
+  await finalizer.process(first);
+  await finalizer.process(second, {
+    complete: true,
+    parts: [
+      {
+        text: "$41,400",
+        words: [
+          {
+            raw: "private-token",
+            formatted: "$41,400",
+            confidence: 0.4,
+            speaker: 0,
+            startSample: 16_000,
+            endSample: 32_000,
+          },
+        ],
+      },
+    ],
+  });
+  await finalizer.closeSession("test-session");
+  expect(messages.join("")).not.toContain("private-token");
+  expect(delivered.length).toBe(1);
+  expect(delivered[0]?.fragments.length ?? 0).toBe(2);
+  expect(delivered[0]).toMatchObject({
+    complete: false,
+    revision: 1,
+    text: "The fee, $41,400.",
+    fragments: [
+      { offset: 0, channel: 0 },
+      {
+        offset: 9,
+        start: 1,
+        evidence: { parts: [{ words: [{ raw: "private-token" }] }] },
+      },
+    ],
+  });
+});
