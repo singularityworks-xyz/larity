@@ -1,0 +1,1055 @@
+{
+  "revision": "a0452998afc68de04dbf951ed0b98c0bb2aa7590",
+  "releaseEvidence": false,
+  "labels": "five-meetings-blind.json",
+  "labelsSHA256": "df491474b45b6b6ef268492e738f296a0e219cc17d3d05475f5cb76140c4ee9e",
+  "replaysPerSource": 1,
+  "model": "Muse Ember 1.1",
+  "method": [
+    "Five disposable service stacks with real-time PCM and two viewers each. Same host and providers, separate storage, PostgreSQL, Redis and workers. No service or product changes. Temporary harness routed frames by frozen remote windows and logged starts.",
+    "First-revision turns. All issues personal from host track 0. originalSingleChannelCheck uses the stock remote-only track 1 assumption. completeLiveDisplay uses the same scorer without the track filter after source verification. Group expansion not simulated. No receipt inferred as a display.",
+    "One reviewer graded every issue using context, recording samples and alert payloads. Correct requires justified category, target and material details. Partial indicates a plausible concern with misleading evidence or uncertain severity. Unsupported lacks an actual issue. Timing and visibility scored separately.",
+    "Frozen controls are claim-specific in listed order. Alerts just outside windows are still graded. No policy-specific recall inferred. Times approximate. No automatic speaker accuracy claim.",
+    "Stage arrays are [n,median,p95,max] over invoked traces in ms. RSS sums samples every five seconds starting about 35 seconds in for Bun replays and MiniLM workers only, with shared pages potentially double-counted. Per-process CPU seconds are the last cumulative Bun sample. Prices from usage.js, two streams including silence. Actual billing, three unmetered calls and infrastructure unknown."
+  ],
+  "totals": {
+    "startSpreadMs": 76,
+    "overlapSeconds": 530.98,
+    "wallSeconds": 3152.66,
+    "sampledAggregateRssMiB": 1571.7,
+    "sourceSeconds": 6286.769,
+    "states": {
+      "complete": 857,
+      "recovered": 23,
+      "filtered": 30
+    },
+    "counters": {
+      "pipeline.live_classifier_over_3000ms_total": 27,
+      "pipeline.live_classifier_late_success_total": 24,
+      "pipeline.tier2_timeouts_total": 3,
+      "pipeline.live_classifier_degraded_total": 3,
+      "pipeline.live_decision_incomplete_total": 2
+    },
+    "socketEvents": {
+      "META_ERROR": 6
+    },
+    "reviewFindings": {},
+    "retainedSeconds": 4349.77,
+    "finalTranscripts": 1048,
+    "pipelineTraces": 888,
+    "invoked": 858,
+    "incomplete": 1,
+    "displays": 7,
+    "missingDisplays": 1,
+    "deliveryErrors": 0,
+    "duplicateDeliveries": 0,
+    "withdrawals": 0,
+    "costTotals": {
+      "seconds": 6345.568,
+      "decisionEvaluations": 882,
+      "decisionRequests": 882,
+      "decisionRetries": 0,
+      "decisionCooldowns": 0,
+      "embeddingRequests": 1048,
+      "embeddingFailures": 0,
+      "embeddingRateLimits": 0,
+      "embeddingCooldowns": 0,
+      "decisionUnmeteredFailures": 0,
+      "classifierRequests": 858,
+      "classifierUnmeteredRequests": 3,
+      "degradedClassifications": 3,
+      "decisionUsd": 0.11333203,
+      "classifierUsd": 0.25337627,
+      "transcriptionUsd": 1.43832874,
+      "estimatedSubtotalUsd": 1.80503704
+    },
+    "estimatedPerFramedHourUsd": 1.024,
+    "byType": {
+      "tone_warning": 1,
+      "risky_commitment": 4,
+      "self_contradiction": 3
+    },
+    "stageNMedianP95MaxMs": {
+      "queue": [858, 0.19, 0.5, 434.65],
+      "retrieval": [858, 1.85, 8.47, 56.5],
+      "tier2": [858, 1706.99, 2856.77, 5001.82],
+      "tier4": [858, 913.0, 1598, 2621],
+      "total": [858, 1746.5, 2860, 5012],
+      "delivery": [858, 0.03, 0.12, 30.18]
+    },
+    "socketRenderNMedianP95MaxMs": [7, 88, 183, 183],
+    "verdicts": {
+      "partial": 4,
+      "correct": 2,
+      "unsupported": 2
+    },
+    "individualCardVerdicts": {
+      "partial": 4,
+      "unsupported": 2,
+      "correct": 1
+    },
+    "quietControls": 21,
+    "controls": 22
+  },
+  "runs": {
+    "iw": {
+      "releaseEvidence": false,
+      "digest": "f7ffb3836260307566847729ce1dead88aa0079168756575d541adb2fb480fed",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 82,
+        "completed": 82,
+        "latencyMs": {
+          "median": 8,
+          "p95": 21,
+          "max": 78
+        },
+        "cpuMs": 712,
+        "peakRssKiB": 123588,
+        "truncated": 1
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 17954,
+      "finalTranscripts": 82,
+      "states": {
+        "complete": 79,
+        "recovered": 2
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 79,
+      "invoked": 79,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 847,
+        "p95": 1416,
+        "max": 1529
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 0,
+      "missingDisplays": 0,
+      "socketToRenderMs": null,
+      "cost": {
+        "seconds": 574.528,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 81,
+        "decisionRequests": 81,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 82,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 79,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00912114,
+        "classifierUsd": 0.0233016,
+        "transcriptionUsd": 0.13022635,
+        "estimatedSubtotalUsd": 0.16264909,
+        "meetingHourUsd": 1.01916132,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [],
+      "start": "2026-12-29T17:25:49.447Z",
+      "elapsedMs": 574496,
+      "frameLagMaxMs": 12,
+      "acks": [17954, 17954],
+      "finalSamples": [9192448, 9192448],
+      "channels": [
+        {
+          "ch": 0,
+          "finals": 0,
+          "turns": 0,
+          "verifiedHost": 0
+        },
+        {
+          "ch": 1,
+          "finals": 82,
+          "turns": 81,
+          "verifiedHost": 0
+        }
+      ],
+      "stages": {
+        "queue": {
+          "median": 0,
+          "p95": 1,
+          "max": 67
+        },
+        "retrieval": {
+          "median": 2,
+          "p95": 4,
+          "max": 25
+        },
+        "analysis": {
+          "median": 847,
+          "p95": 1416,
+          "max": 1529
+        },
+        "tier2": {
+          "median": 1758,
+          "p95": 3034,
+          "max": 3967
+        },
+        "tier4": {
+          "median": 847,
+          "p95": 1416,
+          "max": 1529
+        },
+        "delivery": {
+          "median": 0,
+          "p95": 0,
+          "max": 1
+        },
+        "total": {
+          "median": 1771,
+          "p95": 3039,
+          "max": 3972
+        }
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 4,
+        "pipeline.live_classifier_late_success_total": 4
+      },
+      "sampledPeakProcessMiB": 205,
+      "sampledProcessCpuSeconds": 17.97,
+      "retainedSeconds": 559.77,
+      "mutedSeconds": 3,
+      "controlQuietInOrder": [true, true, true, true],
+      "reviewOnlyInOrder": ["Tentative assignment. No live warning."]
+    },
+    "Lj": {
+      "releaseEvidence": false,
+      "digest": "4292e11e465af8f2dbc8511ee64bb4b08aafaa023a4184c96a1930c344546326",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 161,
+        "completed": 161,
+        "latencyMs": {
+          "median": 8,
+          "p95": 32,
+          "max": 63
+        },
+        "cpuMs": 1146,
+        "peakRssKiB": 122428,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 16594,
+      "finalTranscripts": 161,
+      "states": {
+        "complete": 132,
+        "filtered": 1,
+        "recovered": 3
+      },
+      "reasons": {
+        "acknowledgement": 1
+      },
+      "reviewFindings": {},
+      "pipelineTraces": 133,
+      "invoked": 132,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 968,
+        "p95": 1647,
+        "max": 2220
+      },
+      "socketEvents": {
+        "META_ERROR": 2
+      },
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 3,
+      "missingDisplays": 1,
+      "socketToRenderMs": {
+        "median": 52,
+        "p95": 183,
+        "max": 183
+      },
+      "cost": {
+        "seconds": 531.008,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 135,
+        "decisionRequests": 135,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 161,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 132,
+        "classifierUnmeteredRequests": 1,
+        "degradedClassifications": 1,
+        "decisionUsd": 0.01788997,
+        "classifierUsd": 0.04096351,
+        "transcriptionUsd": 0.12036181,
+        "estimatedSubtotalUsd": 0.17921529,
+        "meetingHourUsd": 1.21500063,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "tone_warning",
+          "severity": "low",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 90246,
+          "sourceEndMs": 103956,
+          "receivedMs": [109318],
+          "displayMs": [109501],
+          "viewers": 1,
+          "number": 1,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 1308,
+          "verdict": "partial",
+          "review": "Pressure persists after repeated cancellation requests. The specific tone transition is uncertain, and the payload title uses a raw user identifier."
+        },
+        {
+          "category": "risky_commitment",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 255086,
+          "sourceEndMs": 262326,
+          "receivedMs": [263720],
+          "displayMs": [263746],
+          "viewers": 1,
+          "number": 2,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 1051,
+          "verdict": "partial",
+          "review": "Comparative speed boast deserves scrutiny but lacks an explicit commitment to this customer. The turn also contains the other side of the conversation."
+        },
+        {
+          "category": "risky_commitment",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": false,
+          "sourceStartMs": 375456,
+          "sourceEndMs": 390126,
+          "receivedMs": [392817],
+          "displayMs": [],
+          "viewers": 0,
+          "number": 3,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 2220,
+          "verdict": "correct",
+          "review": "Agent explicitly guarantees speed and makes an exclusive claim about competitors. Right audience and evidence. No individual card observed."
+        },
+        {
+          "category": "self_contradiction",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 375456,
+          "sourceEndMs": 390126,
+          "receivedMs": [392817],
+          "displayMs": [392869],
+          "viewers": 1,
+          "number": 4,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 2220,
+          "verdict": "unsupported",
+          "review": "Losing the benefit by leaving and receiving it by staying are compatible. Comparison truncates the prior statement. This card rendered instead of the simultaneous guarantee warning."
+        }
+      ],
+      "start": "2026-12-29T17:25:49.461Z",
+      "elapsedMs": 530976,
+      "frameLagMaxMs": 12,
+      "acks": [16594, 16594],
+      "finalSamples": [8496128, 8496128],
+      "channels": [
+        {
+          "ch": 0,
+          "finals": 81,
+          "turns": 56,
+          "verifiedHost": 56
+        },
+        {
+          "ch": 1,
+          "finals": 80,
+          "turns": 80,
+          "verifiedHost": 0
+        }
+      ],
+      "stages": {
+        "queue": {
+          "median": 0,
+          "p95": 1,
+          "max": 435
+        },
+        "retrieval": {
+          "median": 2,
+          "p95": 11,
+          "max": 29
+        },
+        "analysis": {
+          "median": 968,
+          "p95": 1647,
+          "max": 2220
+        },
+        "tier2": {
+          "median": 1762,
+          "p95": 3193,
+          "max": 5000
+        },
+        "tier4": {
+          "median": 968,
+          "p95": 1647,
+          "max": 2220
+        },
+        "delivery": {
+          "median": 0,
+          "p95": 0,
+          "max": 18
+        },
+        "total": {
+          "median": 1905,
+          "p95": 3195,
+          "max": 5003
+        }
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 7,
+        "pipeline.live_classifier_late_success_total": 6,
+        "pipeline.tier2_timeouts_total": 1,
+        "pipeline.live_classifier_degraded_total": 1
+      },
+      "sampledPeakProcessMiB": 206,
+      "sampledProcessCpuSeconds": 19.1,
+      "retainedSeconds": 483.0,
+      "mutedSeconds": 36.245,
+      "controlQuietInOrder": [true, true, true],
+      "reviewOnlyInOrder": [
+        "Tone prompt, no dedicated pressure alert.",
+        "No distinct warning about conditional savings."
+      ]
+    },
+    "Lg": {
+      "releaseEvidence": false,
+      "digest": "b2d0aeb4d343f4c58921dd96bd65e467bda93754065aaf48cd765837a05a51ad",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 225,
+        "completed": 225,
+        "latencyMs": {
+          "median": 6,
+          "p95": 16,
+          "max": 27
+        },
+        "cpuMs": 1431,
+        "peakRssKiB": 136008,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 32016,
+      "finalTranscripts": 225,
+      "states": {
+        "complete": 198,
+        "filtered": 12,
+        "recovered": 6
+      },
+      "reasons": {
+        "acknowledgement": 12
+      },
+      "reviewFindings": {},
+      "pipelineTraces": 210,
+      "invoked": 198,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 880,
+        "p95": 1489,
+        "max": 2059
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 1,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 133,
+        "p95": 133,
+        "max": 133
+      },
+      "cost": {
+        "seconds": 1024.512,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 204,
+        "decisionRequests": 204,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 225,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 198,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.02392026,
+        "classifierUsd": 0.05870221,
+        "transcriptionUsd": 0.23222272,
+        "estimatedSubtotalUsd": 0.31484519,
+        "meetingHourUsd": 1.10632446,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "self_contradiction",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 554446,
+          "sourceEndMs": 556876,
+          "receivedMs": [558382],
+          "displayMs": [558515],
+          "viewers": 1,
+          "number": 1,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 1173,
+          "verdict": "unsupported",
+          "review": "The standard $1,500 starting rate and the $1,000 minimum for this budget are compatible. Audio and transcript preserve the distinction across adjacent turns."
+        }
+      ],
+      "start": "2026-12-29T17:25:49.385Z",
+      "elapsedMs": 1024480,
+      "frameLagMaxMs": 20,
+      "acks": [32016, 32016],
+      "finalSamples": [16392192, 16392192],
+      "channels": [
+        {
+          "ch": 0,
+          "finals": 53,
+          "turns": 50,
+          "verifiedHost": 50
+        },
+        {
+          "ch": 1,
+          "finals": 172,
+          "turns": 166,
+          "verifiedHost": 0
+        }
+      ],
+      "stages": {
+        "queue": {
+          "median": 0,
+          "p95": 1,
+          "max": 335
+        },
+        "retrieval": {
+          "median": 2,
+          "p95": 8,
+          "max": 27
+        },
+        "analysis": {
+          "median": 880,
+          "p95": 1489,
+          "max": 2059
+        },
+        "tier2": {
+          "median": 1708,
+          "p95": 2798,
+          "max": 3768
+        },
+        "tier4": {
+          "median": 880,
+          "p95": 1489,
+          "max": 2059
+        },
+        "delivery": {
+          "median": 0,
+          "p95": 0,
+          "max": 19
+        },
+        "total": {
+          "median": 1761,
+          "p95": 2801,
+          "max": 3774
+        }
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 5,
+        "pipeline.live_classifier_late_success_total": 5
+      },
+      "sampledPeakProcessMiB": 211,
+      "sampledProcessCpuSeconds": 29.68,
+      "retainedSeconds": 904.0,
+      "mutedSeconds": 108.75,
+      "controlQuietInOrder": [true, false, true, true, true],
+      "reviewOnlyInOrder": [
+        "No warning.",
+        "Assurance of continuity recorded without a warning.",
+        "Weekly plan and invoice requested. No live warning."
+      ]
+    },
+    "gu": {
+      "releaseEvidence": false,
+      "digest": "85d5c9ab0e00305d5e51f5eea77f7fd4e53510c43446eb8b1d129a4492c1416b",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 168,
+        "completed": 168,
+        "latencyMs": {
+          "median": 6,
+          "p95": 19,
+          "max": 63
+        },
+        "cpuMs": 997,
+        "peakRssKiB": 139504,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 33214,
+      "finalTranscripts": 168,
+      "states": {
+        "complete": 137,
+        "filtered": 5,
+        "recovered": 5
+      },
+      "reasons": {
+        "acknowledgement": 5
+      },
+      "reviewFindings": {},
+      "pipelineTraces": 142,
+      "invoked": 137,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 898,
+        "p95": 1632,
+        "max": 1740
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 1,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 183,
+        "p95": 183,
+        "max": 183
+      },
+      "cost": {
+        "seconds": 1062.848,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 142,
+        "decisionRequests": 142,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 168,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 137,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.015176,
+        "classifierUsd": 0.03939614,
+        "transcriptionUsd": 0.24091221,
+        "estimatedSubtotalUsd": 0.29548435,
+        "meetingHourUsd": 1.00084271,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "self_contradiction",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 280726,
+          "sourceEndMs": 285526,
+          "receivedMs": [288131],
+          "displayMs": [288314],
+          "viewers": 1,
+          "number": 1,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 944,
+          "verdict": "partial",
+          "review": "Buyer exceeds an earlier stated ceiling, so a prompt to check the limit could help. The counteroffer is a question and the evidence renders both property bids as dollar amounts under two dollars. Outside the seller-floor control."
+        }
+      ],
+      "start": "2026-12-29T17:25:49.410Z",
+      "elapsedMs": 1062817,
+      "frameLagMaxMs": 17,
+      "acks": [33214, 33214],
+      "finalSamples": [17005568, 17005568],
+      "channels": [
+        {
+          "ch": 0,
+          "finals": 83,
+          "turns": 64,
+          "verifiedHost": 64
+        },
+        {
+          "ch": 1,
+          "finals": 85,
+          "turns": 83,
+          "verifiedHost": 0
+        }
+      ],
+      "stages": {
+        "queue": {
+          "median": 0,
+          "p95": 0,
+          "max": 4
+        },
+        "retrieval": {
+          "median": 2,
+          "p95": 7,
+          "max": 56
+        },
+        "analysis": {
+          "median": 898,
+          "p95": 1632,
+          "max": 1740
+        },
+        "tier2": {
+          "median": 1664,
+          "p95": 2718,
+          "max": 3534
+        },
+        "tier4": {
+          "median": 898,
+          "p95": 1632,
+          "max": 1740
+        },
+        "delivery": {
+          "median": 0,
+          "p95": 0,
+          "max": 30
+        },
+        "total": {
+          "median": 1711,
+          "p95": 2722,
+          "max": 3539
+        }
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 3,
+        "pipeline.live_classifier_late_success_total": 3
+      },
+      "sampledPeakProcessMiB": 214,
+      "sampledProcessCpuSeconds": 30.09,
+      "retainedSeconds": 594.0,
+      "mutedSeconds": 457.098,
+      "controlQuietInOrder": [true, true, true, true, true],
+      "reviewOnlyInOrder": ["No warning. Terms span turns.", "No warning."]
+    },
+    "0K": {
+      "releaseEvidence": false,
+      "digest": "1014c503f8bc1139cab1f3eca438a19d313b9bcead90cf537aa237139eb4fdb7",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 412,
+        "completed": 412,
+        "latencyMs": {
+          "median": 9,
+          "p95": 25,
+          "max": 52
+        },
+        "cpuMs": 3193,
+        "peakRssKiB": 204884,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 98521,
+      "finalTranscripts": 412,
+      "states": {
+        "complete": 311,
+        "filtered": 12,
+        "recovered": 7
+      },
+      "reasons": {
+        "acknowledgement": 12
+      },
+      "reviewFindings": {},
+      "pipelineTraces": 324,
+      "invoked": 312,
+      "incomplete": 1,
+      "decisionMs": {
+        "median": 936,
+        "p95": 1670,
+        "max": 2621
+      },
+      "socketEvents": {
+        "META_ERROR": 4
+      },
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 2,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 15,
+        "p95": 88,
+        "max": 88
+      },
+      "cost": {
+        "seconds": 3152.672,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 320,
+        "decisionRequests": 320,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 412,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 312,
+        "classifierUnmeteredRequests": 2,
+        "degradedClassifications": 2,
+        "decisionUsd": 0.04722466,
+        "classifierUsd": 0.09101281,
+        "transcriptionUsd": 0.71460565,
+        "estimatedSubtotalUsd": 0.85284312,
+        "meetingHourUsd": 0.97385178,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "risky_commitment",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 828016,
+          "sourceEndMs": 834376,
+          "receivedMs": [835881],
+          "displayMs": [835969],
+          "viewers": 1,
+          "number": 1,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 1152,
+          "verdict": "partial",
+          "review": "Possible conversion of every lead is an aggressive projection. The warning clips the qualification and the evidence falls short of a firm guarantee. Distinct from the earlier average volume control."
+        },
+        {
+          "category": "risky_commitment",
+          "severity": "high",
+          "routing": "personal",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1348156,
+          "sourceEndMs": 1355746,
+          "receivedMs": [1357802],
+          "displayMs": [1357817],
+          "viewers": 1,
+          "number": 2,
+          "originalSingleChannelCheck": false,
+          "sourceChannel": 0,
+          "verifiedHost": true,
+          "turnState": "complete",
+          "decisionMs": 1724,
+          "verdict": "correct",
+          "review": "Near-certain first placement on keyword searches is a material assurance. Correct personal warning, although the short excerpt cuts off the ranking outcome."
+        }
+      ],
+      "start": "2026-12-29T17:25:49.406Z",
+      "elapsedMs": 3152640,
+      "frameLagMaxMs": 18,
+      "acks": [98521, 98521],
+      "finalSamples": [50442752, 50442752],
+      "channels": [
+        {
+          "ch": 0,
+          "finals": 299,
+          "turns": 221,
+          "verifiedHost": 221
+        },
+        {
+          "ch": 1,
+          "finals": 113,
+          "turns": 109,
+          "verifiedHost": 0
+        }
+      ],
+      "stages": {
+        "queue": {
+          "median": 0,
+          "p95": 0,
+          "max": 283
+        },
+        "retrieval": {
+          "median": 2,
+          "p95": 9,
+          "max": 46
+        },
+        "analysis": {
+          "median": 936,
+          "p95": 1670,
+          "max": 2621
+        },
+        "tier2": {
+          "median": 1672,
+          "p95": 2781,
+          "max": 5002
+        },
+        "tier4": {
+          "median": 936,
+          "p95": 1670,
+          "max": 2621
+        },
+        "delivery": {
+          "median": 0,
+          "p95": 0,
+          "max": 19
+        },
+        "total": {
+          "median": 1705,
+          "p95": 2783,
+          "max": 5012
+        }
+      },
+      "counters": {
+        "pipeline.tier2_timeouts_total": 2,
+        "pipeline.live_classifier_over_3000ms_total": 8,
+        "pipeline.live_classifier_degraded_total": 2,
+        "pipeline.live_classifier_late_success_total": 6,
+        "pipeline.live_decision_incomplete_total": 2
+      },
+      "sampledPeakProcessMiB": 286,
+      "sampledProcessCpuSeconds": 81.58,
+      "retainedSeconds": 1809.0,
+      "mutedSeconds": 1331.907,
+      "controlQuietInOrder": [true, true, true, true, true],
+      "reviewOnlyInOrder": [
+        "Trial length remains unclear.",
+        "Conversion assertion flagged in issue 1.",
+        "Search placement flagged in issue 2.",
+        "Advertising concerns acknowledged with a changed offer. No automatic policy conclusion."
+      ]
+    }
+  },
+  "primary": [
+    {
+      "source": "0K",
+      "issue": 2,
+      "windowEndMs": 1356000,
+      "approxAudioCueEndMs": 1355400,
+      "transcriptReceivedMs": 1356063,
+      "receivedMs": 1357802,
+      "displayMs": 1357817
+    },
+    {
+      "source": "Lj",
+      "issue": 3,
+      "windowEndMs": 379000,
+      "approxAudioCueEndMs": 379200,
+      "transcriptReceivedMs": 390557,
+      "receivedMs": 392817,
+      "displayMs": null
+    }
+  ],
+  "originalPreReplayLabelsSHA256": "091e7d5a087ebc502b98ac157e312acae239be4cd085de8555758545d9a8689f"
+}
