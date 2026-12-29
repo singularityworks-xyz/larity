@@ -26,6 +26,7 @@ import {
   reportsDifferentPeriods,
   reportsMeasurementCoverage,
 } from "./claims";
+import { assessComparison, comparesClaims, indexedClauses } from "./comparison";
 import {
   type DecisionInvocation,
   type DecisionInvoke,
@@ -339,13 +340,18 @@ function standaloneHandoff(context: Tier4Context, candidate: FollowUp) {
   );
 }
 
+function historyText(text: string, paired: boolean) {
+  return paired ? { clauses: indexedClauses(text) } : { text };
+}
+
 function groupedPrompt(
   context: Tier4Context,
   evidence: Evidence[],
   spans: ClaimSpan[],
   ember: boolean,
   followUp?: FollowUp,
-  handoff = false
+  handoff = false,
+  paired = false
 ) {
   const alias = aliasForRequest();
   const speaker = alias(context.speaker);
@@ -374,7 +380,7 @@ function groupedPrompt(
         kind: constraint?.type ?? id.split(":")[0],
         speaker: author ? alias(author) : undefined,
         sourceRef,
-        text: sourceRef ? undefined : text,
+        ...(sourceRef ? {} : historyText(text, paired)),
       };
     });
   const candidates = context.correctionCandidates?.map(({ text }, target) => ({
@@ -412,7 +418,7 @@ function groupedPrompt(
     : "";
   return ember
     ? continuation + serialized
-    : `${decisionInstructions(true, !!candidates?.length, !!followUp)}\n${continuation}${serialized}`;
+    : `${decisionInstructions(true, !!candidates?.length, !!followUp, false, paired)}\n${continuation}${serialized}`;
 }
 function singlePrompt(
   context: Tier4Context,
@@ -475,18 +481,73 @@ function compatibleStatements(
   return false;
 }
 
+function buildComparison(
+  context: Tier4Context,
+  risk: RiskDecision,
+  cited: Evidence,
+  span: ClaimSpan
+): Tier4Response | "compatible" | null {
+  if (
+    !risk.comparison ||
+    cited.constraint?.guardrail ||
+    cited.id === "current" ||
+    cited.id === `utterance:${context.triggerUtteranceId}` ||
+    !allowedDecision(context, risk.kind, cited)
+  ) {
+    return null;
+  }
+  const prior = assessComparison(risk.comparison, cited.text);
+  if (!prior || prior === "compatible") {
+    return prior;
+  }
+  if (compatibleStatements(risk.kind, cited, span.text, context.utterance)) {
+    return "compatible";
+  }
+  const response = buildDecisionAlert(
+    { ...context, utterance: span.text },
+    {
+      alertType: risk.kind,
+      confidence: risk.confidence,
+      severity: risk.severity,
+      evidenceId: cited.id,
+    },
+    { ...cited, text: prior.text }
+  );
+  return response
+    ? { ...response, claimIndex: span.index, evidenceId: cited.id }
+    : null;
+}
+
 function buildRisk(
   context: Tier4Context,
   evidence: Evidence[],
   spans: ClaimSpan[],
   risk: RiskDecision,
   followUp?: FollowUp
-): Tier4Response | null {
+): Tier4Response | "compatible" | null {
   const span = spans[risk.claim];
   const cited = evidence[risk.ref];
   if (!(span && cited)) {
     return null;
   }
+  if (risk.comparison !== undefined) {
+    if (comparesClaims(risk.kind)) {
+      return buildComparison(context, risk, cited, span);
+    }
+    if (risk.comparison !== null) {
+      return null;
+    }
+  }
+  return evaluateRisk(context, risk, cited, span, followUp);
+}
+
+function evaluateRisk(
+  context: Tier4Context,
+  risk: RiskDecision,
+  cited: Evidence,
+  span: ClaimSpan,
+  followUp?: FollowUp
+): Tier4Response | "compatible" | null {
   if (risk.kind === "missing_clarity") {
     if (
       !followUp ||
@@ -567,7 +628,8 @@ function readGroupedBatch(
   evidence: Evidence[],
   spans: ClaimSpan[],
   followUp: FollowUp | undefined,
-  followUpTrace: FollowUpTrace | undefined
+  followUpTrace: FollowUpTrace | undefined,
+  paired: boolean
 ) {
   const offered = followUpTrace?.gate === "blocked" ? undefined : followUpTrace;
   if (offered) {
@@ -585,7 +647,8 @@ function readGroupedBatch(
       }
       return response;
     },
-    context.correctionCandidates
+    context.correctionCandidates,
+    paired
   );
   if (offered) {
     if (batch.responses?.some((r) => r.alertType === "missing_clarity")) {
@@ -607,6 +670,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   readonly grouped: boolean;
   readonly requiresClassification = true;
   private readonly ember: boolean;
+  private readonly paired: boolean;
   private readonly invoke: DecisionInvoke;
   private readonly timeoutMs: number;
   private readonly requests = new DecisionRequests();
@@ -614,18 +678,25 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   constructor(
     options: {
       grouped?: boolean;
+      paired?: boolean;
       timeoutMs?: number;
       invoke?: DecisionInvoke;
       provider?: "meta" | "gemini";
     } = {}
   ) {
     this.grouped = options.grouped ?? LIVE_ALERT_MODE !== "baseline";
+    this.paired = options.paired ?? false;
+    if (this.paired && !this.grouped) {
+      throw new Error("Paired evidence requires grouped decisions");
+    }
     this.ember = options.provider ? options.provider === "meta" : EMBER_ENABLED;
     this.timeoutMs =
       options.timeoutMs ?? (this.ember ? 3500 : GEMINI_TIER4_TIMEOUT_MS);
     this.invoke =
       options.invoke ??
-      (this.ember ? emberDecision(this.grouped) : geminiDecision(this.grouped));
+      (this.ember
+        ? emberDecision(this.grouped, this.paired)
+        : geminiDecision(this.grouped, this.paired));
   }
 
   private singleDecision(
@@ -715,7 +786,15 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       const handoff =
         this.ember && !!followUp && standaloneHandoff(context, followUp);
       const prompt = spans
-        ? groupedPrompt(context, evidence, spans, this.ember, followUp, handoff)
+        ? groupedPrompt(
+            context,
+            evidence,
+            spans,
+            this.ember,
+            followUp,
+            handoff,
+            this.paired
+          )
         : singlePrompt(context, evidence, this.ember);
       const invoke = () =>
         this.invoke(
@@ -746,7 +825,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           evidence,
           spans,
           followUp,
-          followUpTrace
+          followUpTrace,
+          this.paired
         );
         return {
           ...batch,

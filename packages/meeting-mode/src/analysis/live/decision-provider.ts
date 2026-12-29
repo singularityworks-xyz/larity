@@ -9,6 +9,7 @@ import {
 } from "../../env";
 import { incrementCounter } from "../metrics";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
+import { comparisonInstructions } from "./comparison";
 import {
   batchInstructions,
   batchSchemaFor,
@@ -42,14 +43,16 @@ export function decisionInstructions(
   grouped: boolean,
   revision: boolean,
   clarity = false,
-  handoff = false
+  handoff = false,
+  paired = false
 ) {
   if (grouped && handoff && clarity && !revision) {
-    return handoffInstructions;
+    return handoffInstructions + (paired ? comparisonInstructions : "");
   }
   if (grouped) {
     return (
       batchInstructions +
+      (paired ? comparisonInstructions : "") +
       (revision ? correctionInstructions : "") +
       (clarity ? clarityInstructions : "")
     );
@@ -100,7 +103,10 @@ export function singleSchemaFor(
   };
 }
 
-export function emberDecision(grouped: boolean): DecisionInvoke {
+export function emberDecision(
+  grouped: boolean,
+  paired = false
+): DecisionInvoke {
   const client = new OpenAI({
     apiKey: META_API_KEY,
     baseURL: META_BASE_URL,
@@ -116,19 +122,25 @@ export function emberDecision(grouped: boolean): DecisionInvoke {
         messages: [
           {
             role: "system",
-            content: decisionInstructions(grouped, revision, clarity, handoff),
+            content: decisionInstructions(
+              grouped,
+              revision,
+              clarity,
+              handoff,
+              paired
+            ),
           },
           { role: "user", content: prompt },
         ],
         reasoning_effort: "minimal",
-        max_completion_tokens: 512,
+        max_completion_tokens: paired ? 1536 : 512,
         response_format: {
           type: "json_schema",
           json_schema: {
             name: "Decision",
             strict: true,
             schema: grouped
-              ? batchSchemaFor(revision, clarity)
+              ? batchSchemaFor(revision, clarity, paired)
               : singleSchemaFor("meta", revision),
           },
         },
@@ -143,7 +155,10 @@ export function emberDecision(grouped: boolean): DecisionInvoke {
   };
 }
 
-export function geminiDecision(grouped: boolean): DecisionInvoke {
+export function geminiDecision(
+  grouped: boolean,
+  paired = false
+): DecisionInvoke {
   const ai = GEMINI_API_KEY
     ? new GoogleGenAI({ apiKey: GEMINI_API_KEY })
     : undefined;
@@ -161,7 +176,7 @@ export function geminiDecision(grouped: boolean): DecisionInvoke {
           : {}),
         responseMimeType: "application/json",
         responseJsonSchema: grouped
-          ? batchSchemaFor(revision, clarity)
+          ? batchSchemaFor(revision, clarity, paired)
           : singleSchemaFor("gemini", revision),
       },
     });

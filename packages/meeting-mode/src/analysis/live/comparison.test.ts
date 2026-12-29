@@ -1,0 +1,213 @@
+import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { LiveDecisionAnalyzer } from "./live-decision";
+import { context } from "./live-decision.fixture";
+import { batchSchemaFor } from "./risk-batch";
+
+const conflict = {
+  kind: "self_contradiction",
+  claim: 0,
+  ref: 1,
+  confidence: 0.99,
+  severity: "high",
+};
+const proof = {
+  priorClause: 1,
+  attribute: "deadline",
+  scope: "same",
+  period: "overlap",
+  conditions: "same",
+  priorStatus: "settled",
+  currentStatus: "repudiation",
+  relation: "incompatible",
+  quantity: "none",
+};
+
+function delivery() {
+  const ctx = context();
+  assert(ctx.recentUtterances[0]);
+  ctx.recentUtterances[0].text =
+    "The sample is ready. We commit to delivering the order by Friday.";
+  ctx.utterance =
+    "We cannot deliver the order before Monday. We guarantee first place in search.";
+  return ctx;
+}
+async function decide(
+  risks: unknown[],
+  ctx = delivery(),
+  provider: "meta" | "gemini" = "meta",
+  paired = true
+) {
+  let prompt = "";
+  const analyzer = new LiveDecisionAnalyzer({
+    provider,
+    grouped: true,
+    paired,
+    invoke: (input) => {
+      prompt = input;
+      return Promise.resolve({
+        text: JSON.stringify({
+          risks,
+          corrects: ctx.correctionCandidates?.length
+            ? [{ target: 0, confidence: 0.98 }]
+            : undefined,
+        }),
+        promptTokens: 2,
+        completionTokens: 1,
+      });
+    },
+  });
+  const result = await analyzer.analyze(
+    ctx,
+    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  return { result, prompt };
+}
+
+test("paired decisions require proof even at high confidence and preserve legacy behavior outside the trial", async () => {
+  const { result } = await decide([conflict]);
+  expect(result.responses).toHaveLength(0);
+  expect(result.incomplete).toBe(true);
+  expect(
+    (await decide([conflict], delivery(), "meta", false)).result.responses
+  ).toHaveLength(1);
+});
+
+test("both grouped providers address the disputed prior clause and preserve the actual reversal", async () => {
+  for (const provider of ["gemini", "meta"] as const) {
+    const { result, prompt } = await decide(
+      [{ ...conflict, comparison: proof }],
+      delivery(),
+      provider
+    );
+    expect(prompt).toContain(
+      '"index":1,"text":"We commit to delivering the order by Friday."'
+    );
+    expect(result.responses).toHaveLength(1);
+    expect(result.response?.surfaceReason).toContain("by Friday");
+    expect(result.response?.surfaceReason).not.toContain("sample");
+    expect(result.response?.evidenceId).toBe("utterance:s:0");
+  }
+  expect(
+    batchSchemaFor(false, false, true).properties.risks.items.required
+  ).toContain("comparison");
+  expect(batchSchemaFor(false).properties.risks.items.required).not.toContain(
+    "comparison"
+  );
+});
+
+test("an invalid or uncertain comparison cannot suppress a valid sibling or authorize a correction", async () => {
+  const sibling = {
+    ...conflict,
+    kind: "risky_commitment",
+    claim: 1,
+    ref: 0,
+    comparison: null,
+  };
+  for (const change of [
+    { priorClause: 7 },
+    { priorClause: -1 },
+    { scope: "unknown" },
+    { quantity: "uncertain" },
+    { period: "unknown" },
+    { conditions: "unknown" },
+    { relation: "unknown" },
+    { attribute: "invented" },
+  ]) {
+    const { result } = await decide([
+      { ...conflict, comparison: { ...proof, ...change } },
+      sibling,
+    ]);
+    expect(result.incomplete).toBe(true);
+    expect(result.corrections).toBeUndefined();
+    expect(result.responses?.map((r) => r.alertType)).toEqual([
+      "risky_commitment",
+    ]);
+  }
+});
+
+test("a compatible comparison is fully reviewed, distinct from a failed evaluation", async () => {
+  for (const change of [
+    { scope: "different" },
+    { period: "disjoint" },
+    { conditions: "different" },
+    { priorStatus: "proposal" },
+    { currentStatus: "question" },
+    { currentStatus: "amendment" },
+    { relation: "compatible" },
+  ]) {
+    const { result } = await decide([
+      { ...conflict, comparison: { ...proof, ...change } },
+    ]);
+    expect(result.incomplete).toBe(false);
+    expect(result.responses).toHaveLength(0);
+  }
+});
+
+test("a model comparison cannot override an unresolved identity or cite the current turn as history", async () => {
+  const ctx = delivery();
+  assert(ctx.recentUtterances[0]);
+  ctx.recentUtterances[0].speaker = { ...ctx.speaker, confidence: 0 };
+  expect(
+    (await decide([{ ...conflict, comparison: proof }], ctx)).result.responses
+  ).toHaveLength(0);
+  expect(
+    (await decide([{ ...conflict, ref: 0, comparison: proof }])).result
+      .responses
+  ).toHaveLength(0);
+});
+
+test("compatible history leaves a separate correction and continuation intact", async () => {
+  const ctx = delivery();
+  const repair = {
+    utteranceId: "s:older",
+    claimIndex: 0,
+    text: "We cover all fees.",
+  };
+  ctx.correctionCandidates = [repair];
+  const compatible = {
+    ...conflict,
+    comparison: { ...proof, relation: "compatible" },
+  };
+  const { result } = await decide([compatible], ctx);
+  expect(result.corrections).toEqual([repair]);
+  const invalid = await decide([{ ...conflict, comparison: null }], ctx);
+  expect(invalid.result.incomplete).toBe(true);
+  expect(invalid.result.corrections).toBeUndefined();
+  const full = delivery();
+  full.utterance = Array.from(
+    { length: 8 },
+    (_, i) => `Ship order ${i} on Monday.`
+  ).join(" ");
+  const page = await decide(
+    Array.from({ length: 8 }, (_, claim) => ({ ...compatible, claim })),
+    full
+  );
+  expect(page.result.more).toHaveLength(8);
+  expect(page.result.responses).toHaveLength(0);
+});
+
+test("the paired contract cannot be silently downgraded to single decisions", () => {
+  expect(
+    () => new LiveDecisionAnalyzer({ grouped: false, paired: true })
+  ).toThrow("grouped");
+});
+
+test("the same citations cannot be reused for a cross-speaker conflict", async () => {
+  const ctx = delivery();
+  const risk = { ...conflict, kind: "team_inconsistency", comparison: proof };
+  expect((await decide([risk], ctx)).result.responses).toHaveLength(0);
+  const [prior] = ctx.recentUtterances;
+  assert(prior);
+  prior.speaker = {
+    ...ctx.speaker,
+    speakerId: "peer",
+    userId: "peer",
+    isCurrentUser: false,
+  };
+  expect((await decide([risk], ctx)).result.response?.routing).toBe("shared");
+  expect(
+    (await decide([{ ...conflict, comparison: proof }], ctx)).result.responses
+  ).toHaveLength(0);
+});
