@@ -123,7 +123,7 @@ function extract(span: ClaimSpan, source?: TurnSource) {
       literal,
       value: groups.number.replaceAll(",", ""),
       currency,
-      unit,
+      unit: unit === "percent" ? "%" : unit,
       scale: (groups.scale ?? "").trim().toLowerCase(),
       billingPeriod: basis.period,
       approximate: approximate.test(span.text.slice(0, match.index)),
@@ -273,30 +273,116 @@ function sameUnits(a: Amount, b: Amount) {
 const materialUnit =
   /[$€£₹%]|\b(?:usd|eur|gbp|inr|percent|dollars?|euros?|rupees?|units?|seats?|licenses?)\b/iu;
 
-// A threshold decision needs a traceable term. Do not resolve shorthand
-// from the rule itself or silently select one side of a restatement.
-export function supportedTerm(
-  span: ClaimSpan,
-  source?: TurnSource,
-  rule?: string
-) {
-  const current = amounts(span, source);
-  const material = current.terms.some((term) => term.currency || term.unit);
-  if (!(material || materialUnit.test(span.text))) {
-    return !(current.terms.length && rule && materialUnit.test(rule));
+// Only interpret a single explicit approval boundary. Compound obligations,
+// exceptions and additional policy text remain subject to normal review.
+const approvalPrefix =
+  /^(?:[^.?!:\n]+:\s*)?[a-z -]*[a-z]\s+(above|over|more than|at least|below|under|less than|at most)\s*$/iu;
+const approvalSuffix =
+  /^\s+(?:require|requires|need|needs)\s+(?:[a-z-]+\s+){0,3}approval[.]?$/iu;
+const compound = /\b(?:and|or|except|unless|not|without|if|no|never)\b/iu;
+
+function approvalBoundary(rule: string, limit: Amount) {
+  const prefix = rule.slice(0, limit.start);
+  if (compound.test(rule) || !approvalSuffix.test(rule.slice(limit.end))) {
+    return;
   }
-  const [term] = current.terms;
-  if (!term?.verified || term.approximate || current.terms.length !== 1) {
-    return false;
+  return approvalPrefix.exec(prefix)?.[1]?.toLowerCase();
+}
+
+function compareDecimal(value: string, limit: string) {
+  const a = decimal(value),
+    b = decimal(limit);
+  const difference = a.indexOf(".") - b.indexOf(".");
+  if (difference) {
+    return difference;
   }
-  if (!rule) {
-    return true;
+  if (a === b) {
+    return 0;
   }
-  const thresholds = amounts({
+  return a > b ? 1 : -1;
+}
+
+function restrictedSide(relation: string, comparison: number) {
+  switch (relation) {
+    case "at least":
+      return comparison >= 0;
+    case "at most":
+      return comparison <= 0;
+    case "below":
+    case "under":
+    case "less than":
+      return comparison < 0;
+    default:
+      return comparison > 0;
+  }
+}
+
+function thresholdsFor(rule: string) {
+  return amounts({
     index: 0,
     text: rule,
     start: 0,
     end: rule.length,
   }).terms.filter((t) => t.currency || t.unit);
-  return thresholds.length === 0 || thresholds.every((t) => sameUnits(t, term));
+}
+
+// A threshold decision needs a traceable term. Do not resolve shorthand
+// from the rule itself or silently select one side of a restatement.
+function supportedAmount(
+  current: ReturnType<typeof amounts>,
+  text: string,
+  rule: string | undefined,
+  thresholds: Amount[]
+) {
+  const material = current.terms.some((t) => t.currency || t.unit);
+  if (!(material || materialUnit.test(text))) {
+    return !(current.terms.length && rule && materialUnit.test(rule));
+  }
+  const [term] = current.terms;
+  return (
+    !!term?.verified &&
+    !term.approximate &&
+    current.terms.length === 1 &&
+    thresholds.every((t) => sameUnits(t, term))
+  );
+}
+
+export function supportedTerm(
+  span: ClaimSpan,
+  source?: TurnSource,
+  rule?: string
+) {
+  return supportedAmount(
+    amounts(span, source),
+    span.text,
+    rule,
+    rule ? thresholdsFor(rule) : []
+  );
+}
+
+export function assessRuleAmount(
+  span: ClaimSpan,
+  source?: TurnSource,
+  rule?: string
+) {
+  const current = amounts(span, source);
+  const thresholds = rule ? thresholdsFor(rule) : [];
+  if (!supportedAmount(current, span.text, rule, thresholds)) {
+    return "unverified";
+  }
+  const [limit] = thresholds;
+  if (!(rule && limit) || thresholds.length !== 1) {
+    return "review";
+  }
+  const relation = approvalBoundary(rule, limit);
+  if (!relation) {
+    return "review";
+  }
+  const [term] = current.terms;
+  if (!term?.verified) {
+    return "unverified";
+  }
+  return restrictedSide(relation, compareDecimal(term.value, limit.value))
+    ? "review"
+    : "compatible";
 }

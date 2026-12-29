@@ -25,7 +25,12 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
-import { amounts, comparableAmounts, supportedTerm } from "./amounts";
+import {
+  amounts,
+  assessRuleAmount,
+  comparableAmounts,
+  supportedTerm,
+} from "./amounts";
 import {
   type ClaimSpan,
   claimSpans,
@@ -702,6 +707,35 @@ function buildRisk(
   return result;
 }
 
+function clarityRisk(
+  context: Tier4Context,
+  risk: RiskDecision,
+  cited: Evidence,
+  span: ClaimSpan,
+  followUp?: FollowUp
+): Tier4Response | null {
+  if (!followUp || followUp.ref !== risk.ref || followUp.claim !== risk.claim) {
+    return null;
+  }
+  return {
+    alertType: risk.kind,
+    confidence: risk.confidence,
+    severity: "medium",
+    shouldSurface: true,
+    routing: "shared",
+    message: TIER4_CATEGORY_TITLE.missing_clarity,
+    surfaceReason:
+      followUp.ref === 0
+        ? "The deferred discussion has no clear owner or due date."
+        : "The team is moving on without assigning the work or setting a date.",
+    suggestion: SUGGESTIONS.missing_clarity,
+    reasoning: "Explicit deferral or handoff with unassigned work.",
+    evidenceId: cited.id,
+    claimIndex: span.index,
+    clarityTopicId: followUp.topicId ?? context.topicId,
+  };
+}
+
 function evaluateRisk(
   context: Tier4Context,
   risk: RiskDecision,
@@ -710,30 +744,7 @@ function evaluateRisk(
   followUp?: FollowUp
 ): Tier4Response | "compatible" | null {
   if (risk.kind === "missing_clarity") {
-    if (
-      !followUp ||
-      followUp.ref !== risk.ref ||
-      followUp.claim !== risk.claim
-    ) {
-      return null;
-    }
-    return {
-      alertType: risk.kind,
-      confidence: risk.confidence,
-      severity: "medium",
-      shouldSurface: true,
-      routing: "shared",
-      message: TIER4_CATEGORY_TITLE.missing_clarity,
-      surfaceReason:
-        followUp.ref === 0
-          ? "The deferred discussion has no clear owner or due date."
-          : "The team is moving on without assigning the work or setting a date.",
-      suggestion: SUGGESTIONS.missing_clarity,
-      reasoning: "Explicit deferral or handoff with unassigned work.",
-      evidenceId: cited.id,
-      claimIndex: span.index,
-      clarityTopicId: followUp.topicId ?? context.topicId,
-    };
+    return clarityRisk(context, risk, cited, span, followUp);
   }
   const rule =
     cited.id === "current"
@@ -764,11 +775,20 @@ function evaluateRisk(
   }
   if (
     risk.comparison === null &&
-    (kind === "policy_violation" || kind === "scope_creep") &&
-    !supportedTerm(span, currentSource(context), rule?.value)
+    (kind === "policy_violation" || kind === "scope_creep")
   ) {
-    incrementCounter("pipeline.live_unverified_rule_amount_total");
-    return null;
+    const assessment = assessRuleAmount(
+      span,
+      currentSource(context),
+      rule?.value
+    );
+    if (assessment === "compatible") {
+      return "compatible";
+    }
+    if (assessment === "unverified") {
+      incrementCounter("pipeline.live_unverified_rule_amount_total");
+      return null;
+    }
   }
   const response = buildDecisionAlert(
     { ...context, utterance: span.text },

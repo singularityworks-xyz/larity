@@ -657,3 +657,90 @@ test("an unrelated project's total does not have to equal a previous sum", async
     (await decide([{ ...bid, claim: 2 }], ctx)).result.responses
   ).toHaveLength(1);
 });
+
+test("a supported discount is a violation only on the restricted side of the stated boundary", async () => {
+  for (const [relation, counts] of [
+    ["over", [0, 0, 1]],
+    ["at least", [0, 1, 1]],
+    ["below", [1, 0, 0]],
+  ] as const) {
+    for (const [i, value] of ["8", "10.00", "10.01"].entries()) {
+      const ctx = pricePair("Review the discount.", `We offer ${value}% off.`);
+      ctx.relevantConstraints = [
+        {
+          id: "approval",
+          type: "policy",
+          source: "preloaded",
+          topicIds: [],
+          confidence: 1,
+          value: `Discount approval: Discounts ${relation} 10% require written finance approval.`,
+        },
+      ];
+      const policy = {
+        ...conflict,
+        kind: "policy_violation",
+        ref: 2,
+        comparison: null,
+      };
+      const { result } = await decide([policy], ctx);
+      expect(result.responses).toHaveLength(counts[i] ?? -1);
+      expect(result.incomplete).not.toBe(true);
+    }
+  }
+});
+
+test("a simple numeric approval rule needs a stated, comparable amount", async () => {
+  const policy = {
+    ...conflict,
+    kind: "policy_violation",
+    ref: 2,
+    comparison: null,
+  };
+  for (const [text, expected] of [
+    ["We will discount the deal.", 0],
+    ["We offer about 15% off.", 0],
+    ["We offer 15 percent off.", 1],
+  ] as const) {
+    const ctx = pricePair("Review the discount.", text);
+    ctx.relevantConstraints = [
+      {
+        id: "approval",
+        type: "policy",
+        source: "preloaded",
+        topicIds: [],
+        confidence: 1,
+        value: "Discounts over 10% require approval.",
+      },
+    ];
+    const { result } = await decide([policy], ctx);
+    expect(result.responses).toHaveLength(expected);
+    if (!expected) {
+      expect(result.incomplete).toBe(true);
+    }
+  }
+});
+
+test("a numeric check cannot override a separate obligation in a compound policy", async () => {
+  const ctx = pricePair(
+    "Review the terms.",
+    "We offer 8% off without a contract."
+  );
+  ctx.relevantConstraints = [
+    {
+      id: "approval",
+      type: "policy",
+      source: "preloaded",
+      topicIds: [],
+      confidence: 1,
+      value:
+        "Discounts over 10% require approval. All discounts require a contract.",
+    },
+  ];
+  const policy = {
+    ...conflict,
+    kind: "policy_violation",
+    ref: 2,
+    comparison: null,
+  };
+  expect((await decide([policy], ctx)).result.responses).toHaveLength(1);
+});
