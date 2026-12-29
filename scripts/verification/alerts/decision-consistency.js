@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysis/live/live-decision";
 import { context } from "../../../packages/meeting-mode/src/analysis/live/live-decision.fixture";
+import { capConstraints } from "../../../packages/meeting-mode/src/analysis/tiers/tier4/tier4-context";
+import { extractStructuralConstraintsFromUtterance } from "../../../packages/meeting-mode/src/constraint/manager";
 import { readAudioReport } from "./speech-report.js";
 import { emberUsd } from "./usage.js";
 
@@ -10,7 +12,7 @@ const digest =
 
 // Freeze the speech and supply identical evidence to both decision paths.
 // This excludes ASR variance, browser delivery, client history and live state.
-export function samples(report, spokenPolicy = false) {
+export function samples(report, spokenPolicy = false, replayHistory = false) {
   assert.equal(report.digest, digest);
   const start = report.cases[0].first * 32;
   const turns = report.turns
@@ -34,16 +36,36 @@ export function samples(report, spokenPolicy = false) {
       confidence: 0,
     };
     ctx.speaker = speaker;
-    ctx.recentUtterances = turns
-      .slice(Math.max(0, index - 8), index)
-      .map((t) => ({
-        ...ctx.recentUtterances[0],
-        utteranceId: t.uid,
-        speaker,
-        text: t.text,
-        timestamp: t.startMs,
-        duration: t.durationMs / 1000,
-      }));
+    const preceding = turns.slice(0, index);
+    if (replayHistory) {
+      const candidates = preceding.flatMap((t) =>
+        extractStructuralConstraintsFromUtterance({
+          text: t.text,
+          utteranceId: t.uid,
+        })
+      );
+      const seen = new Map(
+        candidates.map((c) => [JSON.stringify([c.type, c.value]), c])
+      );
+      ctx.relevantConstraints = capConstraints(
+        [...seen.values()].map((c, i) => ({ ...c, id: String(i) })),
+        24
+      );
+    }
+    ctx.recentUtterances = (
+      replayHistory
+        ? preceding
+            .filter((t) => ctx.triggerTimestamp - t.startMs <= 120_000)
+            .slice(-48)
+        : preceding.slice(-8)
+    ).map((t) => ({
+      ...ctx.recentUtterances[0],
+      utteranceId: t.uid,
+      speaker,
+      text: t.text,
+      timestamp: t.startMs,
+      duration: t.durationMs / 1000,
+    }));
     return { id, ctx, expected: ["missing_clarity"] };
   }
   const first = sample("deferral", 236_450);
@@ -114,7 +136,8 @@ if (import.meta.main) {
   assert(process.env.META_API_KEY && process.env.LIVE_AI_PROVIDER === "meta");
   const rows = samples(
     readAudioReport(process.argv[2]),
-    process.argv[4] === "--spoken-policy"
+    process.argv[4] === "--spoken-policy",
+    process.argv[4] === "--history"
   );
   const { LiveDecisionAnalyzer: Previous } = await import(
     join(

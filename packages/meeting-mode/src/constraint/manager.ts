@@ -274,7 +274,7 @@ export function buildPreloadedConstraintInputs(
   return inputs;
 }
 
-function extractStructuralConstraintsFromUtterance(
+export function extractStructuralConstraintsFromUtterance(
   utterance: Pick<Utterance, "text" | "utteranceId" | "topicId"> &
     Partial<Pick<Utterance, "speaker">>
 ): ConstraintInsertInput[] {

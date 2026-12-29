@@ -208,7 +208,7 @@ export function hydrateTier4LedgerMatches(
   return out;
 }
 
-function capConstraints(
+export function capConstraints(
   constraints: readonly Constraint[],
   limit: number
 ): Constraint[] {
