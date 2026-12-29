@@ -984,3 +984,54 @@ test("a failed sibling delivery never broadens a stale comparison retry", async 
   expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("recovered");
   f.engine.closeAll();
 });
+
+test("a stale correction cannot withdraw a live warning during recovery or certify the rewritten turn", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const prior = {
+    ...utterance(0, "Give Atlas an 18% discount."),
+    channel: 0,
+    revision: 1,
+  };
+  const edit = {
+    ...utterance(1, "Correction, give Atlas an 8% discount."),
+    channel: 0,
+    revision: 1,
+  };
+  const history = [prior, edit];
+  let attempts = 0;
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: (ctx) => {
+        if (ctx.triggerUtteranceId === prior.utteranceId) {
+          return Promise.resolve({
+            ...emptyDecision(),
+            responses: [groupedRisk(0)],
+          });
+        }
+        if (++attempts === 1) {
+          return Promise.resolve({ ...emptyDecision(), incomplete: true });
+        }
+        history[1] = {
+          ...edit,
+          text: "Keep the Atlas discount as it was.",
+          revision: 2,
+        };
+        return Promise.resolve({
+          ...emptyDecision(),
+          corrections: ctx.correctionCandidates,
+        });
+      },
+    },
+    { history, analysisStore: store }
+  );
+  f.engine.evaluateUtteranceQueued(prior);
+  await f.engine.waitForIdle("live-test");
+  f.engine.evaluateUtteranceQueued(edit);
+  await f.engine.waitForIdle("live-test");
+  f.engine.closeAll();
+  expect(f.alerts).toHaveLength(1);
+  expect(f.removed).toHaveLength(0);
+  expect(attempts).toBe(3);
+  expect(records.get(edit.utteranceId)?.checkpoint.state).toBe("unresolved");
+});

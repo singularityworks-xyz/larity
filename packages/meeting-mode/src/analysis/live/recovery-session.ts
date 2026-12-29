@@ -46,7 +46,8 @@ interface Options {
   correct: (
     turn: Utterance,
     analysis: LiveAnalysis,
-    candidates: ClaimReference[]
+    candidates: ClaimReference[],
+    check: EvidenceCheck
   ) => Promise<void>;
   currentSpeaker?: (turn: Utterance) => Utterance["speaker"];
   delayMs?: number;
@@ -497,6 +498,9 @@ export class RecoverySession {
       analysis?.corrections?.filter((t) => candidates.includes(t)) ?? [];
     const replacingLive = targets.some((t) => revisions.hasVisibleWarning(t));
     try {
+      if (analysis?.corrections?.length && !check(utterance)) {
+        throw new Error("Stale recovery correction");
+      }
       await revisions.retryWithdrawals(utterance, alerts);
       const findings = await this.route(
         utterance,
@@ -513,7 +517,7 @@ export class RecoverySession {
         throw new Error("Unconfirmed alert delivery");
       }
       if (analysis?.corrections?.length) {
-        await correct(utterance, analysis, candidates);
+        await correct(utterance, analysis, candidates, check);
       }
       if (revisions.needsWithdrawal(utteranceId)) {
         await this.deferWithdrawal(item, findings);

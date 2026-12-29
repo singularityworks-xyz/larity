@@ -38,6 +38,7 @@ interface Correction {
   candidates: ClaimReference[];
   currentTurn: () => Utterance;
   deliveries?: LiveDelivery[];
+  isCurrent: () => boolean;
   prior?: Utterance;
   revisions: LiveRevisions;
   signal: AbortSignal;
@@ -55,6 +56,7 @@ export class AlertDelivery {
   async retractCorrection({
     revisions,
     currentTurn,
+    isCurrent,
     prior,
     analysis,
     candidates,
@@ -69,7 +71,7 @@ export class AlertDelivery {
       analysis.incomplete ||
       deliveries.some((d) => !d.surfaced)
     ) {
-      return changed;
+      return { changed, incomplete: analysis.incomplete };
     }
     const failure = (error: unknown) => {
       revisions.withdrawalFailed(currentTurn().utteranceId);
@@ -81,12 +83,18 @@ export class AlertDelivery {
       analysis.correctedUtteranceId === prior.utteranceId &&
       replaces(currentTurn(), prior)
     ) {
+      if (!isCurrent()) {
+        return { changed, incomplete: true };
+      }
       await revisions.retract(pub, prior).catch(failure);
       changed.add(prior.utteranceId);
     }
     for (const target of analysis.corrections ?? []) {
       // A host may have reassigned the correcting voice during inference
       // or delivery. Require the same owner check as a restored correction.
+      if (!isCurrent()) {
+        return { changed, incomplete: true };
+      }
       const utterance = currentTurn();
       if (
         !candidates.includes(target) ||
@@ -104,7 +112,7 @@ export class AlertDelivery {
         changed.add(target.utteranceId);
       }
     }
-    return changed;
+    return { changed, incomplete: analysis.incomplete };
   }
 
   publishRisks(

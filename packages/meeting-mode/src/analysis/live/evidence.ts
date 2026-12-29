@@ -145,7 +145,7 @@ function sameSource(before: Utterance, after: Utterance) {
   );
 }
 
-export type EvidenceCheck = (turn: Utterance, risk: Tier4Response) => boolean;
+export type EvidenceCheck = (turn: Utterance, risk?: Tier4Response) => boolean;
 
 interface LiveSources {
   commitments: () => readonly Commitment[];
@@ -226,7 +226,7 @@ export function comparisonCheck(
   const valid = ledgerCheck(context, revisions, sources);
   const { latest, resolve } = sources;
   return (trigger, r) => {
-    if (r.evidenceClause === undefined && !r.recheckTrigger) {
+    if (r && r.evidenceClause === undefined && !r.recheckTrigger) {
       return true;
     }
     const turns = new Map(
@@ -240,7 +240,7 @@ export function comparisonCheck(
     if (!sameSource(trigger, current) || trigger.text !== current.text) {
       return false;
     }
-    if (r.evidenceClause === undefined) {
+    if (r?.evidenceClause === undefined) {
       return true;
     }
     if (!r.evidenceId?.startsWith("utterance:")) {
@@ -272,6 +272,20 @@ export function recheckComparisons(
 ): LiveAnalysis {
   const risks =
     analysis.responses ?? (analysis.response ? [analysis.response] : []);
+  if (
+    (analysis.corrections?.length || analysis.correctedUtteranceId) &&
+    !check(turn)
+  ) {
+    return {
+      ...analysis,
+      response: null,
+      responses: [],
+      incomplete: true,
+      corrections: undefined,
+      correctedUtteranceId: undefined,
+      retryClaims: undefined,
+    };
+  }
   const stale: Tier4Response[] = [];
   const responses = risks.filter((r) => {
     if (check(turn, r)) {

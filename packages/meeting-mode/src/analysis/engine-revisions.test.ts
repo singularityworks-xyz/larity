@@ -471,3 +471,64 @@ test("a correction during inference invalidates only the comparison citing the r
   expect(result.tier4Response?.claimIndex).toBe(1);
   f.engine.closeAll();
 });
+
+for (const phase of ["decision", "delivery"]) {
+  test(`a rewritten correction during ${phase} cannot withdraw an existing warning`, async () => {
+    const original = {
+      ...utterance(0, "Give Atlas an 18% discount."),
+      channel: 0,
+      revision: 1,
+    };
+    const correction = {
+      ...utterance(1, "Correction, give Atlas an 8% discount."),
+      channel: 0,
+      revision: 1,
+    };
+    const history = [original, correction];
+    const invalidate = () => {
+      history[1] = {
+        ...correction,
+        text: "The Atlas discount remains unchanged.",
+        revision: 2,
+      };
+    };
+    const base = analysis().response;
+    if (!base) {
+      throw new Error("missing warning");
+    }
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: (ctx) => {
+          const edit = ctx.triggerUtteranceId === correction.utteranceId;
+          if (edit && phase === "decision") {
+            invalidate();
+          }
+          return Promise.resolve({
+            ...analysis(),
+            response: null,
+            responses:
+              edit && phase === "decision" ? [] : [{ ...base, claimIndex: 0 }],
+            corrections: ctx.correctionCandidates,
+          });
+        },
+      },
+      {
+        history,
+        onPublish: (alert) => {
+          if (alert.triggerUtteranceId === correction.utteranceId) {
+            invalidate();
+          }
+          return Promise.resolve();
+        },
+      }
+    );
+    await f.engine.evaluateUtterance(original);
+    const result = await f.engine.evaluateUtterance(correction);
+    f.engine.closeAll();
+    expect(f.contexts.at(-1)?.correctionCandidates).toHaveLength(1);
+    expect(history[1]?.revision).toBe(2);
+    expect(f.removed).toHaveLength(0);
+    expect(result.tier4Outcome?.incomplete).toBe(true);
+  });
+}

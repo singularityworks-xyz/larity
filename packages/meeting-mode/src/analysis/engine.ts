@@ -435,16 +435,20 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           candidates,
         };
       },
-      correct: async (turn, analysis, candidates) => {
-        const changed = await this.delivery.retractCorrection({
+      correct: async (turn, analysis, candidates, check) => {
+        const { changed, incomplete } = await this.delivery.retractCorrection({
           revisions,
           currentTurn: () => this.currentSpeaker(turn),
+          isCurrent: () => check(turn),
           analysis,
           candidates,
           signal,
         });
         if (!signal.aborted) {
           await this.applyRevisions(turn, revisions, changed);
+        }
+        if (incomplete) {
+          throw new Error("Stale recovery correction");
         }
       },
     });
@@ -746,9 +750,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         analysis,
         queuedAtMs
       );
-      const changed = await this.delivery.retractCorrection({
+      const { changed, incomplete } = await this.delivery.retractCorrection({
         revisions,
         currentTurn: () => this.currentSpeaker(utterance),
+        isCurrent: () => check(trigger),
         prior: recentUtterances.at(-1),
         analysis,
         candidates,
@@ -765,7 +770,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         tokens,
         deliveries,
         followUpTrace: analysis.followUpTrace,
-        incomplete: analysis.incomplete,
+        incomplete,
       };
       onDecision?.({
         dropped: false,
