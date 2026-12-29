@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./replay": "./src/replay.ts",
     "./metrics": "./src/metrics.ts",
     "./local-events": "./src/local-events.ts"
   },

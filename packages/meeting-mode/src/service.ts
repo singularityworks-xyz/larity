@@ -9,7 +9,7 @@ import {
 } from "./alerts/publisher";
 import { MeetingPipelineEngine } from "./analysis/engine";
 import { analysisStore } from "./analysis/live/checkpoints";
-import { LiveDecisionAnalyzer } from "./analysis/live/live-decision";
+import { sessionAnalyzer } from "./analysis/live/live-decision";
 import {
   createGeminiTier2Extractor,
   createLiveTier2Enricher,
@@ -252,7 +252,7 @@ export function startMeetingModeService(
       replayMiniLM && LIVE_ALERT_MODE === "grouped"
         ? new SpeakerStateTracker({ clarityFromTopicShift: false })
         : undefined,
-    liveAnalyzer: new LiveDecisionAnalyzer(),
+    liveAnalyzer: sessionAnalyzer(),
     liveCostPolicy: LIVE_ALERT_MODE === "grouped" ? "meter" : "legacy",
     liveTier2Enricher: createConfiguredLiveTier2Enricher(),
     onLiveTier2Degraded: (sessionId) =>

@@ -4,6 +4,7 @@ import { DEEPGRAM_CUE_ENDPOINTS } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
+import { replayFor } from "../../replay";
 import type { SpeechEvidence, SttResult } from "../../types";
 import { getDeepgramClient } from "../client";
 import type {
@@ -99,7 +100,7 @@ export class DeepgramConnection {
   private transitEstimateMs = 0;
   private transitCaptured = false;
 
-  private evidence = new SpeechEvidenceBuffer();
+  private evidence?: SpeechEvidenceBuffer;
   private readonly transcript = new TranscriptAccumulator();
 
   private retryCount = 0;
@@ -144,10 +145,14 @@ export class DeepgramConnection {
   constructor(
     sessionId: string,
     logicalChannel = 0,
-    useCues = DEEPGRAM_CUE_ENDPOINTS
+    useCues = DEEPGRAM_CUE_ENDPOINTS,
+    captureEvidence = replayFor(sessionId)?.evidence ?? false
   ) {
     this.sessionId = sessionId;
     this.logicalChannel = logicalChannel;
+    if (captureEvidence) {
+      this.evidence = new SpeechEvidenceBuffer();
+    }
     if (useCues) {
       this.cue = new CueEndpoint();
     }
@@ -591,7 +596,7 @@ export class DeepgramConnection {
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
       }
-      this.evidence.append(turn.text, turn.words, this.samples);
+      this.evidence?.append(turn.text, turn.words, this.samples);
       const accumulated = this.transcript.append({
         ...turn,
         diarizationIndex,
@@ -677,8 +682,10 @@ export class DeepgramConnection {
         `dg_speaker=${diarizationIndex}`
     );
     this.recordAudioEndToFinal(anchorBaseMs, range.start, range.duration);
-    const evidence = this.evidence.snapshot();
-    this.evidence = new SpeechEvidenceBuffer();
+    const evidence = this.evidence?.snapshot();
+    if (evidence) {
+      this.evidence = new SpeechEvidenceBuffer();
+    }
     await this.publishTranscript(sttResult, evidence);
   }
 

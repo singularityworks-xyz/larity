@@ -401,7 +401,7 @@ test("word evidence survives buffering and a voice switch without entering the p
     events.push({ raw, evidence });
   });
   try {
-    const conn = new DeepgramConnection("word-test", 1);
+    const conn = new DeepgramConnection("word-test", 1, false, true);
     const pending = conn.sendAudio(Buffer.alloc(1024));
     await tick(10);
     const socket = createdSockets[0] as ManualLiveSocket;
@@ -488,6 +488,27 @@ test("word evidence survives buffering and a voice switch without entering the p
         },
       ],
     });
+  } finally {
+    stop();
+  }
+});
+
+test("baseline connections never attach word evidence to local deliveries", async () => {
+  createdSockets.length = 0;
+  const attached: unknown[] = [];
+  const stop = subscribeLocalEvents((_channel, _raw, evidence) => {
+    attached.push(evidence);
+  });
+  try {
+    const conn = new DeepgramConnection("baseline", 0, false);
+    const pending = conn.sendAudio(Buffer.alloc(1024));
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    await pending;
+    socket.emit("message", finalResult(0));
+    await tick(5);
+    expect(attached).toEqual([undefined]);
   } finally {
     stop();
   }

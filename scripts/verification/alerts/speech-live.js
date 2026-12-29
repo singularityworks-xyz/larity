@@ -29,6 +29,7 @@ import {
 } from "./speech-fixture";
 
 const env = process.env;
+const hasDigit = /[0-9]/u;
 assert.equal(env.LARITY_RELEASE, "fixture");
 assert.equal(env.LIVE_AI_PROVIDER, "meta");
 assert.equal(env.REALTIME_PORT, "0");
@@ -38,6 +39,20 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   assert.equal(new URL(env[key]).hostname, "127.0.0.1");
 }
 assert.equal(new URL(env.DATABASE_URL).password, "fixture");
+const experiments = (env.REPLAY_EXPERIMENTS ?? "").split(",").filter(Boolean);
+assert(
+  experiments.every((x) => ["evidence", "paired", "dual"].includes(x)),
+  "Unknown replay experiment"
+);
+const profile = experiments.length
+  ? {
+      paired: experiments.includes("paired"),
+      evidence:
+        experiments.includes("paired") || experiments.includes("evidence"),
+      dualUrgent: experiments.includes("dual"),
+      commercialCues: false,
+    }
+  : undefined;
 const local = env.REPLAY_MINILM_DIR;
 for (const key of [
   "DEEPGRAM_API_KEY",
@@ -62,6 +77,8 @@ const clips = meeting
   : decodeFixture(readFileSync(process.argv[2], "utf8"));
 const report = {
   mode: env.LIVE_ALERT_MODE,
+  experiments: profile,
+  wordEvidence: profile?.evidence ? [] : undefined,
   revision: env.REPLAY_REFERENCE,
   profile: meeting ? "reviewed-meeting" : "deepgram-ember",
   embeddingMode: outage ? "outage" : "provider",
@@ -151,7 +168,23 @@ async function setup() {
         ).publishGroupedAlert
       : undefined;
   startMeetingModeService(transcriptLease, transport, replayEmbedder);
-  subscribeLocalEvents((channel, message) => {
+  subscribeLocalEvents((channel, message, evidence) => {
+    if (report.wordEvidence && channel.startsWith("meeting.stt.final.")) {
+      const { channel: track, start, duration } = JSON.parse(message);
+      const words = evidence?.parts.flatMap((part) => part.words) ?? [];
+      report.wordEvidence.push({
+        track,
+        start,
+        duration,
+        complete: evidence?.complete ?? false,
+        words: words.length,
+        firstSample: words[0]?.startSample,
+        lastSample: words.at(-1)?.endSample,
+        changedNumeric: words.filter(
+          (w) => w.formatted !== w.raw && hasDigit.test(w.formatted)
+        ).length,
+      });
+    }
     if (channel.startsWith("meeting.stt.")) {
       handleSttChannel(channel, message);
     }
@@ -200,6 +233,10 @@ async function setup() {
     participants.get("speaker")
   );
   const { sessionId } = session;
+  if (profile) {
+    const { pinReplay } = await import("@larity/stt/replay");
+    pinReplay(sessionId, profile);
+  }
   const peer = await meetingSessionService.join(
     sessionId,
     participants.get("teammate")
@@ -209,6 +246,7 @@ async function setup() {
       sessionId,
       userId,
       disableExpiry: false,
+      dualUrgent: profile?.dualUrgent,
     })),
     {
       accepted(viewer, receipt) {

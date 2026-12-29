@@ -344,7 +344,10 @@ test("private source offsets follow final punctuation and merges without leaking
   });
   const first = makeFinal(0, "the fee,", 1000);
   const second = { ...makeFinal(0, "$41,400", 2000), start: 1 };
-  await finalizer.process(first);
+  await finalizer.process(first, {
+    complete: false,
+    parts: [{ text: first.transcript, words: [] }],
+  });
   await finalizer.process(second, {
     complete: true,
     parts: [

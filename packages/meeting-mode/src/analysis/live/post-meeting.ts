@@ -11,7 +11,7 @@ import { createMeetingModeLogger } from "../../logger";
 import { currentMappings } from "../../transcript/speakers/mappings";
 import { type StoredAnalysis, storedAnalysis } from "./checkpoints";
 import type { LiveAnalyzer } from "./live-analyzer";
-import { LiveDecisionAnalyzer } from "./live-decision";
+import { sessionAnalyzer } from "./live-decision";
 import {
   needsReview,
   permitsCommitmentRecovery,
@@ -78,7 +78,7 @@ export async function settleSealedMeeting(
     signal,
     analyzer: {
       analyze(...args) {
-        analyzer ??= new LiveDecisionAnalyzer({ grouped: true });
+        analyzer ??= sessionAnalyzer(true);
         return analyzer.analyze(...args);
       },
     },

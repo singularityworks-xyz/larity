@@ -350,7 +350,9 @@ export class UtteranceFinalizer {
       mergedCount: 1,
     };
 
-    attachSource(utterance, result, evidence);
+    if (evidence) {
+      attachSource(utterance, result, evidence);
+    }
     this.publishTrack.set(utterance.utteranceId, {
       finalizeStartPerf: finalizeStart,
       sttTs: result.ts,

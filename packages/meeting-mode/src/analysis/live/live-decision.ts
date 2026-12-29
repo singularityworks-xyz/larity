@@ -1,4 +1,5 @@
 import { personalCategory } from "@larity/contracts/alerts";
+import { replayFor } from "@larity/stt/replay";
 import { z } from "zod";
 import type { Constraint } from "../../constraint/types";
 import {
@@ -955,4 +956,25 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       }
     }
   }
+}
+
+// The fixture is pinned after the isolated meeting obtains its ID.
+// Recovery uses the same contract, even when no private words survive.
+export function sessionAnalyzer(grouped?: boolean) {
+  const baseline = new LiveDecisionAnalyzer({ grouped });
+  let paired: LiveDecisionAnalyzer | undefined;
+  return {
+    grouped: baseline.grouped,
+    requiresClassification: baseline.requiresClassification,
+    analyze(...args: Parameters<LiveDecisionAnalyzer["analyze"]>) {
+      if (!replayFor(args[0].sessionId)?.paired) {
+        return baseline.analyze(...args);
+      }
+      paired ??= new LiveDecisionAnalyzer({
+        grouped: baseline.grouped,
+        paired: true,
+      });
+      return paired.analyze(...args);
+    },
+  };
 }
