@@ -98,9 +98,21 @@ const SUGGESTIONS: Record<Exclude<Tier4AlertKind, "none">, string> = {
     "Confirm whether to address the remaining item now or assign a follow-up.",
 };
 
+function decisionHistory(context: Tier4Context) {
+  const trigger = context.triggerTimestamp;
+  return recentEvidence(
+    context.recentUtterances.filter(
+      (u) =>
+        u.sessionId === context.sessionId &&
+        u.utteranceId !== context.triggerUtteranceId &&
+        (trigger === undefined || u.timestamp <= trigger)
+    )
+  );
+}
+
 function evidenceFor(
   context: Tier4Context,
-  recent = recentEvidence(context.recentUtterances)
+  recent = decisionHistory(context)
 ): Evidence[] {
   return [
     { id: "current", text: context.utterance, speaker: context.speaker },
@@ -566,6 +578,21 @@ function comparisonIssue(
   };
 }
 
+// Role confidence and a shared fallback channel cannot identify a person.
+function attributable(speaker: SpeakerIdentity | undefined) {
+  if (!speaker || speaker.nameDisputed || !(speaker.confidence > 0)) {
+    return false;
+  }
+  if (speaker.type === "TEAM") {
+    return !!speaker.userId;
+  }
+  return (
+    speaker.speakerId !== "spk_999" &&
+    speaker.speakerId !== "spk_1999" &&
+    !speaker.diarizationIndices.some((i) => i === 999 || i === 1999)
+  );
+}
+
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
@@ -573,7 +600,11 @@ function buildComparison(
   span: ClaimSpan
 ): Tier4Response | "compatible" | null {
   if (
-    !risk.comparison ||
+    !(
+      risk.comparison &&
+      attributable(context.speaker) &&
+      attributable(cited.speaker)
+    ) ||
     cited.constraint?.guardrail ||
     cited.id === "current" ||
     cited.id === `utterance:${context.triggerUtteranceId}` ||
@@ -911,7 +942,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           once: true,
         });
       });
-      const recent = recentEvidence(context.recentUtterances);
+      const recent = decisionHistory(context);
       const evidence = evidenceFor(context, recent);
       const spans = this.grouped ? claimSpans(context.utterance) : undefined;
       const followUp = spans

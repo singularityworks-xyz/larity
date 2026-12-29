@@ -431,3 +431,77 @@ test("a discount requires source support before a policy warning or withdrawal",
     expect((await decide([], ctx)).result.corrections).toBeUndefined();
   }
 });
+
+test("role confidence cannot turn an unassigned channel into one client", async () => {
+  const risk = { ...conflict, kind: "client_backtrack", comparison: proof };
+  for (const index of [999, 1999, 1001]) {
+    const ctx = delivery();
+    const prior = ctx.recentUtterances[0];
+    assert(prior);
+    ctx.speaker = {
+      ...ctx.speaker,
+      type: "EXTERNAL",
+      userId: undefined,
+      isCurrentUser: false,
+      speakerId: `spk_${index}`,
+      diarizationIndices: [index],
+      confidence: 1,
+    };
+    prior.speaker = ctx.speaker;
+    const { result } = await decide([risk], ctx);
+    expect(result.responses).toHaveLength(index === 1001 ? 1 : 0);
+    if (index !== 1001) {
+      expect(result.incomplete).toBe(true);
+    }
+  }
+});
+
+test("a team label alone cannot tie an earlier voice to a specific teammate", async () => {
+  for (const [kind, speakerId] of [
+    ["self_contradiction", "team"],
+    ["team_inconsistency", "another"],
+  ] as const) {
+    const ctx = delivery();
+    const prior = ctx.recentUtterances[0];
+    assert(prior);
+    prior.speaker = { ...prior.speaker, speakerId, userId: undefined };
+    const { result } = await decide(
+      [{ ...conflict, kind, comparison: proof }],
+      ctx
+    );
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
+
+test("foreign or later speech never enters the prompt or displaces a valid sibling", async () => {
+  for (const fields of [
+    { sessionId: "foreign" },
+    { timestamp: 21 },
+    { utteranceId: "s:1" },
+  ]) {
+    const ctx = delivery();
+    ctx.triggerTimestamp = 20;
+    const prior = ctx.recentUtterances[0];
+    assert(prior);
+    Object.assign(prior, fields);
+    const { result, prompt } = await decide(
+      [
+        { ...conflict, comparison: proof },
+        {
+          ...conflict,
+          kind: "risky_commitment",
+          ref: 0,
+          claim: 1,
+          comparison: null,
+        },
+      ],
+      ctx
+    );
+    expect(prompt).not.toContain("by Friday");
+    expect(result.responses?.map((r) => r.alertType)).toEqual([
+      "risky_commitment",
+    ]);
+    expect(result.incomplete).toBe(true);
+  }
+});
