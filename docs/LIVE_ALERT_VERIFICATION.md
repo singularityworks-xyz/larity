@@ -407,3 +407,29 @@ In the first paired run all five conditional reversals were missed on completed 
 **Keep disabled.** Both revised arms scored 67/70. The candidate incorrectly flagged a delivery window, returned critical severity on a high rate reversal and left a team control incomplete. The baseline flagged two counteroffers and returned one unmetered incomplete decision. Neither run passed the trial. These are repeated development cases used to refine the protocol. Network and service variability were uncontrolled. They establish neither a speed advantage nor generalization to new meetings. Keep these scores separate from the six historical speech audits.
 
 Next, trace amounts from provider words through formatting and revisions. Test the decision contract on independently labeled meetings across speech, recovery and actual display before considering promotion.
+
+## Isolated speech and display experiments
+
+The preceding text trials predate the local source-word checks in `06413e72`. Their two monetary pairs have no word records. A paired text-only run now abstains on those amounts. Keep the historical results separate. Neither the old text scores nor the checks below establish release readiness.
+
+Run the offline comparisons with the following commands.
+
+```sh
+bun test scripts/verification/alerts/boundary-replay.test.js
+bun test packages/stt/src/deepgram/streaming packages/meeting-mode/src/transcript/utterances
+bun test packages/meeting-mode/src/analysis/live/{amounts,comparison}.test.ts
+bun scripts/verification/alerts/desktop.js
+bun scripts/verification/alerts/desktop.js --dual-urgent
+```
+
+[Boundary replay](../scripts/verification/alerts/boundary-replay.js) accepts provider finals, corrected words on the same capture clock, adjudicated turns or alert events. Supply a local recorded decision function for every path upstream of alert events. The tests inject a fixed decision to isolate validation, with neutral classification, no external embeddings and no provider requests. Corrections cannot change speaker, channel or timestamps. Selected queue entries are distinct from display observations. The separate Chrome checks verify the date and discount explanations at 320 and 376 px, plus actual withdrawal, wrong-viewer rejection and retry handling. The two-warning variant additionally exercises both arrival orders, expansion, dismissal, promotion and expiry.
+
+For the existing authorized English speech harness, set `REPLAY_EXPERIMENTS` to a comma-separated subset of the following switches. Leave it unset to keep the baseline. Use one meeting per isolated fixture process. The switches are pinned to its ID and cannot be changed by the client.
+
+| Switch | Effect |
+| --- | --- |
+| `evidence` | Retain bounded word records in process. Emit counts, sample boundaries and formatting-change counts in the private report. |
+| `paired` | Include evidence and use paired grouped decisions for the isolated meeting, including in-process recovery. |
+| `dual` | Enable the compact two-warning queue for high and critical alerts on the verification viewers. |
+
+The source buffer retains at most 256 words and 32 parts per final, with at most 16 fragments per merged turn. Missing records, truncation or mismatched text cannot establish exact amounts. Word records stay out of serialized transcripts and prompts. Persisted turns therefore lose them. Recovered numeric decisions without support must remain unresolved. The trial uses a provisional 0.90 word confidence floor plus literal agreement, an explicit unit and consistent scale and billing period. This can reject legitimate formatting and cannot detect an error present identically in both provider representations. It never repairs an amount by inference. Independent audio review, arithmetic consistency checks, incident-specific coverage and calibration are still required.
