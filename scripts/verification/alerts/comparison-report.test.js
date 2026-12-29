@@ -29,3 +29,23 @@ test("truncated, duplicated, mislabelled and falsely successful trials cannot be
     summarizeTrial(rows.with(0, { ...rows[0], observed: [{}] }))
   ).toThrow();
 });
+test("an unmetered control stays in the denominator and prevents a total cost estimate", () => {
+  const timeout = {
+    ...rows[0],
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedUsd: null,
+    failed: true,
+    pass: false,
+  };
+  expect(summarizeTrial(rows.with(0, timeout)).baseline).toMatchObject({
+    quiet: 31,
+    incomplete: 1,
+    incompleteControls: 1,
+    unmetered: 1,
+    estimatedUsd: null,
+  });
+  expect(() =>
+    summarizeTrial(rows.with(0, { ...timeout, failed: false, pass: true }))
+  ).toThrow();
+});

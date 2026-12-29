@@ -9,6 +9,8 @@ function results() {
     quiet: 0,
     detected: 0,
     incomplete: 0,
+    incompleteControls: 0,
+    unmetered: 0,
     missed: 0,
     incorrect: 0,
     falseAlarms: 0,
@@ -46,7 +48,9 @@ function finish({ durations, ...counts }) {
   const middle = durations.length / 2;
   return {
     ...counts,
-    estimatedUsd: emberUsd(counts.inputTokens, counts.outputTokens),
+    estimatedUsd: counts.unmetered
+      ? null
+      : emberUsd(counts.inputTokens, counts.outputTokens),
     elapsedMs: {
       min: durations[0],
       median: (durations[middle - 1] + durations[middle]) / 2,
@@ -64,12 +68,29 @@ function validateRow(row, item, round, paired) {
   for (const n of [row.inputTokens, row.outputTokens, row.elapsedMs]) {
     assert(Number.isSafeInteger(n) && n >= 0);
   }
-  assert(row.inputTokens > 0);
+  if (!row.inputTokens) {
+    assert(row.failed && row.estimatedUsd === null);
+    return;
+  }
   assert.equal(row.estimatedUsd, emberUsd(row.inputTokens, row.outputTokens));
 }
 
+function accumulate(result, item, row) {
+  const key = outcome(item, row);
+  assert.equal(row.pass, key === "quiet" || key === "detected");
+  result[key]++;
+  result.unmetered += Number(row.inputTokens === 0);
+  result.incompleteControls += Number(row.failed && item.expected === null);
+  if (!row.pass) {
+    result.failuresByCase[item.id] = (result.failuresByCase[item.id] ?? 0) + 1;
+  }
+  result.durations.push(row.elapsedMs);
+  result.inputTokens += row.inputTokens;
+  result.outputTokens += row.outputTokens;
+}
+
 // Recompute credit from the observations, checking the entire crossover order.
-// Unmetered trials cannot establish a cost so keep them out of this report.
+// Keep unmetered failures in the denominator and withhold the cost total.
 export function summarizeTrial(rows) {
   const baseline = results(),
     candidate = results();
@@ -83,16 +104,7 @@ export function summarizeTrial(rows) {
         const row = rows[cursor++];
         validateRow(row, item, round, paired);
         const result = paired ? candidate : baseline;
-        const key = outcome(item, row);
-        assert.equal(row.pass, key === "quiet" || key === "detected");
-        result[key]++;
-        if (!row.pass) {
-          result.failuresByCase[item.id] =
-            (result.failuresByCase[item.id] ?? 0) + 1;
-        }
-        result.durations.push(row.elapsedMs);
-        result.inputTokens += row.inputTokens;
-        result.outputTokens += row.outputTokens;
+        accumulate(result, item, row);
       }
     }
   }
