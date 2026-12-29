@@ -230,3 +230,21 @@ test("recovery preserves offsets across adjacent source-backed turns without bor
   b.utterance.revision = 2;
   expect(sourceFor(buildRecoveryBatch([a, b]).utterance)).toBeUndefined();
 });
+
+test("a scoped retry keeps its own clause numbering in either batch order", () => {
+  const retryClaims = [
+    {
+      claimIndex: 0,
+      category: "self_contradiction" as const,
+      targetUserId: "a",
+    },
+  ];
+  const a = item(1),
+    b = item(2);
+  for (const rows of [
+    [{ ...a, retryClaims }, b],
+    [a, { ...b, retryClaims }],
+  ]) {
+    expect(buildRecoveryBatch(rows).turns).toEqual(rows.slice(0, 1));
+  }
+});

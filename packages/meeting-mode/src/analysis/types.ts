@@ -180,6 +180,7 @@ export interface Tier4Context {
   omittedGuardrails?: number;
   recentUtterances: Utterance[];
   relevantConstraints: Constraint[];
+  retryClaims?: number[];
   reviewed?: ReviewedRisk[];
   revisedClaims?: Pick<Utterance, "utteranceId" | "text" | "speaker">[];
   sessionId: string;

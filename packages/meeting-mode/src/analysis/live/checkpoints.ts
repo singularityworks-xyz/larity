@@ -53,6 +53,12 @@ export const checkpointSchema = z.object({
     "unresolved",
   ]),
   attempt: address,
+  retryClaims: z
+    .array(
+      receipt.pick({ claimIndex: true, category: true, targetUserId: true })
+    )
+    .min(1)
+    .optional(),
   signals: z.record(z.string().min(1), speakerSignal).optional(),
   reason: z.string().optional(),
   outcome: z
@@ -71,6 +77,7 @@ export const checkpointSchema = z.object({
     .optional(),
 });
 export type Checkpoint = z.infer<typeof checkpointSchema>;
+export type RetryClaims = NonNullable<Checkpoint["retryClaims"]>;
 export type Receipt = z.infer<typeof receipt>;
 export type Outcome = NonNullable<Checkpoint["outcome"]>;
 export type Finding = NonNullable<Outcome["findings"]>[number];

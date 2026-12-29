@@ -506,3 +506,14 @@ test("foreign or later speech never enters the prompt or displaces a valid sibli
     expect(result.incomplete).toBe(true);
   }
 });
+
+test("scoped retries leave adjacent conditions in the prompt and identify the disputed clause", async () => {
+  const ctx = delivery();
+  ctx.retryClaims = [0];
+  for (const provider of ["meta", "gemini"] as const) {
+    const { prompt } = await decide([], ctx, provider);
+    expect(prompt).toContain('"retryClaims":[0]');
+    expect(prompt).toContain("Reassess only");
+    expect(prompt).toContain("We guarantee first place in search.");
+  }
+});

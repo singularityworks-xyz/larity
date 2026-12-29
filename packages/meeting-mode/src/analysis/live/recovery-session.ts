@@ -32,7 +32,10 @@ import { SignalJournal } from "./signal-journal";
 const log = createMeetingModeLogger("recovery-session");
 interface Options {
   alerts: Tier4AlertsPublisher;
-  analyze: (utterance: Utterance) => Promise<
+  analyze: (
+    utterance: Utterance,
+    retryClaims?: DeferredTurn["retryClaims"]
+  ) => Promise<
     | {
         analysis: LiveAnalysis;
         candidates: ClaimReference[];
@@ -57,7 +60,7 @@ interface Options {
 export type LiveResult = Pick<
   PipelineEvaluationResult,
   "dropped" | "dropReason" | "runTier4" | "tier4Outcome"
->;
+> & { retryClaims?: DeferredTurn["retryClaims"] };
 
 function deferReason(result: LiveResult) {
   if (result.tier4Outcome?.incomplete) {
@@ -85,6 +88,43 @@ function mapResponses(batch: RecoveryBatch, analysis: LiveAnalysis) {
   }
 
   return mapped;
+}
+
+// Preserve context for interpretation. A retry may neither expand the
+// approved audience nor reinterpret another clause as a new interruption.
+function scopedResponses(
+  risks: Tier4Response[],
+  scope: DeferredTurn["retryClaims"]
+) {
+  if (!scope) {
+    return risks;
+  }
+  const matches = risks.filter((r) =>
+    scope.some(
+      (s) =>
+        s.claimIndex === r.claimIndex &&
+        s.category === r.alertType &&
+        s.targetUserId === r.targetUserId
+    )
+  );
+  // An empty decision can legitimately abstain. An answer about another
+  // recipient is not evidence that the requested comparison was reviewed.
+  if (
+    scope.some((s) =>
+      risks.some(
+        (r) =>
+          r.claimIndex === s.claimIndex &&
+          r.alertType === s.category &&
+          r.targetUserId !== s.targetUserId
+      )
+    )
+  ) {
+    return;
+  }
+  if (risks.length && !matches.length) {
+    return;
+  }
+  return matches;
 }
 
 export class RecoverySession {
@@ -126,6 +166,7 @@ export class RecoverySession {
           .map(({ utterance, checkpoint }) => ({
             utterance,
             attempt: Math.max(1, checkpoint.attempt),
+            retryClaims: checkpoint.retryClaims,
           }));
       },
     });
@@ -161,6 +202,7 @@ export class RecoverySession {
         this.lane.defer({
           utterance,
           attempt: Math.max(1, checkpoint.attempt),
+          retryClaims: checkpoint.retryClaims,
         });
       }
     }
@@ -194,7 +236,16 @@ export class RecoverySession {
     if (this.options.signal.aborted || reason === "closed") {
       return;
     }
-    const item = { utterance, attempt: 1 };
+    const outcome = result?.tier4Outcome;
+    const item = {
+      utterance,
+      attempt: 1,
+      retryClaims:
+        result?.retryClaims?.length &&
+        outcome?.deliveries?.every((d) => d.surfaced)
+          ? result.retryClaims
+          : undefined,
+    };
     if (result?.dropped) {
       await this.save(item, "filtered", result.dropReason);
       return;
@@ -241,7 +292,7 @@ export class RecoverySession {
   }
 
   private async save(
-    { utterance, attempt }: DeferredTurn,
+    { utterance, attempt, retryClaims }: DeferredTurn,
     state: Checkpoint["state"],
     reason?: string,
     findings?: Finding[]
@@ -251,6 +302,7 @@ export class RecoverySession {
     }
     const checkpoint: Checkpoint = {
       version: 1,
+      retryClaims: state === "deferred" ? retryClaims : undefined,
       attempt,
       state,
       reason,
@@ -370,7 +422,11 @@ export class RecoverySession {
 
   private async evaluate(batch: RecoveryBatch) {
     const { analyze, signal } = this.options;
-    const decision = await analyze(batch.utterance);
+    const retryClaims = batch.turns[0]?.retryClaims;
+    if (retryClaims?.some((r) => !batch.claims[r.claimIndex])) {
+      return batch.turns;
+    }
+    const decision = await analyze(batch.utterance, retryClaims);
     if (signal.aborted) {
       return [];
     }
@@ -392,10 +448,18 @@ export class RecoverySession {
         failed.push(item);
         continue;
       }
+      const risks = scopedResponses(
+        mapped.get(utterance.utteranceId) ?? [],
+        item.retryClaims
+      );
+      if (!risks) {
+        failed.push(item);
+        continue;
+      }
       const settled = await this.settleTurn(
         item,
-        mapped.get(utterance.utteranceId) ?? [],
-        batch.turns.length === 1 ? analysis : undefined,
+        risks,
+        batch.turns.length === 1 && !retryClaims ? analysis : undefined,
         candidates,
         decision.check
       );

@@ -424,6 +424,7 @@ function groupedPrompt(
       : history,
     discussion,
     reviewed: context.reviewed,
+    retryClaims: context.retryClaims,
     candidates: candidates?.length ? candidates : undefined,
     topic: context.topicSummary || undefined,
     restricted: flags.blocklistHit || undefined,
@@ -435,12 +436,15 @@ function groupedPrompt(
       clauses: spans.map(({ index, text }) => ({ index, text })),
     },
   });
+  const scope = context.retryClaims?.length
+    ? "Reassess only the CURRENT clause indices listed in retryClaims. All other clauses are context only. Do not withdraw earlier warnings.\n"
+    : "";
   const continuation = context.reviewed?.length
     ? "List only additional supported risks. Exclude the reviewed claim, kind and ref combinations. Return an empty list when all risks are covered.\n"
     : "";
   return ember
-    ? continuation + serialized
-    : `${decisionInstructions(true, !!candidates?.length, !!followUp, false, paired)}\n${continuation}${serialized}`;
+    ? scope + continuation + serialized
+    : `${decisionInstructions(true, !!candidates?.length, !!followUp, false, paired)}\n${scope}${continuation}${serialized}`;
 }
 function singlePrompt(
   context: Tier4Context,

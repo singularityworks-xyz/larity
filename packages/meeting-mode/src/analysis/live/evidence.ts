@@ -234,7 +234,14 @@ export function recheckComparisons(
 ): LiveAnalysis {
   const risks =
     analysis.responses ?? (analysis.response ? [analysis.response] : []);
-  const responses = risks.filter((r) => check(turn, r));
+  const stale: Tier4Response[] = [];
+  const responses = risks.filter((r) => {
+    if (check(turn, r)) {
+      return true;
+    }
+    stale.push(r);
+    return false;
+  });
   if (responses.length === risks.length) {
     return analysis;
   }
@@ -244,6 +251,22 @@ export function recheckComparisons(
     responses,
     response: responses[0] ?? null,
     incomplete: true,
+    retryClaims:
+      analysis.incomplete ||
+      analysis.corrections?.length ||
+      analysis.correctedUtteranceId
+        ? undefined
+        : stale.flatMap((r) =>
+            r.claimIndex === undefined || r.alertType === "none"
+              ? []
+              : [
+                  {
+                    claimIndex: r.claimIndex,
+                    category: r.alertType,
+                    targetUserId: r.targetUserId,
+                  },
+                ]
+          ),
     corrections: undefined,
     correctedUtteranceId: undefined,
   };

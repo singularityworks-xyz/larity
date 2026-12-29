@@ -23,6 +23,7 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier2ClassificationSchema, tier4ResponseSchema } from "../types";
+import type { RetryClaims } from "./checkpoints";
 import type { ClaimReference } from "./claim-index";
 import type { FollowUpTrace } from "./follow-up";
 
@@ -45,6 +46,7 @@ export interface LiveAnalysis {
   promptTokens: number;
   response: Tier4Response | null;
   responses?: Tier4Response[];
+  retryClaims?: RetryClaims;
 }
 
 export interface LiveAnalyzer {

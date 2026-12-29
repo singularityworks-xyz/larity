@@ -2,6 +2,7 @@ import { createMeetingModeLogger } from "../../logger";
 import { joinSources, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { incrementCounter, recordHistogram } from "../metrics";
+import type { RetryClaims } from "./checkpoints";
 import { explicitRevision } from "./claim-index";
 import { claimSpans } from "./claims";
 import { MAX_LIVE_RISKS } from "./risk-batch";
@@ -12,6 +13,7 @@ export const LAST_ATTEMPT = 3;
 
 export interface DeferredTurn {
   attempt: number;
+  retryClaims?: RetryClaims;
   utterance: Utterance;
 }
 
@@ -54,7 +56,7 @@ export function buildRecoveryBatch(items: DeferredTurn[]) {
   let last = initial;
   for (const item of items.slice(1, 3)) {
     const next = item.utterance;
-    if (!adjacent(last, next)) {
+    if (first.retryClaims || item.retryClaims || !adjacent(last, next)) {
       break;
     }
     const text = `${utterance.text.trim()}; ${next.text.trim()}`;
@@ -153,6 +155,7 @@ export class LiveRecovery {
     this.pending.set(id, {
       utterance: { ...turn, speaker: { ...turn.speaker } },
       attempt,
+      retryClaims: item.retryClaims,
     });
     this.schedule();
   }

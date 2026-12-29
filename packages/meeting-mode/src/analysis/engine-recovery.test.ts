@@ -10,6 +10,7 @@ import {
   until,
   utterance,
 } from "./engine-live.fixture";
+import { checkpointSchema } from "./live/checkpoints";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 
@@ -791,4 +792,125 @@ test("a superseded or rewritten ledger promise cannot authorize a pending compar
     }
     f.engine.closeAll();
   }
+});
+
+test("stale comparison recovery cannot reopen an unrelated claim, including after restart", async () => {
+  const prior = utterance(0, "Delivery is due Friday.");
+  const turn = utterance(
+    1,
+    "We cannot deliver until June. I guarantee a search ranking."
+  );
+  const history = [prior, turn];
+  const { store, records } = recoveryFixtureStore();
+  const response = analysis().response;
+  if (!response) {
+    throw new Error("missing risk");
+  }
+  let calls = 0;
+  const analyzer: LiveAnalyzer = {
+    grouped: true,
+    analyze: () => {
+      if (calls++ === 0) {
+        history[0] = {
+          ...prior,
+          text: "May is the signed deadline.",
+          revision: 2,
+        };
+        return Promise.resolve({
+          ...emptyDecision(),
+          responses: [
+            {
+              ...response,
+              claimIndex: 0,
+              evidenceId: `utterance:${prior.utteranceId}`,
+              evidenceClause: 0,
+            },
+            groupedRisk(1, true),
+          ],
+        });
+      }
+      return Promise.resolve({
+        ...emptyDecision(),
+        responses: [
+          {
+            ...response,
+            severity: "critical" as const,
+            claimIndex: 0,
+            evidenceId: `utterance:${prior.utteranceId}`,
+            evidenceClause: 0,
+          },
+          groupedRisk(0),
+          groupedRisk(1),
+        ],
+      });
+    },
+  };
+  const f = fixture(analyzer, { history, analysisStore: store });
+  let saved: Parameters<typeof store.save>[1] | undefined;
+  const write = store.save;
+  store.save = (u, c) => {
+    if (c.state === "deferred" && !saved) {
+      saved = checkpointSchema.parse(JSON.parse(JSON.stringify(c)));
+    }
+    return write(u, c);
+  };
+  f.engine.evaluateUtteranceQueued(turn);
+  await f.engine.waitForIdle(turn.sessionId);
+  expect(f.alerts.map((a) => [a.claimIndex, a.routing])).toEqual([
+    [1, "personal"],
+    [0, "personal"],
+  ]);
+  expect(f.contexts[1]?.retryClaims).toEqual([0]);
+  expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("recovered");
+  f.engine.closeAll();
+  if (!saved) {
+    throw new Error("missing deferred checkpoint");
+  }
+  records.set(turn.utteranceId, { utterance: turn, checkpoint: saved });
+  const restarted = fixture(analyzer, { analysisStore: store, history });
+  await restarted.engine.resumeAnalysis(turn.sessionId);
+  await restarted.engine.waitForIdle(turn.sessionId);
+  expect(restarted.contexts[0]?.retryClaims).toEqual([0]);
+  expect(restarted.alerts.map((a) => a.claimIndex)).toEqual([0]);
+  restarted.engine.closeAll();
+});
+
+test("a retry answering only for a different recipient cannot settle the stale claim", async () => {
+  const turn = utterance(1);
+  const { store, records } = recoveryFixtureStore();
+  records.set(turn.utteranceId, {
+    utterance: turn,
+    checkpoint: {
+      version: 1,
+      state: "deferred",
+      attempt: 1,
+      retryClaims: [
+        {
+          claimIndex: 0,
+          category: "self_contradiction",
+          targetUserId: "previous-owner",
+        },
+      ],
+    },
+  });
+  const response = analysis().response;
+  if (!response) {
+    throw new Error("missing response");
+  }
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: () =>
+        Promise.resolve({
+          ...emptyDecision(),
+          responses: [{ ...response, claimIndex: 0 }],
+        }),
+    },
+    { analysisStore: store }
+  );
+  await f.engine.resumeAnalysis(turn.sessionId);
+  await f.engine.waitForIdle(turn.sessionId);
+  expect(f.alerts).toEqual([]);
+  expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("unresolved");
+  f.engine.closeAll();
 });

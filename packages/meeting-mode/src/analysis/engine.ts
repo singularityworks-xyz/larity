@@ -390,7 +390,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       revisions,
       alerts,
       delayMs: this.recoveryDelayMs,
-      analyze: async (pending) => {
+      analyze: async (pending, retryClaims) => {
         const turn = this.currentSpeaker(pending);
         if (signal.aborted) {
           return;
@@ -405,6 +405,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         );
         if (!prepared?.runAnalysis || signal.aborted) {
           return;
+        }
+        if (retryClaims) {
+          prepared.context.retryClaims = retryClaims.map((r) => r.claimIndex);
+          prepared.context.correctionCandidates = undefined;
         }
         const check = this.evidenceCheck(prepared.context, revisions);
         const analysis = await reviewDecision(
@@ -742,7 +746,12 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         followUpTrace: analysis.followUpTrace,
         incomplete: analysis.incomplete,
       };
-      onDecision?.({ dropped: false, runTier4: runAnalysis, tier4Outcome });
+      onDecision?.({
+        dropped: false,
+        runTier4: runAnalysis,
+        tier4Outcome,
+        retryClaims: analysis.retryClaims,
+      });
       await commit.ready;
       if (signal.aborted) {
         return emptyResult();
