@@ -11,7 +11,12 @@ import { ClaimIndex, type ClaimReference } from "./live/claim-index";
 import { LiveCommitOrder } from "./live/commit-order";
 import { recordSpeakerAlertLatency } from "./live/delivery";
 import { LiveEnrichment } from "./live/enrichment";
-import { activeCommitments, directCommitments } from "./live/evidence";
+import {
+  activeCommitments,
+  comparisonCheck,
+  directCommitments,
+  recheckComparisons,
+} from "./live/evidence";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
 import { LiveDecisionAnalyzer } from "./live/live-decision";
@@ -25,7 +30,7 @@ import { PipelineRuntime } from "./pipeline-runtime";
 import type { PreFilterDecision } from "./pre-filter";
 import type { PartialUtterance } from "./speculative/types";
 import { assembleTier4Context } from "./tiers/tier4/tier4-context";
-import type { Tier2Classification, Tier2Input } from "./types";
+import type { Tier2Classification, Tier2Input, Tier4Context } from "./types";
 
 export type {
   PipelineEngineDependencies,
@@ -349,6 +354,20 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     await this.recoveryFor(sessionId)?.resume();
   }
 
+  private evidenceCheck(context: Tier4Context, revisions: LiveRevisions) {
+    const id = context.sessionId;
+    return comparisonCheck(context, revisions, {
+      latest: () =>
+        this.finalizer.getRecentUtterancesChronological(id, { limit: 120 }),
+      resolve: (u) => this.currentSpeaker(u),
+      speaker: (speaker) =>
+        this.finalizer.speakerForAnalysis?.({ sessionId: id, speaker }) ??
+        speaker,
+      commitments: () => this.commitmentManager.getAll(id),
+      constraints: () => this.constraintManager.getAll(id),
+    });
+  }
+
   private recoveryFor(sessionId: string) {
     const prior = this.recoveries.get(sessionId);
     if (prior) {
@@ -387,6 +406,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         if (!prepared?.runAnalysis || signal.aborted) {
           return;
         }
+        const check = this.evidenceCheck(prepared.context, revisions);
         const analysis = await reviewDecision(
           analyzer,
           prepared.context,
@@ -394,7 +414,11 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           signal,
           (request) => recordDecisionCost(this.costManager, sessionId, request)
         );
-        return { analysis, candidates };
+        return {
+          analysis,
+          check,
+          candidates,
+        };
       },
       correct: async (turn, analysis, candidates) => {
         const changed = await this.delivery.retractCorrection({
@@ -654,6 +678,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       } = prepared;
       this.suggestSpeaker(utterance);
       const analysisStart = performance.now();
+      const check = this.evidenceCheck(context, revisions);
       const decision = runAnalysis
         ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
         : {
@@ -673,21 +698,22 @@ export class MeetingPipelineEngine extends PipelineRuntime {
               return value.classification;
             })
           : undefined;
-      const analysis: LiveAnalysis = await decision;
+      const raw: LiveAnalysis = await decision;
       const analysisMs = performance.now() - analysisStart;
       let tokens: { input: number; output: number } | undefined;
       if (runAnalysis) {
         tokens = {
-          input: analysis.promptTokens,
-          output: analysis.completionTokens,
+          input: raw.promptTokens,
+          output: raw.completionTokens,
         };
         recordHistogram("pipeline.analysis_ms", analysisMs);
-        recordDecisionCost(this.costManager, sessionId, analysis);
+        recordDecisionCost(this.costManager, sessionId, raw);
       }
       if (signal.aborted) {
         return emptyResult();
       }
       const deliveryStart = performance.now();
+      const analysis = recheckComparisons(raw, utterance, check);
       const current = this.currentSpeaker(utterance);
       const deliveries = await this.delivery.publishRisks(
         revisions,

@@ -659,6 +659,7 @@ function buildComparison(
         }),
         claimIndex: span.index,
         evidenceId: cited.id,
+        evidenceClause: prior.index,
       }
     : null;
 }

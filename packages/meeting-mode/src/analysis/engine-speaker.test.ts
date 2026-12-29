@@ -239,3 +239,77 @@ for (const revoked of [null, "spk_1002", "spk_1003"]) {
     f.engine.closeAll();
   });
 }
+
+test("an earlier teammate reassigned during inference no longer supports a conflict", async () => {
+  const { stale, revised } = speakerChange(utterance(0));
+  const history = [stale];
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: () => {
+        history.splice(0, 1, revised);
+        const response = analysis().response;
+        if (!response) {
+          throw new Error("missing response");
+        }
+        return Promise.resolve({
+          ...analysis(),
+          response: {
+            ...response,
+            evidenceId: `utterance:${stale.utteranceId}`,
+            evidenceClause: 0,
+            claimIndex: 0,
+          },
+        });
+      },
+    },
+    { history }
+  );
+  const result = await f.engine.evaluateUtterance(utterance(1));
+  expect(f.alerts).toHaveLength(0);
+  expect(result.tier4Outcome?.incomplete).toBe(true);
+  f.engine.closeAll();
+});
+
+test("unchanged formatted words cannot carry proof across a new transcript revision", async () => {
+  for (const changed of [0, 1]) {
+    const history = [
+      { ...utterance(0), revision: 1 },
+      { ...utterance(1), revision: 1 },
+    ];
+    const [prior, turn] = history;
+    if (!(prior && turn)) {
+      throw new Error("missing turns");
+    }
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: () => {
+          const source = history[changed];
+          if (!source) {
+            throw new Error("missing turn");
+          }
+          history[changed] = { ...source, revision: 2 };
+          const response = analysis().response;
+          if (!response) {
+            throw new Error("missing response");
+          }
+          return Promise.resolve({
+            ...analysis(),
+            response: {
+              ...response,
+              evidenceId: `utterance:${prior.utteranceId}`,
+              evidenceClause: 0,
+              claimIndex: 0,
+            },
+          });
+        },
+      },
+      { history }
+    );
+    const result = await f.engine.evaluateUtterance(turn);
+    expect(f.alerts).toHaveLength(0);
+    expect(result.tier4Outcome?.incomplete).toBe(true);
+    f.engine.closeAll();
+  }
+});

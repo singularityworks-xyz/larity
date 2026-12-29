@@ -284,4 +284,5 @@ export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
   clarityTopicId?: string;
   guardrail?: AlertGuardrail;
   evidenceId?: string;
+  evidenceClause?: number;
 };

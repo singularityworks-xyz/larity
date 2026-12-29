@@ -701,3 +701,94 @@ test("lost vector service still supplies a short, complete promise ledger with n
   ]);
   f.engine.closeAll();
 });
+
+test("joined recovery rechecks each original turn after an earlier delivery changes a citation", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const prior = utterance(0, "Delivery is due Friday.");
+  const first = { ...utterance(1, "The delivery is now in July."), channel: 0 };
+  const second = { ...utterance(2, "We will deliver in August."), channel: 0 };
+  const history = [prior, first, second];
+  let calls = 0;
+  const risk = (index: number) => ({
+    ...groupedRisk(index),
+    evidenceId: `utterance:${prior.utteranceId}`,
+    evidenceClause: 0,
+  });
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: (ctx) => {
+        calls++;
+        if (calls <= 2) {
+          return Promise.resolve({ ...emptyDecision(), incomplete: true });
+        }
+        if (ctx.utterance.includes(";")) {
+          return Promise.resolve({
+            ...emptyDecision(),
+            responses: [risk(0), risk(1)],
+          });
+        }
+        return Promise.resolve(emptyDecision());
+      },
+    },
+    {
+      analysisStore: store,
+      history,
+      onPublish: () => {
+        history[0] = {
+          ...prior,
+          text: "July and August are approved.",
+          revision: 2,
+        };
+        return Promise.resolve();
+      },
+    }
+  );
+  f.engine.evaluateUtteranceQueued(first);
+  f.engine.evaluateUtteranceQueued(second);
+  await f.engine.waitForIdle("live-test");
+  expect(f.alerts.map((a) => a.triggerUtteranceId)).toEqual([
+    first.utteranceId,
+  ]);
+  expect(calls).toBe(4);
+  expect(records.get(second.utteranceId)?.checkpoint.state).toBe("recovered");
+  f.engine.closeAll();
+});
+
+test("a superseded or rewritten ledger promise cannot authorize a pending comparison", async () => {
+  for (const change of [
+    {},
+    { status: "superseded" as const },
+    { statement: "Atlas was always due in July." },
+  ]) {
+    const earlier = delivery(1);
+    const f = fixture({
+      grouped: true,
+      analyze: (ctx) => {
+        expect(ctx.matchedCommitments[0]?.commitment.id).toBe(earlier.id);
+        Object.assign(earlier, change);
+        const response = analysis().response;
+        if (!response) {
+          throw new Error("missing response");
+        }
+        return Promise.resolve({
+          ...analysis(),
+          response: {
+            ...response,
+            claimIndex: 0,
+            evidenceId: `commitment:${earlier.id}`,
+            evidenceClause: 0,
+          },
+        });
+      },
+    });
+    f.ledger.push(earlier);
+    const result = await f.engine.evaluateUtterance(overdueEmbedding());
+    const valid = !Object.keys(change).length;
+    expect(f.alerts).toHaveLength(valid ? 1 : 0);
+    if (!valid) {
+      expect(result.tier4Outcome?.incomplete).toBe(true);
+    }
+    f.engine.closeAll();
+  }
+});

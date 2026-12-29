@@ -400,3 +400,74 @@ describe("meeting-wide claim revisions", () => {
     f.engine.closeAll();
   });
 });
+
+test("a correction during inference invalidates only the comparison citing the retired clause", async () => {
+  const prior = {
+    ...utterance(
+      0,
+      "Give Atlas an 18% discount. We guarantee Friday delivery for Orion."
+    ),
+    channel: 0,
+  };
+  const pending = {
+    ...utterance(1, "Atlas gets no discount. Orion cannot ship before Monday."),
+    channel: 0,
+  };
+  const edit = {
+    ...utterance(2, "Correction, I meant an 8% discount for Atlas."),
+    channel: 0,
+  };
+  const history: Utterance[] = [];
+  const slow = deferred<LiveAnalysis>();
+  const base = analysis().response;
+  if (!base) {
+    throw new Error("missing response");
+  }
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: (ctx) => {
+        if (ctx.triggerUtteranceId === pending.utteranceId) {
+          return slow.promise;
+        }
+        if (ctx.triggerUtteranceId === prior.utteranceId) {
+          return Promise.resolve({
+            ...analysis(),
+            response: {
+              ...base,
+              claimIndex: 0,
+              alertType: "policy_violation",
+              routing: "shared",
+              targetUserId: undefined,
+            },
+          });
+        }
+        return Promise.resolve({
+          ...analysis(),
+          response: null,
+          responses: [],
+          corrections: ctx.correctionCandidates,
+        });
+      },
+    },
+    { history }
+  );
+  await f.engine.evaluateUtterance(prior);
+  history.push(prior);
+  const earlier = f.engine.evaluateUtterance(pending);
+  await until(() => f.contexts.length === 2);
+  const correction = f.engine.evaluateUtterance(edit);
+  await until(() => f.removed.length === 1);
+  const responses = [0, 1].map((index) => ({
+    ...base,
+    claimIndex: index,
+    evidenceId: `utterance:${prior.utteranceId}`,
+    evidenceClause: index,
+  }));
+  slow.resolve({ ...analysis(), responses });
+  const [result] = await Promise.all([earlier, correction]);
+  expect(f.alerts.slice(1).map((a) => a.claimIndex)).toEqual([1]);
+  expect(result.tier4Outcome?.incomplete).toBe(true);
+  expect(result.tier4Response?.claimIndex).toBe(1);
+  f.engine.closeAll();
+});

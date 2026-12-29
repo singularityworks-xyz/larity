@@ -17,6 +17,7 @@ import {
   sameDeliveryAudience,
 } from "./checkpoints";
 import { type ClaimReference, explicitRevision } from "./claim-index";
+import type { EvidenceCheck } from "./evidence";
 import type { LiveAnalysis } from "./live-analyzer";
 import {
   buildRecoveryBatch,
@@ -31,10 +32,13 @@ import { SignalJournal } from "./signal-journal";
 const log = createMeetingModeLogger("recovery-session");
 interface Options {
   alerts: Tier4AlertsPublisher;
-  analyze: (
-    utterance: Utterance
-  ) => Promise<
-    { analysis: LiveAnalysis; candidates: ClaimReference[] } | undefined
+  analyze: (utterance: Utterance) => Promise<
+    | {
+        analysis: LiveAnalysis;
+        candidates: ClaimReference[];
+        check: EvidenceCheck;
+      }
+    | undefined
   >;
   correct: (
     turn: Utterance,
@@ -392,7 +396,8 @@ export class RecoverySession {
         item,
         mapped.get(utterance.utteranceId) ?? [],
         batch.turns.length === 1 ? analysis : undefined,
-        candidates
+        candidates,
+        decision.check
       );
       if (!settled) {
         failed.push(item);
@@ -405,7 +410,8 @@ export class RecoverySession {
     item: DeferredTurn,
     risks: Tier4Response[],
     analysis: LiveAnalysis | undefined,
-    candidates: ClaimReference[]
+    candidates: ClaimReference[],
+    check: EvidenceCheck
   ) {
     const { revisions, alerts, correct } = this.options;
     const { utterance, attempt } = item;
@@ -419,7 +425,8 @@ export class RecoverySession {
         utterance,
         risks,
         targets,
-        replacingLive
+        replacingLive,
+        check
       );
       const prior = revisions.snapshot(utteranceId);
       if (
@@ -466,47 +473,68 @@ export class RecoverySession {
     }
   }
 
+  private resolveRoute(
+    turn: Utterance,
+    response: Tier4Response,
+    targets: ClaimReference[],
+    failures: unknown[]
+  ) {
+    const { signal, revisions } = this.options;
+    const prior = this.checkpointOutcome(turn.utteranceId);
+    const alert = buildAlertFromTier4Response({
+      prior,
+      response,
+      triggerUtteranceId: turn.utteranceId,
+      speaker: this.options.currentSpeaker?.(turn) ?? turn.speaker,
+      topicId: turn.topicId,
+    });
+    if (targets.length && !alert) {
+      failures.push(new Error("Unconfirmed replacement route"));
+      return;
+    }
+    if (!alert || revisions.suppressed(alert) || signal.aborted) {
+      return;
+    }
+    const receipt = revisions.replacementReceipt(
+      turn,
+      targets,
+      response,
+      alert
+    );
+    if (!(receipt && sameDeliveryAudience(prior, receipt))) {
+      failures.push(new Error("Unverified recovery recipient"));
+      return;
+    }
+    if (revisions.has(alert)) {
+      return;
+    }
+    return { alert, receipt };
+  }
+
   private async route(
     turn: Utterance,
     risks: Tier4Response[],
     targets: ClaimReference[],
-    replacingLive: boolean
+    replacingLive: boolean,
+    check: EvidenceCheck
   ) {
-    const { signal, revisions } = this.options;
+    const { revisions } = this.options;
     const findings =
       this.findings.get(turn.utteranceId) ?? new Map<string, Finding>();
     // Each route has an independent receipt. Save successful siblings even
     // when another claim must retry, and never commit a partial replacement.
     const failures: unknown[] = [];
     for (const response of risks) {
-      const prior = this.checkpointOutcome(turn.utteranceId);
-      const alert = buildAlertFromTier4Response({
-        prior,
-        response,
-        triggerUtteranceId: turn.utteranceId,
-        speaker: this.options.currentSpeaker?.(turn) ?? turn.speaker,
-        topicId: turn.topicId,
-      });
-      if (targets.length && !alert) {
-        failures.push(new Error("Unconfirmed replacement route"));
+      if (!check(turn, response)) {
+        incrementCounter("pipeline.recovery_stale_comparison_total");
+        failures.push(new Error("Stale recovery comparison"));
         continue;
       }
-      if (!alert || revisions.suppressed(alert) || signal.aborted) {
+      const route = this.resolveRoute(turn, response, targets, failures);
+      if (!route) {
         continue;
       }
-      const receipt = revisions.replacementReceipt(
-        turn,
-        targets,
-        response,
-        alert
-      );
-      if (!(receipt && sameDeliveryAudience(prior, receipt))) {
-        failures.push(new Error("Unverified recovery recipient"));
-        continue;
-      }
-      if (revisions.has(alert)) {
-        continue;
-      }
+      const { alert, receipt } = route;
       // An ordinary late finding belongs in review. An active warning may
       // only be replaced after the replacement is actually published.
       if (replacingLive || alert.severity === "critical") {

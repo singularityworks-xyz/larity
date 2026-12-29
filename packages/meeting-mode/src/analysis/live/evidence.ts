@@ -1,5 +1,13 @@
 import type { Commitment } from "../../commitment/types";
-import type { Utterance } from "../../transcript/utterances/types";
+import type { Constraint } from "../../constraint/types";
+import type {
+  SpeakerIdentity,
+  Utterance,
+} from "../../transcript/utterances/types";
+import { incrementCounter } from "../metrics";
+import type { Tier4Context, Tier4Response } from "../types";
+import { claimSpans } from "./claims";
+import type { LiveAnalysis } from "./live-analyzer";
 import type { LiveRevisions } from "./revisions";
 
 const historyChars = 4800;
@@ -67,4 +75,176 @@ export function directCommitments(ledger: Commitment[], history: Utterance[]) {
     direct.push(item);
   }
   return direct;
+}
+
+// The cited index refers to the active text at inference time. A previous
+// correction can already have shifted it relative to the original transcript.
+function stillCited(before: string, after: string, index: number) {
+  if (before === after) {
+    return true;
+  }
+  const original = claimSpans(before);
+  const cited = original[index];
+  if (
+    !cited ||
+    original.some((c) => c.index !== index && c.text === cited.text)
+  ) {
+    return false;
+  }
+  return claimSpans(after).filter((c) => c.text === cited.text).length === 1;
+}
+
+function sameVoice(a: SpeakerIdentity, b: SpeakerIdentity) {
+  return (
+    a.type === b.type &&
+    a.userId === b.userId &&
+    a.speakerId === b.speakerId &&
+    b.confidence > 0 &&
+    !b.nameDisputed
+  );
+}
+
+function sameSource(before: Utterance, after: Utterance) {
+  return (
+    (before.revision ?? 0) === (after.revision ?? 0) &&
+    before.channel === after.channel &&
+    before.timestamp === after.timestamp &&
+    sameVoice(before.speaker, after.speaker)
+  );
+}
+
+export type EvidenceCheck = (turn: Utterance, risk: Tier4Response) => boolean;
+
+interface LiveSources {
+  commitments: () => readonly Commitment[];
+  constraints: () => readonly Constraint[];
+  latest: () => Utterance[];
+  resolve: (turn: Utterance) => Utterance;
+  speaker: (speaker: SpeakerIdentity) => SpeakerIdentity;
+}
+
+// Ledger objects can change in place while the provider request is outstanding.
+function ledgerCheck(
+  context: Tier4Context,
+  revisions: LiveRevisions,
+  sources: LiveSources
+) {
+  const checks = new Map<string, () => boolean>();
+  for (const { commitment } of context.matchedCommitments) {
+    const { id, utteranceId, statement, status } = commitment;
+    const owner = { ...commitment.speaker };
+    checks.set(`commitment:${id}`, () => {
+      const current = sources.commitments().find((c) => c.id === id);
+      return (
+        !!current &&
+        current.status === status &&
+        status !== "superseded" &&
+        status !== "contradicted" &&
+        current.utteranceId === utteranceId &&
+        current.statement === statement &&
+        sameVoice(owner, sources.speaker(current.speaker)) &&
+        revisions.activeText(utteranceId, statement) === statement
+      );
+    });
+  }
+  for (const {
+    id,
+    value,
+    speaker,
+    utteranceId,
+    source,
+  } of context.relevantConstraints) {
+    if (!speaker) {
+      continue;
+    }
+    const owner = { ...speaker };
+    checks.set(`constraint:${id}`, () => {
+      const current = sources.constraints().find((c) => c.id === id);
+      return (
+        !!current?.speaker &&
+        current.source === source &&
+        current.value === value &&
+        current.utteranceId === utteranceId &&
+        sameVoice(owner, sources.speaker(current.speaker)) &&
+        (!utteranceId ||
+          source === "preloaded" ||
+          revisions.activeText(utteranceId, value) === value)
+      );
+    });
+  }
+  for (const { utteranceId, text, speaker } of context.revisedClaims ?? []) {
+    const owner = { ...speaker };
+    checks.set(
+      `revised:${utteranceId}`,
+      () =>
+        sameVoice(owner, sources.speaker(speaker)) &&
+        revisions.activeText(utteranceId, text) === text
+    );
+  }
+  return (id: string) => checks.get(id)?.() ?? false;
+}
+
+export function comparisonCheck(
+  context: Tier4Context,
+  revisions: LiveRevisions,
+  sources: LiveSources
+): EvidenceCheck {
+  const history = context.recentUtterances;
+  const valid = ledgerCheck(context, revisions, sources);
+  const { latest, resolve } = sources;
+  return (trigger, r) => {
+    if (r.evidenceClause === undefined) {
+      return true;
+    }
+    const turns = new Map(
+      latest()
+        .filter((u) => u.sessionId === trigger.sessionId)
+        .map((u) => [u.utteranceId, u])
+    );
+    const current = resolve(turns.get(trigger.utteranceId) ?? trigger);
+    if (!sameSource(trigger, current) || trigger.text !== current.text) {
+      return false;
+    }
+    if (!r.evidenceId?.startsWith("utterance:")) {
+      return !!r.evidenceId && valid(r.evidenceId);
+    }
+    const id = r.evidenceId.slice("utterance:".length);
+    const prior = history.findLast(
+      (u) => u.utteranceId === id && u.sessionId === trigger.sessionId
+    );
+    if (!prior) {
+      return false;
+    }
+    const fresh = resolve(turns.get(id) ?? prior);
+    if (!sameSource(prior, fresh)) {
+      return false;
+    }
+    return stillCited(
+      prior.text,
+      revisions.activeText(id, fresh.text),
+      r.evidenceClause
+    );
+  };
+}
+
+export function recheckComparisons(
+  analysis: LiveAnalysis,
+  turn: Utterance,
+  check: EvidenceCheck
+): LiveAnalysis {
+  const risks =
+    analysis.responses ?? (analysis.response ? [analysis.response] : []);
+  const responses = risks.filter((r) => check(turn, r));
+  if (responses.length === risks.length) {
+    return analysis;
+  }
+  incrementCounter("pipeline.live_stale_comparison_total");
+  return {
+    ...analysis,
+    responses,
+    response: responses[0] ?? null,
+    incomplete: true,
+    corrections: undefined,
+    correctedUtteranceId: undefined,
+  };
 }

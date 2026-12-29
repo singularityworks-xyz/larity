@@ -92,6 +92,7 @@ test("both grouped providers address the disputed prior clause and preserve the 
     expect(result.response?.surfaceReason).toContain("by Friday");
     expect(result.response?.surfaceReason).not.toContain("sample");
     expect(result.response?.evidenceId).toBe("utterance:s:0");
+    expect(result.response?.evidenceClause).toBe(1);
   }
   expect(
     batchSchemaFor(false, false, true).properties.risks.items.required
