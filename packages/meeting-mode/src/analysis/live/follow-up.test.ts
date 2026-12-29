@@ -75,3 +75,33 @@ test("do not warn on negation, explanation, explicit scheduling, hypothetical wo
     expect(check(phrase)).toBeUndefined();
   }
 });
+
+test("completed work between a proposal and the floor transfer cancels the cue", () => {
+  const action = "We need to update the reporting measures.";
+  for (const reply of [
+    "The change was completed yesterday.",
+    "That issue is now closed.",
+    "We've already resolved it.",
+  ]) {
+    expect(check("Over to you.", action, reply)).toBeUndefined();
+  }
+  for (const reply of [
+    "The change is not completed.",
+    "Is that issue closed?",
+    "If it is completed, we can leave.",
+  ]) {
+    expect(check("Over to you.", action, reply)).toBeDefined();
+  }
+});
+
+test("an explicitly owned or scheduled separate discussion is not a new assignment gap", () => {
+  expect(
+    check(
+      "We should talk about it separately.",
+      "I will own that separate discussion and have booked it for tomorrow."
+    )
+  ).toBeUndefined();
+  expect(
+    check("We should talk about it separately.", "I will deploy tomorrow.")
+  ).toBeDefined();
+});

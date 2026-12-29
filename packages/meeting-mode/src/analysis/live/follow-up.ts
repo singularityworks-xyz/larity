@@ -61,8 +61,20 @@ export function startFollowUpTrace(
   };
 }
 
+const completion =
+  /\b(?:(?:it|this|that|change|issue|task|work|request|item) (?:was|is) (?:now |already )?(?:closed|completed|resolved|fixed)|we(?:['’]ve| have) (?:already )?(?:completed|resolved|fixed|closed) (?:it|this|that))\b/iu;
+const ownedDiscussion =
+  /\b(?:i (?:will )?own|i['’]ll (?:own|schedule|organize)|i (?:have )?(?:scheduled|booked|organized)) (?:the |that |this )?(?:separate |offline )?(?:discussion|conversation|meeting|call|follow[- ]?up)\b/iu;
+const anaphoricDeferral =
+  /\b(?:discuss|address|review|talk about|handle|revisit|take) (?:it|this|that) (?:separately|offline|later)\b/iu;
+
 function settled(text: string) {
-  return deadline.test(text) || assigned.test(text) || namedOwner.test(text);
+  return (
+    deadline.test(text) ||
+    assigned.test(text) ||
+    namedOwner.test(text) ||
+    (!tentative.test(text) && completion.test(text))
+  );
 }
 
 // Narrow the evidence the decision model is allowed to cite. A cue alone
@@ -80,6 +92,17 @@ export function followUpCandidate(
     (s) => proposal.test(s.text) && defer.test(s.text)
   );
   if (deferral && !tentative.test(current)) {
+    const previous = history.at(-1);
+    if (
+      previous &&
+      anaphoricDeferral.test(deferral.text) &&
+      (at === undefined ||
+        at - previous.timestamp - previous.duration * 1000 <= 45_000) &&
+      !tentative.test(previous.text) &&
+      ownedDiscussion.test(previous.text)
+    ) {
+      return;
+    }
     return { claim: deferral.index, ref: 0 };
   }
   const handoff = spans.find((s) => transition.test(s.text));
