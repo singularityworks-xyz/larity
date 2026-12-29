@@ -215,6 +215,20 @@ The original short-context comparison passed 20/20 checks on 8cd181b6. Reconstru
 
 The latest full estimate was $0.4122, approximately $1.015 per meeting-hour. The four replays and 280 isolated calls together cost an estimated $1.68 before unmetered requests and infrastructure. Keep the production latency gate open pending repeated independent speech and concurrency tests. The single successful full handoff remains above two seconds.
 
+#### Repeated cue windows
+
+The [five shorter checks](../.audit/alerts/engineering-review-window-repeats.json) ran on 5ddd5ff3, with the same application code as 94dbf7de. Concatenate the verified recording's [210, 248) seconds, two seconds of zero samples and [1212, 1252) seconds. Verify the resulting 80-second SHA-256 digest `358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e`. Run the local MiniLM meeting harness in a fresh session each time without the temporary roster. The fixed speech endpoints shift to 26,450 and 72,110 ms. Check source and reason against the original subjects and require matching live displays to both viewers.
+
+| Trial | Attribution deferral | Security handoff |
+| --- | ---: | ---: |
+| 1 | 2,145 ms | 1,683 ms |
+| 2 | 1,958 ms | 1,630 ms |
+| 3 | 1,639 ms | 2,043 ms |
+| 4 | 2,091 ms | 2,080 ms |
+| 5 | 1,954 ms | 1,575 ms |
+
+All ten expected alerts appeared without extras, withdrawals or missing displays. Six arrived under two seconds. Median speech-to-display time was 1,956 ms, ranging from 1,575 to 2,145 ms. The median cue-to-final time was 415 ms and the median Muse decision took 1,513 ms. These are separate distributions. All ten finalization requests were acknowledged, and all 60 classifications completed. Estimated metered cost for the five sessions was $0.1266. There are only two distinct positive examples and less prior context than the full recording. These measurements do not establish consistent sub-two-second delivery or production accuracy.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
