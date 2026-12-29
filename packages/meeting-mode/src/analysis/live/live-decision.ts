@@ -23,7 +23,7 @@ import type {
   Tier4Response,
 } from "../types";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
-import { amounts, comparableAmounts } from "./amounts";
+import { amounts, comparableAmounts, supportedTerm } from "./amounts";
 import {
   type ClaimSpan,
   claimSpans,
@@ -489,6 +489,15 @@ function compatibleStatements(
   return false;
 }
 
+function currentSource(context: Tier4Context) {
+  const source = context[speechSource];
+  return source?.sessionId === context.sessionId &&
+    source.utteranceId === context.triggerUtteranceId &&
+    source.text === context.utterance
+    ? source
+    : undefined;
+}
+
 function supportsAmounts(
   context: Tier4Context,
   cited: Evidence,
@@ -497,7 +506,7 @@ function supportsAmounts(
   required: boolean
 ) {
   const previous = cited[speechSource];
-  const current = context[speechSource];
+  const current = currentSource(context);
   const left = amounts(prior, previous);
   const right = amounts(span, current);
   if (
@@ -511,9 +520,6 @@ function supportsAmounts(
   return (
     required &&
     previous?.sessionId === context.sessionId &&
-    current?.sessionId === context.sessionId &&
-    current.utteranceId === context.triggerUtteranceId &&
-    current.text === context.utterance &&
     comparableAmounts(left, right)
   );
 }
@@ -666,6 +672,14 @@ function evaluateRisk(
   ) {
     return null;
   }
+  if (
+    risk.comparison === null &&
+    (kind === "policy_violation" || kind === "scope_creep") &&
+    !supportedTerm(span, currentSource(context), rule?.value)
+  ) {
+    incrementCounter("pipeline.live_unverified_rule_amount_total");
+    return null;
+  }
   const response = buildDecisionAlert(
     { ...context, utterance: span.text },
     {
@@ -715,6 +729,18 @@ function readGroupedBatch(
     context.correctionCandidates,
     paired
   );
+  if (
+    paired &&
+    batch.corrections?.length &&
+    !batch.corrections.every((target) =>
+      spans.every((span) =>
+        supportedTerm(span, currentSource(context), target.text)
+      )
+    )
+  ) {
+    incrementCounter("pipeline.live_unverified_replacement_total");
+    return { ...batch, incomplete: true, corrections: undefined };
+  }
   if (offered) {
     if (batch.responses?.some((r) => r.alertType === "missing_clarity")) {
       offered.result = "accepted";

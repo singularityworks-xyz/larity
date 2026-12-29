@@ -138,9 +138,46 @@ export function comparableAmounts(
     b.verified &&
     !a.approximate &&
     !b.approximate &&
+    sameUnits(a, b)
+  );
+}
+
+function sameUnits(a: Amount, b: Amount) {
+  return (
     a.currency === b.currency &&
     a.scale === b.scale &&
     a.unit === b.unit &&
     a.billingPeriod === b.billingPeriod
   );
+}
+
+const materialUnit =
+  /[$€£₹%]|\b(?:usd|eur|gbp|inr|percent|dollars?|euros?|rupees?|units?|seats?|licenses?)\b/iu;
+
+// A threshold decision needs a traceable term. Do not resolve shorthand
+// from the rule itself or silently select one side of a restatement.
+export function supportedTerm(
+  span: ClaimSpan,
+  source?: TurnSource,
+  rule?: string
+) {
+  const current = amounts(span, source);
+  const material = current.terms.some((term) => term.currency || term.unit);
+  if (!(material || materialUnit.test(span.text))) {
+    return !(current.terms.length && rule && materialUnit.test(rule));
+  }
+  const [term] = current.terms;
+  if (!term?.verified || term.approximate || current.terms.length !== 1) {
+    return false;
+  }
+  if (!rule) {
+    return true;
+  }
+  const thresholds = amounts({
+    index: 0,
+    text: rule,
+    start: 0,
+    end: rule.length,
+  }).terms.filter((t) => t.currency || t.unit);
+  return thresholds.length === 0 || thresholds.every((t) => sameUnits(t, term));
 }

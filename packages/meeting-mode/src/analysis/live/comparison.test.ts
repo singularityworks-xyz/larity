@@ -384,3 +384,50 @@ test("oversized, adjacent and private evidence does not enter paired excerpts", 
   );
   expect(disclosure.result.response?.surfaceReason).not.toContain("blue");
 });
+
+test("a discount requires source support before a policy warning or withdrawal", async () => {
+  const ctx = context();
+  ctx.utterance = "We offer 18% off.";
+  ctx.relevantConstraints = [
+    {
+      id: "approval",
+      type: "policy",
+      source: "preloaded",
+      topicIds: [],
+      confidence: 1,
+      value: "Discounts over 10% require approval.",
+    },
+  ];
+  const policy = {
+    ...conflict,
+    kind: "policy_violation",
+    ref: 2,
+    comparison: null,
+  };
+  const unknown = await decide([policy], ctx);
+  expect(unknown.result.responses).toHaveLength(0);
+  expect(unknown.result.incomplete).toBe(true);
+  ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+  expect((await decide([policy], ctx)).result.response?.alertType).toBe(
+    "policy_violation"
+  );
+  ctx.correctionCandidates = [
+    { utteranceId: "old", claimIndex: 0, text: "We offer 18% off." },
+  ];
+  ctx.utterance = "Correction, we offer 8% off.";
+  const missing = await decide([], ctx);
+  expect(missing.result.corrections).toBeUndefined();
+  expect(missing.result.incomplete).toBe(true);
+  ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+  expect((await decide([], ctx)).result.corrections).toEqual(
+    ctx.correctionCandidates
+  );
+  for (const replacement of [
+    "Correction, we offer 8 off.",
+    "Correction, we offer $8 off.",
+  ]) {
+    ctx.utterance = replacement;
+    ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+    expect((await decide([], ctx)).result.corrections).toBeUndefined();
+  }
+});
