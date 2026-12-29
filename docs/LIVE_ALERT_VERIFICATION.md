@@ -370,3 +370,40 @@ bun scripts/verification/alerts/frozen-meetings.js gu "$PCM"
 For a billable replay follow the MiniLM instructions above. Set `REPLAY_FROZEN_MEETING=gu` for that invocation, unset `REPLAY_NAMES`, use the verified digest and supply the same PCM. The harness checks the redacted digest again. Each 32 ms frame follows the estimated role at its start. A silent frame goes to the opposite channel. This is a diagnostic split of mono audio. It cannot verify diarization. Without the variable the existing single-channel fixtures keep their original behavior.
 
 In the strict scorer a label can require `severity`, `evidenceId` and `usefulUntilMs`. Use the same clock for the deadline and speech end. An observed render must carry the corresponding severity and evidence reference when labeled. The ten-clip audio fixture enforces critical versus high severity. A correct reference alone cannot establish semantic accuracy. Review the cited words independently.
+
+## Paired claim experiment
+
+The [reliability plan](LIVE_ALERT_RELIABILITY_PLAN.md) remains a proposal for rollout. Only explicit grouped analyzer construction with `paired: true` enables this experiment. Production configuration and single decisions retain their previous behavior. Local checks resolve speaker relationships and clause references. The model still judges scope, applicable terms and amount quality. This does not establish numeric provenance, revision validity or what a viewer saw.
+
+The [seven contrasts](../scripts/verification/alerts/comparison-cases.js) hold history constant and change the current statement. Each of five rounds alternates which analyzer goes first for each case. The comparator is the existing grouped decision path. A positive requires exactly one high severity alert with the expected category, claim, evidence and recipient. A control requires completed silence. Any incomplete result fails, even if some output survived. Exact severity mismatches fail independently of detection.
+
+Recheck the saved observations offline from the repository root.
+
+```sh
+bun scripts/verification/alerts/comparison-report.js .audit/alerts/comparison-bf2a210d.jsonl
+bun scripts/verification/alerts/comparison-report.js .audit/alerts/comparison-fbb13ead.jsonl
+```
+
+To collect another billable sample with `META_API_KEY` supplied privately, use a new output file. The trial exits nonzero on any failed case. The reporter validates all 140 rows and their order, then recomputes credit from observed alerts. It withholds a cost total if any call lacks metering.
+
+```sh
+NODE_ENV=test LIVE_AI_PROVIDER=meta LIVE_ALERT_MODE=grouped LOG_LEVEL=silent bun scripts/verification/alerts/comparison-trial.js --live > trial.jsonl
+bun scripts/verification/alerts/comparison-report.js trial.jsonl
+```
+
+### Development results
+
+Muse Ember 1.1, minimal reasoning, sequential text calls. Each row covers 35 controls and 35 reversals. Time covers the analyzer and alert construction, including failed calls. Costs use the list rates in [usage.js](../scripts/verification/alerts/usage.js) and exclude separate diagnostic probes.
+
+| Revision and mode | Quiet controls | False alarms | Exact reversals | Incomplete controls / reversals | Median ms (range) | Estimated USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bf2a210d grouped | 32 | 3 | 35 | 0 / 0 | 921.5 (704–1626) | 0.00568 |
+| bf2a210d paired | 34 | 1 | 15 | 0 / 15 | 1166 (683–2018) | 0.00883 |
+| fbb13ead grouped | 32 | 2 | 35 | 1 / 0 | 919.5 (708–3505) | unknown |
+| fbb13ead paired | 33 | 1 | 34 | 1 / 0 | 1103 (676–2065) | 0.00913 |
+
+In the first paired run all five conditional reversals were missed on completed evaluations. Separate diagnostic calls showed the model treating a conditional promise as a proposal and treating an identifiable agreement without dates as temporally unknown. The revision distinguishes one identifiable event from an unknown period and a nonnumeric entitlement from a price comparison. The original failures remain in the record. The diagnostics do not prove the cause of every miss.
+
+**Keep disabled.** Both revised arms scored 67/70. The candidate incorrectly flagged a delivery window, returned critical severity on a high rate reversal and left a team control incomplete. The baseline flagged two counteroffers and returned one unmetered incomplete decision. Neither run passed the trial. These are repeated development cases used to refine the protocol. Network and service variability were uncontrolled. They establish neither a speed advantage nor generalization to new meetings. Keep these scores separate from the six historical speech audits.
+
+Next, trace amounts from provider words through formatting and revisions. Test the decision contract on independently labeled meetings across speech, recovery and actual display before considering promotion.
