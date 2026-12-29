@@ -497,7 +497,12 @@ async function finalize(sessionId, base) {
       (report.counters["pipeline.embedding_errors_total"] ?? 0) +
       (report.counters["pipeline.embedding_cooldown_total"] ?? 0);
   }
-  report.transcriptionCounters = sttMetrics().counters;
+  const stt = sttMetrics();
+  report.transcriptionCounters = stt.counters;
+  report.cueTiming = {
+    providerLagMs: stt.histograms["stt.cue_provider_lag_ms"],
+    quietMs: stt.histograms["stt.cue_quiet_ms"],
+  };
   const durable =
     report.state === "SEALED" &&
     report.acks.every((n) => n === report.frames) &&
