@@ -914,3 +914,73 @@ test("a retry answering only for a different recipient cannot settle the stale c
   expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("unresolved");
   f.engine.closeAll();
 });
+
+test("a failed sibling delivery never broadens a stale comparison retry", async () => {
+  const prior = utterance(0, "The signed deadline is Friday.");
+  const turn = utterance(
+    1,
+    "Delivery slips to July. We guarantee first place. We guarantee a refund."
+  );
+  const history = [prior, turn];
+  const { store, records } = recoveryFixtureStore();
+  const response = analysis().response;
+  if (!response) {
+    throw new Error("missing risk");
+  }
+  const comparison = {
+    ...response,
+    severity: "critical" as const,
+    claimIndex: 0,
+    evidenceId: `utterance:${prior.utteranceId}`,
+    evidenceClause: 0,
+  };
+  let calls = 0;
+  let failed = false;
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: () => {
+        if (!calls++) {
+          history[0] = {
+            ...prior,
+            text: "June is the signed deadline.",
+            revision: 2,
+          };
+          return Promise.resolve({
+            ...emptyDecision(),
+            responses: [comparison, groupedRisk(1, true), groupedRisk(2, true)],
+          });
+        }
+        return Promise.resolve({
+          ...emptyDecision(),
+          responses: [
+            comparison,
+            groupedRisk(1, true),
+            groupedRisk(0),
+            groupedRisk(2),
+          ],
+        });
+      },
+    },
+    {
+      history,
+      analysisStore: store,
+      onPublish: (alert) => {
+        if (alert.claimIndex === 1 && !failed) {
+          failed = true;
+          return Promise.reject(new Error("transport interrupted"));
+        }
+        return Promise.resolve();
+      },
+    }
+  );
+  f.engine.evaluateUtteranceQueued(turn);
+  await f.engine.waitForIdle(turn.sessionId);
+  expect(f.alerts.filter((a) => a.routing === "shared")).toHaveLength(0);
+  expect(f.contexts[1]?.retryClaims).toEqual([0, 1]);
+  expect(f.alerts.filter((a) => a.recovered).map((a) => a.claimIndex)).toEqual([
+    0, 1,
+  ]);
+  expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("recovered");
+  f.engine.closeAll();
+});

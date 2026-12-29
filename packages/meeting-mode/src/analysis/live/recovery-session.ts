@@ -228,6 +228,24 @@ export class RecoverySession {
     return { priority, finish };
   }
 
+  // A failed publish can coexist with a stale citation. Include the failed
+  // routes without reopening successful siblings or changing their audiences.
+  private retryClaims(id: string, result?: LiveResult) {
+    const scope = result?.retryClaims;
+    if (!scope?.length) {
+      return;
+    }
+    const { undelivered } = this.options.revisions.snapshot(id);
+    return [
+      ...scope,
+      ...(undelivered ?? []).map(({ claimIndex, category, targetUserId }) => ({
+        claimIndex,
+        category,
+        targetUserId,
+      })),
+    ];
+  }
+
   private async completeLive(
     utterance: Utterance,
     result?: LiveResult,
@@ -236,15 +254,10 @@ export class RecoverySession {
     if (this.options.signal.aborted || reason === "closed") {
       return;
     }
-    const outcome = result?.tier4Outcome;
     const item = {
       utterance,
       attempt: 1,
-      retryClaims:
-        result?.retryClaims?.length &&
-        outcome?.deliveries?.every((d) => d.surfaced)
-          ? result.retryClaims
-          : undefined,
+      retryClaims: this.retryClaims(utterance.utteranceId, result),
     };
     if (result?.dropped) {
       await this.save(item, "filtered", result.dropReason);

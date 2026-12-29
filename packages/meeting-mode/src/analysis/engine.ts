@@ -407,7 +407,9 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           return;
         }
         if (retryClaims) {
-          prepared.context.retryClaims = retryClaims.map((r) => r.claimIndex);
+          prepared.context.retryClaims = [
+            ...new Set(retryClaims.map((r) => r.claimIndex)),
+          ];
           prepared.context.correctionCandidates = undefined;
         }
         const check = this.evidenceCheck(prepared.context, revisions);
