@@ -10,7 +10,7 @@ const digest =
 
 // Freeze the speech and supply identical evidence to both decision paths.
 // This excludes ASR variance, browser delivery, client history and live state.
-export function samples(report) {
+export function samples(report, spokenPolicy = false) {
   assert.equal(report.digest, digest);
   const start = report.cases[0].first * 32;
   const turns = report.turns
@@ -48,6 +48,25 @@ export function samples(report) {
   }
   const first = sample("deferral", 236_450);
   const second = sample("handoff", 1_244_110);
+  if (spokenPolicy) {
+    // Mirror the structural constraint derived from a prior mention
+    // without including the rest of a real session's state.
+    const prior = second.ctx.recentUtterances.findLast((t) =>
+      t.text.toLowerCase().includes("security")
+    );
+    assert(prior);
+    second.ctx.relevantConstraints = [
+      {
+        id: "prior",
+        type: "policy",
+        source: "meeting",
+        value: prior.text,
+        utteranceId: prior.utteranceId,
+        confidence: 0.8,
+        topicIds: [],
+      },
+    ];
+  }
   const assigned = structuredClone(first);
   assigned.id = "assigned";
   assigned.ctx.recentUtterances.at(-1).text =
@@ -93,7 +112,10 @@ if (import.meta.main) {
     process.env.NODE_ENV === "test" && process.env.LARITY_RELEASE === "fixture"
   );
   assert(process.env.META_API_KEY && process.env.LIVE_AI_PROVIDER === "meta");
-  const rows = samples(readAudioReport(process.argv[2]));
+  const rows = samples(
+    readAudioReport(process.argv[2]),
+    process.argv[4] === "--spoken-policy"
+  );
   const { LiveDecisionAnalyzer: Previous } = await import(
     join(
       process.argv[3],

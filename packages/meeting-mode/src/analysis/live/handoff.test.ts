@@ -163,3 +163,58 @@ test("a full handoff prompt highlights only the nominated action and keeps the l
   expect(history[1].pendingReview).toBeUndefined();
   expect(history[1].text).toBe(ctx.recentUtterances[1]?.text);
 });
+
+test("a spoken policy hint retains a citable ID and policy checks at a simple handoff", async () => {
+  const ctx = sample();
+  const rule = {
+    id: "heard",
+    source: "meeting" as const,
+    type: "policy" as const,
+    utteranceId: "s:0",
+    confidence: 0.8,
+    topicIds: [],
+    value: "We need to review the compliance metrics.",
+  };
+  ctx.relevantConstraints = [rule];
+  const reply = await run(ctx);
+  expect(reply.compact).toBe(true);
+  expect(JSON.parse(reply.prompt).history[1]).toMatchObject({
+    id: 2,
+    kind: "policy",
+    text: rule.value,
+  });
+  expect(decisionInstructions(true, false, true, true)).toContain(
+    "policy_violation"
+  );
+  ctx.relevantConstraints = [{ ...rule, severity: "BLOCK" }];
+  expect((await run(ctx)).compact).toBe(false);
+});
+
+test("a structural match on the cited utterance cannot duplicate the action as a second statement", async () => {
+  const ctx = sample();
+  const prior = ctx.recentUtterances[0];
+  if (!prior) {
+    throw new Error("missing history");
+  }
+  ctx.relevantConstraints = [
+    {
+      id: "hint",
+      source: "meeting",
+      type: "policy",
+      utteranceId: prior.utteranceId,
+      confidence: 0.8,
+      topicIds: [],
+      value: prior.text,
+    },
+  ];
+  const { history } = JSON.parse((await run(ctx)).prompt);
+  expect(
+    history.filter((h: { text?: string }) => h.text === prior.text)
+  ).toHaveLength(1);
+  expect(history[1]).toMatchObject({ id: 2, kind: "policy", sourceRef: 1 });
+  ctx.relevantConstraints = ctx.relevantConstraints.map((c) => ({
+    ...c,
+    source: "preloaded",
+  }));
+  expect(JSON.parse((await run(ctx)).prompt).history[1].text).toBe(prior.text);
+});

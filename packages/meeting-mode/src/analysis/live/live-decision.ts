@@ -317,7 +317,9 @@ function standaloneHandoff(context: Tier4Context, candidate: FollowUp) {
       (item) =>
         item.source === "meeting" &&
         !item.guardrail &&
-        (item.type === "date" ||
+        !item.severity &&
+        ((item.type === "policy" && !!item.utteranceId) ||
+          item.type === "date" ||
           item.type === "capacity" ||
           item.type === "dependency")
     ) &&
@@ -346,15 +348,34 @@ function groupedPrompt(
 ) {
   const alias = aliasForRequest();
   const speaker = alias(context.speaker);
+  // The structural constraint detector can index a whole utterance.
+  // Preserve both citation IDs without presenting it as independent evidence.
+  const sources = new Map<string, number>();
   const history = evidence
     .slice(1)
-    .map(({ id, text, speaker: author, constraint }, i) => ({
-      id: i + 1,
-      pendingReview: ember && followUp?.ref === i + 1 ? true : undefined,
-      kind: constraint?.type ?? id.split(":")[0],
-      speaker: author ? alias(author) : undefined,
-      text,
-    }));
+    .map(({ id, text, speaker: author, constraint }, i) => {
+      const ref = i + 1;
+      if (ember && followUp && id.startsWith("utterance:")) {
+        sources.set(id, ref);
+      }
+      const origin =
+        constraint?.source === "meeting" &&
+        constraint.utteranceId &&
+        !constraint.guardrail &&
+        !constraint.severity
+          ? sources.get(`utterance:${constraint.utteranceId}`)
+          : undefined;
+      const sourceRef =
+        origin && evidence[origin]?.text === text ? origin : undefined;
+      return {
+        id: ref,
+        pendingReview: ember && followUp?.ref === ref ? true : undefined,
+        kind: constraint?.type ?? id.split(":")[0],
+        speaker: author ? alias(author) : undefined,
+        sourceRef,
+        text: sourceRef ? undefined : text,
+      };
+    });
   const candidates = context.correctionCandidates?.map(({ text }, target) => ({
     target,
     text,
