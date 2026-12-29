@@ -11,6 +11,7 @@ import { incrementCounter } from "../metrics";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { assuranceInstructions } from "./assurance";
 import { comparisonInstructions } from "./comparison";
+import { pressureInstructions } from "./pressure";
 import {
   batchInstructions,
   batchSchemaFor,
@@ -50,13 +51,17 @@ export function decisionInstructions(
   if (grouped && handoff && clarity && !revision) {
     return (
       handoffInstructions +
-      (paired ? comparisonInstructions + assuranceInstructions : "")
+      (paired
+        ? comparisonInstructions + assuranceInstructions + pressureInstructions
+        : "")
     );
   }
   if (grouped) {
     return (
       batchInstructions +
-      (paired ? comparisonInstructions + assuranceInstructions : "") +
+      (paired
+        ? comparisonInstructions + assuranceInstructions + pressureInstructions
+        : "") +
       (revision ? correctionInstructions : "") +
       (clarity ? clarityInstructions : "")
     );

@@ -59,6 +59,7 @@ import {
 } from "./follow-up";
 import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
+import { directPressure, repeatedDemand } from "./pressure";
 import { type RiskDecision, readBatch } from "./risk-batch";
 
 const decisionSchema = z
@@ -664,6 +665,46 @@ function buildComparison(
     : null;
 }
 
+function repeatedPressure(
+  context: Tier4Context,
+  span: ClaimSpan,
+  risk: RiskDecision,
+  cited: Evidence
+) {
+  const prior = repeatedDemand(context, span, cited.id);
+  if (
+    !(prior && attributable(context.speaker)) ||
+    context.speaker.type !== "EXTERNAL"
+  ) {
+    return null;
+  }
+  const response = buildDecisionAlert(
+    { ...context, utterance: span.text },
+    {
+      alertType: "pressure_detected",
+      confidence: risk.confidence,
+      severity: risk.severity,
+      evidenceId: "current",
+    },
+    { id: "current", text: span.text }
+  );
+  if (!response) {
+    return null;
+  }
+  return {
+    ...response,
+    reasoning: "The same external speaker repeated an urgent demand.",
+    claimIndex: span.index,
+    evidenceId: cited.id,
+    evidenceClause: prior.index,
+    surfaceReason: pairedReason(response, context.utterance, span, {
+      text: cited.text,
+      span: prior,
+      numericVerified: false,
+    }),
+  };
+}
+
 function buildRisk(
   context: Tier4Context,
   evidence: Evidence[],
@@ -687,29 +728,50 @@ function buildRisk(
       return null;
     }
   }
-  const result = evaluateRisk(context, risk, cited, span, followUp);
-  if (risk.comparison === null && result && result !== "compatible") {
-    if (
-      result.alertType === "risky_commitment" &&
-      !(
-        attributable(context.speaker) &&
-        supportedAssurance(
-          risk.assurance,
-          span,
-          context.utterance,
-          currentSource(context)
-        )
-      )
-    ) {
-      incrementCounter("pipeline.live_unsupported_assurance_total");
-      return null;
-    }
-    return {
-      ...result,
-      surfaceReason: pairedReason(result, context.utterance, span),
-    };
+  if (
+    risk.comparison === null &&
+    risk.kind === "pressure_detected" &&
+    cited.id.startsWith("utterance:")
+  ) {
+    return repeatedPressure(context, span, risk, cited);
   }
-  return result;
+  const result = evaluateRisk(context, risk, cited, span, followUp);
+  return risk.comparison === null && result && result !== "compatible"
+    ? validatePairedResult(result, context, risk, span)
+    : result;
+}
+
+function validatePairedResult(
+  result: Tier4Response,
+  context: Tier4Context,
+  risk: RiskDecision,
+  span: ClaimSpan
+) {
+  if (
+    result.alertType === "pressure_detected" &&
+    !(attributable(context.speaker) && directPressure(span, context.utterance))
+  ) {
+    return null;
+  }
+  if (
+    result.alertType === "risky_commitment" &&
+    !(
+      attributable(context.speaker) &&
+      supportedAssurance(
+        risk.assurance,
+        span,
+        context.utterance,
+        currentSource(context)
+      )
+    )
+  ) {
+    incrementCounter("pipeline.live_unsupported_assurance_total");
+    return null;
+  }
+  return {
+    ...result,
+    surfaceReason: pairedReason(result, context.utterance, span),
+  };
 }
 
 function clarityRisk(
