@@ -19,6 +19,21 @@ export function completeCue(text: string): boolean {
   );
 }
 
+// Only bounded, punctuated English promises. No time is saved if the
+// ending, a range or a conditional extension is still being dictated.
+const promise =
+  /^(?:we|i) (?:guarantee|promise|commit to|will (?:deliver|ship|charge|include|provide)) [^.!?;]{2,190}[.!]$/iu;
+const openTerm =
+  /\b(?:between|depending|subject to|provided|assuming|only|no|neither|nor|pending|approximately|around|about|up to|at least|at most|from|until|before|after|either|or|and)\b|\d[%\s]*(?:-|–|—|to)\s*[$€£₹]?\d|\b(?:at|by|of|in|on|under|within|per|a|an|will|is|be|than)[.!]$/iu;
+function commercialCue(text: string) {
+  return (
+    text.length <= 220 &&
+    promise.test(text.trim()) &&
+    !uncertain.test(text) &&
+    !openTerm.test(text)
+  );
+}
+
 const samplesPerMs = 16;
 const quietRms = 420;
 const quietSamples = 128 * samplesPerMs;
@@ -33,7 +48,15 @@ export class CueEndpoint {
   private armedUntil = -1;
 
   private confirmed = false;
+  private commercial = false;
+  private readonly options: { commercial: boolean; transitions: boolean };
+  constructor(options = { commercial: false, transitions: true }) {
+    this.options = { ...options };
+  }
 
+  fresh() {
+    return new CueEndpoint(this.options);
+  }
   sent(pcm: Buffer): false | "flush" | "request" {
     for (let start = 0; start + 1 < pcm.length; start += 1024) {
       const end = Math.min(start + 1024, pcm.length - (pcm.length % 2));
@@ -46,6 +69,7 @@ export class CueEndpoint {
         if (energy >= threshold) {
           // A restart after a pause may qualify or retract the cue.
           if (
+            this.commercial ||
             this.confirmed ||
             this.sentSamples - samples - this.lastVoiced >= 64 * samplesPerMs
           ) {
@@ -76,7 +100,8 @@ export class CueEndpoint {
   private arm(text: string, endSeconds: number, confirmed: boolean): boolean {
     const lag = this.sentSamples - Math.round(endSeconds * 16_000);
     this.cancel();
-    if (!completeCue(text)) {
+    const commercial = this.options.commercial && commercialCue(text);
+    if (!(commercial || (this.options.transitions && completeCue(text)))) {
       return false;
     }
     if (!(lag >= -32 * samplesPerMs && lag <= maxLag)) {
@@ -85,11 +110,19 @@ export class CueEndpoint {
     }
     recordHistogram("stt.cue_provider_lag_ms", Math.max(0, lag / samplesPerMs));
     incrementCounter("stt.cue_armed_total");
+    if (
+      commercial &&
+      this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs
+    ) {
+      return false;
+    }
+    this.commercial = commercial;
     this.confirmed = confirmed;
     this.armedUntil = this.sentSamples + freshness;
     return this.ready();
   }
   cancel() {
+    this.commercial = false;
     this.confirmed = false;
     this.armedUntil = -1;
   }
@@ -99,13 +132,20 @@ export class CueEndpoint {
       !this.lastVoiced ||
       this.lastVoiced <= this.lastRequested ||
       this.sentSamples > this.armedUntil ||
-      quiet < quietSamples ||
+      quiet < (this.commercial ? 192 * samplesPerMs : quietSamples) ||
       quiet > 600 * samplesPerMs ||
       this.sentSamples - this.lastRequested < cooldown
     ) {
       return false;
     }
     recordHistogram("stt.cue_quiet_ms", quiet / samplesPerMs);
+    if (this.commercial) {
+      incrementCounter(
+        this.confirmed
+          ? "stt.commercial_buffered_total"
+          : "stt.commercial_request_total"
+      );
+    }
     this.lastRequested = this.sentSamples;
     this.cancel();
     return true;

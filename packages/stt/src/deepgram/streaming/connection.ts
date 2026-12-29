@@ -153,8 +153,9 @@ export class DeepgramConnection {
     if (captureEvidence) {
       this.evidence = new SpeechEvidenceBuffer();
     }
-    if (useCues) {
-      this.cue = new CueEndpoint();
+    const commercial = replayFor(sessionId)?.commercialCues ?? false;
+    if (useCues || commercial) {
+      this.cue = new CueEndpoint({ transitions: useCues, commercial });
     }
   }
 
@@ -267,7 +268,7 @@ export class DeepgramConnection {
       this.genAnchorMs = 0;
       this.samples = new SampleClock();
       if (this.cue) {
-        this.cue = new CueEndpoint();
+        this.cue = this.cue.fresh();
       }
       this.flushPendingFrames();
     });

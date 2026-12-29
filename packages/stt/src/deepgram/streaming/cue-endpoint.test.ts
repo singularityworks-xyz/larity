@@ -132,3 +132,79 @@ test("resumed speech or a replacement interim prevents a buffered cue flush", ()
   feed(silence, 4);
   expect(detector.confirmedFinal(phrase, 1.92)).toBe(false);
 });
+
+function commercialStream() {
+  const detector = new CueEndpoint({ commercial: true, transitions: false });
+  for (let i = 0; i < 64; i++) {
+    detector.sent(voice);
+  }
+  return detector;
+}
+const guarantee = "We guarantee installation will be complete by Friday.";
+test("the independent commercial cue requests confirmation once and cannot flush a partial", () => {
+  const detector = commercialStream();
+  expect(detector.partial(guarantee, 2.048)).toBe(false);
+  for (let i = 0; i < 5; i++) {
+    expect(detector.sent(silence)).toBe(false);
+  }
+  expect(detector.sent(silence)).toBe("request");
+  expect(detector.partial(guarantee, 2.048)).toBe(false);
+  expect(detector.sent(silence)).toBe(false);
+  const normal = stream();
+  normal.feed(silence, 6);
+  expect(normal.detector.partial(guarantee, 2.048)).toBe(false);
+});
+test("commercial timing ignores ranges, exceptions, unfinished conditions and voice restarts", () => {
+  for (const text of [
+    phrase,
+    "We guarantee delivery unless the order changes.",
+    "We will charge between $100 and $200.",
+    "We guarantee results if approved.",
+    "We do not guarantee delivery.",
+    "We guarantee delivery by",
+    "We guarantee a discount of 10% to 15%.",
+    "We guarantee delivery by Friday, but",
+    "We guarantee delivery by Friday?",
+  ]) {
+    const detector = commercialStream();
+    detector.partial(text, 2.048);
+    for (let i = 0; i < 8; i++) {
+      expect(detector.sent(silence)).toBe(false);
+    }
+  }
+  for (const revision of ["voice", "partial", "endpoint"]) {
+    const detector = commercialStream();
+    detector.partial(guarantee, 2.048);
+    detector.sent(silence);
+    if (revision === "voice") {
+      detector.sent(voice);
+    }
+    if (revision === "partial") {
+      detector.partial("Unless the customer changes the order.", 2.08);
+    }
+    if (revision === "endpoint") {
+      detector.cancel();
+    }
+    for (let i = 0; i < 7; i++) {
+      expect(detector.sent(silence)).toBe(false);
+    }
+  }
+});
+
+test("commercial confirmation needs a complete, single statement and restarts with fresh clock state", () => {
+  const detector = commercialStream();
+  detector.partial(guarantee, 2.048);
+  const fresh = detector.fresh();
+  expect(fresh.sent(silence)).toBe(false);
+  for (let i = 0; i < 64; i++) {
+    fresh.sent(voice);
+  }
+  for (let i = 0; i < 6; i++) {
+    fresh.sent(silence);
+  }
+  expect(
+    fresh.confirmedFinal("We guarantee delivery. The new range is $100.", 2.08)
+  ).toBe(false);
+  expect(fresh.confirmedFinal(guarantee, 2.08)).toBe(true);
+  expect(fresh.sent(silence)).toBe(false);
+});

@@ -41,7 +41,9 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
 assert.equal(new URL(env.DATABASE_URL).password, "fixture");
 const experiments = (env.REPLAY_EXPERIMENTS ?? "").split(",").filter(Boolean);
 assert(
-  experiments.every((x) => ["evidence", "paired", "dual"].includes(x)),
+  experiments.every((x) =>
+    ["evidence", "paired", "dual", "commercial"].includes(x)
+  ),
   "Unknown replay experiment"
 );
 const profile = experiments.length
@@ -50,7 +52,7 @@ const profile = experiments.length
       evidence:
         experiments.includes("paired") || experiments.includes("evidence"),
       dualUrgent: experiments.includes("dual"),
-      commercialCues: false,
+      commercialCues: experiments.includes("commercial"),
     }
   : undefined;
 const local = env.REPLAY_MINILM_DIR;
