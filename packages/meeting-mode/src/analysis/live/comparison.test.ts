@@ -517,3 +517,72 @@ test("scoped retries leave adjacent conditions in the prompt and identify the di
     expect(prompt).toContain("We guarantee first place in search.");
   }
 });
+
+function pricePair(previous: string, current: string) {
+  const ctx = context();
+  const [prior] = ctx.recentUtterances;
+  assert(prior);
+  prior.text = previous;
+  prior.revision = 1;
+  prior[speechSource] = literalSource(prior.utteranceId, prior.text);
+  ctx.utterance = current;
+  ctx[speechSource] = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+  return ctx;
+}
+const bid = {
+  ...conflict,
+  comparison: {
+    ...proof,
+    priorClause: 0,
+    attribute: "price",
+    quantity: "supported",
+    currentStatus: "assertion",
+  },
+};
+test("a billing period needs the same word support as the price", async () => {
+  for (const change of [{ raw: "year" }, { confidence: 0.4 }]) {
+    const ctx = pricePair(
+      "The price is $500 per month.",
+      "The price is $600 per month."
+    );
+    const source = ctx[speechSource];
+    assert(source);
+    const last = source.fragments[0]?.evidence?.parts[0]?.words.at(-1);
+    assert(last);
+    Object.assign(last, change);
+    const { result } = await decide([bid], ctx);
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
+test("compare the full billing basis even when the seat unit is shared", async () => {
+  const previous = "The price is $50 per seat per month.";
+  for (const [period, count] of [
+    ["year", 0],
+    ["month", 1],
+  ] as const) {
+    const ctx = pricePair(previous, `The price is $60 per seat per ${period}.`);
+    expect((await decide([bid], ctx)).result.responses).toHaveLength(count);
+  }
+});
+test("literal agreement cannot substantiate an asserted price change", async () => {
+  for (const current of ["$1,000.00", "$1000", "$1000.0"]) {
+    const ctx = pricePair("The price is $1,000.", `The price is ${current}.`);
+    expect((await decide([bid], ctx)).result.responses).toHaveLength(0);
+  }
+  const refusal = {
+    ...bid,
+    comparison: { ...bid.comparison, currentStatus: "repudiation" },
+  };
+  expect(
+    (
+      await decide(
+        [refusal],
+        pricePair(
+          "The price is $1,000.",
+          "We refuse to honor the $1,000 price."
+        )
+      )
+    ).result.responses
+  ).toHaveLength(1);
+});

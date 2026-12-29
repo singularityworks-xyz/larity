@@ -6,7 +6,32 @@ import type { ClaimSpan } from "./claims";
 const valuePattern =
   /(?<![\p{L}\d.,:])(?<currency>[$€£₹]|USD\s+|EUR\s+|GBP\s+|INR\s+)?(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?<scale>k|m|b|\s+thousand|\s+million|\s+billion)?(?<unit>%|\s+(?:percent|dollars?|euros?|rupees?|units?|seats?|licenses?|hours?))?(?![\p{L}\d:]|[.,]\d)/giu;
 const billing =
-  /^\s*(?:\/|per\s+)(month|year|week|day|hour|seat|unit)\b|^\s+(monthly|annually|weekly|daily)\b/iu;
+  /^(?:\s*\/\s*|\s+(?:per|each)\s+)([a-z]+)\b|^\s+(?:a|an)\s+(month|year|week|day|hour|seat|unit|user|quarter)\b|^\s+(?:billed\s+)?(monthly|annually|yearly|weekly|daily|hourly|quarterly)\b/iu;
+const cadence = new Map([
+  ["monthly", "month"],
+  ["annually", "year"],
+  ["yearly", "year"],
+  ["weekly", "week"],
+  ["daily", "day"],
+  ["hourly", "hour"],
+  ["quarterly", "quarter"],
+]);
+
+// Preserve the entire denominator, e.g. "per seat per month". A role
+// or billing period introduced by formatting needs independent support too.
+function billingBasis(after: string) {
+  const parts: string[] = [];
+  let length = 0;
+  let match = billing.exec(after);
+  while (match) {
+    const part = (match[1] ?? match[2] ?? match[3] ?? "").toLowerCase();
+    parts.push(cadence.get(part) ?? part);
+    length += match[0].length;
+    match = billing.exec(after.slice(length));
+  }
+  return { length, period: parts.join("/") };
+}
+
 const approximate = /\b(?:about|approximately|around|roughly|nearly)\s*$/iu;
 const restatement =
   /\b(?:sorry|actually|rather|i mean|correction|make that)\b/iu;
@@ -83,26 +108,27 @@ export function amounts(span: ClaimSpan, source?: TurnSource) {
     const start = span.start + match.index;
     const end = start + match[0].length;
     const after = span.text.slice(end - span.start);
-    const period = billing.exec(after);
+    const basis = billingBasis(after);
+    const literal = match[0] + after.slice(0, basis.length);
     const words =
       source?.complete && source.text.slice(span.start, span.end) === span.text
-        ? findWords(source, start, end)
+        ? findWords(source, start, end + basis.length)
         : [];
     const currency = (groups.currency ?? "").trim().toUpperCase();
     const unit = (groups.unit ?? "").trim().toLowerCase();
     terms.push({
       start,
-      end,
-      literal: match[0],
+      end: end + basis.length,
+      literal,
       value: groups.number.replaceAll(",", ""),
       currency,
       unit,
       scale: (groups.scale ?? "").trim().toLowerCase(),
-      billingPeriod: (period?.[1] ?? period?.[2] ?? "").toLowerCase(),
+      billingPeriod: basis.period,
       approximate: approximate.test(span.text.slice(0, match.index)),
       subject: span.text,
       words,
-      verified: !!(currency || unit) && supported(words, match[0]),
+      verified: !!(currency || unit) && supported(words, literal),
     });
   }
   const [first, last] = terms;
@@ -118,9 +144,21 @@ export function amounts(span: ClaimSpan, source?: TurnSource) {
   return { terms, range, restarted: restatement.test(span.text) };
 }
 
+const leadingZeros = /^0+(?=\d)/u;
+const trailingZeros = /0+$/u;
+
+function decimal(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return [
+    whole?.replace(leadingZeros, ""),
+    fraction.replace(trailingZeros, ""),
+  ].join(".");
+}
+
 export function comparableAmounts(
   left: ReturnType<typeof amounts>,
-  right: ReturnType<typeof amounts>
+  right: ReturnType<typeof amounts>,
+  requireDifferentValues = false
 ) {
   const [a] = left.terms,
     [b] = right.terms;
@@ -138,7 +176,8 @@ export function comparableAmounts(
     b.verified &&
     !a.approximate &&
     !b.approximate &&
-    sameUnits(a, b)
+    sameUnits(a, b) &&
+    (!requireDifferentValues || decimal(a.value) !== decimal(b.value))
   );
 }
 

@@ -521,7 +521,8 @@ function supportsAmounts(
   cited: Evidence,
   prior: ClaimSpan,
   span: ClaimSpan,
-  required: boolean
+  required: boolean,
+  requireDifferentValues: boolean
 ) {
   const previous = cited[speechSource];
   const current = currentSource(context);
@@ -538,7 +539,7 @@ function supportsAmounts(
   return (
     required &&
     previous?.sessionId === context.sessionId &&
-    comparableAmounts(left, right)
+    comparableAmounts(left, right, requireDifferentValues)
   );
 }
 
@@ -626,7 +627,10 @@ function buildComparison(
       cited,
       prior,
       span,
-      risk.comparison.quantity === "supported"
+      risk.comparison.quantity === "supported",
+      risk.comparison.currentStatus === "assertion" &&
+        (risk.comparison.attribute === "price" ||
+          risk.comparison.attribute === "quantity")
     )
   ) {
     incrementCounter("pipeline.live_unverified_comparison_amount_total");
