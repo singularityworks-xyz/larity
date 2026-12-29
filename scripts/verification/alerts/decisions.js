@@ -120,23 +120,31 @@ export function replayState(item) {
   const end =
     id === "undiscussed_agenda" || item.control === "undiscussed_agenda";
   if (topic) {
-    const earlier = { ...turn, topicId: "prior", timestamp: 0 };
+    const earlier = {
+      ...turn,
+      utteranceId: `${id}:0`,
+      topicId: "prior",
+      timestamp: 0,
+    };
     tracker.ingest(id, earlier, neutral);
     tracker.checkAlerts(id, earlier, topics, [], false);
   }
+  let latest;
   for (const [i, tone] of (id === "tone_warning"
     ? ["neutral", "defensive", "aggressive"]
     : new Array(5).fill("neutral")
   ).entries()) {
-    tracker.ingest(
-      id,
-      { ...turn, timestamp: 1000 * (i + 1) },
-      { ...classification, tone }
-    );
+    latest = {
+      ...turn,
+      utteranceId: `${id}:${i + 1}`,
+      timestamp: 1000 * (i + 1),
+    };
+    tracker.ingest(id, latest, { ...classification, tone });
   }
+  assert(latest);
   const result = tracker.checkAlerts(
     id,
-    turn,
+    latest,
     topics,
     [id === "undiscussed_agenda" ? "Renewal" : "Delivery"],
     end

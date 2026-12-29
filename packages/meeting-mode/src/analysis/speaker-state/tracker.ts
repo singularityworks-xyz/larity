@@ -4,6 +4,7 @@ import type { Tier2Classification } from "../types";
 import { checkUndiscussedAgenda } from "./agenda-checker";
 import { checkMissingClarity } from "./clarity-checker";
 import { detectDisengagement } from "./engagement-detector";
+import { attributable } from "./identity";
 import { analyzeToneTrajectory } from "./tone-analyzer";
 import type {
   AgendaCheckInput,
@@ -42,7 +43,7 @@ export class SpeakerStateTracker {
       !state ||
       state.speaker.type !== speaker.type ||
       state.speaker.userId !== speaker.userId ||
-      state.speaker.confidence > 0 !== speaker.confidence > 0
+      attributable(state.speaker) !== attributable(speaker)
     ) {
       state = {
         speakerId: speaker.speakerId,
@@ -60,23 +61,14 @@ export class SpeakerStateTracker {
       sessionStates.set(speaker.speakerId, state);
     }
 
-    state.toneHistory.push({
-      tone: tier2Classification.tone,
-      timestamp: utterance.timestamp,
-      utteranceId: utterance.utteranceId,
-      wordCount: utterance.wordCount,
-    });
-
-    state.utteranceCount += 1;
-    state.totalWords += utterance.wordCount;
+    if (!recordTurn(state, utterance, tier2Classification)) {
+      return;
+    }
     state.avgResponseLength = state.totalWords / state.utteranceCount;
 
-    const sessionDurationMin =
-      (utterance.timestamp - state.sessionStart) / 60_000;
+    const sessionDurationMin = (state.lastSpoke - state.sessionStart) / 60_000;
     state.responseFrequency =
       sessionDurationMin > 0 ? state.utteranceCount / sessionDurationMin : 0;
-
-    state.lastSpoke = utterance.timestamp;
 
     if (state.toneHistory.length > 200) {
       state.toneHistory = state.toneHistory.slice(-100);
@@ -103,7 +95,13 @@ export class SpeakerStateTracker {
     }
 
     const state = sessionStates.get(utterance.speaker.speakerId);
-    if (state) {
+    if (
+      state &&
+      attributable(utterance.speaker) &&
+      state.speaker.type === utterance.speaker.type &&
+      state.speaker.userId === utterance.speaker.userId &&
+      state.toneHistory.at(-1)?.utteranceId === utterance.utteranceId
+    ) {
       this.collectSpeakerAlerts(sessionId, state, alerts);
     }
 
@@ -285,4 +283,43 @@ export class SpeakerStateTracker {
     }
     return sessionStates;
   }
+}
+
+// Transcript revisions can change a classification or a word count, but do
+// not represent another response. Keep the retained window in speech order.
+function recordTurn(
+  state: SpeakerState,
+  turn: Utterance,
+  classification: Tier2Classification
+) {
+  const history = state.toneHistory;
+  const index = history.findIndex((t) => t.utteranceId === turn.utteranceId);
+  const previous = history[index];
+  const revision = turn.revision ?? 0;
+  if (previous) {
+    if (previous.revision >= revision) {
+      return false;
+    }
+    state.totalWords -= previous.wordCount;
+    history.splice(index, 1);
+  } else {
+    if (history.length && turn.timestamp < (history[0]?.timestamp ?? 0)) {
+      return false;
+    }
+    state.utteranceCount++;
+  }
+  const entry = {
+    utteranceId: turn.utteranceId,
+    timestamp: turn.timestamp,
+    revision,
+    wordCount: turn.wordCount,
+    tone: classification.tone,
+    classified: classification.confidence > 0,
+  };
+  const position = history.findIndex((t) => t.timestamp > turn.timestamp);
+  history.splice(position < 0 ? history.length : position, 0, entry);
+  state.totalWords += turn.wordCount;
+  state.lastSpoke = history.at(-1)?.timestamp ?? turn.timestamp;
+  state.speaker = { ...turn.speaker };
+  return true;
 }

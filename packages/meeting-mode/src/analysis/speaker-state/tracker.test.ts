@@ -214,3 +214,127 @@ test("semantic clustering alone cannot overrule a grouped clarity decision", () 
     expect(tracker.checkAlerts("s", turn, topics, [], false)).toEqual([]);
   }
 });
+
+function toneSequence(
+  inputs: {
+    tone: Tier2Classification["tone"];
+    id?: string;
+    confidence?: number;
+    revision?: number;
+  }[],
+  override: Partial<Utterance["speaker"]> = {}
+) {
+  const tracker = new SpeakerStateTracker();
+  const turns = inputs.map(({ tone, id, confidence = 1, revision = 1 }, i) => {
+    const turn = makeUtterance("s", id ?? String(i));
+    turn.revision = revision;
+    turn.timestamp = i * 3000;
+    turn.speaker = {
+      ...turn.speaker,
+      type: "TEAM",
+      userId: "ada",
+      name: "spk_1001",
+      ...override,
+    };
+    tracker.ingest("s", turn, { ...makeClassification(), tone, confidence });
+    return turn;
+  });
+  const last = turns.at(-1);
+  if (!last) {
+    throw new Error("no turns");
+  }
+  return {
+    state: tracker.getSpeakerState("s", last.speaker.speakerId),
+    alerts: tracker.checkAlerts("s", last, [], [], false),
+  };
+}
+const trajectory = [
+  { tone: "neutral" },
+  { tone: "defensive" },
+  { tone: "aggressive" },
+] as const;
+
+test("a classification fallback cannot supply the baseline for a tone change", () => {
+  const result = toneSequence([
+    { tone: "neutral", confidence: 0 },
+    trajectory[1],
+    trajectory[2],
+  ]);
+  expect(result.alerts).toEqual([]);
+  expect(result.state?.utteranceCount).toBe(3);
+});
+test("one spike is insufficient evidence of a deteriorating tone", () => {
+  expect(
+    toneSequence([trajectory[0], trajectory[0], trajectory[2]]).alerts
+  ).toEqual([]);
+});
+test("a revised utterance must replace its original observation without adding evidence", () => {
+  const result = toneSequence([
+    trajectory[0],
+    { ...trajectory[1], id: "edit" },
+    { ...trajectory[2], id: "edit", revision: 2 },
+  ]);
+  expect(result.alerts).toEqual([]);
+  expect(result.state?.utteranceCount).toBe(2);
+  expect(result.state?.toneHistory.at(-1)?.tone).toBe("aggressive");
+});
+test("private tone feedback describes the pattern without exposing internal names", () => {
+  const { alerts } = toneSequence([...trajectory]);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.message).not.toContain("spk_");
+  expect(alerts[0]?.surfaceReason).not.toContain("0 minutes");
+});
+test("a disputed or unassigned voice cannot establish a trajectory", () => {
+  for (const change of [
+    { nameDisputed: true },
+    { confidence: 0 },
+    { diarizationIndices: [1999] },
+    { userId: undefined },
+  ]) {
+    expect(toneSequence([...trajectory], change).alerts).toEqual([]);
+  }
+});
+test("unknown shared audio cannot become a disengaged client through short replies", () => {
+  const tracker = new SpeakerStateTracker();
+  for (let i = 0; i < 6; i++) {
+    const u = makeUtterance("s", String(i));
+    u.wordCount = 1;
+    u.speaker = {
+      ...u.speaker,
+      speakerId: "spk_1999",
+      diarizationIndices: [1999],
+    };
+    tracker.ingest("s", u, makeClassification());
+    expect(tracker.checkAlerts("s", u, [], [], false)).toEqual([]);
+  }
+});
+
+test("unclassified speech between two readings breaks the recent pattern", () => {
+  expect(
+    toneSequence([
+      trajectory[0],
+      trajectory[1],
+      { tone: "neutral", confidence: 0 },
+      trajectory[2],
+    ]).alerts
+  ).toEqual([]);
+});
+
+test("a participant's reassigned turn cannot consume another speaker's private warning", () => {
+  const tracker = new SpeakerStateTracker();
+  const turns = trajectory.map(({ tone }, i) => {
+    const u = makeUtterance("s", String(i));
+    u.speaker = { ...u.speaker, type: "TEAM", userId: "ada" };
+    tracker.ingest("s", u, { ...makeClassification(), tone });
+    return u;
+  });
+  const last = turns.at(-1);
+  if (!last) {
+    throw new Error("missing turn");
+  }
+  const replacement = { ...last, speaker: { ...last.speaker, userId: "ben" } };
+  expect(tracker.checkAlerts("s", replacement, [], [], false)).toEqual([]);
+  expect(
+    tracker.checkAlerts("s", last, [], [], false).map((a) => a.category)
+  ).toEqual(["tone_warning"]);
+});

@@ -3,6 +3,8 @@ import type { TopicCompleteness } from "../../topic/types";
 import type { SpeakerIdentity } from "../../transcript/utterances/types";
 
 export interface ToneEntry {
+  classified: boolean;
+  revision: number;
   timestamp: number;
   tone: string;
   utteranceId: string;

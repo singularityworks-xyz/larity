@@ -1,3 +1,4 @@
+import { attributable } from "./identity";
 import type { EngagementLevel, SpeakerState, SpeakerStateAlert } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 
@@ -16,7 +17,7 @@ export function detectDisengagement(
     return { level: "active", alert: null };
   }
 
-  if (speaker.type !== "EXTERNAL" || !(speaker.confidence > 0)) {
+  if (speaker.type !== "EXTERNAL" || !attributable(speaker)) {
     return { level: "active", alert: null };
   }
 
@@ -34,7 +35,7 @@ export function detectDisengagement(
     const alert: SpeakerStateAlert = {
       category: "client_disengagement",
       severity: "high",
-      message: `${speaker.name} appears disengaged — only brief responses recently.`,
+      message: "The client’s recent replies have been brief.",
       surfaceReason: `Last ${consecutiveShort} responses were ${config.disengagementShortResponseWords} words or fewer.`,
       suggestion:
         "Pause the current topic and ask an open-ended question to re-engage them.",
@@ -66,10 +67,9 @@ export function detectDisengagement(
     const alert: SpeakerStateAlert = {
       category: "client_disengagement",
       severity: "medium",
-      message: `${speaker.name}'s participation has dropped significantly.`,
+      message: "The client is responding less often.",
       surfaceReason: `Response frequency fell from ${firstHalfFreq.toFixed(1)}/min to ${secondHalfFreq.toFixed(1)}/min.`,
-      suggestion:
-        "Check in with them directly — they may have concerns they haven't voiced.",
+      suggestion: "Ask whether they have questions before moving on.",
       speakerId: speaker.speakerId,
       confidence: 0.75,
     };

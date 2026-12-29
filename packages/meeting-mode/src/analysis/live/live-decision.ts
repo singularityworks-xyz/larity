@@ -16,6 +16,7 @@ import {
 } from "../../transcript/utterances/source";
 import type { SpeakerIdentity } from "../../transcript/utterances/types";
 import { incrementCounter } from "../metrics";
+import { attributable } from "../speaker-state/identity";
 import { CATEGORY_PROMPT_BLOCK } from "../tiers/tier4/tier4";
 import { TIER4_CATEGORY_TITLE } from "../tiers/tier4/tier4-alert";
 import type {
@@ -589,21 +590,6 @@ function comparisonIssue(
   };
 }
 
-// Role confidence and a shared fallback channel cannot identify a person.
-function attributable(speaker: SpeakerIdentity | undefined) {
-  if (!speaker || speaker.nameDisputed || !(speaker.confidence > 0)) {
-    return false;
-  }
-  if (speaker.type === "TEAM") {
-    return !!speaker.userId;
-  }
-  return (
-    speaker.speakerId !== "spk_999" &&
-    speaker.speakerId !== "spk_1999" &&
-    !speaker.diarizationIndices.some((i) => i === 999 || i === 1999)
-  );
-}
-
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
@@ -705,11 +691,14 @@ function buildRisk(
   if (risk.comparison === null && result && result !== "compatible") {
     if (
       result.alertType === "risky_commitment" &&
-      !supportedAssurance(
-        risk.assurance,
-        span,
-        context.utterance,
-        currentSource(context)
+      !(
+        attributable(context.speaker) &&
+        supportedAssurance(
+          risk.assurance,
+          span,
+          context.utterance,
+          currentSource(context)
+        )
       )
     ) {
       incrementCounter("pipeline.live_unsupported_assurance_total");

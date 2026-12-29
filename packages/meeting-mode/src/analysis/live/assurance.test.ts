@@ -217,3 +217,18 @@ test("assurance evidence is required by the paired schema alone", () => {
     }
   }
 });
+
+test("a shared unidentified channel cannot authorize an assurance against a named teammate", async () => {
+  const ctx = delivery();
+  ctx.speaker = {
+    ...ctx.speaker,
+    speakerId: "spk_1999",
+    diarizationIndices: [1999],
+  };
+  const { result } = await decide(
+    [{ ...assured("first place"), claim: 1 }],
+    ctx
+  );
+  expect(result.responses).toHaveLength(0);
+  expect(result.incomplete).toBe(true);
+});
