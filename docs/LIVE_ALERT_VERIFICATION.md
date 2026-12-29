@@ -229,6 +229,10 @@ The [five shorter checks](../.audit/alerts/engineering-review-window-repeats.jso
 
 All ten expected alerts appeared without extras, withdrawals or missing displays. Six arrived under two seconds. Median speech-to-display time was 1,956 ms, ranging from 1,575 to 2,145 ms. The median cue-to-final time was 415 ms and the median Muse decision took 1,513 ms. These are separate distributions. All ten finalization requests were acknowledged, and all 60 classifications completed. Estimated metered cost for the five sessions was $0.1266. There are only two distinct positive examples and less prior context than the full recording. These measurements do not establish consistent sub-two-second delivery or production accuracy.
 
+#### Confirmed transcript timing regression
+
+After the live runs, the local socket test varied arrival of a confirmed deferral from 0 to 160 ms after voice in 32 ms steps, withholding the next provider message. On 0e4d18a2 only the two arrivals at or after 128 ms delivered by the later of confirmation and the quiet threshold. On 9aafc40 all six delivered exactly once with zero Finalize requests. Resumed voice or a revised interim cancels pending release. Interim text still requires provider confirmation. Reproduce with `bun test packages/stt/src/deepgram/streaming/{connection-anchor,cue-endpoint}.test.ts`. This measures event ordering locally. The live timing figures above predate this change and include no estimated savings from it.
+
 ### Speaker and name checks
 
 Only the authenticated host can send audio frames. Larity assumes the host is the person using the microphone on track 0. A shared room microphone or audible echo can break that assumption. When a microphone turn lacks a voice label (`999`), it takes the current joined host's identity for that turn alone. In the absence of a joined host the speaker stays unknown. System audio (`1999` when unassigned) can include many people, so its fallback always stays anonymous. Neither fallback creates a reusable voice assignment. A number alone cannot establish a person's identity.
