@@ -183,6 +183,7 @@ function measure(row, counts, delays, issues) {
       continue;
     }
     claimed.add(match);
+    issues?.recipients?.set(match, { render, credited: false });
     if (render.recovered) {
       counts.recovered++;
       continue;
@@ -202,6 +203,7 @@ function measure(row, counts, delays, issues) {
     }
     delays.push(delay);
     displayed.set(match, { delay, render });
+    issues?.recipients?.set(match, { render, credited: true });
   }
   if (issues) {
     collectIssues(row, displayed, issues);
@@ -347,7 +349,7 @@ function byCategory(rows) {
   );
 }
 
-export function scoreLive(rows, onIssue) {
+export function scoreLive(rows, onIssue, recipients) {
   ok(rows.length, "empty replay");
   const seen = new Set();
   const counts = tally();
@@ -360,6 +362,7 @@ export function scoreLive(rows, onIssue) {
     delays: [],
     inconsistentIds: 0,
     onIssue,
+    recipients,
   };
   let wrongWithdrawals = 0,
     missedWithdrawals = 0,

@@ -49,6 +49,11 @@ function collectEvents(report, row, sources, strict) {
       continue;
     }
     assert.equal(e.type, "alert");
+    row.receipts.push({
+      eventIndex,
+      valid: hasDisplayTiming(e),
+      ruleId: strict ? verifiedRule(e) : undefined,
+    });
     if (!hasDisplayTiming(e)) {
       row.missingRenderTimes++;
       continue;
@@ -145,6 +150,8 @@ function observation(report, session, strict) {
   }
   const row = {
     id: "ten-clips",
+    sources,
+    receipts: [],
     session,
     expected: [],
     renders: [],
@@ -207,7 +214,11 @@ function riskPhrase(reports) {
       return row;
     });
     const { score, timing } = timedScore(reports, rows);
-    return { issues: score.issues, samples: timing.samples };
+    return {
+      issues: score.issues,
+      samples: timing.samples,
+      recipients: timing.recipients,
+    };
   }
   return {
     clock: measured ? "frame" : "estimated",
@@ -220,6 +231,7 @@ export function speechReport(reports) {
   assert(reports.length);
   const {
     mode,
+    experiments,
     language,
     revision,
     reference,
@@ -234,6 +246,7 @@ export function speechReport(reports) {
     assert.deepEqual(
       [
         report.mode,
+        report.experiments,
         report.language,
         report.revision,
         report.reference,
@@ -244,6 +257,7 @@ export function speechReport(reports) {
       ],
       [
         mode,
+        experiments,
         language,
         revision,
         reference,
@@ -297,6 +311,7 @@ export function speechReport(reports) {
   const { score: live, timing } = score(true);
   return {
     mode,
+    experiments,
     language,
     cueEndpoints,
     embeddingMode,

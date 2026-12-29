@@ -409,3 +409,65 @@ test("strict audio scoring rejects a downgraded built-in warning", () => {
   expect(report.categoryOnly.correct).toBe(7);
   expect(report.live.correct).toBe(6);
 });
+
+test("all required viewers retain timing evidence when a shared issue fails", () => {
+  const row = timedSample();
+  row.events[0].renderMs = undefined;
+  row.events[1].renderMs += 1000;
+  row.events[2].recovered = true;
+  row.events[3].at -= 1200;
+  row.events[3].renderMs -= 1200;
+  row.events[4].ruleId = "private";
+  row.events[5].message = "private";
+  row.events.pop();
+  const result = speechReport([row]);
+  const views = result.timing.recipients;
+  expect(views?.map((v) => v.outcome)).toEqual([
+    "missing_paint",
+    "late",
+    "recovered",
+    "early",
+    "mismatch",
+    "on_time",
+    "missing_receipt",
+  ]);
+  expect(views[0]).toMatchObject({ speechToFinalMs: 300, socketMs: 950 });
+  expect(views[1]).toMatchObject({ displayMs: 2000, socketToDisplayMs: 1050 });
+  expect(views[6]).toMatchObject({
+    speechToFinalMs: 300,
+    decisionMs: 590,
+    recipient: "teammate",
+  });
+  expect(result.categoryOnly.timing.recipients[4].outcome).toBe("on_time");
+  expect(JSON.stringify(views)).not.toContain("private");
+});
+
+test("missing receipts preserve uncertainty for split turns and incomplete decisions", () => {
+  const row = timedSample();
+  row.events = [];
+  row.turns.push({ ...row.turns[2], uid: "private" });
+  row.traces[4].incomplete = true;
+  row.traces[7].surfaced = false;
+  row.turns[9].state = "unresolved";
+  const views = speechReport([row]).timing.recipients;
+  expect(views?.map((v) => v.outcome)).toEqual([
+    "ambiguous_source",
+    "incomplete",
+    "incomplete",
+    "no_alert",
+    "no_alert",
+    "unresolved",
+    "unresolved",
+  ]);
+  expect(views[0].speechToFinalMs).toBeUndefined();
+});
+
+test("grouped experiments cannot be pooled with controls", () => {
+  const row = sample();
+  expect(() =>
+    speechReport([
+      row,
+      { ...row, experiments: { paired: true, evidence: true } },
+    ])
+  ).toThrow("Mixed replay configurations");
+});
