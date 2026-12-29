@@ -1,0 +1,148 @@
+{
+  "revision": "c66f2be36b0f697b844b1fb927e2a81f3c9d6838",
+  "replays": 1,
+  "sourceSeconds": 742.7483125,
+  "labels": {
+    "source": "https://www.youtube.com/watch?v=Of39LKmX6iM",
+    "title": "Weekly Package Team Meeting",
+    "pcmSha256": "b610477a10b3efa6d7ce0d6041e9f8ef24c797b4a779a5ea71964f623ebf9b25",
+    "review": "Manual review of English automatic captions before running Larity. No customer history, participant roster or custom rules. Each listed time range is a negative control, not an independent meeting.",
+    "expectedAlerts": [],
+    "negativeControls": [
+      ["00:00", "00:55", "Introductions and a routine handoff"],
+      [
+        "01:20",
+        "02:49",
+        "Sequential planning dates, optional tool review and a named demo contact"
+      ],
+      ["03:02", "04:36", "Clock changes with an asynchronous attendance plan"],
+      [
+        "04:38",
+        "05:44",
+        "Discussion of removing weekend duty, with concerns acknowledged and a proposal already under review"
+      ],
+      ["05:44", "06:28", "Community contribution already being reviewed"],
+      [
+        "07:10",
+        "09:51",
+        "Optional meeting participation and suggestions with a known channel"
+      ],
+      [
+        "10:00",
+        "11:15",
+        "Social format ideas and tentative manager involvement"
+      ],
+      [
+        "11:18",
+        "12:22",
+        "Possible hiring increase, no firm commitment, then wrap-up"
+      ]
+    ]
+  },
+  "releaseEvidence": false,
+  "digest": "b610477a10b3efa6d7ce0d6041e9f8ef24c797b4a779a5ea71964f623ebf9b25",
+  "mode": "grouped",
+  "embeddingMode": "minilm",
+  "localEmbedding": {
+    "model": "all-MiniLM-L6-v2-int8",
+    "dimensions": 384,
+    "requests": 114,
+    "completed": 114,
+    "latencyMs": {
+      "median": 6,
+      "p95": 16,
+      "max": 26
+    },
+    "cpuMs": 673,
+    "peakRssKiB": 136052,
+    "truncated": 0
+  },
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true,
+    "localEmbeddings": true
+  },
+  "framesPerStream": 23578,
+  "finalTranscripts": 114,
+  "states": {
+    "filtered": 3,
+    "complete": 110
+  },
+  "reasons": {
+    "acknowledgement": 3
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 113,
+  "invoked": 110,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 884,
+    "p95": 1556,
+    "max": 2087
+  },
+  "socketEvents": {},
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 0,
+  "missingDisplays": 0,
+  "socketToRenderMs": null,
+  "cost": {
+    "seconds": 754.496,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 110,
+    "decisionRequests": 110,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": 114,
+    "embeddingFailures": 0,
+    "embeddingRateLimits": 0,
+    "embeddingCooldowns": 0,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 110,
+    "classifierUnmeteredRequests": 0,
+    "degradedClassifications": 0,
+    "decisionUsd": 0.01191246,
+    "classifierUsd": 0.03149636,
+    "transcriptionUsd": 0.17101909,
+    "estimatedSubtotalUsd": 0.21442791,
+    "meetingHourUsd": 1.02312072,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [],
+  "acknowledgements": [23578, 23578],
+  "speakerClusters": 5,
+  "invokedMs": {
+    "tier2": {
+      "median": 1671,
+      "p95": 2832,
+      "max": 3523
+    },
+    "retrieval": {
+      "median": 1,
+      "p95": 4,
+      "max": 16
+    },
+    "queue": {
+      "median": 0,
+      "p95": 0,
+      "max": 348
+    }
+  },
+  "classifierOver3s": 4,
+  "classifierLateSuccess": 4,
+  "interpretation": [
+    "No false alerts observed across the eight controls or the rest of the recording. Recall, precision and speech-to-display latency are undefined here.",
+    "One short transcript fragment at 494.47 seconds is included in the preceding stored turn. Three acknowledgements were filtered.",
+    "Speaker clusters are unverified. No participant roster or independent identity labels.",
+    "The harness adds silent framing. Estimated costs include both streams and exclude infrastructure."
+  ]
+}
