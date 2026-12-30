@@ -144,3 +144,35 @@ test("separate punctuation on repair markers cannot move a correction to another
     ).toEqual(["1"]);
   }
 });
+
+test("an amount repair does not need the words I meant to stay local", () => {
+  for (const marker of [
+    "Actually,",
+    "Sorry,",
+    "Correction:",
+    "Make that",
+    "No, wait,",
+  ]) {
+    const index = new ClaimIndex();
+    index.remember(turn(1, "Offer the hospital 18%."));
+    const revision = turn(2, `Offer the college 18%. ${marker} 8%.`);
+    expect(index.candidates(revision), marker).toEqual([]);
+    expect(index.restoreTarget("1", 0, revision), marker).toBeUndefined();
+    expect(
+      index
+        .candidates(turn(3, `${marker} 8% for the hospital.`))
+        .map((t) => t.utteranceId),
+      marker
+    ).toEqual(["1"]);
+  }
+});
+
+test("a lead-in hesitation cannot mask a later local repair", () => {
+  const index = new ClaimIndex();
+  index.remember(turn(1, "Offer the hotel 15%."));
+  expect(
+    index.candidates(
+      turn(2, "Actually, offer the library 15%. Sorry. I meant 5%.")
+    )
+  ).toEqual([]);
+});

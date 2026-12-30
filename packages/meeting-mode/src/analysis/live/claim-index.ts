@@ -32,7 +32,7 @@ interface RecordEntry extends ClaimReference {
 }
 
 const revisionCue =
-  /\b(?:correction|I (?:meant|mean|retract|withdraw|take back|misspoke)|let me (?:correct|clarify|rephrase)|to (?:correct|clarify|revise)|instead of|no[, ]+wait|rather than|not (?:a |an )?(?:guarantee|promise|commitment)|(?:I|we) (?:can no longer|cannot|can't) (?:promise|guarantee|commit)|(?:change|revise|replace|correct|amend|retract|withdraw) (?:the|my|our|that|what)|(?:make|change) that|sorry[,]? (?:it's|that|make|we|\d)|actually[, ]|mera matlab)\b|मेरा मतलब/iu;
+  /\b(?:correction|I (?:meant|mean|retract|withdraw|take back|misspoke)|let me (?:correct|clarify|rephrase)|to (?:correct|clarify|revise)|instead of|no[, ]+wait|rather than|not (?:a |an )?(?:guarantee|promise|commitment)|(?:I|we) (?:can no longer|cannot|can't) (?:promise|guarantee|commit)|(?:change|revise|replace|correct|amend|retract|withdraw) (?:the|my|our|that|what)|(?:make|change) that|sorry[,]? (?:it's|that|make|we|\d)|actually(?=[, ])|mera matlab)\b|मेरा मतलब/iu;
 const question = /\?\s*$/u;
 const words = /[\p{L}\p{M}\p{N}]+/gu;
 const stop = new Set(
@@ -84,15 +84,12 @@ function tokens(text: string, lexical = text) {
 // A speaker may introduce and immediately repair a new term in one
 // final. A unit match alone cannot move that edit to an older project.
 // Only a restatement of the same addressed clause can nominate history.
-const inlineRepair = /\bi (?:mean|meant)\s+/iu;
-// STT can punctuate each hesitation as its own sentence. Locate the
-// last substantive clause before the whole repair, not the last period.
-const trailingCue =
-  /(?:^|[\s,;.!:])(?:sorry|actually|correction|no[, ]+wait)$/iu;
+const inlineRepair =
+  /\b(?:i (?:mean|meant)|(?:make|change) that|no[, ]+wait|sorry|actually|correction)\b[\s.,;!:]+/iu;
 // A number supplied as the replacement is not an address for the
 // original. Preserve unit markers, project identifiers and cited old values.
 const replacementValue =
-  /\bi (?:mean|meant)\s+(?:an?\s+)?(?:[$₹£€]\s*)?(\d+(?:[.,]\d+)*)/iu;
+  /\b(?:i (?:mean|meant)|(?:make|change) that|no[, ]+wait|sorry|actually|correction)\b[\s.,;!:]+(?:an?\s+)?(?:[$₹£€]\s*)?(\d+(?:[.,]\d+)*)/iu;
 const trailingSeparator = /[\s,;.!:]+$/u;
 const normalizeAnchor = (text: string) =>
   text
@@ -101,27 +98,24 @@ const normalizeAnchor = (text: string) =>
     .replace(trailingSeparator, "")
     .replace(/\s+/gu, " ");
 function repairAnchor(text: string) {
-  const cue = inlineRepair.exec(text);
-  if (!cue || cue.index === 0) {
-    return;
-  }
-  let prior = text.slice(0, cue.index).replace(trailingSeparator, "");
-  while (trailingCue.test(prior)) {
-    prior = prior.replace(trailingCue, "").replace(trailingSeparator, "");
-  }
-  const anchor = claimSpans(prior).at(-1)?.text;
-  const replacement = text.slice(cue.index + cue[0].length);
-  if (
-    !(
+  // A provider can punctuate each hesitation separately. Skip empty
+  // fragments and compare the terms immediately around the repair.
+  const parts = text
+    .split(inlineRepair)
+    .map((p) => p.replace(trailingSeparator, "").trim())
+    .filter(Boolean);
+  for (let i = 1; i < parts.length; i++) {
+    const anchor = claimSpans(parts[i - 1] ?? "").at(-1)?.text;
+    const replacement = parts[i] ?? "";
+    if (
       anchor &&
       dimensions.some(
         ([, pattern]) => pattern.test(anchor) && pattern.test(replacement)
       )
-    )
-  ) {
-    return;
+    ) {
+      return normalizeAnchor(anchor);
+    }
   }
-  return normalizeAnchor(anchor);
 }
 
 function uniqueBest(scores: Map<RecordEntry, number>) {
