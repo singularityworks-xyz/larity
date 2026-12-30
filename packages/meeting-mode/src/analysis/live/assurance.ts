@@ -30,7 +30,7 @@ export const assuranceSchema = {
 };
 
 export const assuranceInstructions =
-  " For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. Preserve an independent promise in another clause.";
+  " For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. A loss of an existing benefit is not a new promise. An exclusive comparison that explicitly attributes the same guarantee to us can be an assurance. Cite the outcome being guaranteed, not the competing provider. Preserve an independent promise in another clause.";
 
 const word = /[\p{L}\p{N}_]/u;
 const emptyOutcome =
@@ -65,14 +65,25 @@ const withdrawn =
 const hypothetical =
   /^(?:if|suppose|imagine|what if) (?:we|i) (?:were to )?(?:promise|guarantee|commit)\b/iu;
 
-function asserted(text: string, basis: z.infer<typeof force>) {
+// A guarantee can describe an existing benefit that goes away. Keep
+// direct promises of negative outcomes distinct from these loss notices.
+const loss =
+  /(?<!\bnever |\bnot |\bwon['’]t )\b(?:lose|losing|forfeit|give up|no longer (?:get|receive|have|keep)|not (?:going to )?(?:get|receive|have|keep)|won['’]t (?:get|receive|have|keep))\b[^.!?;]*\b(?:guaranteed|assured)\b|\b(?:not|never|no longer) (?:be )?(?:guaranteed|assured)\b/iu;
+const exclusive =
+  /^(?:(?:okay|ok|so|i mean)[, ]+){0,2}(?:no ?one else|nobody else|no other [\p{L}-]+) (?:can )?(?:guarantees?|promises?) ([^,;.!?]{1,120}?) (?:like|as|the way) (?:we|i|our team|our company) (?:can|do|does)(?:,? (?:okay|ok))?[.!]?$/iu;
+
+function asserted(text: string, basis: z.infer<typeof force>, outcome: string) {
   if (speculative.test(text) || hypothetical.test(text)) {
     return false;
   }
   if (commitment.test(text)) {
     return true;
   }
-  return basis !== "explicit" && certainty.test(text);
+  const compared = exclusive.exec(text)?.[1];
+  if (compared) {
+    return containsOutcome(compared, outcome);
+  }
+  return basis !== "explicit" && !loss.test(text) && certainty.test(text);
 }
 
 const numeric = /[0-9$£€₹%]/u;
@@ -127,5 +138,5 @@ export function supportedAssurance(
   ) {
     return false;
   }
-  return asserted(text, proof.force);
+  return asserted(text, proof.force, proof.outcome);
 }

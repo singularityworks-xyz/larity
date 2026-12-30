@@ -291,3 +291,45 @@ test("numeric provenance is visible even when a range or bare date masks the rea
   expect(diagnostic[0].literalStatus).toBe("format_change");
   expect(JSON.stringify(diagnostic)).not.toContain("eleven");
 });
+
+test("an agent describing a lost benefit and then claiming an exclusive guarantee gets only the latter personal card", async () => {
+  const { input } = replay();
+  const decisions = [
+    ["guaranteed support", "certain"],
+    ["support", "explicit"],
+  ];
+  const result = await replayBoundary({
+    ...input,
+    stage: "finals",
+    finals: [
+      recorded("If you leave you will lose guaranteed support.", 0),
+      recorded("No other provider can guarantee support like we can.", 7),
+    ],
+    invoke: () => {
+      const [outcome, force] = decisions.shift();
+      return Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "risky_commitment",
+              severity: "high",
+              confidence: 0.99,
+              claim: 0,
+              ref: 0,
+              comparison: null,
+              assurance: { owner: "team", outcome, force },
+            },
+          ],
+        }),
+        promptTokens: 1,
+        completionTokens: 1,
+      });
+    },
+  });
+  expect(result.evaluations.map((e) => e.incomplete)).toEqual([true, false]);
+  expect(result.alerts).toHaveLength(1);
+  const [warning] = result.alerts;
+  expect(warning.surfaceReason).toContain("guarantee support");
+  expect(warning.surfaceReason).not.toContain("lose");
+  expect(result.views.map((view) => view.selected)).toEqual([[warning.id], []]);
+});

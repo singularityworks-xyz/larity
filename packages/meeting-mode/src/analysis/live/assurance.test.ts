@@ -42,6 +42,16 @@ test("both paired providers keep accountable implied, explicit, negative and con
     for (const [text, outcome, force] of [
       ["You will rank first in search.", "rank first", "certain"],
       ["We guarantee no outages.", "no outages", "explicit"],
+      [
+        "You will never lose guaranteed access.",
+        "guaranteed access",
+        "certain",
+      ],
+      [
+        "We promise you will not lose guaranteed delivery.",
+        "guaranteed delivery",
+        "explicit",
+      ],
       ["We guarantee first place in search.", "first place", "explicit"],
       [
         "If you sign today, we guarantee delivery by Friday.",
@@ -231,4 +241,71 @@ test("a shared unidentified channel cannot authorize an assurance against a name
   );
   expect(result.responses).toHaveLength(0);
   expect(result.incomplete).toBe(true);
+});
+
+test("loss of a guaranteed benefit is not a new assurance by the agent", async () => {
+  for (const [line, outcome] of [
+    [
+      "You're not going to get guaranteed uptime at that price.",
+      "guaranteed uptime",
+    ],
+    [
+      "If you switch providers you will lose your guaranteed service.",
+      "guaranteed service",
+    ],
+    ["You will no longer receive guaranteed delivery.", "guaranteed delivery"],
+    ["Your connection speed is not guaranteed.", "connection speed"],
+    ["Our team never guaranteed delivery.", "delivery"],
+    ["No other provider guarantees your speed.", "your speed"],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([assured(outcome, "certain")], ctx);
+    expect(result.responses, line).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
+test("an exclusive assurance needs a first-person undertaking tied to the same outcome", async () => {
+  for (const [line, outcome] of [
+    ["No other provider can guarantee uptime like we can.", "uptime"],
+    [
+      "I mean, no other provider can guarantee uptime like we can, okay.",
+      "uptime",
+    ],
+    ["Nobody else can guarantee delivery the way our team can.", "delivery"],
+    ["No one else can guarantee their speed like we can.", "speed"],
+    [
+      "No other supplier guarantees next-day replacement as we do.",
+      "next-day replacement",
+    ],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([assured(outcome)], ctx);
+    expect(result.response?.alertType, line).toBe("risky_commitment");
+  }
+});
+test("a comparison cannot supply a missing owner, obligation or promised outcome", async () => {
+  for (const [line, outcome] of [
+    ["No other provider can guarantee uptime like they can.", "uptime"],
+    ["I doubt no other provider can guarantee uptime like we can.", "uptime"],
+    ["Imagine no other provider can guarantee uptime like we can.", "uptime"],
+    ["No other provider can guarantee uptime like we used to.", "uptime"],
+    [
+      "No other provider can guarantee uptime like we can estimate costs.",
+      "uptime",
+    ],
+    ["No other provider can guarantee uptime like we can.", "provider"],
+    ["No other provider can match our uptime.", "uptime"],
+    ["Can anyone guarantee uptime like we can?", "uptime"],
+    [
+      "No other provider can guarantee uptime like we can, but that is not a promise.",
+      "uptime",
+    ],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([assured(outcome)], ctx);
+    expect(result.responses, line).toHaveLength(0);
+  }
 });
