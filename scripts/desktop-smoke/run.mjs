@@ -33,6 +33,8 @@ const probeId = randomUUID();
 const observations = new Set();
 let sessionRequests = 0;
 let signedIn = false;
+let registrations = 0;
+const register = process.env.LARITY_SMOKE_REGISTER === "1";
 const user = {
   id: "synthetic",
   name: "Test User",
@@ -66,22 +68,46 @@ function respondWithSession(res) {
       : "null"
   );
 }
+function respondToOrganization(res) {
+  res.setHeader("Content-Type", "application/json");
+  if (!observations.has("onboarding")) {
+    res.statusCode = 409;
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: "Organization with this slug already exists",
+      })
+    );
+    return;
+  }
+  user.orgId = "fixture-org";
+  res.end(JSON.stringify({ success: true, data: { id: user.orgId } }));
+}
+function respondToAuth(req, res) {
+  if (register) {
+    registrations++;
+  } else if (!observations.has("retry-login")) {
+    req.socket.destroy();
+    return;
+  }
+  signedIn = true;
+  res.setHeader("Content-Type", "application/json");
+  // Keep the session in memory. No credential is issued or stored.
+  res.end(JSON.stringify({ user, redirect: false }));
+}
+const authPath = register ? "/auth/sign-up/email" : "/auth/sign-in/email";
 const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.url === "/auth/get-session") {
     respondWithSession(res);
     return;
   }
-  if (req.url === "/auth/sign-in/email" && req.method === "POST") {
-    if (!observations.has("retry-login")) {
-      // Exercise a rejected native fetch rather than a structured API error.
-      req.socket.destroy();
-      return;
-    }
-    signedIn = true;
-    res.setHeader("Content-Type", "application/json");
-    // Keep the fixture session in memory. No credential is issued or stored.
-    res.end(JSON.stringify({ user, redirect: false }));
+  if (req.url === authPath && req.method === "POST") {
+    respondToAuth(req, res);
+    return;
+  }
+  if (signedIn && req.url === "/api/orgs" && req.method === "POST") {
+    respondToOrganization(res);
     return;
   }
   if (req.url === "/probe" && req.method === "POST") {
@@ -156,6 +182,7 @@ try {
     join(temp, "src-tauri/examples/webview_smoke.rs")
   );
   run("bun", ["run", "build"], temp, {
+    VITE_SMOKE_REGISTER: register ? "1" : "0",
     VITE_CONTROL_URL: origin,
     VITE_WS_URL: origin.replace("http", "ws"),
   });
@@ -196,7 +223,9 @@ try {
       sessionRequests &&
       (process.env.LARITY_SMOKE_STALL !== "1" || observations.has("aborted")) &&
       signedIn &&
-      ["offline", "login", "retry-login", "onboarding", "alpha", "bravo"].every(
+      user.orgId &&
+      (register ? registrations === 1 : observations.has("retry-login")) &&
+      ["offline", "login", "devices", "onboarding", "alpha", "bravo"].every(
         (id) => observations.has(id)
       )
     )
@@ -204,7 +233,7 @@ try {
     throw new Error("Missing smoke check");
   }
   console.log(
-    "Verified session recovery, sign-in retry, onboarding, overlay isolation and reopen"
+    "Verified session recovery, authentication, organization setup, overlay isolation and reopen"
   );
 } finally {
   clearTimeout(deadline);

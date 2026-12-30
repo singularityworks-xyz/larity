@@ -41,6 +41,35 @@ async function signIn() {
   );
   await report("retry-login");
   submit.click();
+}
+async function register() {
+  document.querySelector('a[href="/register"]').click();
+  await until(() => document.querySelector("#register-name"), "registration");
+  fill("#register-name", "Test User");
+  fill("#register-email", "fixture@example.invalid");
+  fill("#register-password", "fixture-only");
+  fill("#register-confirm", "fixture-only");
+  fill("#register-org-name", "Taken");
+  const submit = await until(
+    () => document.querySelector('form button[type="submit"]:enabled'),
+    "valid registration"
+  );
+  submit.click();
+  await until(
+    () =>
+      document
+        .querySelector('form [role="alert"]')
+        ?.textContent.includes("Your account is ready"),
+    "membership retry"
+  );
+}
+
+async function setup() {
+  if (import.meta.env.VITE_SMOKE_REGISTER === "1") {
+    await register();
+  } else {
+    await signIn();
+  }
   await until(
     () =>
       location.pathname === "/onboarding" &&
@@ -48,6 +77,20 @@ async function signIn() {
     "authenticated organization setup"
   );
   await report("onboarding");
+  fill("form input", "Fixture Workspace");
+  await pause();
+  document.querySelector('form button[type="submit"]').click();
+  await until(
+    () => document.body.innerText.includes("Check your meeting devices"),
+    "device setup"
+  );
+  const next = Array.from(document.querySelectorAll("button")).find((item) =>
+    item.textContent.includes("Continue")
+  );
+  if (!next?.disabled) {
+    throw new Error("Device setup did not require a microphone check");
+  }
+  await report("devices");
 }
 async function main() {
   await report(`starting ${document.visibilityState}`);
@@ -70,7 +113,7 @@ async function main() {
   button.click();
   await until(() => document.querySelector("#login-email"), "login form");
   await report("login");
-  await signIn();
+  await setup();
   for (const id of ["alpha", "bravo"]) {
     await createOverlayWindow({
       sessionId: id,

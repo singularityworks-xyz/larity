@@ -19,13 +19,13 @@ runs:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: 24
-    - name: Verify the native login form and overlay lifecycle
+    - name: Verify native authentication, organization setup and overlay lifecycle
       shell: bash
       run: |
         if [[ "$RUNNER_OS" == Linux ]]; then
           xvfb-run -a node scripts/desktop-smoke/run.mjs
         elif [[ "$RUNNER_OS" == macOS ]]; then
-          LARITY_SMOKE_STALL=1 node scripts/desktop-smoke/run.mjs
+          LARITY_SMOKE_STALL=1 LARITY_SMOKE_REGISTER=1 node scripts/desktop-smoke/run.mjs
         else
           node scripts/desktop-smoke/run.mjs
         fi
