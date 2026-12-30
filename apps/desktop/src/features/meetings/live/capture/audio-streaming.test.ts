@@ -356,3 +356,64 @@ test("a recording gap remains visible after later audio is acknowledged", async 
   expect(client.getWarning()).toContain("incomplete");
   client.disconnect();
 });
+
+test("dual-channel restart matches the Rust loopback replay trace", async () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({
+    wsBaseUrl: "ws://localhost",
+    role: "host",
+    userId: "u",
+  });
+  client.connect("s");
+  const first = manualSockets[0];
+  first?.open();
+  const samples = new Uint8Array(1024);
+  samples.set([0x34, 0x12]);
+  for (const tag of [0, 1] as const) {
+    client.handleRawAudioFrame({ tag, sequence: 0, ts: 1000, samples }, "s");
+  }
+  first?.onmessage?.({
+    data: JSON.stringify({
+      type: "audio_recorded",
+      channel: 0,
+      nextSequence: 1,
+    }),
+  });
+  first?.onclose?.({ code: 1000 });
+  client.beginCapture();
+  client.handleRawAudioFrame({ tag: 0, sequence: 0, ts: 1032, samples }, "s");
+  client.connect("s");
+  const second = manualSockets[1];
+  second?.open();
+  expect(
+    second?.sent.map((msg) => {
+      const bytes = msg as Uint8Array;
+      return [
+        bytes[0],
+        new DataView(bytes.buffer, bytes.byteOffset).getUint32(9, true),
+        bytes[13],
+        bytes[14],
+      ];
+    })
+  ).toEqual([
+    [129, 0, 52, 18],
+    [128, 1, 52, 18],
+  ]);
+  const done = client.drain();
+  for (const channel of [0, 1]) {
+    second?.onmessage?.({
+      data: JSON.stringify({
+        type: "audio_recorded",
+        channel,
+        nextSequence: channel === 0 ? 2 : 1,
+      }),
+    });
+  }
+  expect(await done).toBe(true);
+  expect(JSON.parse(String(second?.sent[2]))).toEqual({
+    type: "audio_end",
+    complete: true,
+    nextSequence: [2, 1],
+  });
+  client.disconnect();
+});

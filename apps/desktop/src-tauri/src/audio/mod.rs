@@ -62,3 +62,6 @@ impl Default for VadState {
         }
     }
 }
+
+#[cfg(test)]
+mod transport;

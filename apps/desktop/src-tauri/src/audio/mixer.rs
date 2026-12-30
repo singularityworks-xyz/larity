@@ -35,7 +35,12 @@ pub struct MixerMessage {
     pub samples: Vec<i16>,
 }
 
-fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]) -> Vec<u8> {
+pub(super) fn build_tagged_frame(
+    tag: u8,
+    timestamp_ms: u64,
+    sequence: u32,
+    samples: &[i16],
+) -> Vec<u8> {
     let mut payload = Vec::with_capacity(FRAME_HEADER_LEN + samples.len() * 2);
     payload.push(SEQUENCED_FRAME_FLAG | tag);
     payload
