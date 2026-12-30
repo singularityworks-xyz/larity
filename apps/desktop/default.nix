@@ -15,6 +15,7 @@ pkgs.stdenv.mkDerivation rec {
     pkgs.gtk3
     pkgs.webkitgtk_4_1
     pkgs.libayatana-appindicator
+    pkgs.dbus
     pkgs.alsa-lib
   ];
 
@@ -31,7 +32,8 @@ pkgs.stdenv.mkDerivation rec {
   meta = with pkgs.lib; {
     description = "Larity - AI Meeting Companion and Workspace";
     homepage = "https://github.com/singularityworks-xyz/larity";
-    license = licenses.mit;
+    # The source repository does not declare an MIT license.
+    license = licenses.unfree;
     platforms = [ "x86_64-linux" ];
     mainProgram = "larity";
   };

@@ -34,6 +34,10 @@
     "deep-link": { "desktop": { "schemes": ["larity"] } }
   },
   "bundle": {
+    "linux": {
+      "deb": { "depends": ["pulseaudio-utils | pipewire-bin"] },
+      "rpm": { "recommends": ["pulseaudio-utils", "pipewire-utils"] }
+    },
     "macOS": {
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "13.0"
