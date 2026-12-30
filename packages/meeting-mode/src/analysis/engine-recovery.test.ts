@@ -912,6 +912,13 @@ test("a retry answering only for a different recipient cannot settle the stale c
   await f.engine.waitForIdle(turn.sessionId);
   expect(f.alerts).toEqual([]);
   expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("unresolved");
+  expect(records.get(turn.utteranceId)?.checkpoint.retryClaims).toEqual([
+    {
+      claimIndex: 0,
+      category: "self_contradiction",
+      targetUserId: "previous-owner",
+    },
+  ]);
   f.engine.closeAll();
 });
 

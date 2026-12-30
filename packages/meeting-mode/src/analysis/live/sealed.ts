@@ -14,8 +14,9 @@ import {
   type StoredAnalysis,
   sameDeliveryAudience,
 } from "./checkpoints";
+import { claimSpans } from "./claims";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
-import { reviewDecision } from "./review-decision";
+import { reviewDecision, scopedResponses } from "./review-decision";
 import { LiveRevisions } from "./revisions";
 
 interface Options {
@@ -114,9 +115,16 @@ function nextCheckpoint(
   revisions: LiveRevisions
 ): Checkpoint {
   const attempt = row.checkpoint.attempt;
-  const outcome = analysis.incomplete
-    ? undefined
-    : reviewOutcome(row, analysis, revisions);
+  const risks = scopedResponses(
+    analysis.responses ?? [],
+    row.checkpoint.retryClaims
+  );
+  const outcome =
+    analysis.incomplete ||
+    !risks ||
+    (row.checkpoint.retryClaims && analysis.corrections?.length)
+      ? undefined
+      : reviewOutcome(row, { ...analysis, responses: risks }, revisions);
   if (!outcome) {
     return {
       ...row.checkpoint,
@@ -237,7 +245,12 @@ export async function settleAnalysis({
       allCommitments: [],
       allConstraints: constraints,
     });
-    current.correctionCandidates = revisions.claims.candidates(turn);
+    const retry = row.checkpoint.retryClaims;
+    if (retry) {
+      current.retryClaims = [...new Set(retry.map((r) => r.claimIndex))];
+    } else {
+      current.correctionCandidates = revisions.claims.candidates(turn);
+    }
     current.revisedClaims = revisions.claims.related(turn, recentUtterances);
     // The sealed pass has one paid attempt. An interrupted worker leaves a
     // visible unresolved result, even if the process dies during inference.
@@ -247,6 +260,13 @@ export async function settleAnalysis({
       state: "unresolved",
       reason: "sealed_interrupted",
     });
+    if (current.retryClaims) {
+      const spans = claimSpans(turn.text);
+      if (current.retryClaims.some((i) => !spans[i])) {
+        await record(row, { ...row.checkpoint, reason: "sealed_incomplete" });
+        return;
+      }
+    }
     const analysis = await reviewDecision(
       analyzer,
       current,

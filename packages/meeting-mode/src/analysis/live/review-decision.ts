@@ -12,6 +12,43 @@ import { distinctRisks } from "./risk-batch";
 // behind a successful checkpoint if a model repeats itself or exceeds this cap.
 const maxRequests = 6;
 
+// Preserve context for interpretation. A retry may neither expand the
+// approved audience nor reinterpret another clause as a new interruption.
+export function scopedResponses(
+  risks: Tier4Response[],
+  scope: LiveAnalysis["retryClaims"]
+) {
+  if (!scope) {
+    return risks;
+  }
+  const matches = risks.filter((r) =>
+    scope.some(
+      (s) =>
+        s.claimIndex === r.claimIndex &&
+        s.category === r.alertType &&
+        s.targetUserId === r.targetUserId
+    )
+  );
+  // An empty decision can legitimately abstain. An answer about another
+  // recipient is not evidence that the requested comparison was reviewed.
+  if (
+    scope.some((s) =>
+      risks.some(
+        (r) =>
+          r.claimIndex === s.claimIndex &&
+          r.alertType === s.category &&
+          r.targetUserId !== s.targetUserId
+      )
+    )
+  ) {
+    return;
+  }
+  if (risks.length && !matches.length) {
+    return;
+  }
+  return matches;
+}
+
 function collect(
   responses: Tier4Response[],
   result: LiveAnalysis,

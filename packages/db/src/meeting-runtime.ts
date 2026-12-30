@@ -422,6 +422,11 @@ export interface TurnCheckpoint {
   attempt: number;
   outcome?: Prisma.InputJsonObject;
   reason?: string;
+  retryClaims?: {
+    claimIndex: number;
+    category: string;
+    targetUserId?: string;
+  }[];
   state: "deferred" | "filtered" | "complete" | "recovered" | "unresolved";
 }
 

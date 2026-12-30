@@ -78,10 +78,31 @@ try {
     state: "pending",
     attempt: 0,
   });
-  const delayed = { state: "deferred", attempt: 1, reason: "overflow" };
+  const retryClaims = [
+    {
+      claimIndex: 0,
+      category: "self_contradiction",
+      targetUserId: "fixture-owner",
+    },
+  ];
+  const delayed = {
+    state: "deferred",
+    attempt: 1,
+    reason: "incomplete",
+    retryClaims,
+  };
   const write = (lease, checkpoint, id = sessionId) =>
     saveTurnAnalysis(lease, id, turn.turnId, checkpoint);
-  strictEqual(await write(first, delayed), true);
+  const initial = analysisStore(first, sessionId);
+  const [pendingTurn] = await initial.load(true);
+  strictEqual(
+    await initial.save(pendingTurn.utterance, { ...delayed, version: 1 }),
+    true
+  );
+  deepStrictEqual(
+    (await initial.load(true))[0].checkpoint.retryClaims,
+    retryClaims
+  );
   strictEqual(await write(first, delayed), true);
   strictEqual(await write(first, { ...delayed, reason: "conflict" }), false);
   strictEqual(await write(first, { ...delayed, attempt: 2 }, "other"), false);
@@ -128,7 +149,8 @@ try {
     0
   );
   const journal = analysisStore(second, sessionId);
-  const [{ utterance }] = await journal.load(true);
+  const [{ utterance, checkpoint }] = await journal.load(true);
+  deepStrictEqual(checkpoint.retryClaims, retryClaims);
   strictEqual(utterance.utteranceId, "t");
   strictEqual(utterance.timestamp, 1234);
   strictEqual(utterance.duration, 0.032);
@@ -147,7 +169,12 @@ try {
       ],
     },
   };
-  const reserved = { state: "deferred", attempt: 2, reason: "recovering" };
+  const reserved = {
+    state: "deferred",
+    attempt: 2,
+    reason: "recovering",
+    retryClaims,
+  };
   strictEqual(await write(second, reserved), true);
   strictEqual(await write(second, reserved), true);
   strictEqual(await write(first, done), false);
@@ -238,6 +265,7 @@ try {
     await journal.saveSignal(forTurn, "s1", { ...ack, targetUserId: "other" }),
     false
   );
+  const overflow = { state: "deferred", attempt: 1, reason: "overflow" };
   const settled = await Promise.all([
     journal.saveSignal(forTurn, "s1", ack),
     journal.saveSignal(forTurn, "s2", {
@@ -245,11 +273,11 @@ try {
       category: "missing_clarity",
       key: `${sessionId}:missing_clarity:topic`,
     }),
-    saveTurnAnalysis(second, sessionId, forTurn.utteranceId, delayed),
+    saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow),
   ]);
   deepStrictEqual(settled, [true, true, true]);
   strictEqual(
-    await saveTurnAnalysis(second, sessionId, forTurn.utteranceId, delayed),
+    await saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow),
     true
   );
   strictEqual(await journal.saveSignal(forTurn, "s1", ack), true);

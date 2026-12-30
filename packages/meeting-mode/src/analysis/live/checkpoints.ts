@@ -196,6 +196,7 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
       }
       return saveTurnAnalysis(lease, sessionId, turn.utteranceId, {
         state,
+        retryClaims: checkpoint.retryClaims,
         attempt,
         reason,
         outcome,

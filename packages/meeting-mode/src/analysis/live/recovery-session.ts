@@ -26,6 +26,7 @@ import {
   LiveRecovery,
   type RecoveryBatch,
 } from "./recovery";
+import { scopedResponses } from "./review-decision";
 import type { LiveRevisions } from "./revisions";
 import { SignalJournal } from "./signal-journal";
 
@@ -89,43 +90,6 @@ function mapResponses(batch: RecoveryBatch, analysis: LiveAnalysis) {
   }
 
   return mapped;
-}
-
-// Preserve context for interpretation. A retry may neither expand the
-// approved audience nor reinterpret another clause as a new interruption.
-function scopedResponses(
-  risks: Tier4Response[],
-  scope: DeferredTurn["retryClaims"]
-) {
-  if (!scope) {
-    return risks;
-  }
-  const matches = risks.filter((r) =>
-    scope.some(
-      (s) =>
-        s.claimIndex === r.claimIndex &&
-        s.category === r.alertType &&
-        s.targetUserId === r.targetUserId
-    )
-  );
-  // An empty decision can legitimately abstain. An answer about another
-  // recipient is not evidence that the requested comparison was reviewed.
-  if (
-    scope.some((s) =>
-      risks.some(
-        (r) =>
-          r.claimIndex === s.claimIndex &&
-          r.alertType === s.category &&
-          r.targetUserId !== s.targetUserId
-      )
-    )
-  ) {
-    return;
-  }
-  if (risks.length && !matches.length) {
-    return;
-  }
-  return matches;
 }
 
 export class RecoverySession {
@@ -316,7 +280,10 @@ export class RecoverySession {
     }
     const checkpoint: Checkpoint = {
       version: 1,
-      retryClaims: state === "deferred" ? retryClaims : undefined,
+      retryClaims:
+        state === "deferred" || reason === "retry_limit"
+          ? retryClaims
+          : undefined,
       attempt,
       state,
       reason,

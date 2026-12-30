@@ -520,3 +520,43 @@ test("an omitted failed replacement cannot authorize a sealed correction", async
   expect(result.revisions).toEqual([]);
   expect(edit.checkpoint.outcome?.corrections).toBeUndefined();
 });
+
+test("sealed review preserves the claim, category and recipient through exhausted live retries", async () => {
+  for (const targetUserId of ["ada", "former"]) {
+    const row = entry(
+      1,
+      `${guarantee} I guarantee a Friday delivery.`,
+      "unresolved"
+    );
+    row.checkpoint.reason = "retry_limit";
+    row.checkpoint.attempt = 3;
+    row.checkpoint.retryClaims = [
+      { claimIndex: 0, category: "risky_commitment", targetUserId },
+    ];
+    const prompts: string[] = [];
+    const result = await settleAnalysis({
+      ...options,
+      rows: [row],
+      analyzer: analyzer([{ risks: [risky, { ...risky, claim: 1 }] }], prompts),
+    });
+    expect(prompts[0]).toContain('"retryClaims":[0]');
+    expect(result.recovered).toBe(targetUserId === "ada" ? 1 : 0);
+    expect(
+      row.checkpoint.outcome?.findings?.map((f) => f.claimIndex) ?? []
+    ).toEqual(targetUserId === "ada" ? [0] : []);
+  }
+});
+test("a missing retry clause cannot be cleared by a silent sealed review", async () => {
+  const row = entry(1, guarantee, "deferred");
+  row.checkpoint.retryClaims = [
+    { claimIndex: 8, category: "risky_commitment", targetUserId: "ada" },
+  ];
+  const prompts: string[] = [];
+  const result = await settleAnalysis({
+    ...options,
+    rows: [row],
+    analyzer: analyzer([{ risks: [] }], prompts),
+  });
+  expect(result.unresolved).toBe(1);
+  expect(prompts).toHaveLength(0);
+});
