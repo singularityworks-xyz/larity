@@ -19,12 +19,39 @@ function stats(values) {
     max: v.at(-1),
   };
 }
+const requiredIds = new Set(
+  frozenCases.filter((c) => c.expected.length).map((c) => c.id)
+);
+function pairStats(pairs) {
+  const matched = pairs.filter(Number.isFinite);
+  return {
+    total: pairs.length,
+    matched: matched.length,
+    faster: matched.filter((ms) => ms < 0).length,
+    tied: matched.filter((ms) => ms === 0).length,
+    slower: matched.filter((ms) => ms > 0).length,
+    deltaMs: stats(matched),
+  };
+}
+// Maximum constant whole-ms overhead for the required fraction of all
+// positive cases to be correct and timely. Negative means inference alone
+// exceeds the budget. Missing ranks cannot be rescued by faster transport.
+export function overheadLimit(rows) {
+  const required = rows.filter((r) => requiredIds.has(r.id));
+  const times = required
+    .filter((r) => r.passed)
+    .map((r) => r.ms)
+    .sort((a, b) => a - b);
+  function limit(p, deadline) {
+    const time = times[Math.ceil(required.length * p) - 1];
+    return time === undefined ? null : deadline - time;
+  }
+  return { medianMs: limit(0.5, 1500), tailMs: limit(0.95, 1999) };
+}
 // Sensitivity only. Speech confirmation and display were not replayed here.
 // Each positive frozen case requires exactly one issue, including shared risks.
 export function decisionBudget(rows, overheadMs) {
-  const required = rows.filter(
-    (r) => frozenCases.find((c) => c.id === r.id).expected.length
-  );
+  const required = rows.filter((r) => requiredIds.has(r.id));
   const correct = required.filter((r) => r.passed);
   return {
     overheadMs,
@@ -48,6 +75,7 @@ function arm(rows) {
           ])
         )
       : undefined,
+    overheadLimit: overheadLimit(rows),
     sensitivity: [400, 600, 800].map((ms) => decisionBudget(rows, ms)),
     passed: total("passed"),
     failed: total("failed"),
@@ -55,6 +83,9 @@ function arm(rows) {
     completed: total("completed"),
     unmetered: rows.filter((r) => r.usd === null).length,
     ms: stats(rows.map((r) => r.ms)),
+    requiredMs: stats(
+      rows.filter((r) => requiredIds.has(r.id)).map((r) => r.ms)
+    ),
     providerMs: stats(
       rows.filter((r) => r.completed === 1).map((r) => r.providerMs)
     ),
@@ -106,11 +137,25 @@ function checkMetrics(r, id, fixtures = frozenCases) {
       : null
   );
 }
+function checkOrder(variant, r) {
+  if (variant !== "categoryFirst") {
+    return;
+  }
+  assert(
+    r.order === null ||
+      (Array.isArray(r.order) &&
+        r.order.every((k) => ["kind", "comparison", "other"].includes(k)))
+  );
+  if (r.passed) {
+    assert(r.order?.length >= r.alerts);
+  }
+}
 export function summarize(rows) {
   assert.equal(rows.length, order.length);
   assert.match(rows[0].revision, revision);
   const inputs = new Map();
-  const deltas = [];
+  const required = [];
+  const quiet = [];
   const variants = ["brief", "compact", "categoryFirst"];
   const variant = variants.find((k) => Object.hasOwn(rows[0], k));
   assert(variant);
@@ -120,16 +165,7 @@ export function summarize(rows) {
       variants.filter((k) => Object.hasOwn(r, k)),
       [variant]
     );
-    if (variant === "categoryFirst") {
-      assert(
-        r.order === null ||
-          (Array.isArray(r.order) &&
-            r.order.every((k) => ["kind", "comparison", "other"].includes(k)))
-      );
-      if (r.passed) {
-        assert(r.order?.length >= r.alerts);
-      }
-    }
+    checkOrder(variant, r);
     assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
     assert.equal(r.model, "muse-ember-1.1");
@@ -142,20 +178,24 @@ export function summarize(rows) {
     checkMetrics(r, id);
     if (i % 2) {
       const previous = rows[i - 1];
-      if (
-        [previous, r].every((t) => t.passed && t.calls === 1 && t.usd !== null)
-      ) {
-        deltas.push(compact ? r.ms - previous.ms : previous.ms - r.ms);
-      }
+      const matched = [previous, r].every(
+        (t) => t.passed && t.calls === 1 && t.usd !== null
+      );
+      const delta = compact ? r.ms - previous.ms : previous.ms - r.ms;
+      const group = requiredIds.has(id) ? required : quiet;
+      group.push(matched ? delta : null);
     }
   }
+  const all = pairStats([...required, ...quiet]);
   return {
     revision: rows[0].revision,
     releaseEvidence: false,
     baseline: arm(rows.filter((r) => !r[variant])),
     [variant]: arm(rows.filter((r) => r[variant])),
-    matched: deltas.length,
-    correctSingleCallDeltaMs: stats(deltas),
+    requiredPairs: pairStats(required),
+    quietPairs: pairStats(quiet),
+    matched: all.matched,
+    correctSingleCallDeltaMs: all.deltaMs,
   };
 }
 export function summarizeRefusals(rows) {

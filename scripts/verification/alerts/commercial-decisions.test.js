@@ -120,7 +120,28 @@ test("frozen comparison rejects drift and counts all incomplete or unmetered cal
     usd: null,
     alerts: 0,
   });
+  for (const row of rows) {
+    if (row.compact) {
+      row.ms += row.alerts ? 40 : -2;
+    }
+  }
   const report = summarize(rows);
+  expect(report.requiredPairs).toEqual({
+    total: 25,
+    matched: 24,
+    faster: 0,
+    tied: 0,
+    slower: 24,
+    deltaMs: { min: 40, median: 40, p95: 40, max: 40 },
+  });
+  expect(report.quietPairs).toMatchObject({
+    total: 15,
+    matched: 15,
+    faster: 15,
+    deltaMs: { median: -2 },
+  });
+  expect(report.baseline.requiredMs.max).toBe(3501);
+  expect(report.compact.requiredMs.median).toBe(140);
   expect(report.matched).toBe(39);
   expect(report.baseline).toMatchObject({
     passed: 39,
@@ -223,4 +244,23 @@ test("replay records only the first key of each returned risk, never arbitrary p
   ).toEqual(["comparison", "kind", "other"]);
   expect(riskOrder('{"risks":[]}')).toEqual([]);
   expect(riskOrder("broken")).toBeNull();
+});
+
+test("non-decision budget keeps misses in the denominator and treats two seconds as late", async () => {
+  const { overheadLimit } = await import("./commercial-decision-report.js");
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    id: "direct",
+    ms: 1000 + i * 10,
+    passed: true,
+  }));
+  rows.push({ id: "refusal", ms: 10, passed: true });
+  rows[0].passed = false;
+  expect(overheadLimit(rows)).toEqual({ medianMs: 400, tailMs: 809 });
+  rows[1].passed = false;
+  expect(overheadLimit(rows)).toEqual({ medianMs: 390, tailMs: null });
+  expect(overheadLimit([{ id: "direct", ms: 2100, passed: true }])).toEqual({
+    medianMs: -600,
+    tailMs: -101,
+  });
+  expect(overheadLimit([])).toEqual({ medianMs: null, tailMs: null });
 });

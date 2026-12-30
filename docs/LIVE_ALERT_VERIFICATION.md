@@ -730,3 +730,18 @@ Each live reservation and completion must match the current canonical revision a
 When a write loses the revision race, the live worker asks for that specific pending job under the current lease. It queues a newer revision after the old batch releases the turn. The recorded attempt count carries forward. A rejected reservation spent no model call. A rejected completion keeps the reservation it spent. A republished echo can also wake reopened work after a successful write. The final live attempt can only hand reopened work to sealed review at the same attempt number.
 
 The injected engine tests cover quiet decisions, reservation and completion races, unchanged revisions and repeated echo notifications. The disposable database tests cover stale writes, targeted reads and the last-attempt handoff. A storage outage can still delay recovery until a replacement owner or sealed review. A checkpoint rejection cannot retract an alert that already reached a viewer. These tests provide no live latency or holdout evidence.
+
+### Field order and the time left for speech and display
+
+Keep the existing field order. In the [synthetic replay at 0e0b99fb](../.audit/alerts/commercial-category-first-0e0b99fb.jsonl), category first showed no reliable warning speed advantage. The median paired difference across all decisions was −41 ms. That mixed quiet controls (−109 ms) with required warnings (+83 ms). Among the 25 warning pairs the candidate was faster in 12 and slower in 13, with differences from −788 to +1236 ms. The provider returned the requested first key on all 25 warnings in each arm.
+
+| Order | Warnings | Quiet | Warning decision median / p95 (ms) | Warning range (ms) | Input / output tokens across all decisions | Estimated USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| Comparison first | 25/25 | 15/15 | 1180 / 1834 | 931–2324 | 65245 / 7616 | 0.00723275 |
+| Category first | 25/25 | 15/15 | 1275 / 1825 | 1037–2290 | 65205 / 7733 | 0.00727090 |
+
+The eight cases ran five times per arm, alternating first position by round. Only schema property order changed. Evidence digests, model, instructions, required fields and validation matched. Each decision used one completed provider call. Calls including network time used 94.483 of 94.543 measured seconds from context construction through mapping. The process used 0.599 CPU seconds over 94.714 wall seconds. Starting one-minute host load was 2.26 on 16 cores. Quota headroom and actual billing remain unknown.
+
+The report now computes the largest constant whole-millisecond allowance for everything outside the decision. It uses the nearest ranks of all required issues, keeping misses in the denominator. An unreachable rank is null. A negative allowance means the decision already exceeds the target. The baseline left 320 ms at the median and 165 ms at p95. Category first left 225 ms and 174 ms. At the same assumed 600 ms of speech confirmation and delivery, neither arm would have met 1.5 seconds on any required warning. Only 21/25 and 19/25 respectively would have arrived under two seconds. These projections do not measure continuous speech, concurrent load or a visible desktop reason.
+
+Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-category-first-0e0b99fb.jsonl`. To repeat with a configured credential, the billable synthetic command is `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --category-first`. The separate pair counts also apply to prior captures. For example, only three of the 18 matched pairs in the shortened instructions experiment involved a required warning.
