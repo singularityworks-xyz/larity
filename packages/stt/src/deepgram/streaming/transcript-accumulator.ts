@@ -14,6 +14,12 @@ export class TranscriptAccumulator {
   private end = 0;
   private diarizationIndex = -1;
 
+  matchesConfirmed(text: string, voice: number) {
+    return (
+      this.count > 0 && this.text === text && this.diarizationIndex === voice
+    );
+  }
+
   changesSpeaker(index: number) {
     return this.count > 0 && this.diarizationIndex !== index;
   }

@@ -482,6 +482,9 @@ export class DeepgramConnection {
       }
       this.pendingFrames.shift();
       const action = this.cue?.sent(frame.pcm);
+      if (action === "request" && this.pendingFrames.length > 0) {
+        this.cue?.takeRequest();
+      }
       if (action && this.pendingFrames.length === 0) {
         if (action === "flush") {
           this.flushConfirmedCue().catch((error: unknown) => {
@@ -514,6 +517,7 @@ export class DeepgramConnection {
   private requestFinal() {
     const socket = this.connection;
     if (!(this.isConnected && socket?.sendFinalize)) {
+      this.cue?.takeRequest();
       return;
     }
     try {
@@ -522,6 +526,7 @@ export class DeepgramConnection {
     } catch {
       // The audio was already accepted. Preserve normal endpointing and
       // never retry a media frame because an optional control frame failed.
+      this.cue?.takeRequest();
       incrementCounter("stt.cue_finalize_failed_total");
     }
   }
@@ -537,7 +542,7 @@ export class DeepgramConnection {
       transcript,
       diarizationIndex
     );
-    if (this.cue?.partial(partialText, start + duration)) {
+    if (this.cue?.partial(partialText, start + duration, diarizationIndex)) {
       this.requestFinal();
     }
     const range = this.samples.range(start, duration);
@@ -573,6 +578,11 @@ export class DeepgramConnection {
     const alternative = channel?.alternatives?.[0];
 
     const transcript = alternative?.transcript?.trim();
+    if (!(is_final || transcript)) {
+      this.cue?.revise("");
+    }
+    const request =
+      is_final && result.from_finalize ? this.cue?.takeRequest() : undefined;
     if (is_final || !transcript) {
       this.cue?.cancel();
     }
@@ -580,7 +590,7 @@ export class DeepgramConnection {
       incrementCounter("stt.cue_finalize_received_total");
     }
     if (!(alternative && transcript)) {
-      if (is_final && endpoint) {
+      if (is_final && endpoint && !this.deferRequest(request)) {
         await this.flushAccumulatedFinal();
       }
       return;
@@ -590,6 +600,28 @@ export class DeepgramConnection {
       return this.publishPartial(transcript, alternative, start, duration);
     }
 
+    return this.acceptFinal(result, alternative, request);
+  }
+
+  private deferRequest(request: ReturnType<CueEndpoint["takeRequest"]>) {
+    if (
+      !request ||
+      (!request.invalid &&
+        this.transcript.matchesConfirmed(request.text, request.voice))
+    ) {
+      return false;
+    }
+    incrementCounter("stt.commercial_deferred_total");
+    return true;
+  }
+
+  private async acceptFinal(
+    result: TranscriptResult,
+    alternative: TranscriptAlternative,
+    request: ReturnType<CueEndpoint["takeRequest"]>
+  ) {
+    const { start, duration } = result;
+    const endpoint = result.speech_final || result.from_finalize;
     const turns = speakerTurns(alternative, start, duration);
     const deliveries: Promise<void>[] = [];
     for (const [i, turn] of turns.entries()) {
@@ -610,6 +642,9 @@ export class DeepgramConnection {
         diarizationIndex,
         confidence: alternative.confidence || 0,
       });
+      if (i === turns.length - 1 && this.deferRequest(request)) {
+        continue;
+      }
       if (endpoint || i < turns.length - 1) {
         deliveries.push(this.flushAccumulatedFinal());
       } else if (this.cue?.confirmedFinal(accumulated, start + duration)) {
@@ -655,6 +690,7 @@ export class DeepgramConnection {
   }
 
   private async flushAccumulatedFinal(): Promise<void> {
+    this.cue?.takeRequest();
     this.cue?.cancel();
     const segment = this.transcript.flush();
     if (!segment) {

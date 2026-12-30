@@ -79,6 +79,7 @@ mock.module("@larity/db/redis", () => ({
 afterAll(() => mock.restore());
 
 import { DeepgramConnection } from "./connection";
+import { CueEndpoint } from "./cue-endpoint";
 
 function tick(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -206,6 +207,82 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
     });
     await tick(5);
     expect(published.filter((p) => p.result.isFinal)).toHaveLength(2);
+  });
+
+  test.each([
+    "voice",
+    "revision",
+    "changed final",
+    "speaker",
+    "buffered",
+    "buffered interruption",
+    "unchanged",
+  ])("a commercial confirmation must still match the speaker's uninterrupted clause (%s)", async (change) => {
+    const conn = new DeepgramConnection("test-session", 0, false);
+    Object.assign(conn, {
+      cue: new CueEndpoint({ commercial: true, transitions: false }),
+    });
+    const voice = Buffer.alloc(1024, 20);
+    for (let i = 0; i < 12; i++) {
+      conn.sendAudio(voice);
+    }
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.sendFinalize = () => {
+      socket.finalized++;
+    };
+    socket.emit("open");
+    const promise = "We guarantee delivery by Friday.";
+    const say = (text: string, final: boolean, ack = false, end = false) =>
+      socket.emit("message", {
+        ...finalResult(end ? 0.6 : 0, 0.384),
+        channel: {
+          alternatives: [
+            {
+              transcript: text,
+              confidence: 0.95,
+              words: [{ speaker: change === "speaker" && final ? 1 : 0 }],
+            },
+          ],
+        },
+        is_final: final,
+        from_finalize: ack,
+        speech_final: end,
+      });
+    say(promise, false);
+    for (let i = 0; i < 6; i++) {
+      conn.sendAudio(Buffer.alloc(1024));
+    }
+    await tick(5);
+    expect(socket.finalized).toBe(1);
+    if (change === "voice") {
+      conn.sendAudio(voice);
+    }
+    if (change === "revision") {
+      say(`${promise} Unless`, false);
+    }
+    const confirmed =
+      change === "changed final" ? "We guarantee delivery by Monday." : promise;
+    if (change.startsWith("buffered")) {
+      say(confirmed, true);
+      if (change === "buffered interruption") {
+        conn.sendAudio(voice);
+      }
+      say("", true, true);
+    } else {
+      say(confirmed, true, true);
+    }
+    await tick(5);
+    const finals = () =>
+      published.filter((p) => p.result.isFinal).map((p) => p.result.transcript);
+    if (change === "unchanged" || change === "buffered") {
+      expect(finals()).toEqual([confirmed]);
+      return;
+    }
+    expect(finals()).toEqual([]);
+    say("Unless the order changes.", true, false, true);
+    await tick(5);
+    expect(finals()).toEqual([`${confirmed} Unless the order changes.`]);
   });
 
   test("first generation uses the client stream anchor plus dropped audio", async () => {

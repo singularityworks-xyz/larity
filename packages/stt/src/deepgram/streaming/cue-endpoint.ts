@@ -49,6 +49,26 @@ export class CueEndpoint {
 
   private confirmed = false;
   private commercial = false;
+  private armedPromise?: { text: string; voice: number };
+  private requested?: { text: string; voice: number; invalid: boolean };
+
+  // A request is a hint, not permission to split a resumed or revised
+  // promise. Keep the confirmed words in the normal buffer on mismatch.
+  takeRequest() {
+    const pending = this.requested;
+    this.requested = undefined;
+    return pending;
+  }
+
+  revise(text: string, voice = -1) {
+    if (
+      this.requested &&
+      (text !== this.requested.text || voice !== this.requested.voice)
+    ) {
+      this.requested.invalid = true;
+    }
+  }
+
   private readonly options: { commercial: boolean; transitions: boolean };
   constructor(options = { commercial: false, transitions: true }) {
     this.options = { ...options };
@@ -75,6 +95,9 @@ export class CueEndpoint {
           ) {
             this.cancel();
           }
+          if (this.requested) {
+            this.requested.invalid = true;
+          }
           this.lastVoiced = this.sentSamples;
           break;
         }
@@ -93,11 +116,17 @@ export class CueEndpoint {
     return this.arm(text, endSeconds, true);
   }
 
-  partial(text: string, endSeconds: number): boolean {
-    return this.arm(text, endSeconds, false);
+  partial(text: string, endSeconds: number, voice = -1): boolean {
+    this.revise(text, voice);
+    return this.arm(text, endSeconds, false, voice);
   }
 
-  private arm(text: string, endSeconds: number, confirmed: boolean): boolean {
+  private arm(
+    text: string,
+    endSeconds: number,
+    confirmed: boolean,
+    voice = -1
+  ): boolean {
     const lag = this.sentSamples - Math.round(endSeconds * 16_000);
     this.cancel();
     const commercial = this.options.commercial && commercialCue(text);
@@ -116,12 +145,14 @@ export class CueEndpoint {
     ) {
       return false;
     }
+    this.armedPromise = commercial && !confirmed ? { text, voice } : undefined;
     this.commercial = commercial;
     this.confirmed = confirmed;
     this.armedUntil = this.sentSamples + freshness;
     return this.ready();
   }
   cancel() {
+    this.armedPromise = undefined;
     this.commercial = false;
     this.confirmed = false;
     this.armedUntil = -1;
@@ -129,6 +160,7 @@ export class CueEndpoint {
   private ready() {
     const quiet = this.sentSamples - this.lastVoiced;
     if (
+      this.requested ||
       !this.lastVoiced ||
       this.lastVoiced <= this.lastRequested ||
       this.sentSamples > this.armedUntil ||
@@ -145,6 +177,9 @@ export class CueEndpoint {
           ? "stt.commercial_buffered_total"
           : "stt.commercial_request_total"
       );
+    }
+    if (this.armedPromise) {
+      this.requested = { ...this.armedPromise, invalid: false };
     }
     this.lastRequested = this.sentSamples;
     this.cancel();
