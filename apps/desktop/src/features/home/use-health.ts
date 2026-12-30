@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { CONTROL_URL } from "../../lib/env";
+import { requestDeadline } from "../../lib/request-deadline";
 import type { AudioDevice } from "../meetings/live/capture/use-audio-capture";
 
 export interface HealthState {
@@ -21,9 +22,10 @@ export function useHealth(): HealthState {
     let serverInterval: ReturnType<typeof setInterval> | undefined;
 
     async function checkServer() {
+      const deadline = requestDeadline(8000);
       try {
         const res = await fetch(`${CONTROL_URL}/health`, {
-          signal: AbortSignal.timeout(8000),
+          signal: deadline.signal,
         });
         if (!res.ok) {
           throw new Error(`Server returned ${res.status}`);
@@ -38,6 +40,8 @@ export function useHealth(): HealthState {
         setState((prev) =>
           prev.serverOnline ? { ...prev, serverOnline: false } : prev
         );
+      } finally {
+        deadline.dispose();
       }
     }
 

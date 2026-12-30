@@ -1,5 +1,6 @@
 import { CONTROL_URL } from "./env";
 import { queryClient } from "./query";
+import { requestDeadline } from "./request-deadline";
 import {
   clearStoredSessionToken,
   getStoredSessionToken,
@@ -45,10 +46,8 @@ export async function apiRequest<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
   const fetchFn = isTauri() ? tauriFetch : fetch;
-  const deadline = AbortSignal.timeout(20_000);
-  const signal = init.signal
-    ? AbortSignal.any([deadline, init.signal])
-    : deadline;
+  const deadline = requestDeadline(20_000, init.signal);
+  const { signal } = deadline;
   let response: Response;
   let text: string;
   try {
@@ -63,10 +62,12 @@ export async function apiRequest<T>(
     if (init.signal?.aborted) {
       throw new ApiError("Request cancelled", 0, "ABORTED");
     }
-    if (deadline.aborted) {
+    if (signal.aborted) {
       throw new ApiError("Request timed out", 0, "TIMEOUT");
     }
     throw new ApiError("Unable to reach the server", 0, "NETWORK");
+  } finally {
+    deadline.dispose();
   }
   if (
     response.status === 401 &&
