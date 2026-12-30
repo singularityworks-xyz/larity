@@ -146,8 +146,8 @@ try {
   );
   if (dualUrgent) {
     await checkIssueVersions(browser);
-    await checkUrgentPair(browser);
   }
+  await checkUrgentPair(browser);
   await checkSpokenNames(browser);
   console.log(
     JSON.stringify({
@@ -246,6 +246,16 @@ async function checkUrgentPair(renderer) {
       renderer.event(viewer, event);
     }
     const initial = await state();
+    if (!dualUrgent) {
+      assert.deepEqual(initial.visibleReasons, [conflict.id]);
+      assert.equal(initial.pending, 1);
+      send("toggle");
+      assert.deepEqual(
+        (await state()).ids.toSorted(),
+        pair.map((a) => a.id).toSorted()
+      );
+      continue;
+    }
     assert.deepEqual(
       initial.visibleReasons.toSorted(),
       pair.map((a) => a.id).toSorted()
@@ -266,6 +276,10 @@ async function checkUrgentPair(renderer) {
     assert.deepEqual((await state()).ids, [extra.id]);
   }
   send("clear");
+  if (!dualUrgent) {
+    send("mute", { value: true });
+    return;
+  }
   renderer.event(viewer, { ...date, id: "expire", severity: "low" });
   assert.deepEqual((await state()).ids, ["expire"]);
   await sleep(10_300);

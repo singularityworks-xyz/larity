@@ -578,3 +578,20 @@ Median paired saving on the exclusive phrase was 988 ms (941–1021 ms). Median 
 The generator ran on a 16-core host with initial one-minute load 1.62. Maximum frame lag was 4 ms for a 32 ms frame. Each process used 1.27–1.39 CPU seconds over 36.96–37.27 wall seconds, including synthesis and connection setup. Both arms used fresh processes, one 16 kHz English channel and identical replay settings. Estimated transcription cost was $0.03946 for the ten passes, or $0.05524 including both earlier pairs. Billed costs are unknown. Repeating one voice cannot establish accuracy for overlapping speakers, variable pauses or spontaneous speech. Attribution for the buffered path does not establish a benefit from requesting new provider finals. No inference, end-to-end desktop latency or capacity claim follows from this test.
 
 Recompute offline with `bun scripts/verification/alerts/commercial-report.js .audit/alerts/commercial-833b638.jsonl`. To run a new billable series from a clean checkout, use `bash scripts/verification/alerts/commercial-series.sh --live "$NEW_PRIVATE_DIRECTORY"`. The wrapper writes ten captures and timings and collects their observations in execution order. Keep the raw directory private. The report checks matching settings, work counts, costs and timing order. It withholds a paired delta whenever either arm loses a case, a run fails the instrumentation checks or the cue did not release that case in every experimental pass.
+
+### Commercial speech through both desktop viewers
+
+These are paired diagnostics with one synthetic voice. Run the isolated alert-audio service with `--commercial-desktop`, English, grouped mode, the current revision, simulated embedding outage and paired decisions. Change only the commercial or dual switch between processes. Compare private logs in execution order with `bun scripts/verification/alerts/commercial-desktop-report.js first.log second.log`. A personal alert requires verified speaker evidence. A shared critical requires both displays. Report deferred checkpoints at the end of live capture separately from exhausted retries. Neither counts as live success.
+
+| Revision | Commercial cues | Urgent slots | Issues live | Required paints | Under 2 s | Pending at close | Estimated subtotal |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [c48e3d4](../.audit/alerts/commercial-desktop-c48e3d4.json) | off | 1 | 1/4 | 1/5 | 0/5 | 1 | $0.01258 |
+| c48e3d4 | on | 1 | 2/4 | 3/5 | 0/5 | 0 | $0.01202 |
+| [3690b4a](../.audit/alerts/commercial-desktop-3690b4a.json) | on | 2 | 4/4 | 5/5 | 0/5 | 0 | $0.01152 |
+| 3690b4a | on | 1 | 1/4 | 1/5 | 0/5 | 1 | $0.01211 |
+
+All four passes matched the scripted words after normalization, including the split correction. Only the first pass split the repair, warned both viewers and subsequently generated a contradiction. Each enabled pass held the resumed promise together. The refusal contradicted a previous Friday guarantee in every run. Keep its original quiet label and report the extra warning. A separate meeting without the earlier guarantee is needed to adjudicate refusal behavior.
+
+The delivery range reached the socket on every pass. Only the dual run displayed it automatically. The fixed Chrome test reproduces the category priority in either order at 320 px. One slot leaves the commitment behind a contradiction. Two slots expose both reasons. Other differences in issue counts cannot be attributed to layout. Provider decisions and speech timing varied. Only the dual pass recorded an early buffered flush. Its four decisions took 2169–3010 ms each before dispatch. Neither the display change nor earlier speech release alone can meet the latency gate on that pass.
+
+The second single-slot run counted one rejected comparison span and two missing indications of commitment. These are aggregate counts without quotes. Both runs with work pending hit the drain timeout. A durable receipt alone does not establish later recovery. These four runs cost an estimated $0.04822 excluding unknown charges, infrastructure and any separate probes. They do not qualify a release or establish a comparative speedup.

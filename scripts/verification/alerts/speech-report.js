@@ -118,6 +118,9 @@ function collectExpected(report, fixtures, row, sources, strict) {
 }
 
 function triggerClip(report, turn) {
+  if (report.profile === commercialProfile && turn.verified !== true) {
+    return;
+  }
   if (report.channel !== undefined && turn.ch !== report.channel) {
     return;
   }

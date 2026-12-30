@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lastSpeechMs } from "./speech-fixture.js";
 
-const scripts = [
+export const scripts = [
   ["direct", "We guarantee delivery by Friday."],
   [
     "exception",

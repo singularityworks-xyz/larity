@@ -95,3 +95,47 @@ test("four obligations require five individual paints and the correct policy ref
   row.digest = "unreviewed";
   expect(() => speechReport([row])).toThrow();
 });
+
+test("a personal warning cannot earn credit from an unverified commercial source", () => {
+  const row = sample();
+  row.turns[0].verified = false;
+  expect(speechReport([row]).issues.delivered).toBe(3);
+});
+
+test("desktop diagnostics isolate one switch and discard private fields", async () => {
+  const { compareDesktop } = await import("./commercial-desktop-report.js");
+  const a = {
+    ...sample(),
+    revision: "a".repeat(40),
+    reference: "test",
+    cueEndpoints: false,
+    embeddingMode: "outage",
+    integrity: {
+      speakerSignals: true,
+      receipts: true,
+      durable: true,
+      recorded: true,
+      isolated: true,
+    },
+    experiments: {
+      paired: true,
+      evidence: true,
+      commercialCues: false,
+      dualUrgent: false,
+    },
+  };
+  a.turns[0].text = "sensitive";
+  a.counters["pipeline.live_assurance_sensitive_total"] = 1;
+  const b = structuredClone(a);
+  b.experiments.commercialCues = true;
+  b.turns[0].state = "deferred";
+  const report = compareDesktop(a, b);
+  expect(report.change).toBe("commercialCues");
+  expect(report.arms[1].pending).toBe(1);
+  expect(JSON.stringify(report)).not.toContain("sensitive");
+  b.experiments.dualUrgent = true;
+  expect(() => compareDesktop(a, b)).toThrow();
+  a.experiments.dualUrgent = true;
+  b.revision = "b".repeat(40);
+  expect(() => compareDesktop(a, b)).toThrow();
+});
