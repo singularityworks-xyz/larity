@@ -1,7 +1,15 @@
-export const speechDisplayReference =
+const fullReasonReference =
   "last active 10 ms audio window at -40 dBFS to full warning reason after double animation frame";
 
-function visibleInScrollArea(card, root, whole = false) {
+export const speechDisplayReference = `${fullReasonReference} (measured CSS pixels)`;
+export function displayBoundary(reference) {
+  if (reference === speechDisplayReference) {
+    return "measured_full_reason";
+  }
+  return reference === fullReasonReference ? "full_reason" : "unverified";
+}
+
+function measureBox(card, root) {
   const bounds = card.getBoundingClientRect();
   let top = Math.max(0, bounds.top);
   let bottom = Math.min(innerHeight, bounds.bottom);
@@ -22,31 +30,60 @@ function visibleInScrollArea(card, root, whole = false) {
       break;
     }
   }
-  if (whole) {
-    return (
-      bounds.height > 0 &&
-      bounds.width > 0 &&
-      bottom - top >= bounds.height - 1 &&
-      right - left >= bounds.width - 1
-    );
-  }
+  return {
+    width: bounds.width,
+    height: bounds.height,
+    visibleWidth: Math.min(bounds.width, Math.max(0, right - left)),
+    visibleHeight: Math.min(bounds.height, Math.max(0, bottom - top)),
+  };
+}
+
+function visibleAxis(size, visible) {
   return (
-    bottom - top >= Math.min(bounds.height, 48) &&
-    right - left >= Math.min(bounds.width, 80)
+    Number.isFinite(size) &&
+    Number.isFinite(visible) &&
+    visible > 0 &&
+    visible <= size &&
+    size - visible <= 1
   );
 }
 
-function reasonVisible(card, root) {
-  const reason = card.querySelector("[data-alert-reason]");
+// Share the same CSS-pixel test between the live observer and the signed
+// observation reader. Only dimensions leave the viewer.
+export function validReasonBox(box) {
   return (
-    !!reason?.textContent?.trim() &&
-    reason.checkVisibility({
-      opacityProperty: true,
-      visibilityProperty: true,
-    }) &&
-    visibleInScrollArea(card, root) &&
-    visibleInScrollArea(reason, root, true)
+    !!box &&
+    typeof box === "object" &&
+    Object.keys(box).length === 4 &&
+    visibleAxis(box.width, box.visibleWidth) &&
+    visibleAxis(box.height, box.visibleHeight)
   );
+}
+
+function visibleReasonBox(card, root) {
+  const reason = card.querySelector("[data-alert-reason]");
+  if (
+    !(
+      reason?.textContent?.trim() &&
+      reason.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      })
+    )
+  ) {
+    return;
+  }
+  const box = measureBox(card, root);
+  if (
+    box.visibleHeight < Math.min(box.height, 48) ||
+    box.visibleWidth < Math.min(box.width, 80)
+  ) {
+    return;
+  }
+  const reasonBox = measureBox(reason, root);
+  if (validReasonBox(reasonBox)) {
+    return reasonBox;
+  }
 }
 
 // Run in the same renderer and on the same performance clock as audio capture.
@@ -74,11 +111,12 @@ export function observeDisplay(root, report) {
               ) {
                 return;
               }
-              if (!reasonVisible(card, root)) {
+              const reasonBox = visibleReasonBox(card, root);
+              if (!reasonBox) {
                 return;
               }
               seen.add(id);
-              report({ id, renderedMs: performance.now() });
+              report({ id, renderedMs: performance.now(), reasonBox });
             })
           );
         })

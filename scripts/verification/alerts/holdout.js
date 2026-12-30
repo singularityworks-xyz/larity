@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { validReasonBox } from "./display.js";
 import { frozenMeetings } from "./frozen-meetings.js";
 import {
   freezeCorrections,
@@ -219,6 +220,10 @@ function checkMeeting(row) {
         typeof render.category === "string" &&
           Object.hasOwn(alertPriority, render.category),
         "Unknown render category"
+      );
+      assert(
+        validReasonBox(render.reasonBox),
+        "Missing or clipped reason visibility"
       );
       assert(!deliveries.has(render.id), "Repeated delivery across samples");
       ids.add(render.id);

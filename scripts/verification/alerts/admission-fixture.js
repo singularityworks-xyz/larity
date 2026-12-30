@@ -62,6 +62,7 @@ function syntheticRoom(n, billing) {
     ...r,
     session,
     id: `${session}-${r.claim}`,
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: r.speechEndMs + 1400,
   }));
   turns.push({

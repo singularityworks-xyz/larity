@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { commercialProfile } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
-import { speechDisplayReference } from "./display.js";
+import { displayBoundary } from "./display.js";
 import { sourceClip } from "./speech-fixture.js";
 import { readAudioReport, speechReport } from "./speech-report.js";
 
@@ -138,8 +138,7 @@ export function compareDesktop(a, b) {
   );
   return {
     releaseEvidence: false,
-    displayBoundary:
-      a.reference === speechDisplayReference ? "full_reason" : "unverified",
+    displayBoundary: displayBoundary(a.reference),
     revision: a.revision,
     profile: commercialProfile,
     embeddingMode: "outage",

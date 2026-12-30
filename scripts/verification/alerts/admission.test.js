@@ -243,6 +243,7 @@ test("one private message to a teammate fails admission despite high aggregate p
     claim: "extra",
     turnId: "t0",
     recipient: "teammate",
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: 40_000,
   });
   expect(() => admit(report)).toThrow();
@@ -302,6 +303,7 @@ test("an authorization error with no matching expected claim still blocks releas
     claim: "unexpected",
     turnId: "t0",
     recipient: "unauthorized",
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: 40_000,
   });
   expect(() => admit(report)).toThrow();
@@ -440,6 +442,7 @@ test("a wrong personal warning counts once against distinct alert precision", ()
     claim: "extra",
     turnId: "t0",
     recipient: "speaker",
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: 40_000,
   });
   expect(scoreLive(room.samples).precision).toBeGreaterThan(0.98);
@@ -725,6 +728,12 @@ function privateRevision() {
       ...e,
       session,
       id: e.claim,
+      reasonBox: {
+        width: 180,
+        height: 36,
+        visibleWidth: 180,
+        visibleHeight: 36,
+      },
       renderedMs: 610_400,
     })),
     expectedWithdrawals: [{ ...target, speechEndMs: 609_000 }],
@@ -768,6 +777,12 @@ test("a withdrawn warning needs every labeled replacement display", () => {
       ...risk,
       session: row.session,
       id: "replacement",
+      reasonBox: {
+        width: 180,
+        height: 36,
+        visibleWidth: 180,
+        visibleHeight: 36,
+      },
       renderedMs: 9600,
     });
   }
@@ -839,6 +854,7 @@ test("a malformed category cannot disguise a private display as a shared event",
     claim: "wrong",
     category: ["tone_warning"],
     recipient: "teammate",
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: 4100,
   });
   expect(scoreLive(samples).eligible).toBe(true);
@@ -1031,4 +1047,28 @@ test("a reviewed recording digest is mandatory and measured latency can vary", (
   expect(admit(report)).toContain("capacity=5");
   room.sourceSha256 = undefined;
   expect(() => admit(report)).toThrow("Missing workload source digest");
+});
+
+test("grouped admission requires full reason visibility for each viewer", () => {
+  const report = simulatedProofForTests();
+  const sample = report.languages.en.rooms[0].samples[0];
+  const render = sample.renders.find((r) => r.recipient === "teammate");
+  expect(render).toBeDefined();
+  for (const reasonBox of [
+    undefined,
+    true,
+    { width: 120, height: 16, visibleWidth: 120, visibleHeight: 0 },
+    { width: 120, height: 16, visibleWidth: 115, visibleHeight: 16 },
+    { width: 120, height: 16, visibleWidth: 121, visibleHeight: 16 },
+  ]) {
+    render.reasonBox = reasonBox;
+    expect(() => admit(report)).toThrow("reason visibility");
+  }
+  render.reasonBox = {
+    width: 120,
+    height: 16,
+    visibleWidth: 119,
+    visibleHeight: 15,
+  };
+  expect(admit(report)).toContain("capacity=5");
 });

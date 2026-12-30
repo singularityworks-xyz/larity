@@ -25,9 +25,10 @@ function Panel({ viewer, root }) {
   const [muted, setMuted] = useState(false);
   const [barrier, setBarrier] = useState(null);
   useEffect(() => {
-    const stop = observeDisplay(root, ({ id, renderedMs }) =>
+    const stop = observeDisplay(root, ({ id, renderedMs, reasonBox }) =>
       send({
         type: "display",
+        reasonBox,
         viewer: viewer.userId,
         id,
         at: performance.timeOrigin + renderedMs,

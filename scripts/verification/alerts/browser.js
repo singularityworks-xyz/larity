@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { file, serve, sleep } from "bun";
+import { validReasonBox } from "./display.js";
 
 function withTimeout(promise, message, ms = 12_000) {
   let timer;
@@ -20,7 +21,8 @@ export async function openRenderer(viewers, options = {}) {
   let browser, server, peer, exited;
   const events = [];
   const token = crypto.randomUUID();
-  let snapshot;
+  let snapshot,
+    invalidDisplay = false;
   const ready = Promise.withResolvers();
   const send = (packet) => peer.send(JSON.stringify(packet));
   const close = async () => {
@@ -83,6 +85,7 @@ export async function openRenderer(viewers, options = {}) {
             options.accepted?.(report.viewer, report.receipt);
           }
           if (report.type === "display") {
+            invalidDisplay ||= !validReasonBox(report.reasonBox);
             events.push(report);
           }
         },
@@ -128,10 +131,14 @@ export async function openRenderer(viewers, options = {}) {
       async snapshot() {
         snapshot = Promise.withResolvers();
         send({ type: "snapshot" });
-        return await withTimeout(
+        const result = await withTimeout(
           snapshot.promise,
           "Renderer stopped responding"
         );
+        if (invalidDisplay) {
+          throw new Error("Missing or clipped reason visibility");
+        }
+        return result;
       },
     };
   } catch (err) {

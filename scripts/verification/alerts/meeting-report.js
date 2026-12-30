@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { measuredStages } from "./replay-stages.js";
 import { distribution } from "./soak-metrics.js";
-import { hasDisplayTiming, readAudioReport } from "./speech-report.js";
+import {
+  checkDisplayMeasurements,
+  hasDisplayTiming,
+  readAudioReport,
+} from "./speech-report.js";
 import { costEstimate } from "./usage.js";
 
 function counts(values) {
@@ -114,6 +118,7 @@ function issueSummary(events, turns, origin, report, duplicates) {
 // Timings are positions on the recording. Only a reviewer can decide if the
 // subject, audience and spoken evidence actually match an expected risk.
 export function meetingReport(report) {
+  checkDisplayMeasurements(report);
   assert.equal(report.profile, "reviewed-meeting");
   assert.equal(report.cases.length, 1);
   const origin = report.cases[0].first * 32;

@@ -6,6 +6,7 @@ import {
   commercialRules,
 } from "./commercial-profile.js";
 import { digest as commercialDigest } from "./commercial-replay.js";
+import { speechDisplayReference, validReasonBox } from "./display.js";
 import { cases, rules } from "./english.js";
 import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
 import { timedScore } from "./speech-timing.js";
@@ -244,6 +245,23 @@ function riskPhrase(reports) {
   };
 }
 
+export function checkDisplayMeasurements(report) {
+  if (report.reference !== speechDisplayReference) {
+    return;
+  }
+  for (const e of report.events) {
+    if (
+      e.type === "alert" &&
+      (e.renderMs !== undefined || e.reasonBox !== undefined)
+    ) {
+      assert(
+        hasDisplayTiming(e) && validReasonBox(e.reasonBox),
+        "Missing or clipped reason visibility"
+      );
+    }
+  }
+}
+
 export function speechReport(reports) {
   assert(reports.length);
   const {
@@ -260,6 +278,7 @@ export function speechReport(reports) {
   const runs = [];
   let routingErrors = 0;
   for (const report of reports) {
+    checkDisplayMeasurements(report);
     assert.deepEqual(
       [
         report.mode,
@@ -304,6 +323,10 @@ export function speechReport(reports) {
           category: e.category,
           ruleId: verifiedRule(e, report),
           recovered: turn?.state === "recovered" || e.recovered,
+          reasonBox:
+            report.reference === speechDisplayReference
+              ? e.reasonBox
+              : undefined,
           websocketMs: clip && Number.isFinite(e.at) ? e.at - clip.endMs : null,
           displayMs:
             clip && hasDisplayTiming(e) ? e.renderMs - clip.endMs : null,

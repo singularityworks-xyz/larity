@@ -546,6 +546,7 @@ async function finalize(sessionId, base) {
     );
     if (rendered && event.type === "alert") {
       event.renderMs = Math.round(rendered.at - base);
+      event.reasonBox = rendered.reasonBox;
     }
   }
   const runtime = await prisma.meetingRuntime.findUniqueOrThrow({

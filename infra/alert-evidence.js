@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { validReasonBox } from "../scripts/verification/alerts/display.js";
 import { reference } from "../scripts/verification/alerts/english.js";
 import {
   requireAdjudication,
@@ -190,6 +191,10 @@ function displays(row, turns, viewers, warnings, duration, audiences) {
     assert(
       turn.state !== "recovered" || render.recovered === true,
       "Recovered turn reported live"
+    );
+    assert(
+      validReasonBox(render.reasonBox),
+      "Missing or clipped reason visibility"
     );
     assert(nonblank(render.id));
     assert(

@@ -37,7 +37,20 @@ function meeting(i) {
         evaluations: 1,
         accounted: 1,
         expected: [risk],
-        renders: [{ ...risk, id: "a", session, renderedMs: 3800 }],
+        renders: [
+          {
+            ...risk,
+            id: "a",
+            session,
+            reasonBox: {
+              width: 180,
+              height: 36,
+              visibleWidth: 180,
+              visibleHeight: 36,
+            },
+            renderedMs: 3800,
+          },
+        ],
         errors: [],
         charges: [0.001],
         withdrawals: [],
@@ -348,7 +361,20 @@ function replacementMeeting() {
     claim: "revision",
   };
   fix.expected = [risk];
-  fix.renders = [{ ...risk, session: m.session, id: "b", renderedMs: 5700 }];
+  fix.renders = [
+    {
+      ...risk,
+      session: m.session,
+      id: "b",
+      reasonBox: {
+        width: 180,
+        height: 36,
+        visibleWidth: 180,
+        visibleHeight: 36,
+      },
+      renderedMs: 5700,
+    },
+  ];
   return m;
 }
 test("a replacement must correspond to the frozen correction and retain the original visibility", () => {
@@ -406,7 +432,25 @@ test("an unsolicited replacement cannot masquerade as an unrelated extra warning
     id: "b",
     replacesId: "a",
     claim: "extra",
+    reasonBox: { width: 180, height: 36, visibleWidth: 180, visibleHeight: 36 },
     renderedMs: 4000,
   });
   expect(run([m]).representative.invalidWithdrawals).toBe(1);
+});
+
+test("a timestamp alone cannot establish a visible reason on an unseen meeting", () => {
+  const row = meeting(1);
+  const digest = labelsDigest([row]);
+  const render = row.samples[0].renders[0];
+  render.reasonBox = undefined;
+  expect(() => evaluateHoldout([row], digest)).toThrow("reason visibility");
+  render.reasonBox = {
+    width: 160,
+    height: 48,
+    visibleWidth: 160,
+    visibleHeight: 20,
+  };
+  expect(() => evaluateHoldout([row], digest)).toThrow("reason visibility");
+  render.reasonBox.visibleHeight = 48;
+  expect(evaluateHoldout([row], digest).representative.metrics.recall).toBe(1);
 });

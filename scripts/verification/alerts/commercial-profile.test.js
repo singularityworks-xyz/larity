@@ -150,3 +150,24 @@ test("desktop diagnostics isolate one switch and discard private fields", async 
   b.revision = "b".repeat(40);
   expect(() => compareDesktop(a, b)).toThrow();
 });
+
+test("measured desktop replays retain the reason geometry and reject clipped timestamps", async () => {
+  const { speechDisplayReference } = await import("./display.js");
+  const row = { ...sample(), reference: speechDisplayReference };
+  expect(() => speechReport([row])).toThrow("reason visibility");
+  const reasonBox = {
+    width: 190,
+    height: 34,
+    visibleWidth: 190,
+    visibleHeight: 34,
+  };
+  for (const e of row.events) {
+    e.reasonBox = { ...reasonBox };
+  }
+  expect(speechReport([row]).runs[0].events[0].reasonBox).toEqual(reasonBox);
+  row.events.at(-1).reasonBox.visibleHeight = 15;
+  expect(() => speechReport([row])).toThrow("reason visibility");
+  row.events.at(-1).renderMs = undefined;
+  row.events.at(-1).reasonBox = undefined;
+  expect(speechReport([row]).issues.delivered).toBe(3);
+});

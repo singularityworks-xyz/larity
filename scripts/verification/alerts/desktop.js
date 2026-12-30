@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { sleep } from "bun";
 import { openRenderer } from "./browser.js";
+import { validReasonBox } from "./display.js";
 
 const dualUrgent = process.argv.includes("--dual-urgent");
 const sessionId = "meeting";
@@ -353,6 +354,7 @@ async function checkClippedReason(renderer) {
   assert.deepEqual(after.visibleReasons, [id]);
   await renderer.snapshot();
   assert.equal(receipts().length, 1);
+  assert(validReasonBox(receipts()[0].reasonBox));
   renderer.send({ type: "clear", viewer });
   renderer.send({ type: "mute", viewer, value: true });
 }
