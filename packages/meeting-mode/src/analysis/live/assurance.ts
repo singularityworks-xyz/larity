@@ -1,6 +1,7 @@
 import { exclusiveComparison } from "@larity/stt/english";
 import { z } from "zod";
 import type { TurnSource } from "../../transcript/utterances/source";
+import { incrementCounter } from "../metrics";
 import { amounts } from "./amounts";
 import type { ClaimSpan } from "./claims";
 
@@ -84,6 +85,8 @@ const hypothetical =
 // direct promises of negative outcomes distinct from these loss notices.
 const loss =
   /(?<!\bnever |\bnot |\bwon['’]t )\b(?:lose|losing|forfeit|give up|no longer (?:get|receive|have|keep)|not (?:going to )?(?:get|receive|have|keep)|won['’]t (?:get|receive|have|keep))\b[^.!?;]*\b(?:guaranteed|assured)\b|\b(?:not|never|no longer) (?:be )?(?:guaranteed|assured)\b/iu;
+const assuranceVerb = /^(?:guarantees?|promises?) /iu;
+const sentenceEnd = /[.!]$/u;
 const numeric = /[0-9$£€₹%]/u;
 function groundedOutcome(text: string, span: ClaimSpan, source?: TurnSource) {
   if (!containsOutcome(span.text, text)) {
@@ -108,6 +111,28 @@ function groundedOutcome(text: string, span: ClaimSpan, source?: TurnSource) {
     start <= term.start &&
     start + text.length >= term.start + term.literal.length
   );
+}
+
+function exclusiveRejection(
+  compared: { phrase: string; outcome: string },
+  evidence: string
+) {
+  if (containsOutcome(compared.outcome, evidence)) {
+    return;
+  }
+  // The entire quote is grounded in the clause. Extra grammar may only
+  // surround the complete independently parsed benefit.
+  const quoted = evidence.replace(sentenceEnd, "").replace(assuranceVerb, "");
+  if (
+    (quoted !== compared.phrase && quoted !== compared.outcome) ||
+    !containsOutcome(compared.outcome, compared.outcome)
+  ) {
+    return "comparison_span";
+  }
+  if (evidence !== compared.phrase) {
+    incrementCounter("pipeline.live_exclusive_normalized_total");
+  }
+  return;
 }
 
 // Resolve the provider's evidence against this clause only. Never retain the
@@ -151,12 +176,7 @@ export function assuranceRejection(
   }
   const compared = exclusiveComparison(text);
   if (compared) {
-    // Permit the exact comparison suffix only with the complete underlying outcome.
-    const outcome =
-      proof.outcome === compared.phrase ? compared.outcome : proof.outcome;
-    return containsOutcome(compared.outcome, outcome)
-      ? undefined
-      : "comparison_span";
+    return exclusiveRejection(compared, proof.outcome);
   }
   if (proof.force === "explicit" || loss.test(text) || !certainty.test(text)) {
     return "missing_force";

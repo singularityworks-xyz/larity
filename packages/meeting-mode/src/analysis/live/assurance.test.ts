@@ -386,3 +386,71 @@ test("rejected proof increments one bounded reason and the existing total", asyn
     expect(count("unsupported_assurance")).toBe(total + 1);
   }
 });
+
+test("an exact exclusive undertaking can include its verb and closing punctuation only with the complete benefit", async () => {
+  const normalized = () =>
+    getMetricsSnapshot().counters["pipeline.live_exclusive_normalized_total"] ??
+    0;
+  const before = normalized();
+  for (const [line, outcome, accepted] of [
+    [
+      "No other provider can guarantee support like we can.",
+      "guarantee support",
+      true,
+    ],
+    [
+      "No other provider can guarantee support like we can.",
+      "guarantee support like we can.",
+      true,
+    ],
+    [
+      "No other supplier promises overnight replacement as we do.",
+      "promises overnight replacement as we do",
+      true,
+    ],
+    [
+      "Nobody else can promise same-day pickup the way I can!",
+      "same-day pickup the way I can!",
+      true,
+    ],
+    [
+      "Nobody else can promise same-day pickup the way I can!",
+      "promise same-day",
+      false,
+    ],
+    [
+      "No other provider can guarantee support like we can.",
+      "provider can guarantee support",
+      false,
+    ],
+    [
+      "No other provider can guarantee support like we can.",
+      "guarantee support like we",
+      false,
+    ],
+    [
+      "No other provider can guarantee that like we can.",
+      "guarantee that",
+      false,
+    ],
+    [
+      "No other provider can guarantee support like they can.",
+      "guarantee support",
+      false,
+    ],
+    [
+      "No other provider can guarantee support like we can. I retract that promise.",
+      "guarantee support",
+      false,
+    ],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = line;
+    const { result } = await decide([assured(outcome)], ctx);
+    expect(result.responses, `${line} / ${outcome}`).toHaveLength(
+      accepted ? 1 : 0
+    );
+    expect(result.incomplete, line).toBe(!accepted);
+  }
+  expect(normalized() - before).toBe(4);
+});

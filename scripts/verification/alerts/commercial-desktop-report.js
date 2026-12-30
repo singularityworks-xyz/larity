@@ -7,6 +7,7 @@ import { readAudioReport, speechReport } from "./speech-report.js";
 
 const counters = [
   "pipeline.live_unsupported_assurance_total",
+  "pipeline.live_exclusive_normalized_total",
   "pipeline.drain_timeout_total",
   "stt.commercial_resumed_total",
   "stt.commercial_buffered_total",
