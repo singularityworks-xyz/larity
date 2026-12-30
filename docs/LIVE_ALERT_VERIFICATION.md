@@ -595,3 +595,20 @@ All four passes matched the scripted words after normalization, including the sp
 The delivery range reached the socket on every pass. Only the dual run displayed it automatically. The fixed Chrome test reproduces the category priority in either order at 320 px. One slot leaves the commitment behind a contradiction. Two slots expose both reasons. Other differences in issue counts cannot be attributed to layout. Provider decisions and speech timing varied. Only the dual pass recorded an early buffered flush. Its four decisions took 2169–3010 ms each before dispatch. Neither the display change nor earlier speech release alone can meet the latency gate on that pass.
 
 The second single-slot run counted one rejected comparison span and two missing indications of commitment. These are aggregate counts without quotes. Both runs with work pending hit the drain timeout. A durable receipt alone does not establish later recovery. These four runs cost an estimated $0.04822 excluding unknown charges, infrastructure and any separate probes. They do not qualify a release or establish a comparative speedup.
+
+### Follow-up on comparison evidence and policy classification
+
+| Revision | Urgent slots | Issues live | Required paints | Under 2 s | Pending at close | Estimated subtotal |
+| --- | --- | --- | --- | --- | --- | --- |
+| [afaf5f7](../.audit/alerts/commercial-desktop-afaf5f7.json) | 1 | 2/4 | 2/5 | 1/5 | 1 | $0.01146 |
+| afaf5f7 | 2 | 3/4 | 3/5 | 0/5 | 1 | $0.01192 |
+| [cab1b9b](../.audit/alerts/commercial-desktop-cab1b9b.json) | 2 | 4/4 | 5/5 | 0/5 | 0 | $0.01149 |
+| cab1b9b | 1 | 3/4 | 4/5 | 0/5 | 0 | $0.01155 |
+
+Commercial cues were enabled throughout. The first pair allowed the exact comparison phrase when the full underlying outcome is supported. Both runs accepted the exclusive guarantee on attempt one. Both deferred the final free-support statement at shutdown. The database integration drill recreated the two interrupted reservations, on attempts two and three. With a controlled analyzer each produced one private review finding, zero live deliveries and no repeat inference on a second review. This exercises the review path independently of those disposable meetings.
+
+A separate synthetic probe with approximated history nominated a personal promise for the prohibited action in two of three calls. The other returned the correct policy violation. After clarifying which part of the rule governs classification, all three returned the policy category. One also nominated a contradiction and the result remained incomplete. The exclusive comparison passed three times each before and after, including one longer quote after the change. These probes do not recover the original provider responses.
+
+At cab1b9b both layouts completed all seven turns on the first attempt. Both showed one additional contradiction on the refusal. The two-slot layout displayed all five required cards in 2230–2671 ms. Speech confirmation took 362–640 ms, the decision took 1841–2015 ms and socket-to-display took 11–42 ms. The single-slot layout received the range warning at 1788 ms and never displayed it. Across all eight runs the range appeared automatically in 3/3 dual and 0/5 single runs. Versions and provider timings varied. Use the fixed renderer check to isolate the ranking behavior.
+
+The eight desktop passes and twelve isolated decision calls total an estimated $0.09752 at the repository rates. Four decision failures were unmetered. Actual billing and infrastructure costs are unknown. The next latency comparison should isolate decision time on frozen inputs and preserve both personal and shared routing. Repeat on independent meetings before drawing quality conclusions. No switch was promoted.
