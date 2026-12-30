@@ -122,6 +122,13 @@ try {
     9,
     "Both viewers accept a withdrawal and ignore a late duplicate"
   );
+  assert.deepEqual(
+    browser.removals.map((r) => [r.viewer, r.id, r.status]).sort(),
+    [
+      ["ada", "discount", "removed"],
+      ["ben", "discount", "removed"],
+    ]
+  );
   assert.equal(sent.size, 1);
   assert.deepEqual(speaker.ids, ["promise"]);
   assert.deepEqual(speaker.history, ["promise"]);
@@ -288,6 +295,12 @@ async function checkUrgentPair(renderer) {
   const expired = await state();
   assert.deepEqual(expired.ids, []);
   assert.deepEqual(expired.history, ["expire"]);
+  renderer.event(viewer, { type: "alert_retracted", id: "expire" });
+  assert.deepEqual((await state()).history, []);
+  assert.equal(
+    renderer.removals.find((r) => r.id === "expire")?.status,
+    "already_absent"
+  );
   send("mute", { value: true });
 }
 

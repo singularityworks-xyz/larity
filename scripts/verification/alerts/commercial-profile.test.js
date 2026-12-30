@@ -305,6 +305,24 @@ test("only a verified hotel edit can withdraw the original alert after an unrela
     missedWithdrawals: 0,
     wrongWithdrawals: 0,
   });
+  const screens = () => speechReport([r]).runs[0].removals;
+  expect(screens().map((m) => m.status)).toEqual(["unverified", "unverified"]);
+  const removed = { status: "removed", at: 12_550 };
+  removals[0].removal = removed;
+  removals[1].removal = { status: "already_absent", at: 12_555 };
+  expect(screens()).toEqual([
+    {
+      recipient: "speaker",
+      status: "removed",
+      displayMs: 12_550 - r.cases[2].endMs,
+    },
+    { recipient: "teammate", status: "already_absent", displayMs: null },
+  ]);
+  for (const at of [12_499, Number.NaN, null]) {
+    removals[0].removal = { status: "removed", at };
+    expect(screens()[0].status).toBe("unverified");
+  }
+  removals[0].removal = removed;
   for (const patch of [
     { at: 8100 },
     { id: "foreign" },
@@ -313,6 +331,7 @@ test("only a verified hotel edit can withdraw the original alert after an unrela
     { wrongSession: true },
   ]) {
     r.events[3] = { ...removals[1], ...patch };
+    expect(screens()[1].status).toBe("unverified");
     expect(audit()).toMatchObject({
       missedWithdrawals: 1,
       wrongWithdrawals: 1,

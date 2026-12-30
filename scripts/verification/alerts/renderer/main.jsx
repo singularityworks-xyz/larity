@@ -8,7 +8,7 @@ import "./desktop.css";
 import { mapBackendAlertToMeetingAlert } from "../../../../apps/desktop/src/features/meetings/alerts/mapper";
 import { useAlertQueue } from "../../../../apps/desktop/src/features/meetings/alerts/use-alert-queue";
 import { AlertRegion } from "../../../../apps/desktop/src/features/meetings/overlay/alert-region";
-import { observeDisplay } from "../display.js";
+import { observeDisplay, observeRemoval } from "../display.js";
 
 const channel = new WebSocket(`ws://${location.host}/events${location.search}`);
 const panels = new Map();
@@ -208,6 +208,16 @@ channel.onmessage = async ({ data }) => {
     case "event": {
       const event = packet.event;
       if (event.type === "alert_retracted") {
+        observeRemoval(root, event.id, (status) =>
+          send({
+            type: "removal",
+            viewer: viewer.userId,
+            id: event.id,
+            sequence: packet.sequence,
+            status,
+            at: performance.timeOrigin + performance.now(),
+          })
+        );
         queue.retractAlert(event.id);
       } else if (event.type === "alert") {
         const alert = mapBackendAlertToMeetingAlert(event, viewer);

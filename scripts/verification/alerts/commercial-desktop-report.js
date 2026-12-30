@@ -142,6 +142,7 @@ function arm(r) {
     unmapped: r.turns.length - cases.reduce((n, c) => n + c.turns.length, 0),
     cases,
     events: run.events,
+    removals: run.removals,
     recipients: timing.recipients,
     cost: run.cost,
     counters: Object.fromEntries(

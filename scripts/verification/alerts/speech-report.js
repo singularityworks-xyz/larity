@@ -54,15 +54,10 @@ export function hasDisplayTiming({ at, renderMs }) {
 
 // The wire withdrawal identifies the original warning, not the correction.
 // Require the durable correction link as well as the audience and clock.
-function subjectWithdrawals(report, row, sources) {
+function subjectWithdrawals(report, sources) {
   if (report.digest !== subjectDigest) {
     return;
   }
-  row.expectedWithdrawals = ["speaker", "teammate"].map((recipient) => ({
-    turnId: "hotel-edit",
-    id: "hotel",
-    recipient,
-  }));
   const edit = report.cases.find((c) => c.id === "hotel-edit");
   const edits = report.turns.filter(
     (t) => sources.get(t.uid)?.id === "hotel-edit"
@@ -104,8 +99,48 @@ function subjectWithdrawals(report, row, sources) {
   };
 }
 
+function screenRemovals(report) {
+  if (report.digest !== subjectDigest) {
+    return;
+  }
+  const sources = new Map(
+    report.turns.map((t) => [t.uid, triggerClip(report, t)])
+  );
+  const verify = subjectWithdrawals(report, sources);
+  const edit = report.cases.find((c) => c.id === "hotel-edit");
+  return ["speaker", "teammate"].map((recipient) => {
+    const events = report.events.filter(
+      (e) => e.type === "alert_retracted" && e.viewer === recipient
+    );
+    const [event] = events;
+    const removal = event?.removal;
+    let status = "unverified";
+    if (
+      events.length === 1 &&
+      verify?.(event) &&
+      Number.isFinite(removal?.at) &&
+      removal.at >= event.at &&
+      ["removed", "already_absent"].includes(removal.status)
+    ) {
+      status = removal.status;
+    }
+    return {
+      recipient,
+      status,
+      displayMs: status === "removed" ? removal.at - edit.endMs : null,
+    };
+  });
+}
+
 function collectEvents(report, row, sources, strict) {
-  const verify = subjectWithdrawals(report, row, sources);
+  if (report.digest === subjectDigest) {
+    row.expectedWithdrawals = ["speaker", "teammate"].map((recipient) => ({
+      turnId: "hotel-edit",
+      id: "hotel",
+      recipient,
+    }));
+  }
+  const verify = subjectWithdrawals(report, sources);
   for (const [eventIndex, e] of report.events.entries()) {
     const audience = {
       session: e.wrongSession ? "foreign" : row.session,
@@ -403,6 +438,7 @@ export function speechReport(reports) {
         };
       });
     runs.push({
+      removals: screenRemovals(report),
       integrity: report.integrity,
       failedEmbeddings: report.failedEmbeddings ?? null,
       turns: report.turns.length,

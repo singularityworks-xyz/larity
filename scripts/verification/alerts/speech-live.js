@@ -399,8 +399,9 @@ function receive(d, viewer, sessionId) {
     });
   } else if (d.type === "alert" || d.type === "alert_retracted") {
     const userId = participants.get(viewer);
-    browser.event(userId, d);
+    const sequence = browser.event(userId, d);
     report.events.push({
+      sequence,
       at,
       viewer,
       type: d.type,
@@ -537,6 +538,41 @@ async function play(socket) {
   return base;
 }
 
+function attachDisplayObservations(screens, base) {
+  for (const event of report.events) {
+    if (event.type === "alert_retracted") {
+      const viewer = participants.get(event.viewer);
+      const matches = browser.removals.filter(
+        (r) =>
+          r.sequence === event.sequence &&
+          r.id === event.id &&
+          r.viewer === viewer
+      );
+      const panel = screens.find((s) => s.viewer === viewer);
+      if (
+        matches.length === 1 &&
+        panel &&
+        !panel.ids.includes(event.id) &&
+        !panel.history.includes(event.id)
+      ) {
+        event.removal = {
+          status: matches[0].status,
+          at: Math.round(matches[0].at - base),
+        };
+      }
+      continue;
+    }
+    const rendered = browser.events.find(
+      (row) =>
+        row.viewer === participants.get(event.viewer) && row.id === event.id
+    );
+    if (rendered && event.type === "alert") {
+      event.renderMs = Math.round(rendered.at - base);
+      event.reasonBox = rendered.reasonBox;
+    }
+  }
+}
+
 async function finalize(sessionId, base) {
   await names?.settled();
   await closeRecording(sessionId);
@@ -551,16 +587,7 @@ async function finalize(sessionId, base) {
       screens,
     });
   }
-  for (const event of report.events) {
-    const rendered = browser.events.find(
-      (row) =>
-        row.viewer === participants.get(event.viewer) && row.id === event.id
-    );
-    if (rendered && event.type === "alert") {
-      event.renderMs = Math.round(rendered.at - base);
-      event.reasonBox = rendered.reasonBox;
-    }
-  }
+  attachDisplayObservations(screens, base);
   const runtime = await prisma.meetingRuntime.findUniqueOrThrow({
     where: { sessionId },
     select: {

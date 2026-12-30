@@ -20,6 +20,8 @@ export async function openRenderer(viewers, options = {}) {
   const dist = join(dir, "dist");
   let browser, server, peer, exited;
   const events = [];
+  const removals = [];
+  let sequence = 0;
   const token = crypto.randomUUID();
   let snapshot,
     invalidDisplay = false;
@@ -84,6 +86,9 @@ export async function openRenderer(viewers, options = {}) {
           if (report.type === "accepted") {
             options.accepted?.(report.viewer, report.receipt);
           }
+          if (report.type === "removal") {
+            removals.push(report);
+          }
           if (report.type === "display") {
             invalidDisplay ||= !validReasonBox(report.reasonBox);
             events.push(report);
@@ -127,7 +132,12 @@ export async function openRenderer(viewers, options = {}) {
       send,
       events,
       close,
-      event: (viewer, event) => send({ type: "event", viewer, event }),
+      removals,
+      event(viewer, event) {
+        sequence++;
+        send({ type: "event", viewer, event, sequence });
+        return sequence;
+      },
       async snapshot() {
         snapshot = Promise.withResolvers();
         send({ type: "snapshot" });

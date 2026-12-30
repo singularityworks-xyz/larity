@@ -86,6 +86,33 @@ function visibleReasonBox(card, root) {
   }
 }
 
+// Capture before dispatch so a snoozed or expired card earns no removal time.
+export function observeRemoval(root, id, report) {
+  const cards = () =>
+    [...root.querySelectorAll("[data-live-alert-id]")].filter(
+      (card) => card.dataset.liveAlertId === id
+    );
+  const before = cards();
+  const visible = () =>
+    root.isConnected && document.visibilityState === "visible";
+  let status = "unverified";
+  if (visible()) {
+    if (!before.length) {
+      status = "already_absent";
+    } else if (before.length === 1 && visibleReasonBox(before[0], root)) {
+      status = "removed";
+    }
+  }
+  requestAnimationFrame(() => {
+    if (!visible()) {
+      status = "unverified";
+    }
+    requestAnimationFrame(() => {
+      report(visible() && !cards().length ? status : "unverified");
+    });
+  });
+}
+
 // Run in the same renderer and on the same performance clock as audio capture.
 // A history entry or a socket receipt is not a visible warning.
 export function observeDisplay(root, report) {
