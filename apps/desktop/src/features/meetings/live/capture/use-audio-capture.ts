@@ -41,7 +41,6 @@ export function useAudioCapture({
   });
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
-  const [sysDeviceId, setSysDeviceId] = useState<string | null>(null);
 
   const clearAudioChannel = useCallback(() => {
     audioChannelRef.current = null;
@@ -89,7 +88,6 @@ export function useAudioCapture({
       await invoke("audio_capture_start", {
         sessionId,
         micDeviceId: micDeviceId || null,
-        sysDeviceId: sysDeviceId || null,
         role,
         onAudio: audioChannel,
       });
@@ -108,7 +106,6 @@ export function useAudioCapture({
     sessionId,
     streamingClient,
     micDeviceId,
-    sysDeviceId,
     role,
     setWarning,
   ]);
@@ -157,11 +154,9 @@ export function useAudioCapture({
     micDeviceId,
     refreshStatus,
     setMicDeviceId,
-    setSysDeviceId,
     startCapture,
     status,
     stopCapture,
     syncFrameMetrics,
-    sysDeviceId,
   };
 }

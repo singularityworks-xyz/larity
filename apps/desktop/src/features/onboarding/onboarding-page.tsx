@@ -1,5 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
-  AlertTriangle,
   ArrowRight,
   Calendar,
   Check,
@@ -7,7 +7,6 @@ import {
   MicOff,
   MonitorUp,
   Shield,
-  X,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +39,7 @@ import { useAuthSession } from "../auth/use-session";
 type PermissionKey = "microphone" | "systemAudio" | "notifications";
 
 interface PermissionState {
+  detail?: string;
   requested: boolean;
   status: "idle" | "requested" | "granted" | "denied" | "unavailable";
 }
@@ -53,40 +53,36 @@ function usePermissions() {
     notifications: { status: "idle", requested: false },
   });
 
-  const requestMicrophone = useCallback(async () => {
+  const checkAudio = useCallback(async (key: "microphone" | "systemAudio") => {
     setPermissions((prev) => ({
       ...prev,
-      microphone: { status: "idle", requested: true },
+      [key]: { status: "requested", requested: true },
     }));
-
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
+      const signal = await invoke<boolean>("audio_preflight", {
+        system: key === "systemAudio",
+      });
       setPermissions((prev) => ({
         ...prev,
-        microphone: { status: "granted", requested: true },
+        [key]: {
+          requested: true,
+          status: "granted",
+          detail: signal ? "Signal detected" : "Connected, currently silent",
+        },
       }));
-    } catch {
+    } catch (error) {
       setPermissions((prev) => ({
         ...prev,
-        microphone: { status: "denied", requested: true },
+        [key]: {
+          status: "unavailable",
+          requested: true,
+          detail: String(error),
+        },
       }));
     }
   }, []);
-
-  const requestSystemAudio = useCallback(() => {
-    setPermissions((prev) => ({
-      ...prev,
-      systemAudio: { status: "idle", requested: true },
-    }));
-
-    setPermissions((prev) => ({
-      ...prev,
-      systemAudio: { status: "granted", requested: true },
-    }));
-  }, []);
+  const requestMicrophone = () => checkAudio("microphone");
+  const requestSystemAudio = () => checkAudio("systemAudio");
 
   const requestNotifications = useCallback(async () => {
     setPermissions((prev) => ({
@@ -112,7 +108,9 @@ function usePermissions() {
     }));
   }, []);
 
-  const canProceed = permissions.microphone.status === "granted";
+  const canProceed =
+    permissions.microphone.status === "granted" &&
+    permissions.systemAudio.status !== "requested";
 
   return {
     permissions,
@@ -133,22 +131,8 @@ function permissionStateLabel(state: PermissionState, onRequest: () => void) {
     );
   }
 
-  if (state.status === "denied") {
-    return (
-      <>
-        <X size={12} />
-        <span className="text-danger-fg">Denied</span>
-      </>
-    );
-  }
-
-  if (state.status === "unavailable") {
-    return (
-      <>
-        <AlertTriangle size={12} />
-        <span className="text-fg-subtle">Unavailable</span>
-      </>
-    );
+  if (state.status === "requested") {
+    return <span role="status">Checking…</span>;
   }
 
   return (
@@ -191,7 +175,9 @@ function PermissionRow({
         <div className="shrink-0 text-fg-subtle">{icon}</div>
         <div className={permissionInfoClass}>
           <span className={permissionLabelClass}>{label}</span>
-          <span className={permissionDescriptionClass}>{description}</span>
+          <span className={permissionDescriptionClass}>
+            {state.detail ?? description}
+          </span>
         </div>
       </div>
       <div className={permissionStateClass}>
@@ -227,7 +213,7 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
           state={permissions.microphone}
         />
         <PermissionRow
-          description="Required for meeting capture on host machines"
+          description="Play computer audio to test. If unavailable, only your mic will be recorded."
           icon={<MonitorUp size={14} />}
           label="System audio loopback"
           onRequest={requestSystemAudio}
@@ -256,8 +242,7 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
 
       {allRequested && !canProceed ? (
         <p className={cx(formErrorClass, "mt-3 text-center")}>
-          Microphone access is required. You can run as participant-only after
-          setup.
+          Check microphone access in system settings, then retry.
         </p>
       ) : null}
     </>

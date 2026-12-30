@@ -310,7 +310,6 @@ export function SettingsPage() {
         await invoke("audio_capture_start", {
           sessionId: "vad-test",
           micDeviceId: null,
-          sysDeviceId: null,
           role: "participant",
           onAudio: audioChannel,
         });

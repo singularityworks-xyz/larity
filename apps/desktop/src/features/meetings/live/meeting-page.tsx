@@ -157,12 +157,10 @@ export function MeetingPage() {
     micDeviceId,
     refreshStatus,
     setMicDeviceId,
-    setSysDeviceId,
     startCapture,
     status,
     stopCapture,
     syncFrameMetrics,
-    sysDeviceId,
   } = useAudioCapture({ role, sessionId, setWarning, streamingClient });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
@@ -685,22 +683,9 @@ export function MeetingPage() {
                       ))}
                     </select>
                   </label>
-                  <label className={cx(labelClass, "ml-4")}>
-                    System audio:
-                    <select
-                      className={cx(selectClass, "ml-2 w-auto")}
-                      disabled={status?.active || isBusy}
-                      onChange={(event) => setSysDeviceId(event.target.value)}
-                      value={sysDeviceId || ""}
-                    >
-                      <option value="">(OS Default Loopback)</option>
-                      {devices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <span className={cx(labelClass, "ml-4")}>
+                    System audio uses the default output.
+                  </span>
                 </div>
               ) : null}
             </section>

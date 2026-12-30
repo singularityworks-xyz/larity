@@ -302,97 +302,106 @@ fn build_i16_input_stream(
     })
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum CaptureMode {
+    Host,
+    Participant,
+    ProbeMicrophone,
+    ProbeSystem,
+}
+
 pub fn start_capture(
     app: AppHandle,
-    _session_id: String,
     mic_device_id: Option<String>,
-    _sys_device_id: Option<String>,
-    role: String,
+    mode: CaptureMode,
     on_audio_frame: Channel<Response>,
 ) -> Result<CaptureHandles, String> {
     let host = cpal::default_host();
 
-    let is_host = role == "host";
-    let mixer = if is_host {
+    let mixer = if mode != CaptureMode::Participant {
         Some(Arc::new(AudioMixer::new(on_audio_frame)))
     } else {
         None
     };
 
-    let mic_device = if let Some(id) = mic_device_id.clone() {
-        let devices = host.input_devices().map_err(|e| e.to_string())?;
-        let mut found = None;
-        for d in devices {
-            if d.id()
-                .map(|did| did.to_string())
-                .map_err(|e| e.to_string())?
-                == id
-            {
-                found = Some(d);
-                break;
-            }
-        }
-        found
-            .or_else(|| host.default_input_device())
-            .ok_or("No microphone device available")?
-    } else {
-        host.default_input_device()
-            .ok_or("No default input device available")?
-    };
-
-    let mic_id = mic_device
-        .id()
-        .map(|id| id.to_string())
-        .map_err(|e| e.to_string())?;
-    println!("Using Mic device (hash): {}", short_hash(&mic_id));
-    let mic_config = mic_device
-        .default_input_config()
-        .map_err(|e| e.to_string())?;
-
-    let mic_format = mic_config.sample_format();
-    let mic_config: cpal::StreamConfig = mic_config.into();
-
-    let mic_processor = AudioProcessor::new(
-        mic_config.sample_rate as usize,
-        mic_config.channels as usize,
-    );
-
     let err_fn: fn(cpal::StreamError) = |err| {
         eprintln!("an error occurred on stream: {}", err);
     };
 
-    let mic_ring = Arc::new(SpscRing::new(RING_CAPACITY));
-    let mic_running = Arc::new(AtomicBool::new(true));
     // P4.4: the worker emits amplitude only while a JS listener is
     // registered (overlay visualizers / VadManager).
     let amplitude = app
         .try_state::<VadState>()
         .map(|state| state.amplitude_listeners.clone())
         .unwrap_or_default();
-    let mic_worker = StreamWorker::spawn(WorkerParams {
-        amplitude: amplitude.clone(),
-        app: app.clone(),
-        is_mic: true,
-        mixer: mixer.clone(),
-        name: "larity-mic-capture",
-        processor: mic_processor,
-        ring: mic_ring.clone(),
-        running: mic_running,
-        source: SourceType::Mic,
-    });
-    let mic_unpark = mic_worker.thread_handle();
+    let (mic_stream, mic_worker) = if mode == CaptureMode::ProbeSystem {
+        (None, None)
+    } else {
+        let mic_device = if let Some(id) = mic_device_id {
+            let devices = host.input_devices().map_err(|e| e.to_string())?;
+            let mut found = None;
+            for d in devices {
+                if d.id()
+                    .map(|did| did.to_string())
+                    .map_err(|e| e.to_string())?
+                    == id
+                {
+                    found = Some(d);
+                    break;
+                }
+            }
+            found.ok_or("Selected microphone unavailable. Choose another input.")?
+        } else {
+            host.default_input_device()
+                .ok_or("No default input device available")?
+        };
 
-    let mic_stream = match mic_format {
-        cpal::SampleFormat::F32 => {
-            build_f32_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-        }
-        cpal::SampleFormat::I16 => {
-            build_i16_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-        }
-        _ => return Err("Unsupported sample format".into()),
-    }?;
+        let mic_id = mic_device
+            .id()
+            .map(|id| id.to_string())
+            .map_err(|e| e.to_string())?;
+        println!("Using Mic device (hash): {}", short_hash(&mic_id));
+        let mic_config = mic_device
+            .default_input_config()
+            .map_err(|e| e.to_string())?;
 
-    mic_stream.play().map_err(|e| e.to_string())?;
+        let mic_format = mic_config.sample_format();
+        let mic_config: cpal::StreamConfig = mic_config.into();
+
+        let mic_processor = AudioProcessor::new(
+            mic_config.sample_rate as usize,
+            mic_config.channels as usize,
+        );
+
+        let mic_ring = Arc::new(SpscRing::new(RING_CAPACITY));
+        let mic_running = Arc::new(AtomicBool::new(true));
+        let mic_worker = StreamWorker::spawn(WorkerParams {
+            amplitude: amplitude.clone(),
+            app: app.clone(),
+            is_mic: true,
+            mixer: mixer.clone(),
+            name: "larity-mic-capture",
+            processor: mic_processor,
+            ring: mic_ring.clone(),
+            running: mic_running,
+            source: SourceType::Mic,
+        });
+        let mic_unpark = mic_worker.thread_handle();
+
+        let mic_stream = match mic_format {
+            cpal::SampleFormat::F32 => {
+                build_f32_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
+            }
+            cpal::SampleFormat::I16 => {
+                build_i16_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
+            }
+            _ => return Err("Unsupported sample format".into()),
+        }?;
+
+        mic_stream.play().map_err(|e| e.to_string())?;
+
+        (Some(mic_stream), Some(mic_worker))
+    };
 
     #[cfg(target_os = "macos")]
     let mut mac_capture = None;
@@ -407,7 +416,9 @@ pub fn start_capture(
     // 2. Setup System Audio (only if host / mixer initialized).
     // Best-effort: a loopback failure must not abort mic capture (P1.13).
     // Errors are collected and reported via `audio_capture_status`.
-    if let Some(m) = &mixer {
+    if matches!(mode, CaptureMode::Host | CaptureMode::ProbeSystem)
+        && let Some(m) = &mixer
+    {
         let setup: Result<(), String> = (|| {
             if cfg!(target_os = "linux") {
                 #[cfg(target_os = "linux")]
@@ -496,6 +507,9 @@ pub fn start_capture(
             Ok(())
         })();
         if let Err(e) = setup {
+            if mode == CaptureMode::ProbeSystem {
+                return Err(e);
+            }
             sys_error = Some(e.clone());
             eprintln!(
                 "system audio capture failed, continuing with mic only: {}",
@@ -507,9 +521,9 @@ pub fn start_capture(
     Ok(CaptureHandles {
         #[cfg(target_os = "macos")]
         mac_capture,
-        _mic_stream: Some(mic_stream),
+        _mic_stream: mic_stream,
         _sys_stream: sys_stream,
-        _mic_worker: Some(mic_worker),
+        _mic_worker: mic_worker,
         _sys_worker: sys_worker,
         sys_task,
         sys_error,

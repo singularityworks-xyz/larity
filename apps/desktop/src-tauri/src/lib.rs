@@ -1,3 +1,4 @@
+use audio::engine::CaptureMode;
 use audio::{AudioCaptureStatus, AudioDevice, VadState};
 use meeting_detection::MeetingDetectionHint;
 use tauri::{
@@ -219,9 +220,81 @@ mod linux_media_permission {
     }
 }
 
+// Keep preflight audio inside the native process. Each probe opens exactly
+// one source and releases its streams before returning the result.
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+async fn audio_preflight(
+    window: tauri::WebviewWindow,
+    state: State<'_, audio::AudioState>,
+    system: bool,
+) -> Result<bool, String> {
+    if window.label() != audio::MAIN_WINDOW_LABEL {
+        return Err("Main window required".into());
+    }
+    let busy = state.is_capturing.try_lock().map_err(|_| "Audio is busy")?;
+    if *busy {
+        return Err("Capture is already running".into());
+    }
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::time::{Duration, Instant};
+        let (tx, rx) = std::sync::mpsc::sync_channel(4);
+        let sink = Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Raw(bytes) = body
+                && let Some(signal) = probe_signal(&bytes, system)
+            {
+                let _ = tx.try_send(signal);
+            }
+            Ok(())
+        });
+        let mode = if system {
+            CaptureMode::ProbeSystem
+        } else {
+            CaptureMode::ProbeMicrophone
+        };
+        let _streams = audio::engine::start_capture(app, None, mode, sink)?;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut received = false;
+        while Instant::now() < deadline {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(true) => return Ok(true),
+                Ok(false) => received = true,
+                Err(_) => break,
+            }
+        }
+        if received {
+            Ok(false)
+        } else {
+            Err("No audio frames received. Check permissions and the active device.".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn probe_signal(bytes: &[u8], system: bool) -> Option<bool> {
+    const HEADER: usize = audio::mixer::FRAME_HEADER_LEN;
+    if bytes.len() != HEADER + 1024 || bytes[0] != (0x80 | u8::from(system)) {
+        return None;
+    }
+    Some(
+        bytes[HEADER..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|pair| i16::from_le_bytes(*pair).unsigned_abs() > 32),
+    )
+}
+
+#[test]
+fn preflight_distinguishes_missing_silent_and_active_sources() {
+    let mut frame = vec![0; audio::mixer::FRAME_HEADER_LEN + 1024];
+    frame[0] = 0x81;
+    assert_eq!(probe_signal(&[], true), None);
+    assert_eq!(probe_signal(&frame, false), None);
+    assert_eq!(probe_signal(&frame, true), Some(false));
+    *frame.last_mut().unwrap() = 128;
+    assert_eq!(probe_signal(&frame, true), Some(true));
 }
 
 #[tauri::command]
@@ -235,7 +308,6 @@ async fn audio_capture_start(
     state: State<'_, audio::AudioState>,
     session_id: String,
     mic_device_id: Option<String>,
-    sys_device_id: Option<String>,
     role: String,
     on_audio: Channel<Response>,
 ) -> Result<(), String> {
@@ -246,10 +318,12 @@ async fn audio_capture_start(
 
     let handles = audio::engine::start_capture(
         app.clone(),
-        session_id.clone(),
         mic_device_id,
-        sys_device_id,
-        role,
+        match role.as_str() {
+            "host" => CaptureMode::Host,
+            "participant" => CaptureMode::Participant,
+            _ => return Err("Invalid capture role".into()),
+        },
         on_audio,
     )?;
 
@@ -484,7 +558,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            greet,
+            audio_preflight,
             create_overlay_window,
             audio_capture_list_devices,
             audio_capture_start,
