@@ -200,6 +200,7 @@ class ManualSocket {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onopen: (() => void) | null = null;
   readyState = ManualSocket.CONNECTING;
+  bufferedAmount = 0;
   readonly sent: unknown[] = [];
   readonly url: string;
 
@@ -498,3 +499,49 @@ test("four hours of synthetic dual-source frames with batched ACKs", async () =>
   });
   client.disconnect();
 }, 60_000);
+
+test("only advances confirmations through sent frames and resets on session switch", () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({ wsBaseUrl: "ws://localhost" });
+  client.connect("a");
+  const socket = manualSockets[0];
+  if (!socket) {
+    throw new Error("Missing socket");
+  }
+  socket.open();
+  const ack = (nextSequence: number) =>
+    socket.onmessage?.({
+      data: JSON.stringify({
+        type: "audio_recorded",
+        channel: 0,
+        nextSequence,
+      }),
+    });
+  const frame = { tag: 0, ts: 1000, samples: new Uint8Array(1024) };
+  client.handleRawAudioFrame(frame, "a");
+  socket.bufferedAmount = 100_000;
+  client.handleRawAudioFrame(frame, "a");
+  ack(2);
+  expect(client.getMetrics()).toMatchObject({
+    confirmed: [0, 0],
+    pending: 1,
+    unconfirmed: 1,
+  });
+  ack(1);
+  ack(0);
+  expect(client.getMetrics()).toMatchObject({
+    confirmed: [1, 0],
+    pending: 1,
+    unconfirmed: 0,
+  });
+  client.connect("b");
+  ack(2);
+  expect(client.getMetrics()).toMatchObject({
+    confirmed: [0, 0],
+    pending: 0,
+    unconfirmed: 0,
+    framesSent: 0,
+    lastFrameTs: 0,
+  });
+  client.disconnect();
+});

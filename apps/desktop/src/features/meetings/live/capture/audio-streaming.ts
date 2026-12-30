@@ -142,6 +142,8 @@ export class AudioStreamingClient {
   private readonly maxPendingFrames: number;
   private readonly pendingFrames: { data: Uint8Array; ts: number }[] = [];
   private readonly nextSequence: [number, number] = [0, 0];
+  private readonly sentThrough: [number, number] = [0, 0];
+  private readonly confirmed: [number, number] = [0, 0];
   private readonly captureBase: [number, number] = [0, 0];
   private readonly replay: {
     channel: Channel;
@@ -163,6 +165,12 @@ export class AudioStreamingClient {
   private resetAudio() {
     this.incomplete = false;
     this.nextSequence.fill(0);
+    this.sentThrough.fill(0);
+    this.confirmed.fill(0);
+    this.metrics.framesDropped = 0;
+    this.metrics.framesSent = 0;
+    this.metrics.lastFrameTs = 0;
+    this.lastWsRecvPerf = 0;
     this.captureBase.fill(0);
     this.reconnectAttempts = 0;
     this.warning = "";
@@ -179,6 +187,7 @@ export class AudioStreamingClient {
     if (!packet) {
       return;
     }
+    this.sentThrough[packet.channel] = packet.sequence + 1;
     this.replay.push({
       data,
       ts,
@@ -199,20 +208,20 @@ export class AudioStreamingClient {
       (channel !== 0 && channel !== 1) ||
       typeof next !== "number" ||
       !Number.isSafeInteger(next) ||
-      next < 0 ||
-      next > this.nextSequence[channel]
+      next <= this.confirmed[channel] ||
+      next > this.sentThrough[channel]
     ) {
       return;
     }
-    for (let i = this.replay.length - 1; i >= 0; i--) {
-      const entry = this.replay[i];
-      if (!entry) {
-        continue;
-      }
-      if (entry.channel === channel && entry.sequence < next) {
-        this.replay.splice(i, 1);
+    this.confirmed[channel] = next;
+    // Compact once per batch, preserving the original interleaved send order.
+    let kept = 0;
+    for (const entry of this.replay) {
+      if (entry.channel !== channel || entry.sequence >= next) {
+        this.replay[kept++] = entry;
       }
     }
+    this.replay.length = kept;
   }
 
   private readonly log = createLogger("audio-streaming");
@@ -342,6 +351,7 @@ export class AudioStreamingClient {
         this.warning =
           "Realtime socket closed unexpectedly. Attempting to reconnect...";
         this.socket = null;
+        this.sentThrough.fill(0);
         this.pendingFrames.unshift(...this.replay);
         this.replay.length = 0;
         if (this.trimPending()) {
@@ -511,8 +521,14 @@ export class AudioStreamingClient {
     this.streamStarted = false;
   }
 
-  getMetrics(): AudioStreamingMetrics {
-    return { ...this.metrics };
+  getMetrics() {
+    return {
+      ...this.metrics,
+      pending: this.pendingFrames.length,
+      unconfirmed: this.replay.length,
+      confirmed: [...this.confirmed],
+      reconnectAttempts: this.reconnectAttempts,
+    };
   }
 
   getLastWsRecvPerf(): number {
