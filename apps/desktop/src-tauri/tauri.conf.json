@@ -35,8 +35,11 @@
   },
   "bundle": {
     "linux": {
-      "deb": { "depends": ["pulseaudio-utils | pipewire-bin"] },
-      "rpm": { "recommends": ["pulseaudio-utils", "pipewire-utils"] }
+      "deb": { "depends": ["xdg-utils", "pulseaudio-utils | pipewire-bin"] },
+      "rpm": {
+        "depends": ["xdg-utils"],
+        "recommends": ["pulseaudio-utils", "pipewire-utils"]
+      }
     },
     "macOS": {
       "entitlements": "Entitlements.plist",

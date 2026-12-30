@@ -113,12 +113,16 @@ jobs:
       - name: Test native Linux monitor against an isolated virtual output
         if: matrix.app == 'desktop'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils xdg-utils desktop-file-utils xvfb xauth x11-utils
           bash scripts/test-desktop-pulse.sh
 
       - name: Build Linux desktop app
         if: matrix.app == 'desktop'
         uses: ./.github/actions/desktop-build
+
+      - name: Check the X11 window and desktop URL registration
+        if: matrix.app == 'desktop'
+        run: xvfb-run -a bash scripts/test-desktop-x11.sh apps/desktop/src-tauri/target/debug/larity
 
   native-audio:
     strategy:

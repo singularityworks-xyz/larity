@@ -25,7 +25,7 @@ pkgs.stdenv.mkDerivation rec {
     mkdir -p $out
     cp -r usr/* $out/
     wrapProgram $out/bin/larity \
-      --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.pipewire ]}" \
+      --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.pipewire pkgs.xdg-utils pkgs.desktop-file-utils ]}" \
       --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath buildInputs}"
   '';
 
