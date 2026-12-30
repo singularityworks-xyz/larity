@@ -28,23 +28,24 @@ const teammate = {
   name: "Ben",
   isCurrentUser: false,
 };
-const constraints = rules.map((rule) => ({
-  id: `preloaded-guardrail-${rule.id}`,
-  type: "policy",
-  value: `${rule.name}: ${rule.description}`,
-  severity: rule.severity,
-  source: "preloaded",
-  confidence: 1,
-  topicIds: [],
-  guardrail: {
-    id: rule.id,
-    name: rule.name,
+const constraintsFor = (policies) =>
+  policies.map((rule) => ({
+    id: `preloaded-guardrail-${rule.id}`,
+    type: "policy",
+    value: `${rule.name}: ${rule.description}`,
     severity: rule.severity,
-    scope: "organization",
-    clientId: null,
-    ruleType: "CUSTOM",
-  },
-}));
+    source: "preloaded",
+    confidence: 1,
+    topicIds: [],
+    guardrail: {
+      id: rule.id,
+      name: rule.name,
+      severity: rule.severity,
+      scope: "organization",
+      clientId: null,
+      ruleType: rule.ruleType ?? "CUSTOM",
+    },
+  }));
 const neutral = {
   intent: "general",
   commitmentType: null,
@@ -53,7 +54,7 @@ const neutral = {
   extractedData: {},
   confidence: 1,
 };
-export function contextFor(item) {
+export function contextFor(item, policies = rules) {
   const current = item.role === "external" ? external : speaker;
   const prior = item.role === "teammate" ? teammate : current;
   return {
@@ -71,7 +72,7 @@ export function contextFor(item) {
     },
     matchedCommitments: [],
     matchedHistoricalItems: [],
-    relevantConstraints: constraints,
+    relevantConstraints: constraintsFor(policies),
     recentUtterances: item.prior
       ? [
           {
@@ -153,8 +154,8 @@ export function replayState(item) {
   return result;
 }
 
-async function replayDecision(analyzer, item) {
-  const context = contextFor(item);
+export async function replayDecision(analyzer, item, policies = rules) {
+  const context = contextFor(item, policies);
   const start = performance.now();
   const result = await analyzer.analyze(
     context,
@@ -192,13 +193,13 @@ async function replayDecision(analyzer, item) {
   };
 }
 
-export function decisionMatches(item, result) {
+export function decisionMatches(item, result, policies = rules) {
   if (result.failed || result.alerts.length !== item.expected.length) {
     return false;
   }
   const observed = [...result.alerts];
   return item.expected.every((label) => {
-    const rule = rules.find((r) => r.id === label.ruleId);
+    const rule = policies.find((r) => r.id === label.ruleId);
     const recipient = label.recipient === "speaker" ? "ada" : "team";
     const match = observed.findIndex(
       (alert) =>

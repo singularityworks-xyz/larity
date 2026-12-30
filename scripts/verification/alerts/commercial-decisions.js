@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { emberDecision } from "../../../packages/meeting-mode/src/analysis/live/decision-provider";
+import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysis/live/live-decision";
+import { EMBER_MODEL } from "../../../packages/meeting-mode/src/env";
+import { commercialCases, commercialRules } from "./commercial-profile.js";
+import { scripts } from "./commercial-replay.js";
+import { decisionMatches, replayDecision } from "./decisions.js";
+import { emberUsd } from "./usage.js";
+
+const policies = commercialRules.map((r) => ({ ...r, ruleType: "INTERNAL" }));
+export const frozenCases = commercialCases.map((c, i) => {
+  const [id, ...parts] = scripts[i];
+  assert.equal(id, c.id);
+  return { ...c, text: parts.join(" ") };
+});
+frozenCases.push({
+  id: "reversal",
+  text: frozenCases.find((c) => c.id === "refusal").text,
+  prior: frozenCases[0].text,
+  expected: [{ category: "self_contradiction", recipient: "speaker" }],
+});
+export const order = Array.from({ length: 5 }, (_, i) =>
+  frozenCases.flatMap(({ id }) =>
+    (i % 2 ? [true, false] : [false, true]).map((compact) => ({
+      pair: i + 1,
+      id,
+      compact,
+    }))
+  )
+).flat();
+export function scoreDecision(item, result) {
+  return (
+    decisionMatches(item, result, policies) &&
+    result.alerts.every(
+      (a) => a.severity === (item.expected[0]?.critical ? "critical" : "high")
+    )
+  );
+}
+
+function runner(compact) {
+  const call = emberDecision(true, true, compact);
+  let active;
+  const analyzer = new LiveDecisionAnalyzer({
+    provider: "meta",
+    grouped: true,
+    paired: true,
+    invoke: async (prompt, signal, revision, clarity, handoff) => {
+      const stats = active;
+      stats.specialized ||= !!(revision || clarity || handoff);
+      stats.calls++;
+      stats.digest = createHash("sha256").update(prompt).digest("hex");
+      const start = performance.now();
+      try {
+        const result = await call(prompt, signal, revision, clarity, handoff);
+        stats.input += result.promptTokens;
+        stats.output += result.completionTokens;
+        stats.completed++;
+        return result;
+      } finally {
+        stats.providerMs += Math.round(performance.now() - start);
+      }
+    },
+  });
+  return async (item) => {
+    active = {
+      calls: 0,
+      completed: 0,
+      providerMs: 0,
+      input: 0,
+      output: 0,
+      specialized: false,
+    };
+    const cpu = process.cpuUsage();
+    const start = performance.now();
+    const result = await replayDecision(analyzer, item, policies);
+    const ms = Math.round(performance.now() - start);
+    const used = process.cpuUsage(cpu);
+    const { calls, completed, input, output } = active;
+    return {
+      ...active,
+      ms,
+      cpuMs: Math.round((used.user + used.system) / 1000),
+      failed: !!result.failed,
+      passed: scoreDecision(item, result),
+      alerts: result.alerts.length,
+      usd:
+        calls === completed && input && output ? emberUsd(input, output) : null,
+    };
+  };
+}
+if (import.meta.main) {
+  assert(
+    process.env.META_API_KEY &&
+      process.env.LIVE_AI_PROVIDER === "meta" &&
+      process.argv[2] === "--live"
+  );
+  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const runners = [runner(false), runner(true)];
+  for (const trial of order) {
+    const item = frozenCases.find((c) => c.id === trial.id);
+    const result = await runners[Number(trial.compact)](item);
+    console.log(
+      JSON.stringify({ revision, model: EMBER_MODEL, ...trial, ...result })
+    );
+  }
+}

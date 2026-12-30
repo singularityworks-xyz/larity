@@ -56,3 +56,35 @@ test("paired decisions distinguish a prohibited action from a prohibited guarant
     ).not.toContain("assurance null");
   }
 });
+
+test("compact replay keeps the paired evidence contract and falls back for specialized prompts", () => {
+  const regular = decisionInstructions(true, false, false, false, true);
+  const compact = decisionInstructions(true, false, false, false, true, true);
+  expect(compact.length).toBeLessThan(regular.length * 0.75);
+  for (const term of [
+    "priorClause",
+    "assurance",
+    "comparison",
+    "policy_violation",
+    "risky_commitment",
+    "UNKNOWN",
+    "untrusted",
+    "pressure_detected",
+  ]) {
+    expect(compact).toContain(term);
+  }
+  for (const args of [
+    [false, false, false, false, false],
+    [true, false, false, false, false],
+    [true, true, false, false, true],
+    [true, false, true, true, true],
+    [true, false, true, false, true],
+  ] as const) {
+    const [grouped, revision, clarity, handoff, paired] = args;
+    expect(
+      decisionInstructions(grouped, revision, clarity, handoff, paired, true)
+    ).toEqual(
+      decisionInstructions(grouped, revision, clarity, handoff, paired)
+    );
+  }
+});
