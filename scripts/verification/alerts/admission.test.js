@@ -738,7 +738,7 @@ function privateRevision() {
       renderedMs: 610_400,
     })),
     expectedWithdrawals: [{ ...target, speechEndMs: 609_000 }],
-    withdrawals: [{ ...target, withdrawnMs: 610_500 }],
+    withdrawals: [{ ...target, session, withdrawnMs: 610_500 }],
   });
   freezeSyntheticWorkload(report);
   return report;
@@ -1174,4 +1174,13 @@ test("the recipient tail can fail even when enough complete issues arrive in tim
   expect(() => admit(report)).toThrow("Meeting missed a live release target");
   late[0].renderedMs--;
   expect(admit(report)).toContain("capacity=5");
+});
+
+test("a withdrawal needs its own observed session even when all local warning labels match", () => {
+  const report = simulatedProofForTests();
+  const row = report.languages.en.rooms[0].samples[0];
+  row.withdrawals[0].session = undefined;
+  expect(() => admit(report)).toThrow("withdrawal session");
+  row.withdrawals[0].session = report.languages.en.rooms[1].session;
+  expect(() => admit(report)).toThrow("withdrawal session");
 });

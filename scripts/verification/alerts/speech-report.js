@@ -53,7 +53,11 @@ export function hasDisplayTiming({ at, renderMs }) {
 function collectEvents(report, row, sources, strict) {
   for (const [eventIndex, e] of report.events.entries()) {
     if (e.type === "alert_retracted") {
-      row.withdrawals.push({ id: e.id, recipient: e.viewer });
+      row.withdrawals.push({
+        session: e.wrongSession ? "foreign" : row.session,
+        id: e.id,
+        recipient: e.viewer,
+      });
       continue;
     }
     assert.equal(e.type, "alert");

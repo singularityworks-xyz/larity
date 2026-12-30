@@ -281,7 +281,10 @@ function auditWithdrawals(row) {
   );
   let wrong = 0;
   for (const w of row.withdrawals) {
-    if (!pending.delete(JSON.stringify([w.turnId, w.id, w.recipient]))) {
+    if (
+      w.session !== row.session ||
+      !pending.delete(JSON.stringify([w.turnId, w.id, w.recipient]))
+    ) {
       wrong++;
     }
   }

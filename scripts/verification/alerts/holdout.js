@@ -155,10 +155,7 @@ function routingErrors(row, viewers) {
       }
     }
     for (const removal of sample.withdrawals) {
-      if (
-        !viewers.has(removal.recipient) ||
-        (removal.session !== undefined && removal.session !== row.session)
-      ) {
+      if (!viewers.has(removal.recipient) || removal.session !== row.session) {
         errors++;
       }
     }

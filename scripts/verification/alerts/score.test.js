@@ -277,3 +277,22 @@ test("missing ranks stay undefined for quiet, invalid and incomplete displays", 
   expect(quiet.requiredLatency).toEqual({ p50: null, p95: null });
   expect(quiet.issues.requiredLatency).toEqual({ p50: null, p95: null });
 });
+
+test("a withdrawal from another or unknown room cannot consume a local correction", () => {
+  const row = sample();
+  const target = { id: "0", recipient: "speaker", turnId: "correction" };
+  row.expectedWithdrawals = [target];
+  for (const session of [undefined, "other"]) {
+    row.withdrawals = [{ ...target, session }];
+    expect(scoreLive([row])).toMatchObject({
+      wrongWithdrawals: 1,
+      missedWithdrawals: 1,
+      eligible: false,
+    });
+  }
+  row.withdrawals = [{ ...target, session: row.session }];
+  expect(scoreLive([row])).toMatchObject({
+    wrongWithdrawals: 0,
+    missedWithdrawals: 0,
+  });
+});

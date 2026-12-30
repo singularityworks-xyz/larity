@@ -98,6 +98,7 @@ function syntheticRoom(n, billing) {
         renders,
         expectedWithdrawals: withdrawn,
         withdrawals: withdrawn.map(({ id, recipient, turnId }) => ({
+          session,
           id,
           recipient,
           turnId,

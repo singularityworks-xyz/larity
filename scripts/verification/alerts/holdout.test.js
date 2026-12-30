@@ -467,3 +467,11 @@ test("a missed warning cannot move the required median below the holdout gate", 
     expect(report.requiredLatency.p50).toBe(delay);
   }
 });
+
+test("holdout withdrawals must establish the room independently of the expected label", () => {
+  for (const session of [undefined, "wrong-room"]) {
+    const m = correctedMeeting();
+    m.samples[1].withdrawals[0].session = session;
+    expect(run([m]).representative.eligibleOnPointEstimates).toBe(false);
+  }
+});

@@ -278,9 +278,11 @@ function corrections(row, turns, warnings, interval) {
     labels.set(JSON.stringify([edit.id, edit.recipient]), edit);
   }
   for (const removal of row.withdrawals) {
-    if (removal.session !== undefined) {
-      assert.equal(removal.session, row.session);
-    }
+    assert.equal(
+      removal.session,
+      row.session,
+      "Missing or wrong withdrawal session"
+    );
     const label = labels.get(JSON.stringify([removal.id, removal.recipient]));
     assert(label && label.turnId === removal.turnId, "Unexpected withdrawal");
     const warning = warnings.get(removal.id);
