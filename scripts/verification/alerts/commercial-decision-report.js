@@ -19,10 +19,28 @@ function stats(values) {
     max: v.at(-1),
   };
 }
+// Sensitivity only. Speech confirmation and display were not replayed here.
+// Each positive frozen case requires exactly one issue, including shared risks.
+export function decisionBudget(rows, overheadMs) {
+  const required = rows.filter(
+    (r) => frozenCases.find((c) => c.id === r.id).expected.length
+  );
+  const correct = required.filter((r) => r.passed);
+  return {
+    overheadMs,
+    required: required.length,
+    correct: correct.length,
+    withinMedianTarget: correct.filter((r) => r.ms + overheadMs <= 1500).length,
+    underTailTarget: correct.filter((r) => r.ms + overheadMs < 2000).length,
+    quiet: rows.length - required.length,
+    correctQuiet: rows.filter((r) => r.passed).length - correct.length,
+  };
+}
 function arm(rows) {
   const total = (k) => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
     count: rows.length,
+    sensitivity: [400, 600, 800].map((ms) => decisionBudget(rows, ms)),
     passed: total("passed"),
     failed: total("failed"),
     calls: total("calls"),

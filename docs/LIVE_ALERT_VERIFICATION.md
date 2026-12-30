@@ -675,3 +675,18 @@ Grouped admission and independent holdouts require a `reasonBox` on every observ
 The measurements belong to the signed observations. They do not change the frozen labels. A timestamp alone, partial text or an acceptance receipt cannot meet this check. The observer checks nonempty text and element visibility before sampling. Measurements cannot establish whether the viewer read the warning or another native window obscured it. Keep the independent device and archive checks. Earlier reports can still be inspected using their original measurement boundary.
 
 The [8b25adf replay](../.audit/alerts/commercial-desktop-8b25adf.json) recorded the measured geometry in both layouts. Six alert packets arrived in each run, including the extra contradiction on the refusal. Two slots delivered 4/4 issues to all five required viewer displays. Two issues met two seconds. Issue p50 was 1903 ms and p95 was 2545 ms. One slot delivered 3/4 issues and 4/5 required displays. The delivery range had a receipt but no visible reason. One issue met two seconds. Issue p50 was 2271 ms and p95 was 2378 ms. Neither run had pending work. Both used synthetic speech with simulated embedding failure. The provider subtotal was approximately $0.02308 before infrastructure and unknown billing adjustments. This pair verifies measurement transport, with no comparative speed claim or release qualification.
+
+### Decision time available after speech confirmation
+
+Asking for brief internal deliberation produced no measurable speed benefit in the [alternating synthetic replay](../.audit/alerts/commercial-brief-325af06a.jsonl). Keep the trial disabled. The replay appended a request to aim for 32 tokens before the structured answer. It retained every paired instruction, schema field and validation step. This was a hint. Provider usage reports total completion tokens here and cannot establish how much internal reasoning occurred.
+
+| Full instructions | Correct warnings | Correct silence | Decision median / p95 (ms) | Range (ms) | Input / output tokens | Estimated USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| Original | 25/25 | 15/15 | 1085 / 1464 | 749–1802 | 65245 / 7476 | 0.00718 |
+| Brief hint | 25/25 | 15/15 | 1170.5 / 1759 | 693–2107 | 66165 / 7595 | 0.00729 |
+
+Each of eight frozen inputs ran five times per arm, alternating first position by round. All 40 pairs matched input evidence hashes and completed in one call per arm. The median paired difference was +65.5 ms with a range of −825 to +768 ms. Provider calls including network time consumed 93.545 of 93.599 measured decision seconds. Host load started at 2.56 on 16 cores. Process CPU was 0.587 s over 93.790 s wall time. Actual billing and production headroom remain unknown.
+
+In the previous two desktop pairs, displayed reasons took 413–730 ms beyond decision time. At an assumed 600 ms of additional work, a decision must finish within 900 ms to display in 1.5 s and below 1400 ms to display under two seconds. Only 1/25 original and 0/25 brief warnings fit the first budget. The second allowed 22/25 and 20/25. Even with 400 ms overhead only 10/25 and 5/25 fit the first budget. These are projections on isolated decisions. They exclude live speech, evolving history, concurrency and actual display. The isolated refusal and the reversal with prior history have different expectations.
+
+Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-brief-325af06a.jsonl`. The billable synthetic experiment uses `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --brief` with a privately provided credential. The report keeps every required issue in the timing denominator and scores quiet controls separately.

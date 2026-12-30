@@ -175,3 +175,24 @@ test("brief reasoning trials cannot be mixed with shortened instructions", async
   rows[1].compact = true;
   expect(() => summarize(rows)).toThrow();
 });
+
+test("decision budgets retain missed warnings and separate completed silence", async () => {
+  const { decisionBudget } = await import("./commercial-decision-report.js");
+  const rows = [
+    { id: "direct", passed: true, ms: 900 },
+    { id: "exclusive", passed: true, ms: 1399 },
+    { id: "range", passed: true, ms: 1400 },
+    { id: "clean", passed: false, ms: 100 },
+    { id: "refusal", passed: false, ms: 200 },
+    { id: "exception", passed: true, ms: 100 },
+  ];
+  expect(decisionBudget(rows, 600)).toEqual({
+    overheadMs: 600,
+    required: 4,
+    correct: 3,
+    withinMedianTarget: 1,
+    underTailTarget: 2,
+    quiet: 2,
+    correctQuiet: 1,
+  });
+});
