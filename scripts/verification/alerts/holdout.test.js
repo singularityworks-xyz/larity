@@ -241,3 +241,172 @@ test("one unauthorized interruption blocks otherwise passing holdout scores", ()
   expect(report.routingErrors).toBe(1);
   expect(report.eligibleOnPointEstimates).toBe(false);
 });
+
+function correctedMeeting() {
+  const m = meeting(1);
+  const edit = {
+    turnId: "t2",
+    id: "a",
+    recipient: "speaker",
+    speechEndMs: 5000,
+  };
+  m.samples.push({
+    id: "fix",
+    session: m.session,
+    expected: [],
+    evaluations: 1,
+    accounted: 1,
+    errors: [],
+    charges: [],
+    renders: [],
+    expectedWithdrawals: [edit],
+    withdrawals: [{ ...edit, session: m.session, withdrawnMs: 5500 }],
+  });
+  return m;
+}
+
+test("an exact withdrawal tuple cannot excuse a missing, premature or stale display", () => {
+  const clean = run([correctedMeeting()]).representative;
+  expect(clean.eligibleOnPointEstimates).toBe(true);
+  for (const change of [
+    (m) => {
+      m.samples[1].withdrawals[0].withdrawnMs = 4900;
+    },
+    (m) => {
+      m.samples[1].withdrawals[0].withdrawnMs = undefined;
+    },
+    (m) => {
+      m.samples[1].withdrawals[0].withdrawnMs = 60_001;
+    },
+    (m) => {
+      m.samples[0].renders[0].id = "different";
+    },
+    (m) => {
+      m.samples[0].renders[0].renderedMs = 5100;
+    },
+    (m) => {
+      m.samples[1].expectedWithdrawals[0].turnId = "t1";
+      m.samples[1].withdrawals[0].turnId = "t1";
+    },
+  ]) {
+    const m = correctedMeeting();
+    change(m);
+    const result = run([m]).representative;
+    expect(result.invalidWithdrawals).toBe(1);
+    expect(result.eligibleOnPointEstimates).toBe(false);
+  }
+});
+test("a shared correction must cover all prior viewers and can never withdraw a disclosure", () => {
+  const m = correctedMeeting();
+  const [original, edit] = m.samples;
+  for (const list of [original.expected, original.renders]) {
+    list[0].category = "scope_creep";
+    list.push({ ...list[0], recipient: "teammate" });
+  }
+  expect(run([m]).representative.eligibleOnPointEstimates).toBe(false);
+  for (const list of [edit.expectedWithdrawals, edit.withdrawals]) {
+    list.push({ ...list[0], recipient: "teammate" });
+  }
+  expect(run([m]).representative.eligibleOnPointEstimates).toBe(true);
+  for (const r of [...original.expected, ...original.renders]) {
+    r.category = "information_risk";
+  }
+  expect(run([m]).representative.eligibleOnPointEstimates).toBe(false);
+});
+test("freeze a single correction source per alert before collecting observations", () => {
+  for (const change of [
+    (e) => {
+      e[0].speechEndMs = undefined;
+    },
+    (e) => {
+      e[0].speechEndMs = 60_001;
+    },
+    (e) => {
+      e[0].id = "";
+    },
+    (e) => {
+      e[0].turnId = "";
+    },
+    (e) => e.push({ ...e[0] }),
+    (e) => e.push({ ...e[0], recipient: "teammate", turnId: "other" }),
+  ]) {
+    const m = correctedMeeting();
+    change(m.samples[1].expectedWithdrawals);
+    expect(() => labelsDigest([m])).toThrow();
+  }
+});
+
+function replacementMeeting() {
+  const m = correctedMeeting();
+  const [original, fix] = m.samples;
+  const risk = {
+    ...original.expected[0],
+    turnId: "t2",
+    speechEndMs: 5000,
+    usefulUntilMs: 6800,
+    replacesId: "a",
+    claim: "revision",
+  };
+  fix.expected = [risk];
+  fix.renders = [{ ...risk, session: m.session, id: "b", renderedMs: 5700 }];
+  return m;
+}
+test("a replacement must correspond to the frozen correction and retain the original visibility", () => {
+  const room = replacementMeeting();
+  expect(run([room]).representative.eligibleOnPointEstimates).toBe(true);
+  for (const edit of [
+    { replacesId: "unrelated" },
+    { turnId: "t3" },
+    { speechEndMs: 5100 },
+  ]) {
+    const m = replacementMeeting();
+    Object.assign(m.samples[1].expected[0], edit);
+    expect(() => labelsDigest([m])).toThrow();
+  }
+  const shared = replacementMeeting();
+  shared.authorizedViewers = ["speaker"];
+  for (const list of [shared.samples[1].expected, shared.samples[1].renders]) {
+    list[0].category = "scope_creep";
+  }
+  expect(run([shared]).representative.eligibleOnPointEstimates).toBe(false);
+});
+test("a neighboring new risk has no obligation to replace the old card", () => {
+  const m = replacementMeeting();
+  for (const list of [m.samples[1].expected, m.samples[1].renders]) {
+    list[0].replacesId = undefined;
+    list[0].category = "scope_creep";
+    list.push({ ...list[0], recipient: "teammate" });
+  }
+  expect(run([m]).representative.eligibleOnPointEstimates).toBe(true);
+});
+
+test("missing or falsely targeted replacements fail independently of aggregate recall", () => {
+  for (const change of [
+    (sample) => {
+      sample.renders = [];
+    },
+    (sample) => {
+      sample.renders[0].replacesId = "other";
+    },
+    (sample) => {
+      sample.renders[0].renderedMs = 4900;
+    },
+  ]) {
+    const m = replacementMeeting();
+    change(m.samples[1]);
+    const result = run([m]).representative;
+    expect(result.invalidWithdrawals).toBeGreaterThan(0);
+  }
+});
+test("an unsolicited replacement cannot masquerade as an unrelated extra warning", () => {
+  const m = meeting(1);
+  const sample = m.samples[0];
+  sample.renders.push({
+    ...sample.renders[0],
+    id: "b",
+    replacesId: "a",
+    claim: "extra",
+    renderedMs: 4000,
+  });
+  expect(run([m]).representative.invalidWithdrawals).toBe(1);
+});

@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { frozenMeetings } from "./frozen-meetings.js";
 import {
+  freezeCorrections,
+  invalidCorrections,
+} from "./holdout-withdrawals.js";
+import {
   issueKey,
   proportion,
   requireAdjudication,
@@ -168,6 +172,7 @@ function checkLabels(row) {
     Array.isArray(row.samples) && row.samples.length,
     "Missing holdout observations"
   );
+  freezeCorrections(row, viewers);
   const labels = new Set();
   const ids = new Set();
   for (const sample of row.samples) {
@@ -179,9 +184,6 @@ function checkLabels(row) {
       "Missing evaluation count"
     );
     validateExpected(sample.expected);
-    for (const withdrawal of sample.expectedWithdrawals ?? []) {
-      assert(viewers.has(withdrawal.recipient), "Invalid withdrawal recipient");
-    }
     requireAdjudication(sample.expected);
     validateAudience(sample.expected, viewers);
     const current = new Set();
@@ -228,6 +230,7 @@ function checkMeeting(row) {
   return {
     ...scoreLive(row.samples),
     routingErrors: routingErrors(row, viewers),
+    invalidWithdrawals: invalidCorrections(row, viewers),
   };
 }
 
@@ -377,6 +380,10 @@ function summarize(rooms) {
     (count, r) => count + r.score.routingErrors,
     0
   );
+  const invalidWithdrawals = rooms.reduce(
+    (n, r) => n + r.score.invalidWithdrawals,
+    0
+  );
   const aggregate = scoreLive(rooms.flatMap((r) => r.samples));
   const counts = totals(rooms);
   const interval95 = uncertainty(rooms);
@@ -394,6 +401,9 @@ function summarize(rooms) {
     clusters,
     support: support(counts, interval95, leaveOneOut, clusters),
     routingErrors: invalidRoutes,
+    invalidWithdrawals,
+    wrongWithdrawals: aggregate.wrongWithdrawals,
+    missedWithdrawals: aggregate.missedWithdrawals,
     errors: aggregate.errors,
     unaccounted: aggregate.unaccounted,
     unresolved: aggregate.unresolved,
@@ -402,12 +412,16 @@ function summarize(rooms) {
     perMeeting: rooms.map(({ session, score }) => ({
       session,
       routingErrors: score.routingErrors,
+      invalidWithdrawals: score.invalidWithdrawals,
       issues: score.issues,
       quality: score.issueQuality,
       byCategory: score.categories,
     })),
     eligibleOnPointEstimates:
-      aggregate.eligible && aggregate.errors === 0 && invalidRoutes === 0,
+      aggregate.eligible &&
+      aggregate.errors === 0 &&
+      invalidRoutes === 0 &&
+      invalidWithdrawals === 0,
   };
 }
 
