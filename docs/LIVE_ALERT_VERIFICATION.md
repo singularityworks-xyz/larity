@@ -1018,3 +1018,22 @@ for (const name of ["subject-desktop-e56c79b", "commercial-desktop-99f7a30"]) {
   for (const arm of report.arms) console.log(name, arm.holdAmount, arm.dualUrgent, desktopBudgets(arm.recipients));
 }'
 ```
+
+### Omitting unused evidence fields
+
+Keep the existing response format. In the [frozen replay at 5b2bd757](../.audit/alerts/commercial-sparse-5b2bd757.jsonl), neither arm met the 900 ms warning decision median suggested by an illustrative 600 ms of remaining work. The candidate required comparison evidence for reversals and assurance evidence for guarantees. It omitted inapplicable fields and restored only their nulls before shared validation. The schema branched on category and the instructions described omissions. This trial measures those changes together.
+
+| Muse Ember 1.1 | Existing | Applicable fields only |
+| --- | ---: | ---: |
+| Exact warnings | 25/25 | 25/25 |
+| Correct quiet controls | 15/15 | 15/15 |
+| Warning median / p95 ms | 1244 / 1903 | 1275 / 2009 |
+| Warning range ms | 921–2015 | 975–2311 |
+| Input / output tokens | 65245 / 7523 | 70045 / 7817 |
+| Estimated USD | 0.0072002 | 0.0076391 |
+
+Eight frozen synthetic cases ran in five alternating pairs each. All 80 trials completed in one call with matching evidence digests per case. The candidate finished sooner in 12 of 25 warning pairs. Median paired difference was +18 ms with a range of −620 to +919 ms. The result falls within ordinary variation. Despite omitting unused fields, total metered output increased. Usage does not separate reasoning from visible JSON. With 600 ms added, each arm would deliver 17 of 25 warnings under two seconds. This calculation excludes real speech, shared load and desktop rendering.
+
+Provider calls including client and network time took 98.533 of 98.600 measured seconds from context construction through alert mapping. Sequential Bun 1.4.5 wall time was 98.896 s with 0.801 CPU seconds. One-minute load on 16 cores went from 1.03 to 0.53. Account quota headroom and actual billing remain unknown.
+
+Recompute locally with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-sparse-5b2bd757.jsonl`. The billable synthetic replay uses `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --sparse` with a configured credential. The adapter is confined to this replay.
