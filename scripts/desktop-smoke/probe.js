@@ -10,8 +10,8 @@ const control = import.meta.env.VITE_CONTROL_URL;
 const report = (result) =>
   fetch(`${control}/probe`, { method: "POST", body: result });
 const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
-async function until(check, label) {
-  for (let i = 0; i < 150; i++) {
+async function until(check, label, attempts = 150) {
+  for (let i = 0; i < attempts; i++) {
     const value = await check();
     if (value) {
       return value;
@@ -21,19 +21,21 @@ async function until(check, label) {
   throw new Error(`Timed out waiting for ${label}`);
 }
 async function main() {
+  await report(`starting ${document.visibilityState}`);
   const retry = await until(
     () =>
       Array.from(document.querySelectorAll('[role="alert"] button')).find(
         (item) => item.textContent === "Try again"
       ),
-    "offline recovery"
+    "offline recovery",
+    300
   );
   await report("offline");
   retry.click();
   const button = await until(
     () =>
       location.pathname === "/welcome" &&
-      document.querySelector("button:not(:disabled)"),
+      document.querySelector("#root button:not(:disabled)"),
     "welcome"
   );
   button.click();

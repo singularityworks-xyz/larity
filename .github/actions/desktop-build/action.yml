@@ -24,6 +24,8 @@ runs:
       run: |
         if [[ "$RUNNER_OS" == Linux ]]; then
           xvfb-run -a node scripts/desktop-smoke/run.mjs
+        elif [[ "$RUNNER_OS" == macOS ]]; then
+          LARITY_SMOKE_STALL=1 node scripts/desktop-smoke/run.mjs
         else
           node scripts/desktop-smoke/run.mjs
         fi

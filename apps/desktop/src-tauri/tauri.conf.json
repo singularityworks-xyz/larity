@@ -20,6 +20,7 @@
         "center": true,
         "resizable": true,
         "decorations": false,
+        "backgroundThrottling": "disabled",
         "backgroundColor": "#0b0c0e"
       }
     ],

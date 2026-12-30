@@ -20,7 +20,7 @@ const desktop = resolve(here, "../../apps/desktop");
 const target = resolve(
   process.env.CARGO_TARGET_DIR ?? join(desktop, "src-tauri/target")
 );
-const temp = mkdtempSync(join(desktop, "..", ".smoke-"));
+const temp = mkdtempSync(join(here, "..", ".smoke-"));
 const read = (file) => readFileSync(join(temp, file), "utf8");
 const write = (file, data) => writeFileSync(join(temp, file), data);
 const run = (command, args, cwd, env = {}) =>
@@ -39,6 +39,19 @@ const server = createServer(async (req, res) => {
     sessionRequests++;
     res.setHeader("Content-Type", "application/json");
     if (!observations.has("offline")) {
+      if (process.env.LARITY_SMOKE_STALL === "1") {
+        // Leave the session request unanswered until the real client aborts.
+        const started = Date.now();
+        res.once("close", () => {
+          const elapsed = Date.now() - started;
+          console.log("Session request closed after", elapsed, "ms");
+          if (elapsed < 19_000 || elapsed > 30_000) {
+            result.reject(new Error("Unexpected session timeout"));
+          }
+          observations.add("aborted");
+        });
+        return;
+      }
       res.statusCode = 503;
       res.end('{"message":"Service unavailable"}');
       return;
@@ -156,6 +169,7 @@ try {
   if (
     !(
       sessionRequests &&
+      (process.env.LARITY_SMOKE_STALL !== "1" || observations.has("aborted")) &&
       ["offline", "login", "alpha", "bravo"].every((id) => observations.has(id))
     )
   ) {
@@ -172,5 +186,6 @@ try {
     await exit;
   }
   server.close();
+  server.closeAllConnections();
   rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
 }
