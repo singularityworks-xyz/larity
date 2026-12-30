@@ -515,12 +515,33 @@ test("a paired audit identifies input differences without exposing private trans
   }
   const paired = structuredClone(control);
   paired.experiments.paired = true;
+  paired.counters = {
+    "pipeline.live_unverified_deadline_total": 2,
+    private: 5,
+  };
+  paired.wordEvidence = [
+    {
+      amountEvidence: [
+        { literalStatus: "format_change" },
+        { literalStatus: "private" },
+      ],
+    },
+  ];
   paired.stt[1].text = "new-private";
   paired.turns[3].durationMs -= 1;
   paired.turns[2].text = "another-private";
   paired.events[0].id = "private-id";
   paired.events[1].renderMs = undefined;
   const result = auditPair(control, paired);
+  expect(result.control.evidence.literals).toBeNull();
+  expect(result.paired.evidence.literals).toEqual({
+    supported: 0,
+    missing_source: 0,
+    low_confidence: 0,
+    format_change: 1,
+    unknown: 1,
+  });
+  expect(result.paired.guards.live_unverified_deadline_total).toBe(2);
   expect(result.releaseEvidence).toBe(false);
   expect(result.inputs[0]).toMatchObject({ sameFinals: true, sameTurns: true });
   expect(result.inputs[1].sameFinals).toBe(false);

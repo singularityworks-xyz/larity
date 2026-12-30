@@ -487,3 +487,28 @@ See the [redacted two-run audit](../.audit/alerts/speech-pair-869aa29d.json). Th
 The paired run missed the date reversal and the instructed discount increase. The script recorded two unverified comparison amount decisions and three unverified rule amounts across attempts. The controls produced no unexpected cards. Both runs passed durability, receipt, recording and isolation checks. This single pair cannot establish comparative speed or generalization. Historical outage trials used different revisions and cue settings. Keep their results separate. Billed and infrastructure costs remain unknown.
 
 Use `bun scripts/verification/alerts/speech-pair.js "$CONTROL_LOG" "$PAIRED_LOG"` to compare private captures with matching configurations. Keep the control first regardless of execution order. Only the redacted report belongs in Git.
+
+### Repeat after calendar and discount validation
+
+The [second audit](../.audit/alerts/speech-pair-fbe271cb.json) ran the evidence control first, then the paired experiment under the same simulated embedding outage. All 19 provider finals and their recorded diagnostics agreed across these two sessions. The control split the opening commitment into two turns, giving 16 turns against 15 in paired. Comparing paired runs across revisions, all 15 turns matched on text, start, duration, channel, speaker, diarization and verification. The private comparison did not check hidden model state. Both new runs passed the integrity checks, with no routing errors, duplicates or unresolved turns. All 12 numeric terms had literal support. Literal agreement alone cannot establish what the speaker intended.
+
+| Measure | Evidence control | Paired |
+| --- | ---: | ---: |
+| Required viewers reached | 7/7 | 7/7 |
+| Issues reaching all viewers | 4/4 | 4/4 |
+| Within two seconds of clip end | 2/4 | 2/4 |
+| Within two seconds of deciding phrase | 1/4 | 0/4 |
+| Estimated transcription and model cost | $0.03930425 | $0.03975435 |
+
+Both previously missed cases appeared on the first attempt. Neither amount check rejected a candidate. The paired timeline below uses milliseconds after the reviewed phrase, ending at the last required display. The four stage durations following the first final are incremental.
+
+| Case | First final | Wait for last final | Buffer | Preparation | Decision | Last display |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Delivery delay | 755 | 0 | 0 | 8 | 2273 | 3072 |
+| Hotel discount | 1155 | 1099 | 0 | 14 | 1132 | 3420 |
+| Discount increase | 839 | 0 | 0 | 1359 | 1820 | 4031 |
+| Publication | 1659 | 1191 | 0 | 14 | 1396 | 4273 |
+
+The first final marks the first provider endpoint reaching the reviewed sample in the matching first revision. Its wording may still be insufficient. Preparation includes transcript assembly and queueing. The 1359 ms interval is consistent with the 1350 ms short-amount correction window. Measure that timer directly before attributing all delay to it. For the hotel and publication cases the final confirmation already fell outside the budget. For the delivery delay the decision alone exceeded it. The remaining 13–36 ms after decision includes delivery and paint.
+
+The same stage join now covers misses in the first audit. Ambiguous endpoints leave timing fields absent. The decision clock covers the original evaluation only. Retry counts describe the final outcome. Across four sessions estimated transcription and inference totaled $0.15853349. These are development diagnostics on reused clips with a changed revision, insufficient for a comparative performance claim or release.

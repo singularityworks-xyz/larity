@@ -8,6 +8,58 @@
   "dualUrgent": false,
   "control": {
     "integrity": true,
+    "guards": {
+      "live_unverified_comparison_amount_total": 0,
+      "live_unverified_rule_amount_total": 0,
+      "live_unverified_deadline_total": 0,
+      "recovery_exhausted_total": 0
+    },
+    "phraseStages": [
+      {
+        "caseId": "delay",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 762,
+        "additionalSpeechWaitMs": 0,
+        "decisionFinishedMs": 2579,
+        "bufferMs": 0,
+        "preparationMs": 18,
+        "decisionMs": 1799
+      },
+      {
+        "caseId": "hotel",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 1172,
+        "additionalSpeechWaitMs": 1541,
+        "decisionFinishedMs": 4056,
+        "bufferMs": 0,
+        "preparationMs": 15,
+        "decisionMs": 1328
+      },
+      {
+        "caseId": "increase",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 817,
+        "additionalSpeechWaitMs": 0,
+        "decisionFinishedMs": 3345,
+        "bufferMs": 0,
+        "preparationMs": 1358,
+        "decisionMs": 1170
+      },
+      {
+        "caseId": "publication",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 1635,
+        "additionalSpeechWaitMs": 1230,
+        "decisionFinishedMs": 4606,
+        "bufferMs": 0,
+        "preparationMs": 15,
+        "decisionMs": 1726
+      }
+    ],
     "phraseClock": "frame",
     "phraseRecipients": [
       {
@@ -74,7 +126,8 @@
         "inconsistent_total": 0,
         "alternatives": 2,
         "unspecified_unit": 4
-      }
+      },
+      "literals": null
     },
     "cost": {
       "seconds": 139.328,
@@ -343,6 +396,58 @@
   },
   "paired": {
     "integrity": true,
+    "guards": {
+      "live_unverified_comparison_amount_total": 2,
+      "live_unverified_rule_amount_total": 3,
+      "live_unverified_deadline_total": 0,
+      "recovery_exhausted_total": 2
+    },
+    "phraseStages": [
+      {
+        "caseId": "delay",
+        "state": "unresolved",
+        "attempts": 3,
+        "firstFinalMs": 752,
+        "additionalSpeechWaitMs": 0,
+        "decisionFinishedMs": 2882,
+        "bufferMs": 0,
+        "preparationMs": 9,
+        "decisionMs": 2121
+      },
+      {
+        "caseId": "hotel",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 1157,
+        "additionalSpeechWaitMs": 1088,
+        "decisionFinishedMs": 4071,
+        "bufferMs": 0,
+        "preparationMs": 14,
+        "decisionMs": 1812
+      },
+      {
+        "caseId": "increase",
+        "state": "unresolved",
+        "attempts": 3,
+        "firstFinalMs": 820,
+        "additionalSpeechWaitMs": 0,
+        "decisionFinishedMs": 3723,
+        "bufferMs": 0,
+        "preparationMs": 1364,
+        "decisionMs": 1539
+      },
+      {
+        "caseId": "publication",
+        "state": "complete",
+        "attempts": 1,
+        "firstFinalMs": 1746,
+        "additionalSpeechWaitMs": 1097,
+        "decisionFinishedMs": 4034,
+        "bufferMs": 0,
+        "preparationMs": 10,
+        "decisionMs": 1181
+      }
+    ],
     "phraseClock": "frame",
     "phraseRecipients": [
       {
@@ -406,7 +511,8 @@
         "inconsistent_total": 0,
         "alternatives": 2,
         "unspecified_unit": 4
-      }
+      },
+      "literals": null
     },
     "cost": {
       "seconds": 139.328,

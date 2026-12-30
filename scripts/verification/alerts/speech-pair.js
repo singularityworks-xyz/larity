@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { alertPriority } from "@larity/contracts/alerts";
+import { phraseStages } from "./replay-stages.js";
 import { fixtureDigest, sourceClip } from "./speech-fixture.js";
 import { readAudioReport, speechReport } from "./speech-report.js";
 
@@ -65,6 +66,41 @@ function agreement(control, paired, id) {
     sameTurns: a.turns.length > 0 && isDeepStrictEqual(a.turns, b.turns),
   };
 }
+function literals(report) {
+  const terms = report.wordEvidence.flatMap((f) => f.amountEvidence ?? []);
+  if (!terms.some((t) => t.literalStatus !== undefined)) {
+    return null;
+  }
+  const counts = {
+    supported: 0,
+    missing_source: 0,
+    low_confidence: 0,
+    format_change: 0,
+    unknown: 0,
+  };
+  for (const { literalStatus: key } of terms) {
+    counts[Object.hasOwn(counts, key) ? key : "unknown"]++;
+  }
+  return counts;
+}
+
+function guards(report) {
+  if (!report.counters) {
+    return null;
+  }
+  const counts = {};
+  for (const key of [
+    "live_unverified_comparison_amount_total",
+    "live_unverified_rule_amount_total",
+    "live_unverified_deadline_total",
+    "recovery_exhausted_total",
+  ]) {
+    const count = report.counters[`pipeline.${key}`] ?? 0;
+    counts[key] = Number.isSafeInteger(count) && count >= 0 ? count : null;
+  }
+  return counts;
+}
+
 function summarize(report) {
   const {
     live,
@@ -100,6 +136,8 @@ function summarize(report) {
   ].every((k) => report.integrity[k] === true);
   return {
     integrity,
+    guards: guards(report),
+    phraseStages: phraseStages(report),
     phraseClock: riskPhrase?.clock,
     phraseRecipients: riskPhrase?.strict.recipients.map((r) => ({
       caseId: r.caseId,
@@ -123,6 +161,7 @@ function summarize(report) {
       finals: report.wordEvidence.length,
       complete: report.wordEvidence.filter((f) => f.complete).length,
       amounts: counts,
+      literals: literals(report),
     },
     cost: run.cost,
     issues,
