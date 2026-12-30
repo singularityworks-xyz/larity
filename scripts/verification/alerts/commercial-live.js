@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { subscribeLocalEvents } from "@larity/stt/local-events";
+import { getMetricsSnapshot } from "@larity/stt/metrics";
+import { pinReplay } from "@larity/stt/replay";
+import { sleep } from "bun";
+import { UtteranceFinalizer } from "../../../packages/meeting-mode/src/transcript/utterances/finalizer";
+import { streamingOptions } from "../../../packages/stt/src/deepgram/streaming/connect-policy";
+import { DeepgramConnection } from "../../../packages/stt/src/deepgram/streaming/connection";
+import { digest, fixture, score } from "./commercial-replay.js";
+import { costEstimate } from "./usage.js";
+
+const session = "synthetic-commercial";
+function merger(turns, now, draining) {
+  const f = new UtteranceFinalizer(
+    { publish: async () => 1, hset: async () => 0 },
+    {
+      adaptive: true,
+      prefetchEmbedding: false,
+      dependencies: {
+        embedder: { embed: async () => [] },
+        topicManager: {
+          applyTier2TopicDelta: () => Promise.resolve(),
+          assignTopic: async () => "test",
+          getTopics: () => [],
+          closeSession: () => Promise.resolve(),
+        },
+      },
+    }
+  );
+  f.onUtterancePublished((t) => {
+    turns.push({
+      at: now(),
+      text: t.text,
+      drained: draining(),
+      start: t.startOffset * 1000,
+      end: (t.startOffset + t.duration) * 1000,
+    });
+    return Promise.resolve();
+  });
+  return f;
+}
+
+async function stream(conn, pcm, labels, now) {
+  let maxLagMs = 0;
+  const n = pcm.length / 1024;
+  for (let i = 0; i < n; i++) {
+    const until = (i + 1) * 32;
+    await sleep(Math.max(0, until - now()));
+    assert(conn.connected, "speech connection interrupted");
+    const at = now();
+    maxLagMs = Math.max(maxLagMs, at - until);
+    for (const l of labels) {
+      if (l.end > until - 32 && l.end <= until) {
+        l.sent = at + l.end - until;
+      }
+    }
+    conn.sendAudio(pcm.subarray(i * 1024, (i + 1) * 1024), i);
+  }
+  await sleep(300);
+  return maxLagMs;
+}
+
+async function run(arm) {
+  const { pcm, labels, digest: actual } = fixture();
+  assert.equal(actual, digest);
+  const options = streamingOptions(0);
+  assert.equal(options.language, "en");
+  assert.equal(options.endpointing, "180");
+  assert.equal(options.no_delay, "true");
+  assert.equal(options.diarize, "true");
+  assert(process.env.DEEPGRAM_API_KEY, "missing speech credentials");
+  const commercialCues = arm === "commercial";
+  pinReplay(session, {
+    commercialCues,
+    paired: false,
+    evidence: false,
+    dualUrgent: false,
+  });
+  const conn = new DeepgramConnection(session, 0, false);
+  const finals = [],
+    turns = [];
+  let origin = 0,
+    partials = 0,
+    errors = 0;
+  const now = () => Math.round(performance.now() - origin);
+  let drained = false;
+  const f = merger(turns, now, () => drained);
+  const off = subscribeLocalEvents(async (_channel, msg) => {
+    const t = JSON.parse(msg);
+    assert.equal(t.sessionId, session);
+    if (t.isFinal) {
+      finals.push({
+        at: now(),
+        start: t.start * 1000,
+        end: (t.start + t.duration) * 1000,
+        text: t.transcript,
+      });
+    } else {
+      partials++;
+    }
+    try {
+      await f.process(t);
+    } catch {
+      errors++;
+    }
+  });
+  let maxLagMs;
+  try {
+    conn.preconnect();
+    for (let i = 0; i < 200 && !conn.connected; i++) {
+      await sleep(50);
+    }
+    assert(conn.connected, "speech connection unavailable");
+    conn.setAudioStreamStart(Date.now());
+    origin = performance.now();
+    maxLagMs = await stream(conn, pcm, labels, now);
+  } finally {
+    drained = true;
+    await conn.close();
+    off();
+    await f.closeSession(session);
+  }
+  const { counters } = getMetricsSnapshot();
+  const seconds = pcm.length / 32_000;
+  const estimatedUsd =
+    costEstimate({ seconds, language: "en", counters: {} }).transcriptionUsd /
+    2;
+  return {
+    releaseEvidence: false,
+    arm,
+    digest,
+    revision: execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim(),
+    seconds,
+    estimatedUsd,
+    options,
+    partials,
+    errors,
+    maxLagMs,
+    counters,
+    ...score(labels, finals, turns),
+  };
+}
+
+if (import.meta.main) {
+  const [flag, arm] = process.argv.slice(2);
+  assert(flag === "--live" && ["control", "commercial"].includes(arm));
+  console.log(`COMMERCIAL_REPORT ${JSON.stringify(await run(arm))}`);
+}
