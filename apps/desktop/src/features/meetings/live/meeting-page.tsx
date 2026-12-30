@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Navigate,
   useBlocker,
   useLocation,
   useNavigate,
@@ -97,8 +98,27 @@ function getSystemEventSourceLabel(
   return "AI Reasoner";
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pre-existing, refactor deferred
 export function MeetingPage() {
+  const { sessionId } = useParams();
+  const { state } = useLocation();
+  if (
+    !(
+      sessionId &&
+      ["host", "participant"].includes(state?.role) &&
+      state?.meetingId
+    )
+  ) {
+    return (
+      <Navigate
+        replace
+        to={`/meetings/join?sessionId=${encodeURIComponent(sessionId ?? "")}`}
+      />
+    );
+  }
+  return <LiveSession key={sessionId} />;
+}
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pre-existing, refactor deferred
+function LiveSession() {
   const navigate = useNavigate();
   const { sessionId = "" } = useParams();
   const location = useLocation();

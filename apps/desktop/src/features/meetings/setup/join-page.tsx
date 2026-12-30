@@ -2,7 +2,7 @@ import { Activity, Radio, Users } from "lucide-react";
 import { motion } from "motion/react";
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { cx } from "../../../lib/ui";
 import { AppShell } from "../../../routes/shared";
 import type { ActiveSession } from "../types";
@@ -58,8 +58,12 @@ export function JoinMeetingPage() {
   const joinMeeting = useJoinMeeting();
 
   const [, bumpLiveClock] = useState(0);
-  const [activeTab, setActiveTab] = useState<JoinTab>("active");
-  const [manualSessionId, setManualSessionId] = useState("");
+  const [params] = useSearchParams();
+  const requested = params.get("sessionId") ?? "";
+  const [activeTab, setActiveTab] = useState<JoinTab>(
+    requested ? "manual" : "active"
+  );
+  const [manualSessionId, setManualSessionId] = useState(requested);
   const [error, setError] = useState<string | null>(null);
 
   const hasSessions = useMemo(

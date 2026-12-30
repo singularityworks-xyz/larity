@@ -12,6 +12,11 @@ import {
   CustomDatePicker,
   CustomTimePicker,
 } from "./components/schedule-pickers";
+import {
+  localDate as formatDateString,
+  localToIso,
+  nextHour,
+} from "./local-schedule";
 import { useCreateMeetingParticipant } from "./use-create-meeting-participant";
 import { useScheduleMeeting } from "./use-schedule-meeting";
 import { useStartMeeting } from "./use-start-meeting";
@@ -40,7 +45,7 @@ function scheduledIsoFromForm(
     return;
   }
   const trimmed = scheduledAtLocal.trim();
-  return trimmed ? new Date(trimmed).toISOString() : undefined;
+  return trimmed ? localToIso(trimmed) : undefined;
 }
 
 export function StartMeetingPage() {
@@ -56,16 +61,9 @@ export function StartMeetingPage() {
   const [description, setDescription] = useState("");
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("now");
 
-  const initialDate = useMemo(
-    () => new Date().toISOString().split("T")[0] ?? "",
-    []
+  const [{ date: initialDate, time: initialTime }] = useState(() =>
+    nextHour(new Date())
   );
-  const initialTime = useMemo(() => {
-    const d = new Date();
-    d.setHours(d.getHours() + 1);
-    return `${String(d.getHours()).padStart(2, "0")}:00`;
-  }, []);
-
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [selectedTime, setSelectedTime] = useState(initialTime);
   const [scheduledAtLocal, setScheduledAtLocal] = useState(
@@ -85,8 +83,6 @@ export function StartMeetingPage() {
     const nextFriday = new Date();
     const daysToFriday = (5 - today.getDay() + 7) % 7 || 7;
     nextFriday.setDate(today.getDate() + daysToFriday);
-
-    const formatDateString = (d: Date) => d.toISOString().split("T")[0] ?? "";
 
     return [
       { label: "Today", value: formatDateString(today) },

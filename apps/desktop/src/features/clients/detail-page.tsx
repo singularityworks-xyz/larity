@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { InitialsAvatar } from "../../components/avatar";
 import { buttonClass, cx, inputClass } from "../../lib/ui";
+import { useActiveSessions } from "../meetings/use-active-sessions";
 import { useMeetings } from "../meetings/use-meetings";
 import { ClientGuardrails } from "./components/client-guardrails";
 import { ClientMembersRoster } from "./components/client-members-roster";
@@ -31,6 +32,7 @@ const STATUS_INDICATORS = {
 export function ClientDetailPage() {
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
+  const sessions = useActiveSessions();
   const { data: client, isLoading: clientLoading } = useClient(clientId ?? "");
   const { data: meetings, isLoading: meetingsLoading } = useMeetings({
     clientId,
@@ -350,13 +352,20 @@ export function ClientDetailPage() {
               <button
                 className="group fade-in slide-in-from-bottom-1 flex w-full animate-in items-center justify-between border-0 border-border border-b border-solid bg-transparent p-3.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-bg-subtle"
                 key={meeting.id}
-                onClick={() =>
-                  navigate(
-                    meeting.status === "ENDED"
-                      ? `/meeting-post/${meeting.id}`
-                      : `/meeting/${meeting.id}`
-                  )
-                }
+                onClick={() => {
+                  if (meeting.status === "ENDED") {
+                    return navigate(`/meeting-post/${meeting.id}`);
+                  }
+                  if (meeting.status === "LIVE") {
+                    const match = sessions.data?.find(
+                      (s) => s.meetingId === meeting.id
+                    );
+                    return navigate(
+                      `/meetings/join?sessionId=${encodeURIComponent(match?.sessionId ?? "")}`
+                    );
+                  }
+                  return navigate(`/meetings/${meeting.id}/brief`);
+                }}
                 type="button"
               >
                 <div className="flex items-center gap-3">
