@@ -85,7 +85,7 @@ test("grouped rollouts require a full provider hour and reconciled cost with no 
       r.languages.en.rooms[0] = r.languages.en.rooms[1];
     },
     (r) => {
-      r.languages.en.rooms[0].startMs = 200;
+      r.languages.en.rooms[0].startMs += 100;
       r.languages.en.rooms[0].endMs += 100;
     },
     (r) => {
@@ -1271,4 +1271,10 @@ test("room evidence must include storage, actual inference and audience canary s
   const report = simulatedProofForTests();
   report.languages.en.rooms[0].integrity = undefined;
   expect(() => admit(report)).toThrow("room integrity");
+});
+
+test("a clean target hour alone cannot replace the provider ramp and overload recovery", () => {
+  const report = simulatedProofForTests();
+  report.languages.en.loadStages = undefined;
+  expect(() => admit(report)).toThrow("provider load stages");
 });

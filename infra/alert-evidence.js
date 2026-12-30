@@ -3,6 +3,7 @@ import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { validReasonBox } from "../scripts/verification/alerts/display.js";
 import { reference } from "../scripts/verification/alerts/english.js";
 import { validateRoomIntegrity } from "../scripts/verification/alerts/load-integrity";
+import { validateLoadStages } from "../scripts/verification/alerts/load-stages";
 import {
   requireAdjudication,
   scoreLive,
@@ -456,6 +457,12 @@ export function validateLiveAlerts(report) {
   for (const room of rooms) {
     validateRoomIntegrity(room, seenRequests);
   }
+  validateLoadStages(
+    evidence.loadStages,
+    latestStart,
+    earliestEnd,
+    seenRequests
+  );
   validateHoldout(evidence.holdout);
 }
 

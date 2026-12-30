@@ -385,6 +385,24 @@ Grouped admission checks both viewer receipts and distinct alerts in every room 
 
 Resolve sample errors and reconcile any unknown charges before submitting signed evidence. The signed report must include an empty `errors` array and an array of known `charges` for each sample. List each charge once. Sample charges cannot exceed total reconciled spend. Diagnostic replays may still report unmetered usage.
 
+### Provider ramp and recovery observations
+
+Run the approved candidate in an isolated shared backend. Keep its settings and deployment fixed through the ramp, target hour, overload and recovery. Use a common clock in integer milliseconds. Keep the target-hour accounting in the existing rooms array. Include the extra stages in the private cost reconciliation and identify their separate spend.
+
+Run `bun scripts/verification/alerts/load-stages.js private-stages.json` locally. Put its output in `languages.en.loadStages`. The input contains `targetStart` (latest room start), `targetEnd` (earliest room end) and six ordered entries in `stages`.
+
+| Phase | Concurrent rooms | Observation |
+| --- | --- | --- |
+| Four entries named `ramp` | 1, 10, 25, 50 | Finish before the target hour |
+| `overload` | At least 100 | After the target hour, apply above-target demand. Include explicit capacity refusals if capped at 100. |
+| `recovery` | 100 | After overload, observe fresh successful work in every room with zero refusals |
+
+Each stage includes `rooms`, `denied` and final counts for `unaccounted`, `unresolved`, `leaks` and `duplicates`. Each room reports its opaque `session`, active interval `startMs` and `endMs`, and a successful decision with `state` set to `complete`, `submittedMs`, `completedMs` and a unique `providerId`. Choose a request entirely within the simultaneous interval. The collector retains only a hash of the receipt ID. Use distinct receipts across stages and target samples. Record a capacity refusal with a separate session alias, `atMs` within the concurrent interval and `reason` set to `capacity`. Do not count timeouts as refusals.
+
+Review the backend timeline, complete admission records, backlog drain and actual provider receipts against the private archive before signing. The checks establish consistency of the samples. They cannot prove the backend identity or detect omitted observations.
+
+### Target hour and rollout
+
 Before running either grouped load comparison, freeze the ordered rooms array using `bun scripts/verification/alerts/workload.js reviewed-rooms.json`. Each room needs `sourceSha256` for the reviewed input recording. Keep stable redacted identifiers for sessions, viewers, samples, canonical turns and correction targets. Retain a one-to-one mapping to runtime identifiers in the private archive. Preserve array order. The digest covers these identifiers, evaluation counts, source times, speakers, channels, adjudications and withdrawals. It excludes runtime outcomes, costs and display times. Have the approver retain the digest independently and compare it with the reference run's `referenceLabelsSha256` and candidate's `labelsSha256` before signing. Admission recomputes the candidate digest. An equal digest alone cannot establish that the input recording was actually played or that review preceded inference. The holdout manifest uses a separate digest. Older grouped proofs without bound source digests need a new review.
 
 1. Verify the [independent approval and admission requirements](../infra/admission.js). Use an approved detached signature and a private evidence archive matching the reported hash. Check the target region, restore, platform builds, billing, quota and blinded holdout. Use the same label digest for the adaptive comparison and candidate. Supply room-relative speech and display times in milliseconds and a common clock for each room's start and end. Include a unique `authorizedViewers` list per room with the referring speaker labeled `speaker` and at least one authorized teammate. Use redacted IDs that stay consistent across samples. Include every authorized viewer for each shared expectation. Keep personal expectations and displays exclusive to the speaker. Use the same alert ID for a shared event across viewers and retain the original ID for each withdrawal.

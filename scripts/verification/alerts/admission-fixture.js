@@ -5,8 +5,8 @@ import { fixtureEnv, passingFixture } from "../readiness-fixture.js";
 import { reference } from "./english.js";
 import { labelsDigest } from "./holdout.js";
 import { syntheticMeetings } from "./holdout-fixture.js";
-
 import { collectRoomIntegrity } from "./load-integrity";
+import { redactLoadStages } from "./load-stages";
 import { workloadDigest } from "./workload.js";
 
 export function simulateArtifacts(room) {
@@ -115,8 +115,8 @@ function syntheticRoom(n, billing) {
     tenantId: `tenant-${n % 10}`,
     canary: `larity_probe_${(n + 1).toString(16).padStart(32, "0")}`,
     sourceSha256: (n + 1).toString(16).padStart(64, "0"),
-    startMs: 100,
-    endMs: 3_600_100,
+    startMs: 60_000,
+    endMs: 3_660_000,
     samples: [
       {
         session,
@@ -202,6 +202,7 @@ export function simulatedProofForTests(capacity = 5) {
       stt: reference.stt,
       reference: reference.commit,
       profile: "provider-backed",
+      loadStages: redactLoadStages(syntheticStages()),
       embeddingMode: "provider",
       clock: "last-word-to-desktop",
       rooms: Array.from({ length: 100 }, (_, i) =>
@@ -211,4 +212,27 @@ export function simulatedProofForTests(capacity = 5) {
   };
   freezeSyntheticWorkload(report);
   return report;
+}
+
+export function syntheticStages() {
+  return [1, 10, 25, 50, 101, 100].map((count, index) => {
+    const startMs = index * 15_000 + (index >= 4 ? 3_600_000 : 0);
+    return {
+      phase: ["ramp", "ramp", "ramp", "ramp", "overload", "recovery"][index],
+      denied: [],
+      unaccounted: 0,
+      unresolved: 0,
+      leaks: 0,
+      duplicates: 0,
+      rooms: Array.from({ length: count }, (_, i) => ({
+        session: `probe-${i}`,
+        startMs,
+        endMs: startMs + 15_000,
+        submittedMs: startMs + 20,
+        state: "complete",
+        completedMs: startMs + 1000,
+        providerId: ["fixture", index, i].join("-"),
+      })),
+    };
+  });
 }
