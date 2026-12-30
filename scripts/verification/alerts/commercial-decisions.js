@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { emberDecision } from "../../../packages/meeting-mode/src/analysis/live/decision-provider";
+import {
+  decisionInstructions,
+  emberDecision,
+  geminiDecision,
+} from "../../../packages/meeting-mode/src/analysis/live/decision-provider";
 import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysis/live/live-decision";
-import { EMBER_MODEL } from "../../../packages/meeting-mode/src/env";
+import {
+  EMBER_MODEL,
+  GEMINI_TIER4_MODEL,
+} from "../../../packages/meeting-mode/src/env";
 import { commercialCases, commercialRules } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
 import { streamDecision } from "./decision-stream";
@@ -51,21 +58,36 @@ export function riskOrder(text) {
   }
 }
 
+function providerCall(replay) {
+  if (replay === "gemini") {
+    return geminiDecision(true, true);
+  }
+  return replay === "streamed"
+    ? streamDecision()
+    : emberDecision(true, true, replay);
+}
 export function runner(replay) {
-  const call =
-    replay === "streamed"
-      ? streamDecision()
-      : emberDecision(true, true, replay);
+  const challenger = replay === "gemini";
+  const call = providerCall(replay);
   let active;
   const analyzer = new LiveDecisionAnalyzer({
-    provider: "meta",
+    provider: challenger ? "gemini" : "meta",
+    timeoutMs: 3500,
     grouped: true,
     paired: true,
     invoke: async (prompt, signal, revision, clarity, handoff) => {
       const stats = active;
       stats.specialized ||= !!(revision || clarity || handoff);
       stats.calls++;
-      stats.digest = createHash("sha256").update(prompt).digest("hex");
+      // Gemini embeds the same instructions in the prompt. Compare only
+      // the unmodified evidence sent in the user message on Meta.
+      const prefix = challenger
+        ? `${decisionInstructions(true, revision, clarity, handoff, true)}\n`
+        : "";
+      assert(prompt.startsWith(prefix));
+      stats.digest = createHash("sha256")
+        .update(prompt.slice(prefix.length))
+        .digest("hex");
       const start = performance.now();
       try {
         const result = await call(prompt, signal, revision, clarity, handoff);
@@ -105,7 +127,9 @@ export function runner(replay) {
       passed: scoreDecision(item, result),
       alerts: result.alerts.length,
       usd:
-        calls === completed && input && output ? emberUsd(input, output) : null,
+        !challenger && calls === completed && input && output
+          ? emberUsd(input, output)
+          : null,
     };
   };
 }
@@ -119,6 +143,7 @@ if (import.meta.main) {
     encoding: "utf8",
   }).trim();
   const variants = new Map([
+    ["--gemini", "gemini"],
     ["--streamed", "streamed"],
     ["--brief", "brief"],
     ["--category-first", "categoryFirst"],
@@ -128,6 +153,12 @@ if (import.meta.main) {
     process.argv.length === 3 ||
       (process.argv.length === 4 && variant !== "compact")
   );
+  if (variant === "gemini") {
+    assert(
+      process.env.GEMINI_API_KEY &&
+        GEMINI_TIER4_MODEL === "gemini-3.5-flash-lite"
+    );
+  }
   const runners = [
     runner(false),
     runner(variant === "compact" ? true : variant),
@@ -139,11 +170,21 @@ if (import.meta.main) {
     console.log(
       JSON.stringify({
         revision,
-        model: EMBER_MODEL,
+        model:
+          variant === "gemini" && compact ? GEMINI_TIER4_MODEL : EMBER_MODEL,
         ...pair,
         [variant]: compact,
         ...result,
       })
     );
+    if (
+      variant === "gemini" &&
+      compact &&
+      trial.pair === 1 &&
+      trial.id === frozenCases[0].id &&
+      !result.completed
+    ) {
+      throw new Error("Challenger preflight failed");
+    }
   }
 }

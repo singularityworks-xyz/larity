@@ -140,7 +140,7 @@ function arm(rows) {
     cpuMs: total("cpuMs"),
     input: total("input"),
     output: total("output"),
-    usd: Number(total("usd").toFixed(8)),
+    usd: rows[0]?.gemini ? null : Number(total("usd").toFixed(8)),
     perCase: Object.fromEntries(
       frozenCases.map(({ id }) => {
         const selected = rows.filter((r) => r.id === id);
@@ -180,7 +180,7 @@ function checkMetrics(r, id, fixtures = frozenCases) {
   }
   assert.equal(
     r.usd,
-    r.completed === r.calls && r.input && r.output
+    !r.gemini && r.completed === r.calls && r.input && r.output
       ? emberUsd(r.input, r.output)
       : null
   );
@@ -204,7 +204,7 @@ export function summarize(rows) {
   const inputs = new Map();
   const required = [];
   const quiet = [];
-  const variants = ["brief", "compact", "categoryFirst", "streamed"];
+  const variants = ["brief", "compact", "categoryFirst", "streamed", "gemini"];
   const variant = variants.find((k) => Object.hasOwn(rows[0], k));
   assert(variant);
   for (const [i, r] of rows.entries()) {
@@ -217,7 +217,10 @@ export function summarize(rows) {
     checkStream(r);
     assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
-    assert.equal(r.model, "muse-ember-1.1");
+    assert.equal(
+      r.model,
+      r.gemini ? "gemini-3.5-flash-lite" : "muse-ember-1.1"
+    );
     assert.equal(r.specialized, false);
     assert.match(r.digest, digest);
     if (inputs.has(id)) {
@@ -228,7 +231,11 @@ export function summarize(rows) {
     if (i % 2) {
       const previous = rows[i - 1];
       const matched = [previous, r].every(
-        (t) => t.passed && t.calls === 1 && t.usd !== null
+        (t) =>
+          t.passed &&
+          t.calls === 1 &&
+          t.completed === 1 &&
+          (t.usd !== null || (t.gemini && t.input > 0 && t.output > 0))
       );
       const delta = compact ? r.ms - previous.ms : previous.ms - r.ms;
       const group = requiredIds.has(id) ? required : quiet;

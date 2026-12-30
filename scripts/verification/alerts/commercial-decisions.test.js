@@ -264,3 +264,48 @@ test("non-decision budget keeps misses in the denominator and treats two seconds
   });
   expect(overheadLimit([])).toEqual({ medianMs: null, tailMs: null });
 });
+
+test("a model comparison requires matching evidence and separates unknown pricing from failure", async () => {
+  const { summarize } = await import("./commercial-decision-report.js");
+  const rows = order.map(({ compact, ...trial }) => ({
+    ...trial,
+    gemini: compact,
+    revision: "f".repeat(40),
+    model: compact ? "gemini-3.5-flash-lite" : "muse-ember-1.1",
+    digest: "2".repeat(64),
+    calls: 1,
+    completed: 1,
+    ms: compact ? 90 : 100,
+    providerMs: 85,
+    cpuMs: 3,
+    input: 100,
+    output: 20,
+    usd: compact ? null : 0.000_014,
+    failed: false,
+    passed: true,
+    alerts: frozenCases.find((c) => c.id === trial.id).expected.length,
+    specialized: false,
+  }));
+  const result = summarize(rows);
+  expect(result.matched).toBe(40);
+  expect(result.gemini.usd).toBeNull();
+  expect(result.requiredPairs.deltaMs.median).toBe(-10);
+  for (const patch of [
+    { model: rows[0].model },
+    { digest: "a".repeat(64) },
+    { usd: rows[0].usd },
+  ]) {
+    const changed = structuredClone(rows);
+    Object.assign(changed[1], patch);
+    expect(() => summarize(changed)).toThrow();
+  }
+  Object.assign(rows[1], {
+    passed: false,
+    failed: true,
+    completed: 0,
+    input: 0,
+    output: 0,
+    alerts: 0,
+  });
+  expect(summarize(rows).matched).toBe(39);
+});
