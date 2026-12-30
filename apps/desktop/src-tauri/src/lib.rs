@@ -252,7 +252,7 @@ async fn audio_preflight(
         } else {
             CaptureMode::ProbeMicrophone
         };
-        let _streams = audio::engine::start_capture(app, None, mode, sink)?;
+        let _streams = audio::engine::start_capture(app, None, None, mode, sink)?;
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut received = false;
         while Instant::now() < deadline {
@@ -298,8 +298,8 @@ fn preflight_distinguishes_missing_silent_and_active_sources() {
 }
 
 #[tauri::command]
-fn audio_capture_list_devices() -> Result<Vec<AudioDevice>, String> {
-    audio::engine::list_devices()
+fn audio_capture_list_devices(outputs: Option<bool>) -> Result<Vec<AudioDevice>, String> {
+    audio::engine::list_devices(outputs.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -308,6 +308,7 @@ async fn audio_capture_start(
     state: State<'_, audio::AudioState>,
     owner: String,
     mic_device_id: Option<String>,
+    sys_device_id: Option<String>,
     role: String,
     on_audio: Channel<Response>,
 ) -> Result<(), String> {
@@ -325,7 +326,7 @@ async fn audio_capture_start(
         _ => return Err("Invalid capture role".into()),
     };
     let handles = tauri::async_runtime::spawn_blocking(move || {
-        audio::engine::start_capture(app, mic_device_id, mode, on_audio)
+        audio::engine::start_capture(app, mic_device_id, sys_device_id, mode, on_audio)
     })
     .await
     .map_err(|e| e.to_string())??;

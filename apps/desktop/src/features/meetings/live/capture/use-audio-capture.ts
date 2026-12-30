@@ -6,7 +6,7 @@ import {
   parseRawAudioFrame,
 } from "./audio-streaming";
 
-interface AudioDevice {
+export interface AudioDevice {
   id: string;
   is_default: boolean;
   name: string;
@@ -44,6 +44,8 @@ export function useAudioCapture({
     received: 0,
     sent: 0,
   });
+  const [outputs, setOutputs] = useState<AudioDevice[]>([]);
+  const [sysDeviceId, setSysDeviceId] = useState("");
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
 
@@ -95,6 +97,7 @@ export function useAudioCapture({
       audioChannelRef.current = current;
       current.started = invoke<void>("audio_capture_start", {
         owner: current.owner,
+        sysDeviceId: sysDeviceId || null,
         micDeviceId: micDeviceId || null,
         role,
         onAudio: audioChannel,
@@ -112,6 +115,7 @@ export function useAudioCapture({
     refreshStatus,
     sessionId,
     streamingClient,
+    sysDeviceId,
     micDeviceId,
     role,
     setWarning,
@@ -156,6 +160,9 @@ export function useAudioCapture({
 
   useEffect(() => {
     if (role === "host") {
+      invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
+        .then(setOutputs)
+        .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`));
       invoke<AudioDevice[]>("audio_capture_list_devices")
         .then((list) => setDevices(list))
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
@@ -182,12 +189,15 @@ export function useAudioCapture({
   }, [streamingClient]);
 
   return {
+    outputs,
+    setSysDeviceId,
     devices,
     framesDropped,
     framesReceived,
     framesSent,
     isStreamActive,
     lastTs,
+    sysDeviceId,
     micDeviceId,
     refreshStatus,
     setMicDeviceId,

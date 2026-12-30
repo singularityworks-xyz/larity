@@ -219,15 +219,26 @@ impl Drop for CaptureHandles {
     }
 }
 
-pub fn list_devices() -> Result<Vec<AudioDevice>, String> {
+pub fn list_devices(outputs: bool) -> Result<Vec<AudioDevice>, String> {
     let host = cpal::default_host();
-    let devices = host.input_devices().map_err(|e| e.to_string())?;
+    if outputs && !cfg!(target_os = "windows") {
+        return Ok(vec![]);
+    }
+    let devices = if outputs {
+        host.output_devices()
+    } else {
+        host.input_devices()
+    }
+    .map_err(|e| e.to_string())?;
 
     let mut result = Vec::new();
-    let default_id = host
-        .default_input_device()
-        .and_then(|d| d.id().ok())
-        .map(|id| id.to_string());
+    let default_id = if outputs {
+        host.default_output_device()
+    } else {
+        host.default_input_device()
+    }
+    .and_then(|d| d.id().ok())
+    .map(|id| id.to_string());
 
     for device in devices {
         if let (Ok(desc), Ok(dev_id)) = (device.description(), device.id()) {
@@ -328,6 +339,7 @@ pub enum CaptureMode {
 pub fn start_capture(
     app: AppHandle,
     mic_device_id: Option<String>,
+    sys_device_id: Option<String>,
     mode: CaptureMode,
     on_audio_frame: Channel<Response>,
 ) -> Result<CaptureHandles, String> {
@@ -478,9 +490,15 @@ pub fn start_capture(
                 }
             } else {
                 // WASAPI loopback uses the output device's mix format.
-                let sys_device = host
-                    .default_output_device()
-                    .ok_or("No default output device available for loopback")?;
+                let sys_device = if let Some(id) = sys_device_id {
+                    host.output_devices()
+                        .map_err(|e| e.to_string())?
+                        .find(|d| d.id().is_ok_and(|key| key.to_string() == id))
+                        .ok_or("Selected output is no longer available")?
+                } else {
+                    host.default_output_device()
+                        .ok_or("No default output device available for loopback")?
+                };
                 let sys_id = sys_device
                     .id()
                     .map(|id| id.to_string())
@@ -488,8 +506,7 @@ pub fn start_capture(
                 println!("Using Sys device (hash): {}", short_hash(&sys_id));
 
                 let sys_config = sys_device
-                    .default_input_config()
-                    .or_else(|_| sys_device.default_output_config())
+                    .default_output_config()
                     .map_err(|e| e.to_string())?;
 
                 let sys_format = sys_config.sample_format();

@@ -161,6 +161,9 @@ export function MeetingPage() {
     isStreamActive,
     lastTs,
     micDeviceId,
+    outputs,
+    sysDeviceId,
+    setSysDeviceId,
     setMicDeviceId,
     startCapture,
     status,
@@ -775,9 +778,31 @@ export function MeetingPage() {
                       ))}
                     </select>
                   </label>
-                  <span className={cx(labelClass, "ml-4")}>
-                    System audio uses the default output.
-                  </span>
+                  {outputs.length ? (
+                    <label className={labelClass}>
+                      System audio
+                      <select
+                        className={cx(selectClass, "ml-2 w-auto")}
+                        disabled={status?.active || isBusy}
+                        onChange={(e) => setSysDeviceId(e.target.value)}
+                        value={sysDeviceId}
+                      >
+                        <option value="">
+                          Default output{" "}
+                          {outputs.find((d) => d.is_default)?.name}
+                        </option>
+                        {outputs.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <span className={labelClass}>
+                      System capture can include sound from other apps.
+                    </span>
+                  )}
                 </div>
               ) : null}
             </section>
