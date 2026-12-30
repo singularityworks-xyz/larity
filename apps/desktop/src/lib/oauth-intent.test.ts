@@ -17,8 +17,20 @@ test("only the latest login can complete and only once", () => {
     consumeIntent(storage, callback.replace("larity:", "https:"))
   ).toBeNull();
   expect(consumeIntent(storage, `${callback}&token=duplicate`)).toBeNull();
-  expect(consumeIntent(storage, callback)).toBe(token);
+  expect(
+    consumeIntent(storage, callback.replace("://auth", "://name@auth"))
+  ).toBeNull();
+  expect(consumeIntent(storage, `${callback}#extra`)).toBeNull();
+  expect(consumeIntent(storage, callback)).toEqual({ token });
   expect(consumeIntent(storage, callback)).toBeNull();
+  const missing = beginIntent(storage);
+  expect(consumeIntent(storage, missing)).toEqual({ token: null });
+  expect(consumeIntent(storage, missing)).toBeNull();
+  const encoded = beginIntent(storage);
+  const signed = `${"a".repeat(32)}.ab+/cd=`;
+  expect(
+    consumeIntent(storage, `${encoded}&token=${encodeURIComponent(signed)}`)
+  ).toEqual({ token: signed });
   const expired = beginIntent(storage);
   for (const [key, value] of data) {
     data.set(key, JSON.stringify({ ...JSON.parse(value), expires: 0 }));

@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { GitHubIcon, GoogleIcon } from "../../components/icons";
 import { TitleBar } from "../../components/title-bar";
@@ -52,7 +52,12 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
+  const callbackError =
+    params.get("error") === "oauth_verification_failed"
+      ? "Browser sign-in could not be verified. Please try again."
+      : null;
 
   useEffect(() => {
     applyWindowProfile(WINDOW_PROFILES.auth, { center: true }).catch(() => {
@@ -214,9 +219,9 @@ export function LoginPage() {
               />
             </div>
 
-            {error ? (
+            {error || callbackError ? (
               <p className={formErrorClass} role="alert">
-                {error}
+                {error ?? callbackError}
               </p>
             ) : null}
 

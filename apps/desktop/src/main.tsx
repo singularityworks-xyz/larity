@@ -231,7 +231,14 @@ async function start() {
   window.addEventListener("larity:expired", () => {
     router.navigate("/login", { replace: true }).catch(() => undefined);
   });
-  initAuthDeepLink(() => router.navigate("/", { replace: true }));
+  initAuthDeepLink((result) => {
+    router
+      .navigate(
+        result === "signed-in" ? "/" : "/login?error=oauth_verification_failed",
+        { replace: true }
+      )
+      .catch(() => undefined);
+  });
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
