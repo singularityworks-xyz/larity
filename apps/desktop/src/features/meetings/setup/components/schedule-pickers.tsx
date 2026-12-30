@@ -67,6 +67,7 @@ export function CustomDatePicker({
   shortcuts,
 }: CustomDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [year, month, day] = useMemo((): [number, number, number] => {
@@ -100,9 +101,13 @@ export function CustomDatePicker({
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        trigger.current?.focus();
         setIsOpen(false);
       }
     }
+    containerRef.current
+      ?.querySelector<HTMLButtonElement>('[data-day][aria-pressed="true"]')
+      ?.focus();
     document.addEventListener("mousedown", handleClickOutside, true);
     document.addEventListener("touchstart", handleClickOutside, true);
     document.addEventListener("keydown", handleKeyDown, true);
@@ -153,6 +158,7 @@ export function CustomDatePicker({
     const formattedDay = String(d).padStart(2, "0");
     onChange(`${viewYear}-${formattedMonth}-${formattedDay}`);
     setIsOpen(false);
+    trigger.current?.focus();
   };
 
   const formattedDisplay = useMemo(() => {
@@ -168,8 +174,11 @@ export function CustomDatePicker({
   return (
     <div className="relative" ref={containerRef}>
       <button
+        aria-expanded={isOpen}
+        aria-label={`Meeting date, ${formattedDisplay}`}
         className="flex h-11 w-full items-center justify-between rounded-full border border-border bg-bg-subtle px-5 font-medium text-fg text-sm transition-colors [-webkit-app-region:no-drag] [app-region:no-drag] hover:border-border-strong focus:border-accent focus:outline-none"
         onClick={() => setIsOpen(!isOpen)}
+        ref={trigger}
         type="button"
       >
         <span>{formattedDisplay}</span>
@@ -180,6 +189,7 @@ export function CustomDatePicker({
         <div className="absolute left-0 z-50 mt-2 w-[280px] rounded-xl border border-border bg-bg-elevated p-4 shadow-xl">
           <div className="mb-4 flex items-center justify-between">
             <button
+              aria-label="Previous month"
               className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg transition-colors hover:bg-bg-subtle"
               onClick={handlePrevMonth}
               type="button"
@@ -190,6 +200,7 @@ export function CustomDatePicker({
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             <button
+              aria-label="Next month"
               className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg transition-colors hover:bg-bg-subtle"
               onClick={handleNextMonth}
               type="button"
@@ -214,14 +225,38 @@ export function CustomDatePicker({
                 viewYear === year && viewMonth === month && d === day;
               return (
                 <button
+                  aria-label={new Date(
+                    viewYear,
+                    viewMonth,
+                    d
+                  ).toLocaleDateString(undefined, { dateStyle: "full" })}
+                  aria-pressed={isSelected}
                   className={cx(
                     "flex h-7 w-7 items-center justify-center rounded-full font-semibold transition-all active:scale-95",
                     isSelected
                       ? "bg-accent text-accent-fg"
                       : "text-fg hover:bg-bg-subtle"
                   )}
+                  data-day={d}
                   key={`day-${d}`}
                   onClick={() => handleDayClick(d)}
+                  onKeyDown={(event) => {
+                    const offsets: Record<string, number> = {
+                      ArrowLeft: -1,
+                      ArrowRight: 1,
+                      ArrowUp: -7,
+                      ArrowDown: 7,
+                    };
+                    const offset = offsets[event.key];
+                    if (offset) {
+                      event.preventDefault();
+                      containerRef.current
+                        ?.querySelector<HTMLButtonElement>(
+                          `[data-day="${d + offset}"]`
+                        )
+                        ?.focus();
+                    }
+                  }}
                   type="button"
                 >
                   {d}
@@ -502,6 +537,7 @@ export function CustomTimePicker({
       <div className="flex h-11 w-full items-center justify-between rounded-full border border-border bg-bg-subtle px-5 font-medium text-fg text-sm transition-colors [-webkit-app-region:no-drag] [app-region:no-drag] focus-within:border-accent focus-within:ring-1 focus-within:ring-accent hover:border-border-strong">
         <div className="flex items-center gap-1">
           <input
+            aria-label="Hour"
             className="w-7 border-none bg-transparent p-0 text-center font-medium text-fg text-sm outline-none focus:outline-none focus:ring-0"
             inputMode="numeric"
             maxLength={2}
@@ -523,6 +559,7 @@ export function CustomTimePicker({
             :
           </span>
           <input
+            aria-label="Minute"
             className="w-7 border-none bg-transparent p-0 text-center font-medium text-fg text-sm outline-none focus:outline-none focus:ring-0"
             inputMode="numeric"
             maxLength={2}
@@ -545,6 +582,7 @@ export function CustomTimePicker({
         <div className="flex items-center gap-3">
           <div className="flex rounded-full border border-border bg-bg-elevated p-0.5">
             <button
+              aria-pressed={!parsedIsPm}
               className={cx(
                 "rounded-full px-2.5 py-0.5 font-bold text-[10px] uppercase transition-all active:scale-95",
                 parsedIsPm
@@ -560,6 +598,7 @@ export function CustomTimePicker({
               AM
             </button>
             <button
+              aria-pressed={parsedIsPm}
               className={cx(
                 "rounded-full px-2.5 py-0.5 font-bold text-[10px] uppercase transition-all active:scale-95",
                 parsedIsPm
@@ -578,17 +617,17 @@ export function CustomTimePicker({
 
           <div className="flex flex-col text-fg-muted">
             <button
+              aria-label="Increase time"
               className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
               onClick={handleIncrementClick}
-              tabIndex={-1}
               type="button"
             >
               ▲
             </button>
             <button
+              aria-label="Decrease time"
               className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
               onClick={handleDecrementClick}
-              tabIndex={-1}
               type="button"
             >
               ▼

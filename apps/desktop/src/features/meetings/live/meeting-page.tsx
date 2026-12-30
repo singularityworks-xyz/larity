@@ -544,6 +544,7 @@ function LiveSession({
     return (
       <NameConfigModal
         defaultName={accountName}
+        onCancel={() => navigate(-1)}
         onConfirm={handleNameConfirm}
         onSkip={handleNameSkip}
       />
