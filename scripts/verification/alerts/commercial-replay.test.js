@@ -80,3 +80,46 @@ test("attribute the actual early flush and the resumed voice hint to their own p
     resumed: 0,
   });
 });
+
+test("estimate preparation only after quiet and the last revision, without exporting words", () => {
+  const final = { ...turn, voice: 0, channel: 0 };
+  const partials = [4550, 4800, 4900, 5000].map((at) => ({ ...final, at }));
+  partials[1].text = "We guarantee support.";
+  const observe = () =>
+    score([label], [final], [turn], partials).cases[0].preparation;
+  expect(observe()).toEqual({
+    partials: 4,
+    wordLeadMs: 580,
+    exactLeadMs: 230,
+    quietLeadMs: 230,
+  });
+  partials[1].text = final.text;
+  expect(observe().quietLeadMs).toBe(428);
+  partials[3].voice = 1;
+  expect(observe().exactLeadMs).toBe(0);
+  expect(JSON.stringify(observe())).not.toContain("guarantee");
+});
+
+test("punctuation, unknown voice, late observations and split evidence cannot earn preparation credit", () => {
+  const final = { ...turn, voice: 1, channel: 0 };
+  const partial = { ...final, at: 4600 };
+  for (const patch of [
+    { text: turn.text.slice(0, -1) },
+    { channel: 1 },
+    { voice: -1 },
+    { at: final.at },
+  ]) {
+    const row = score([label], [final], [turn], [{ ...partial, ...patch }])
+      .cases[0];
+    expect(row.preparation.quietLeadMs).toBe(0);
+  }
+  const prefix = { ...final, text: "We guarantee support.", at: 3000 };
+  const tail = { ...final, text: "Unless you cancel." };
+  expect(
+    score([label], [prefix, tail], [turn], [partial]).cases[0].preparation
+      .quietLeadMs
+  ).toBe(0);
+  expect(
+    score([label], [final], [], [partial]).cases[0].preparation.quietLeadMs
+  ).toBe(0);
+});

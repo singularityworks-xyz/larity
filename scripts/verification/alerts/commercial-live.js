@@ -87,7 +87,7 @@ async function run(arm) {
   const finals = [],
     turns = [];
   let origin = 0,
-    partials = 0,
+    partials = [],
     errors = 0;
   const now = () => Math.round(performance.now() - origin);
   let drained = false;
@@ -95,17 +95,22 @@ async function run(arm) {
   const off = subscribeLocalEvents(async (_channel, msg, evidence) => {
     const t = JSON.parse(msg);
     assert.equal(t.sessionId, session);
+    const observation = {
+      voice: t.diarizationIndex,
+      channel: t.channel,
+      at: now(),
+      start: t.start * 1000,
+      end: (t.start + t.duration) * 1000,
+      text: t.transcript,
+    };
     if (t.isFinal) {
       finals.push({
-        at: now(),
+        ...observation,
         cueFlush: cues.delete(Math.round((t.start + t.duration) * 16_000)),
         resumed: evidence?.resumedPromise === true,
-        start: t.start * 1000,
-        end: (t.start + t.duration) * 1000,
-        text: t.transcript,
       });
     } else {
-      partials++;
+      partials.push(observation);
     }
     try {
       await f.process(t, evidence);
@@ -153,11 +158,11 @@ async function run(arm) {
     seconds,
     estimatedUsd,
     options,
-    partials,
+    partials: partials.length,
     errors,
     maxLagMs,
     counters,
-    ...score(labels, finals, turns),
+    ...score(labels, finals, turns, partials),
   };
 }
 

@@ -97,7 +97,45 @@ function classify(entries, labels) {
   return { byCase, unassigned };
 }
 
-export function score(labels, finals, turns) {
+// Retrospective upper bound only. The labeled last word is unavailable
+// online, and exact text alone cannot validate a decision or its evidence.
+function preparation(label, partials, final) {
+  let wordLeadMs = 0,
+    exactLeadMs = 0,
+    quietLeadMs = 0;
+  if (final) {
+    for (const p of partials) {
+      if (p.at >= final.at) {
+        continue;
+      }
+      const lead = final.at - p.at;
+      if (normalize(p.text) === normalize(final.text)) {
+        wordLeadMs = Math.max(wordLeadMs, lead);
+      }
+      if (
+        p.text !== final.text ||
+        !Number.isSafeInteger(p.voice) ||
+        p.voice < 0 ||
+        p.voice !== final.voice ||
+        !Number.isSafeInteger(p.channel) ||
+        p.channel < 0 ||
+        p.channel !== final.channel
+      ) {
+        exactLeadMs = 0;
+      } else {
+        exactLeadMs = Math.max(exactLeadMs, lead);
+      }
+    }
+    quietLeadMs = Math.max(
+      0,
+      Math.min(exactLeadMs, final.at - label.sent - 192)
+    );
+  }
+  return { partials: partials.length, wordLeadMs, exactLeadMs, quietLeadMs };
+}
+
+export function score(labels, finals, turns, partials = []) {
+  const interim = classify(partials, labels);
   const a = classify(finals, labels);
   const b = classify(turns, labels);
   const cases = labels.map((label) => {
@@ -122,6 +160,11 @@ export function score(labels, finals, turns) {
       turnMs >= finalMs;
     return {
       id: label.id,
+      preparation: preparation(
+        label,
+        interim.byCase.get(label),
+        usable && parts.length === 1 ? parts[0] : undefined
+      ),
       continued: label.continued,
       finals: parts.length,
       cueFlushes: parts.filter((t) => t.cueFlush).length,
@@ -136,7 +179,11 @@ export function score(labels, finals, turns) {
       ...(usable ? { finalMs, turnMs } : {}),
     };
   });
-  return { unassigned: a.unassigned + b.unassigned, cases };
+  return {
+    unassignedPartials: interim.unassigned,
+    unassigned: a.unassigned + b.unassigned,
+    cases,
+  };
 }
 
 export const digest =
