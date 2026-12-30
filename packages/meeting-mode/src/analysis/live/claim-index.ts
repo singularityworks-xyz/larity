@@ -26,6 +26,7 @@ interface RecordEntry extends ClaimReference {
   duration: number;
   owner: string;
   retired: boolean;
+  revision: number;
   speaker: Utterance["speaker"];
   startOffset: number;
 }
@@ -131,9 +132,14 @@ export class ClaimIndex {
       return;
     }
     const { channel, duration, startOffset } = turn;
+    const speaker = {
+      ...turn.speaker,
+      diarizationIndices: [...turn.speaker.diarizationIndices],
+    };
     const entries = claimSpans(turn.text).map(({ text, index }) => ({
       owner: identity,
-      speaker: turn.speaker,
+      speaker,
+      revision: turn.revision ?? 0,
       at: turn.timestamp,
       channel,
       duration,
@@ -194,6 +200,32 @@ export class ClaimIndex {
     }
     return scores;
   }
+  // Compare against the original clause addresses rather than the compacted
+  // text left after previous withdrawals. A reused turn ID is insufficient.
+  matchesSource(target: ClaimReference, turn: Utterance) {
+    const entries = this.turns.get(target.utteranceId);
+    const entry = entries?.[target.claimIndex];
+    if (
+      !(entries && entry) ||
+      entry.text !== target.text ||
+      entry.owner !== owner(turn) ||
+      turn.speaker.nameDisputed
+    ) {
+      return false;
+    }
+    const spans = claimSpans(turn.text);
+    return (
+      turn.utteranceId === entry.utteranceId &&
+      (turn.revision ?? 0) === entry.revision &&
+      turn.timestamp === entry.at &&
+      turn.startOffset === entry.startOffset &&
+      turn.duration === entry.duration &&
+      turn.speaker.speakerId === entry.speaker.speakerId &&
+      spans.length === entries.length &&
+      spans.every((s, i) => s.text === entries[i]?.text)
+    );
+  }
+
   restoreTarget(
     utteranceId: string,
     claimIndex: number,

@@ -439,7 +439,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         const { changed, incomplete } = await this.delivery.retractCorrection({
           revisions,
           currentTurn: () => this.currentSpeaker(turn),
-          isCurrent: () => check(turn),
+          isCurrent: () => check(turn, undefined, analysis.corrections),
           analysis,
           candidates,
           signal,
@@ -753,7 +753,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       const { changed, incomplete } = await this.delivery.retractCorrection({
         revisions,
         currentTurn: () => this.currentSpeaker(utterance),
-        isCurrent: () => check(trigger),
+        isCurrent: () => check(trigger, undefined, analysis.corrections),
         prior: recentUtterances.at(-1),
         analysis,
         candidates,

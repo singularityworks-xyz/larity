@@ -498,7 +498,10 @@ export class RecoverySession {
       analysis?.corrections?.filter((t) => candidates.includes(t)) ?? [];
     const replacingLive = targets.some((t) => revisions.hasVisibleWarning(t));
     try {
-      if (analysis?.corrections?.length && !check(utterance)) {
+      if (
+        analysis?.corrections?.length &&
+        !check(utterance, undefined, targets)
+      ) {
         throw new Error("Stale recovery correction");
       }
       await revisions.retryWithdrawals(utterance, alerts);

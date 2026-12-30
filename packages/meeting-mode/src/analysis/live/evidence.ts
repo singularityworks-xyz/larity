@@ -6,6 +6,7 @@ import type {
 } from "../../transcript/utterances/types";
 import { incrementCounter } from "../metrics";
 import type { Tier4Context, Tier4Response } from "../types";
+import type { ClaimReference } from "./claim-index";
 import { type ClaimSpan, claimSpans } from "./claims";
 import type { LiveAnalysis } from "./live-analyzer";
 import type { LiveRevisions } from "./revisions";
@@ -145,7 +146,11 @@ function sameSource(before: Utterance, after: Utterance) {
   );
 }
 
-export type EvidenceCheck = (turn: Utterance, risk?: Tier4Response) => boolean;
+export type EvidenceCheck = (
+  turn: Utterance,
+  risk?: Tier4Response,
+  targets?: ClaimReference[]
+) => boolean;
 
 interface LiveSources {
   commitments: () => readonly Commitment[];
@@ -225,7 +230,7 @@ export function comparisonCheck(
   const history = context.recentUtterances;
   const valid = ledgerCheck(context, revisions, sources);
   const { latest, resolve } = sources;
-  return (trigger, r) => {
+  return (trigger, r, targets) => {
     if (r && r.evidenceClause === undefined && !r.recheckTrigger) {
       return true;
     }
@@ -238,6 +243,18 @@ export function comparisonCheck(
       turns.get(trigger.utteranceId) ?? sources.liveTrigger ?? trigger
     );
     if (!sameSource(trigger, current) || trigger.text !== current.text) {
+      return false;
+    }
+    if (
+      targets?.some((target) => {
+        const source = turns.get(target.utteranceId);
+        // Older obligations can outlive recent history. The claim index still
+        // validates the retained evidence and current owner at withdrawal.
+        return (
+          source && !revisions.claims.matchesSource(target, resolve(source))
+        );
+      })
+    ) {
       return false;
     }
     if (r?.evidenceClause === undefined) {
@@ -274,7 +291,7 @@ export function recheckComparisons(
     analysis.responses ?? (analysis.response ? [analysis.response] : []);
   if (
     (analysis.corrections?.length || analysis.correctedUtteranceId) &&
-    !check(turn)
+    !check(turn, undefined, analysis.corrections)
   ) {
     return {
       ...analysis,
