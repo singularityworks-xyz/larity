@@ -196,6 +196,7 @@ export function mapBackendAlertToMeetingAlert(
   return {
     id,
     category: rawCategory as AlertCategory,
+    dualUrgent: data.grouped === true && data.dualUrgent === true,
     grouped: data.grouped === true,
     issue: data.grouped === true ? parseAlertIssue(data.issue) : undefined,
     guardrail: guardrailFrom(data.guardrail),

@@ -1,5 +1,6 @@
 import { personalCategory } from "@larity/contracts/alerts";
 import { redisKeys } from "@larity/db/redis/keys";
+import { replayFor } from "@larity/stt/replay";
 import { LIVE_ALERT_MODE } from "../env";
 
 import type { Alert } from "./types";
@@ -19,12 +20,15 @@ export class AlertPublisher {
   }
 
   publish(alert: Alert): Promise<void> {
+    const grouped =
+      LIVE_ALERT_MODE === "grouped" || alert.claimIndex !== undefined;
     return this.deliver(
       alert,
       JSON.stringify({
         ...alert,
-        grouped:
-          LIVE_ALERT_MODE === "grouped" || alert.claimIndex !== undefined,
+        grouped,
+        dualUrgent:
+          grouped && replayFor(this.sessionId)?.dualUrgent ? true : undefined,
         sessionId: this.sessionId,
         type: "alert",
       })

@@ -3,6 +3,7 @@ import { ALERT_PRIORITY, MAX_VISIBLE_ALERTS, type MeetingAlert } from "./types";
 
 interface Queue {
   active: MeetingAlert[];
+  dualUrgent?: boolean;
   expanded: boolean;
   history: MeetingAlert[];
   seen: Set<string>;
@@ -49,12 +50,15 @@ function addAlert(state: Queue, alert: MeetingAlert): Queue {
   if (state.seen.has(alert.id)) {
     return state;
   }
+  const layout =
+    state.dualUrgent ?? (alert.grouped ? alert.dualUrgent === true : undefined);
   const key = issueKey(alert);
   const issue = alert.issue;
   const seen = new Set(state.seen).add(alert.id);
   if (!(key && issue)) {
     return {
       ...state,
+      dualUrgent: layout,
       seen,
       active: [alert, ...state.active],
       history: [alert, ...state.history],
@@ -67,6 +71,7 @@ function addAlert(state: Queue, alert: MeetingAlert): Queue {
   const keep = (a: MeetingAlert) => issueKey(a) !== key;
   return {
     ...state,
+    dualUrgent: layout,
     seen,
     versions: new Map(state.versions).set(key, issue),
     active: [alert, ...state.active.filter(keep)],
@@ -95,6 +100,7 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
       // the withdrawal arrived on a faster route than the original alert.
       return {
         active,
+        dualUrgent: state.dualUrgent,
         versions: state.versions,
         expanded: active.length > 1 && state.expanded,
         history: retract ? state.history.filter(keep) : state.history,
@@ -108,11 +114,7 @@ export function alertReducer(state: Queue, action: QueueAction): Queue {
   }
 }
 
-export function queueView(
-  state: Queue,
-  chronological = false,
-  dualUrgent = false
-) {
+export function queueView(state: Queue, chronological = false) {
   const grouped = state.active.some((a) => a.grouped);
   if (!grouped) {
     const visibleAlerts = chronological
@@ -126,7 +128,7 @@ export function queueView(
   }
   const ordered = [...state.active].sort(rank);
   const count =
-    dualUrgent && ordered[1] && weight[ordered[1].severity] >= weight.high
+    state.dualUrgent && ordered[1] && weight[ordered[1].severity] >= weight.high
       ? 2
       : 1;
   const expanded = state.expanded && ordered.length > count;

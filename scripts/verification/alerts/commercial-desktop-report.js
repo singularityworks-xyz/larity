@@ -58,6 +58,11 @@ function arm(r) {
     routingErrors,
     runs: [run],
   } = speechReport([r]);
+  const packets = r.events.filter((e) => e.type === "alert");
+  assert(
+    packets.every((e) => e.dualUrgent === r.experiments.dualUrgent),
+    "Unexpected packet layout"
+  );
   const metrics = { ...r.transcriptionCounters, ...r.counters };
   const cases = scripts.map(([id, ...phrases]) => {
     const turns = r.turns
@@ -91,6 +96,7 @@ function arm(r) {
   return {
     commercialCues: r.experiments.commercialCues,
     dualUrgent: r.experiments.dualUrgent,
+    layoutPackets: packets.length,
     issues,
     correct,
     expected,

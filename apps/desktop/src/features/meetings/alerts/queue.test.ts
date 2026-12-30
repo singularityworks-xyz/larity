@@ -97,8 +97,8 @@ describe("recipient-specific alert groups", () => {
 });
 
 test("dual urgent mode shows both independent warnings before expansion and promotes the next on dismissal", () => {
-  const date = mapped(rawDate);
-  const price = mapped(rawDiscount);
+  const date = mapped({ ...rawDate, dualUrgent: true });
+  const price = mapped({ ...rawDiscount, dualUrgent: true });
   const later = { ...date, id: "other", severity: "medium" as const };
   for (const pair of [
     [date, price],
@@ -108,21 +108,16 @@ test("dual urgent mode shows both independent warnings before expansion and prom
     for (const item of [...pair, later]) {
       state = alertReducer(state, add(item));
     }
-    const view = queueView(state, false, true);
+    const view = queueView(state);
     expect(view.visibleAlerts.map((a) => a.id)).toEqual(["price", "date"]);
     expect(view.pendingCount).toBe(1);
     expect(
-      queueView(alertReducer(state, { type: "toggle" }), false, true)
-        .visibleAlerts
+      queueView(alertReducer(state, { type: "toggle" })).visibleAlerts
     ).toHaveLength(3);
     state = alertReducer(state, { type: "dismiss", id: "price" });
-    expect(
-      queueView(state, false, true).visibleAlerts.map((a) => a.id)
-    ).toEqual(["date"]);
+    expect(queueView(state).visibleAlerts.map((a) => a.id)).toEqual(["date"]);
     state = alertReducer(state, { type: "retract", id: "date" });
-    expect(
-      queueView(state, false, true).visibleAlerts.map((a) => a.id)
-    ).toEqual(["other"]);
+    expect(queueView(state).visibleAlerts.map((a) => a.id)).toEqual(["other"]);
   }
 });
 
@@ -159,4 +154,32 @@ test("issue updates cannot erase a different rule, a disclosure or a newer withd
   expect(
     mapped({ ...rawDate, issue: { ...issue, at: -1 } }).issue
   ).toBeUndefined();
+});
+
+test("the first authorized grouped alert pins the layout until the viewer resets", () => {
+  for (const flag of [true, false, undefined, "true", 1]) {
+    let state = emptyQueue();
+    const first = mapped({ ...rawDate, dualUrgent: flag });
+    state = alertReducer(state, add(first));
+    state = alertReducer(state, { type: "retract", id: first.id });
+    for (const raw of [rawDiscount, { ...rawDate, id: "later" }]) {
+      state = alertReducer(
+        state,
+        add(mapped({ ...raw, dualUrgent: flag !== true }))
+      );
+    }
+    for (const chronological of [true, false]) {
+      expect(queueView(state, chronological).visibleAlerts).toHaveLength(
+        flag === true ? 2 : 1
+      );
+    }
+    state = alertReducer(state, { type: "reset" });
+    for (const raw of [rawDate, rawDiscount]) {
+      state = alertReducer(
+        state,
+        add(mapped({ ...raw, dualUrgent: flag !== true }))
+      );
+    }
+    expect(queueView(state).visibleAlerts).toHaveLength(flag === true ? 1 : 2);
+  }
 });

@@ -64,6 +64,7 @@ function sample() {
         : ["speaker"]) {
         r.events.push({
           type: "alert",
+          dualUrgent: false,
           id: c.id,
           uid: c.id,
           viewer,
@@ -130,6 +131,10 @@ test("desktop diagnostics isolate one switch and discard private fields", async 
   b.experiments.commercialCues = true;
   b.turns[0].state = "deferred";
   const report = compareDesktop(a, b);
+  expect(report.arms[0].layoutPackets).toBe(5);
+  b.events[0].dualUrgent = true;
+  expect(() => compareDesktop(a, b)).toThrow("layout");
+  b.events[0].dualUrgent = false;
   expect(report.change).toBe("commercialCues");
   expect(report.arms[1].pending).toBe(1);
   expect(JSON.stringify(report)).not.toContain("sensitive");

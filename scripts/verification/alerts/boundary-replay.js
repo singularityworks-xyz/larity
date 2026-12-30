@@ -174,16 +174,19 @@ function recipientView(input, userId, events) {
       queue = alertReducer(queue, { type: "retract", id: event.id });
     } else {
       assert.equal(event.type, "alert");
-      const alert = mapBackendAlertToMeetingAlert(event, {
-        sessionId: input.sessionId,
-        userId,
-      });
+      const alert = mapBackendAlertToMeetingAlert(
+        { ...event, dualUrgent: input.dualUrgent },
+        {
+          sessionId: input.sessionId,
+          userId,
+        }
+      );
       if (alert) {
         queue = alertReducer(queue, { type: "add", alert });
       }
     }
   }
-  const view = queueView(queue, false, input.dualUrgent ?? false);
+  const view = queueView(queue);
   return {
     userId,
     queued: queue.history.map((a) => a.id),

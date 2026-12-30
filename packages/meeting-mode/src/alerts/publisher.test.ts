@@ -45,3 +45,30 @@ test("an incomplete delivery does not report an absent Redis subscriber", async 
     } as Alert)
   ).rejects.toThrow("Alert delivery incomplete");
 });
+
+test("unselected meetings never accept an injected layout from an alert", async () => {
+  const messages: string[] = [];
+  const publisher = new AlertPublisher({
+    sessionId: "ordinary",
+    redis: {
+      publish: (_key, message) => {
+        messages.push(message);
+        return Promise.resolve(1);
+      },
+    },
+  });
+  const alert = {
+    id: "injected",
+    category: "policy_violation",
+    routing: "shared",
+    claimIndex: 0,
+    dualUrgent: true,
+  } as unknown as Alert;
+  await publisher.publish(alert);
+  await publisher.retract(alert);
+  expect(messages.map((m) => JSON.parse(m))).toEqual([
+    expect.objectContaining({ grouped: true }),
+    { type: "alert_retracted", id: "injected" },
+  ]);
+  expect(JSON.parse(messages[0] ?? "{}")).not.toHaveProperty("dualUrgent");
+});

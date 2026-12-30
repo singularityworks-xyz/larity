@@ -296,7 +296,6 @@ async function setup() {
       sessionId,
       userId,
       disableExpiry: false,
-      dualUrgent: profile?.dualUrgent,
     })),
     {
       accepted(viewer, receipt) {
@@ -394,6 +393,10 @@ function receive(d, viewer, sessionId) {
       viewer,
       type: d.type,
       id: d.id,
+      dualUrgent:
+        d.type === "alert" && d.grouped === true
+          ? d.dualUrgent === true
+          : undefined,
       uid: d.triggerUtteranceId,
       category: d.category,
       claimIndex: d.claimIndex,
@@ -628,6 +631,14 @@ async function finalize(sessionId, base) {
         .length,
     0
   );
+  if (profile) {
+    assert(
+      report.events.every(
+        (e) => e.type !== "alert" || e.dualUrgent === profile.dualUrgent
+      ),
+      "Unexpected grouped packet layout"
+    );
+  }
   report.integrity = {
     speakerSignals:
       report.unconfirmedSignals === 0 &&

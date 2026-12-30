@@ -7,7 +7,6 @@ const sessionId = "meeting";
 const viewer = (userId) => ({
   sessionId,
   userId,
-  dualUrgent,
   disableExpiry: !dualUrgent,
   width: userId === "ada" ? 320 : 376,
   height: userId === "ada" ? 360 : 480,
@@ -27,6 +26,7 @@ const common = {
   type: "alert",
   sessionId,
   grouped: true,
+  dualUrgent,
   timestamp: Date.now(),
   speaker: { userId: "ada", type: "TEAM", confidence: 1 },
 };
