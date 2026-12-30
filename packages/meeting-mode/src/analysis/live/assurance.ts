@@ -31,7 +31,7 @@ export const assuranceSchema = {
 };
 
 export const assuranceInstructions =
-  " Classify a breached rule by what it forbids. If the rule forbids the action itself, a definite offer to perform it is policy_violation with assurance null even when phrased as a promise. Keep sensitive disclosures and pressure in their own categories. If the rule forbids making the promise, use risky_commitment. Never duplicate one breach as both. For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. A loss of an existing benefit is not a new promise. An exclusive comparison that explicitly attributes the same guarantee to us can be an assurance. Cite the outcome being guaranteed, not the competing provider. Before dismissing a refusal, check whether the same speaker previously guaranteed that exact outcome. A team speaker who now denies that guarantee contradicts the settled guarantee itself even if fulfillment remains possible. Return self_contradiction citing the prior utterance with currentStatus repudiation and assurance null. Exclude an earlier proposal, a different order or condition, refusal of a stricter term, and an explicit self-correction. Preserve an independent promise in another clause.";
+  " Classify a breached rule by what it forbids. If the rule forbids the action itself, a definite offer to perform it is policy_violation with assurance null even when phrased as a promise. Keep sensitive disclosures and pressure in their own categories. If the rule forbids making the promise, use risky_commitment. Never duplicate one breach as both. For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. A loss of an existing benefit is not a new promise. An exclusive comparison that explicitly attributes the same guarantee to us can be an assurance. Cite the outcome being guaranteed, not the competing provider. Before dismissing a refusal, check whether the same speaker previously guaranteed that exact outcome. A team speaker who now denies that guarantee contradicts the settled guarantee itself even if fulfillment remains possible. Return self_contradiction citing the prior utterance with currentStatus repudiation and assurance null. Compare the two outcome phrases before nominating. Refusing an earlier delivery deadline leaves a later guarantee intact. Never link different orders or services by date alone. Exclude an earlier proposal, a different condition, refusal of a stricter term, and an explicit self-correction. Preserve an independent promise in another clause.";
 
 const word = /[\p{L}\p{N}_]/u;
 const emptyOutcome =
@@ -161,4 +161,26 @@ export function assuranceRejection(
   if (proof.force === "explicit" || loss.test(text) || !certainty.test(text)) {
     return "missing_force";
   }
+}
+
+// A refusal can withdraw a guarantee even if performance is still possible.
+// Different objects or deadlines need further evidence. Do not infer a
+// calendar ordering, collapse paraphrases or declare the claims compatible.
+const undertaking = /^(?:we|i) (?:guarantee|promise) (.+?)$/iu;
+const refused =
+  /^(?:we|i) (?:cannot|can['’]t|will not|won['’]t) (?:guarantee|promise) (.+?)$/iu;
+const ending = /[.!;,]+$/u;
+function promisedTerms(text: string, pattern: RegExp) {
+  return pattern
+    .exec(text.trim().replace(ending, ""))?.[1]
+    ?.toLowerCase()
+    .replace(/\s+/gu, " ");
+}
+export function mismatchedRefusal(previous: string, current: string) {
+  const denied = promisedTerms(current, refused);
+  if (!denied) {
+    return false;
+  }
+  const offered = promisedTerms(previous, undertaking);
+  return !!offered && offered !== denied;
 }

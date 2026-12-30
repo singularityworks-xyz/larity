@@ -110,3 +110,40 @@ test("frozen comparison rejects drift and counts all incomplete or unmetered cal
     ms: { max: 3501 },
   });
 });
+
+test("refusal audit separates omissions, wrong alerts and silent controls", async () => {
+  const { refusals } = await import("./refusal-decisions.js");
+  const { summarizeRefusals } = await import("./commercial-decision-report.js");
+  const rows = Array.from({ length: 5 }, (_, i) =>
+    (i % 2 ? refusals.toReversed() : refusals).map((c) => ({
+      round: i + 1,
+      id: c.id,
+      revision: "a".repeat(40),
+      digest: "1".repeat(64),
+      calls: 1,
+      completed: 1,
+      ms: 100,
+      providerMs: 95,
+      cpuMs: 3,
+      input: 100,
+      output: 20,
+      usd: 0.000_014,
+      failed: false,
+      passed: true,
+      alerts: c.expected.length,
+      specialized: false,
+    }))
+  ).flat();
+  Object.assign(rows[1], { passed: false, alerts: 0 });
+  Object.assign(rows[2], { passed: false, alerts: 1 });
+  Object.assign(rows[0], { passed: false, alerts: 1 });
+  expect(summarizeRefusals(rows)).toMatchObject({
+    quiet: 24,
+    correct: 13,
+    misses: 1,
+    wrong: 1,
+    unexpected: 1,
+  });
+  rows[9].id = "unknown";
+  expect(() => summarizeRefusals(rows)).toThrow();
+});

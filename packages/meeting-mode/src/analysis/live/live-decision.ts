@@ -32,7 +32,7 @@ import {
   comparableAmounts,
   supportedTerm,
 } from "./amounts";
-import { assuranceRejection } from "./assurance";
+import { assuranceRejection, mismatchedRefusal } from "./assurance";
 import {
   type ClaimSpan,
   claimSpans,
@@ -662,6 +662,10 @@ function buildComparison(
   const prior = assessComparison(risk.comparison, cited.text);
   if (!prior || prior === "compatible") {
     return prior;
+  }
+  if (mismatchedRefusal(prior.text, span.text)) {
+    incrementCounter("pipeline.live_unverified_refusal_total");
+    return null;
   }
   const quantities = checkComparisonTerms(
     context,

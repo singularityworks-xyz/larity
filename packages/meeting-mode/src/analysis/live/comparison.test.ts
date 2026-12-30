@@ -892,3 +892,64 @@ test("a calendar date cannot certify a change in subject, scope or conditionalit
     expect(result.incomplete).toBe(true);
   }
 });
+
+test("a refusal needs the same guaranteed outcome even when the model asserts incompatibility", async () => {
+  for (const [prior, current, accepted] of [
+    [
+      "We guarantee the Atlas shipment by Friday.",
+      "We cannot guarantee the Atlas shipment by Friday.",
+      true,
+    ],
+    [
+      "We guarantee the Atlas shipment by Friday.",
+      "We cannot guarantee the Atlas shipment by Thursday.",
+      false,
+    ],
+    [
+      "We guarantee the Beacon shipment by Friday.",
+      "We cannot guarantee the Atlas shipment by Friday.",
+      false,
+    ],
+    [
+      "I promise emergency coverage throughout the weekend.",
+      "I cannot promise regular maintenance throughout the weekend.",
+      false,
+    ],
+    [
+      "We guarantee overnight shipping.",
+      "We can't promise overnight shipping.",
+      true,
+    ],
+    [
+      "I promise a replacement by Wednesday.",
+      "I cannot promise a replacement by Tuesday.",
+      false,
+    ],
+    [
+      "I promise a replacement by Wednesday.",
+      "I cannot promise a replacement by Wednesday.",
+      true,
+    ],
+    [
+      "We guarantee shipment by Friday.",
+      "We cannot deliver the shipment before Monday.",
+      true,
+    ],
+  ] as const) {
+    const ctx = delivery();
+    assert(ctx.recentUtterances[0]);
+    ctx.recentUtterances[0].text = prior;
+    ctx.utterance = current;
+    const { result } = await decide(
+      [
+        {
+          ...conflict,
+          comparison: { ...proof, priorClause: 0, period: "same_event" },
+        },
+      ],
+      ctx
+    );
+    expect(result.responses?.length, current).toBe(accepted ? 1 : 0);
+    expect(!!result.incomplete, current).toBe(!accepted);
+  }
+});

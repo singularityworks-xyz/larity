@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { frozenCases, order } from "./commercial-decisions.js";
+import { refusals } from "./refusal-decisions.js";
 import { emberUsd } from "./usage.js";
 
 const revision = /^[a-f0-9]{40}$/;
@@ -52,7 +53,7 @@ function arm(rows) {
   };
 }
 
-function checkMetrics(r, id) {
+function checkMetrics(r, id, fixtures = frozenCases) {
   for (const k of [
     "calls",
     "completed",
@@ -70,10 +71,7 @@ function checkMetrics(r, id) {
   assert.equal(typeof r.failed, "boolean");
   if (r.passed) {
     assert.equal(r.failed, false);
-    assert.equal(
-      r.alerts,
-      frozenCases.find((c) => c.id === id).expected.length
-    );
+    assert.equal(r.alerts, fixtures.find((c) => c.id === id).expected.length);
   }
   assert.equal(
     r.usd,
@@ -117,10 +115,73 @@ export function summarize(rows) {
     correctSingleCallDeltaMs: stats(deltas),
   };
 }
+export function summarizeRefusals(rows) {
+  assert.equal(rows.length, refusals.length * 5);
+  assert.match(rows[0].revision, revision);
+  const inputs = new Map();
+  const counts = {
+    quiet: 0,
+    correct: 0,
+    misses: 0,
+    wrong: 0,
+    unexpected: 0,
+    incomplete: 0,
+  };
+  const results = {};
+  for (const [i, r] of rows.entries()) {
+    const round = Math.floor(i / refusals.length) + 1;
+    const item = (round % 2 ? refusals : refusals.toReversed())[
+      i % refusals.length
+    ];
+    assert.equal(r.round, round);
+    assert.equal(r.id, item.id);
+    assert.equal(r.revision, rows[0].revision);
+    assert.equal(r.specialized, false);
+    assert.match(r.digest, digest);
+    if (inputs.has(r.id)) {
+      assert.equal(inputs.get(r.id), r.digest);
+    }
+    inputs.set(r.id, r.digest);
+    checkMetrics(r, r.id, refusals);
+    const outcome = refusalOutcome(item, r);
+    counts[outcome]++;
+    results[r.id] ??= [];
+    results[r.id].push(outcome);
+  }
+  return {
+    revision: rows[0].revision,
+    releaseEvidence: false,
+    ...counts,
+    results,
+    usd: Number(rows.reduce((n, r) => n + (r.usd ?? 0), 0).toFixed(8)),
+    unmetered: rows.filter((r) => r.usd === null).length,
+  };
+}
+function refusalOutcome(item, r) {
+  if (r.failed) {
+    return "incomplete";
+  }
+  if (!item.expected.length) {
+    return r.passed ? "quiet" : "unexpected";
+  }
+  if (r.passed) {
+    return "correct";
+  }
+  return r.alerts ? "wrong" : "misses";
+}
+
 if (import.meta.main) {
   const rows = readFileSync(process.argv[2], "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  console.log(JSON.stringify(summarize(rows), null, 2));
+  console.log(
+    JSON.stringify(
+      process.argv.includes("--refusals")
+        ? summarizeRefusals(rows)
+        : summarize(rows),
+      null,
+      2
+    )
+  );
 }
