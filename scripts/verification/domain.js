@@ -324,6 +324,7 @@ try {
         state: "deferred",
         attempt,
         reason: "recovering",
+        retryClaims: [{ category: "information_risk", claimIndex: 0 }],
       }),
       true
     );

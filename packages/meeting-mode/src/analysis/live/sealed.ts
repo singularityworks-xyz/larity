@@ -15,12 +15,14 @@ import {
   sameDeliveryAudience,
 } from "./checkpoints";
 import { claimSpans } from "./claims";
+import { minimumAttemptMs, waitForDecisionDelay } from "./decision-requests";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { reviewDecision, scopedResponses } from "./review-decision";
 import { LiveRevisions } from "./revisions";
 
 interface Options {
   analyzer: LiveAnalyzer;
+  deadline?: number;
   payload: PreloadedContextPayload | null;
   rows: StoredAnalysis[];
   save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
@@ -178,6 +180,41 @@ export function needsReview(row: StoredAnalysis) {
   );
 }
 
+function invalidRetry(row: StoredAnalysis, claims?: number[]) {
+  if (!claims) {
+    return false;
+  }
+  const spans = claimSpans(row.utterance.text);
+  return row.sourceTextChanged || claims.some((i) => !spans[i]);
+}
+
+// The worker's existing review deadline also bounds this wait. A pause
+// extended by another request must be checked again before taking ownership.
+async function readyForReview(
+  analyzer: LiveAnalyzer,
+  sessionId: string,
+  signal: AbortSignal,
+  deadline: number
+) {
+  while (!signal.aborted) {
+    const ms = analyzer.cooldownMs?.(sessionId) ?? 0;
+    if (deadline - performance.now() < ms + minimumAttemptMs) {
+      return false;
+    }
+    if (ms <= 0) {
+      return true;
+    }
+    try {
+      await waitForDecisionDelay(Math.min(ms, 60_000), signal);
+    } catch (error) {
+      if (!signal.aborted) {
+        throw error;
+      }
+    }
+  }
+  return false;
+}
+
 // No publisher exists here. Even a critical result after the live room closes
 // goes to the authorized review projection. Reconstruct changes in speech order
 // from checkpoints so a restart never needs to mutate the sealed manifest.
@@ -186,6 +223,7 @@ export async function settleAnalysis({
   rows,
   payload,
   analyzer,
+  deadline = Number.POSITIVE_INFINITY,
   signal,
   save,
 }: Options) {
@@ -252,6 +290,13 @@ export async function settleAnalysis({
       current.correctionCandidates = revisions.claims.candidates(turn);
     }
     current.revisedClaims = revisions.claims.related(turn, recentUtterances);
+    const invalid = invalidRetry(row, current.retryClaims);
+    const ready =
+      invalid ||
+      (await readyForReview(analyzer, scope.sessionId, signal, deadline));
+    if (signal.aborted || !ready) {
+      return;
+    }
     // The sealed pass has one paid attempt. An interrupted worker leaves a
     // visible unresolved result, even if the process dies during inference.
     await record(row, {
@@ -260,12 +305,9 @@ export async function settleAnalysis({
       state: "unresolved",
       reason: "sealed_interrupted",
     });
-    if (current.retryClaims) {
-      const spans = claimSpans(turn.text);
-      if (row.sourceTextChanged || current.retryClaims.some((i) => !spans[i])) {
-        await record(row, { ...row.checkpoint, reason: "sealed_incomplete" });
-        return;
-      }
+    if (invalid) {
+      await record(row, { ...row.checkpoint, reason: "sealed_incomplete" });
+      return;
     }
     const analysis = await reviewDecision(
       analyzer,

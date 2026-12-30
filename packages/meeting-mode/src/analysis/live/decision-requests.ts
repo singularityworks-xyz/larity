@@ -1,7 +1,7 @@
 import { incrementCounter } from "../metrics";
 
 const retryable = new Set([429, 500, 502, 503, 504]);
-const minimumAttemptMs = 1000;
+export const minimumAttemptMs = 1000;
 
 function cooldown(headers: Headers | undefined) {
   const raw = headers?.get("retry-after");
@@ -43,7 +43,7 @@ function refusal(error: unknown) {
   };
 }
 
-function wait(ms: number, signal: AbortSignal) {
+export function waitForDecisionDelay(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     const onAbort = () => {
@@ -75,7 +75,7 @@ export class DecisionRequests {
     }
     const resume = this.resumeAt + Math.random() * Math.min(100, room);
     incrementCounter("pipeline.decision_cooldown_wait_total");
-    await wait(resume - performance.now(), signal);
+    await waitForDecisionDelay(resume - performance.now(), signal);
     signal.throwIfAborted();
     if (performance.now() > latest) {
       incrementCounter("pipeline.decision_cooldown_expired_total");
@@ -128,7 +128,7 @@ export class DecisionRequests {
         ) {
           throw error;
         }
-        await wait(delay, signal);
+        await waitForDecisionDelay(delay, signal);
         if (deadline - performance.now() < minimumAttemptMs) {
           throw error;
         }

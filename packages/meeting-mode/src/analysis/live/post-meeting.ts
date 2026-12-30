@@ -45,7 +45,9 @@ export async function settleSealedMeeting(
     payload?: PreloadedContextPayload | null;
   } = {}
 ) {
-  const signal = AbortSignal.timeout(45_000);
+  const budgetMs = 45_000;
+  const deadline = performance.now() + budgetMs;
+  const signal = AbortSignal.timeout(budgetMs);
   const rows: StoredAnalysis[] = [];
   const attempts = new Map<string, number>();
   const reviewClaim = crypto.randomUUID();
@@ -72,17 +74,19 @@ export async function settleSealedMeeting(
       : (options.payload ?? null);
   let analyzer = options.analyzer;
   const result = await settleAnalysis({
+    deadline,
     scope,
     rows,
     payload,
     signal,
     analyzer: {
+      cooldownMs: (id) => analyzer?.cooldownMs?.(id) ?? 0,
       analyze(...args) {
         analyzer ??= sessionAnalyzer(true);
         return analyzer.analyze(...args);
       },
     },
-    save(turn, { state, outcome, attempt, reason }) {
+    save(turn, { state, outcome, attempt, reason, retryClaims }) {
       const expected = attempts.get(turn.utteranceId);
       if (
         expected === undefined ||
@@ -97,6 +101,7 @@ export async function settleSealedMeeting(
         {
           state,
           outcome,
+          retryClaims,
           attempt,
           reason,
         },

@@ -575,3 +575,123 @@ test("sealed review cannot reuse a clause index after a wording change", async (
   expect(prompts).toHaveLength(0);
   expect(row.checkpoint.state).toBe("unresolved");
 });
+
+test("a provider refusal cannot spend the only sealed attempt of subsequent turns during cooldown", async () => {
+  const first = entry(1, "We discussed the agenda.");
+  const next = entry(2, guarantee, "deferred");
+  const rows = [first, next];
+  let calls = 0;
+  const model = new LiveDecisionAnalyzer({
+    grouped: true,
+    provider: "meta",
+    invoke: () => {
+      calls++;
+      if (calls === 1) {
+        return Promise.reject(
+          Object.assign(new Error("busy"), {
+            status: 429,
+            headers: new Headers({ "retry-after-ms": "100" }),
+          })
+        );
+      }
+      return Promise.resolve({
+        text: JSON.stringify({ risks: [risky] }),
+        promptTokens: 11,
+        completionTokens: 7,
+      });
+    },
+  });
+  const reservations: number[] = [];
+  const input = {
+    ...options,
+    rows,
+    analyzer: model,
+    save: () => {
+      reservations.push(model.cooldownMs());
+      return Promise.resolve(true);
+    },
+  };
+  const result = await settleAnalysis(input);
+  expect(calls).toBe(2);
+  expect(reservations).toEqual([0, expect.any(Number), 0, 0]);
+  expect(first.checkpoint.reason).toBe("sealed_incomplete");
+  expect(next.checkpoint.outcome?.findings?.[0]?.targetUserId).toBe("ada");
+  expect(result).toMatchObject({
+    recovered: 1,
+    pending: 0,
+    unresolved: 1,
+    promptTokens: 11,
+    completionTokens: 7,
+  });
+  await settleAnalysis(input);
+  expect(calls).toBe(2);
+});
+
+test("sealed cancellation during cooldown preserves unclaimed jobs and retry scope", async () => {
+  const pending = entry(1, guarantee, "deferred");
+  pending.checkpoint.retryClaims = [
+    { claimIndex: 0, category: "risky_commitment", targetUserId: "ada" },
+  ];
+  const original = structuredClone(pending.checkpoint);
+  const controller = new AbortController();
+  const model = analyzer([{ risks: [risky] }]);
+  model.cooldownMs = () => 60_000;
+  const timer = setTimeout(() => controller.abort(), 20);
+  let saves = 0;
+  try {
+    const result = await settleAnalysis({
+      ...options,
+      signal: controller.signal,
+      rows: [pending],
+      analyzer: model,
+      save: () => {
+        saves++;
+        return Promise.resolve(true);
+      },
+    });
+    expect(saves).toBe(0);
+    expect(result.pending).toBe(1);
+    expect(pending.checkpoint).toEqual(original);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}, 1000);
+
+test("a pause beyond the sealed budget leaves provider jobs intact and still settles local failures", async () => {
+  const pending = entry(1, guarantee, "deferred");
+  const invalid = entry(2, guarantee, "deferred");
+  invalid.checkpoint.retryClaims = [
+    { claimIndex: 3, category: "risky_commitment", targetUserId: "ada" },
+  ];
+  const withdrawal = entry(3, replacement, "deferred");
+  withdrawal.checkpoint.outcome = { withdrawalPending: true };
+  const model = analyzer([]);
+  const until = performance.now() + 100;
+  model.cooldownMs = () => Math.max(0, until - performance.now());
+  const original = structuredClone(pending.checkpoint);
+  const result = await settleAnalysis({
+    ...options,
+    deadline: performance.now() + 1050,
+    rows: [pending, invalid, withdrawal],
+    analyzer: model,
+  });
+  expect(pending.checkpoint).toEqual(original);
+  expect(invalid.checkpoint.reason).toBe("sealed_incomplete");
+  expect(withdrawal.checkpoint.reason).toBe("closed_withdrawal");
+  expect(result).toMatchObject({ recovered: 0, pending: 1, unresolved: 2 });
+});
+
+test("a review cancelled between the readiness check and reservation leaves no interruption marker", async () => {
+  const controller = new AbortController();
+  const row = entry(1, guarantee);
+  const result = settleAnalysis({
+    ...options,
+    rows: [row],
+    analyzer: analyzer([]),
+    signal: controller.signal,
+  });
+  controller.abort();
+  expect((await result).pending).toBe(1);
+  expect(row.checkpoint.state).toBe("pending");
+});

@@ -74,6 +74,8 @@ export async function verifySealed(scope) {
   }
   await verifyReviewClaim(scope);
   let calls = 0;
+  let resumeAt = 0;
+  let checks = 0;
   const verify = () =>
     settleSealedMeeting(scope, {
       payload: {
@@ -90,7 +92,23 @@ export async function verifySealed(scope) {
       },
       analyzer: {
         grouped: true,
-        analyze: (ctx) => {
+        cooldownMs: (id) => {
+          assert.equal(id, scope.sessionId);
+          checks++;
+          return Math.max(0, resumeAt - performance.now());
+        },
+        analyze: async (ctx) => {
+          assert(performance.now() >= resumeAt, "Provider pause ignored");
+          if (ctx.triggerUtteranceId.startsWith("interrupted-")) {
+            assert.deepEqual(ctx.retryClaims, [0]);
+            const saved = await prisma.canonicalTurn.findFirstOrThrow({
+              where: { meetingId, turnId: ctx.triggerUtteranceId, revision: 1 },
+            });
+            assert.equal(saved.analysis.reason, "sealed_interrupted");
+            assert.deepEqual(saved.analysis.retryClaims, [
+              { category: "information_risk", claimIndex: 0 },
+            ]);
+          }
           assert(
             [
               "pending-review",
@@ -104,6 +122,9 @@ export async function verifySealed(scope) {
             assert.equal(ctx.speaker.nameDisputed, true);
           }
           calls++;
+          if (calls === 1) {
+            resumeAt = performance.now() + 150;
+          }
           return Promise.resolve({
             response: null,
             responses: [
@@ -134,6 +155,7 @@ export async function verifySealed(scope) {
   assert.equal(result.unresolved, 1);
   assert.equal((await verify()).recovered, 0);
   assert.equal(calls, 4);
+  assert(checks >= 4);
   for (const attempt of [2, 3]) {
     const row = await prisma.canonicalTurn.findFirstOrThrow({
       where: { meetingId, turnId: `interrupted-${attempt}` },
