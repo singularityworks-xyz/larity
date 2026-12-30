@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import {
   commercialOrder,
   commercialProfile,
+  desktopFrames,
   desktopRules,
+  subjectDigest,
 } from "./commercial-profile.js";
-import { amountDigest } from "./commercial-replay";
 import { speechDisplayReference, validReasonBox } from "./display.js";
 import { cases, rules } from "./english.js";
 import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
@@ -51,13 +52,70 @@ export function hasDisplayTiming({ at, renderMs }) {
   );
 }
 
+// The wire withdrawal identifies the original warning, not the correction.
+// Require the durable correction link as well as the audience and clock.
+function subjectWithdrawals(report, row, sources) {
+  if (report.digest !== subjectDigest) {
+    return;
+  }
+  row.expectedWithdrawals = ["speaker", "teammate"].map((recipient) => ({
+    turnId: "hotel-edit",
+    id: "hotel",
+    recipient,
+  }));
+  const edit = report.cases.find((c) => c.id === "hotel-edit");
+  const edits = report.turns.filter(
+    (t) => sources.get(t.uid)?.id === "hotel-edit"
+  );
+  const [turn] = edits;
+  const links = turn?.corrections;
+  if (edits.length !== 1 || turn.state !== "complete" || links?.length !== 1) {
+    return;
+  }
+  const [link] = links;
+  if (sources.get(link.utteranceId)?.id !== "hotel" || link.claimIndex !== 0) {
+    return;
+  }
+  return (event) => {
+    if (
+      !Number.isFinite(event.at) ||
+      event.at < edit.endMs ||
+      event.wrongSession ||
+      event.wrongRecipient
+    ) {
+      return;
+    }
+    const original = report.events.find(
+      (e) =>
+        e.type === "alert" &&
+        e.uid === link.utteranceId &&
+        e.claimIndex === link.claimIndex &&
+        e.id === event.id &&
+        e.viewer === event.viewer &&
+        !e.wrongRecipient &&
+        !e.wrongSession &&
+        verifiedRule(e, report) === "discount" &&
+        hasDisplayTiming(e) &&
+        e.renderMs <= event.at
+    );
+    if (original) {
+      return { turnId: "hotel-edit", id: "hotel" };
+    }
+  };
+}
+
 function collectEvents(report, row, sources, strict) {
+  const verify = subjectWithdrawals(report, row, sources);
   for (const [eventIndex, e] of report.events.entries()) {
+    const audience = {
+      session: e.wrongSession ? "foreign" : row.session,
+      recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
+    };
     if (e.type === "alert_retracted") {
       row.withdrawals.push({
-        session: e.wrongSession ? "foreign" : row.session,
+        ...audience,
         id: e.id,
-        recipient: e.viewer,
+        ...verify?.(e),
       });
       continue;
     }
@@ -75,11 +133,11 @@ function collectEvents(report, row, sources, strict) {
     const recovered = source?.state === "recovered";
     row.renders.push({
       eventIndex,
-      session: e.wrongSession ? "foreign" : row.session,
+      ...audience,
       claim: recovered || source?.state === "complete" ? source?.id : undefined,
       category: e.category,
       severity: e.severity,
-      recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
+
       renderedMs: e.renderMs,
       id: e.id,
       ruleId: strict ? verifiedRule(e, report) : undefined,
@@ -137,7 +195,7 @@ function triggerClip(report, turn) {
 function observation(report, session, strict) {
   const commercial = report.profile === commercialProfile;
   if (commercial) {
-    assert.equal(report.frames, report.digest === amountDigest ? 552 : 1088);
+    assert.equal(report.frames, desktopFrames(report.digest));
     assert.equal(report.channel, 0);
   }
   const fixtures = commercial

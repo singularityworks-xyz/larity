@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
-import { refusalFirstDigest } from "./commercial-profile";
+import { refusalFirstDigest, subjectDigest } from "./commercial-profile";
 import {
   amountDigest,
   digest as commercialDigest,
@@ -59,6 +59,7 @@ function checkPartitions(meetings) {
   const hashes = new Set(known.map((m) => m.digest));
   hashes.add(commercialDigest);
   hashes.add(amountDigest);
+  hashes.add(subjectDigest);
   hashes.add(refusalFirstDigest);
   hashes.add(fixtureDigest);
   const sessions = new Set();

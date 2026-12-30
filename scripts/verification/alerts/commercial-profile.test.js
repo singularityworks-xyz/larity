@@ -267,3 +267,58 @@ test("amount desktop replay requires both recipients and excludes a corrected di
   r.marks = b.marks;
   expect(() => compareDesktop(r, b)).toThrow("control");
 });
+
+test("only a verified hotel edit can withdraw the original alert after an unrelated library repair", async () => {
+  const { subjectDigest, subjectScripts } = await import(
+    "./commercial-profile"
+  );
+  const r = { ...sample(), digest: subjectDigest, frames: 553 };
+  r.cases.length = 3;
+  r.turns.length = 3;
+  for (const [i, [id, ...parts]] of subjectScripts.entries()) {
+    r.cases[i].id = id;
+    r.turns[i].uid = id;
+    r.turns[i].text = parts.join(" ");
+  }
+  r.turns[2].corrections = [{ utteranceId: "hotel", claimIndex: 0 }];
+  r.events = r.events.slice(-2).map((e) => ({
+    ...e,
+    uid: "hotel",
+    id: "original",
+    claimIndex: 0,
+    ruleId: "discount",
+    rule: "Discount limit",
+    at: 3800,
+    renderMs: 4000,
+  }));
+  const removals = r.events.map(({ id, viewer }) => ({
+    id,
+    viewer,
+    type: "alert_retracted",
+    at: 12_500,
+  }));
+  const audit = () => speechReport([r]).live;
+  expect(audit().missedWithdrawals).toBe(2);
+  r.events.push(...removals);
+  expect(audit()).toMatchObject({
+    correct: 2,
+    missedWithdrawals: 0,
+    wrongWithdrawals: 0,
+  });
+  for (const patch of [
+    { at: 8100 },
+    { id: "foreign" },
+    { viewer: "speaker" },
+    { wrongRecipient: true },
+    { wrongSession: true },
+  ]) {
+    r.events[3] = { ...removals[1], ...patch };
+    expect(audit()).toMatchObject({
+      missedWithdrawals: 1,
+      wrongWithdrawals: 1,
+    });
+  }
+  r.events[3] = removals[1];
+  r.turns[2].corrections[0].utteranceId = "library";
+  expect(audit()).toMatchObject({ missedWithdrawals: 2, wrongWithdrawals: 2 });
+});

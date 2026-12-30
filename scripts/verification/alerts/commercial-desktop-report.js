@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { commercialOrder, commercialProfile } from "./commercial-profile.js";
-import { amountDigest, amountScripts, scripts } from "./commercial-replay.js";
+import {
+  commercialOrder,
+  commercialProfile,
+  desktopLines,
+  isAmountStream,
+} from "./commercial-profile.js";
 import { displayBoundary } from "./display.js";
 import { sourceClip } from "./speech-fixture.js";
 import { readAudioReport, speechReport } from "./speech-report.js";
@@ -66,8 +70,8 @@ function arm(r) {
     "Unexpected packet layout"
   );
   const metrics = { ...r.transcriptionCounters, ...r.counters };
-  const amounts = r.digest === amountDigest;
-  const lines = amounts ? amountScripts : scripts;
+  const amounts = isAmountStream(r.digest);
+  const lines = desktopLines(r.digest);
   const credit = (r.marks ?? []).filter(
     (m) => m.stage === "merger_release" && m.silenceCredit
   );
@@ -109,6 +113,7 @@ function arm(r) {
     underTwoSeconds,
     duplicates,
     wrongWithdrawals,
+    missedWithdrawals,
     unaccounted,
     unresolved,
   } = live;
@@ -127,6 +132,7 @@ function arm(r) {
     underTwoSeconds,
     duplicates,
     wrongWithdrawals,
+    missedWithdrawals,
     unaccounted,
     unresolved,
     routingErrors,
@@ -151,9 +157,7 @@ export function compareDesktop(a, b) {
   assert.equal(a.reference, b.reference);
   assert.equal(a.digest, b.digest, "Mixed audio streams");
   const changes = (
-    a.digest === amountDigest
-      ? ["holdAmount"]
-      : ["commercialCues", "dualUrgent"]
+    isAmountStream(a.digest) ? ["holdAmount"] : ["commercialCues", "dualUrgent"]
   ).filter((k) => a.experiments[k] !== b.experiments[k]);
   assert.equal(changes.length, 1);
   const [change] = changes;

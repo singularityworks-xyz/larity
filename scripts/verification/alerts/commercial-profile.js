@@ -101,8 +101,30 @@ const amountCases = [
   { id: "revised", expected: [] },
   { id: "conditional", expected: [] },
 ];
+export const subjectDigest =
+  "79073a0c4f6690d31b59f5bc979e3b87dd2d898a0356a1ee76b6a0141c5b508c";
+export const subjectScripts = [
+  ["hotel", "We can offer the hotel 15%."],
+  ["library", "We can offer the library 15%.", "Sorry, I meant 5%."],
+  ["hotel-edit", "Correction, I meant 5% for the hotel."],
+];
+export function isAmountStream(hash) {
+  return hash === amountDigest || hash === subjectDigest;
+}
+export function desktopLines(hash) {
+  if (hash === subjectDigest) {
+    return subjectScripts;
+  }
+  return hash === amountDigest ? amountScripts : scripts;
+}
+export function desktopFrames(hash) {
+  if (hash === subjectDigest) {
+    return 553;
+  }
+  return hash === amountDigest ? 552 : 1088;
+}
 export function desktopRules(hash) {
-  if (hash === amountDigest) {
+  if (isAmountStream(hash)) {
     return [
       {
         id: "discount",
@@ -118,6 +140,12 @@ export function desktopRules(hash) {
   return commercialRules;
 }
 export function commercialOrder(hash) {
+  if (hash === subjectDigest) {
+    return subjectScripts.map(([id]) => ({
+      id,
+      expected: id === "hotel" ? amountCases[0].expected : [],
+    }));
+  }
   if (hash === amountDigest) {
     return amountCases;
   }
@@ -134,12 +162,12 @@ export function commercialSchedule(refusalFirst = false) {
   const hash = refusalFirst ? refusalFirstDigest : digest;
   return schedule(hash);
 }
-export function amountSchedule() {
-  return schedule(amountDigest);
+export function amountSchedule(subjects = false) {
+  return schedule(subjects ? subjectDigest : amountDigest);
 }
 function schedule(hash) {
   const cases = commercialOrder(hash);
-  const linesForHash = hash === amountDigest ? amountScripts : scripts;
+  const linesForHash = desktopLines(hash);
   const lines = cases.map((c) => linesForHash.find(([id]) => id === c.id));
   const { pcm, labels } = fixture(lines);
   assert.equal(createHash("sha256").update(pcm).digest("hex"), hash);
@@ -147,8 +175,10 @@ function schedule(hash) {
     labels.map((c) => c.id),
     cases.map((c) => c.id)
   );
+  const scheduled = scheduleClips(pcm, labels);
+  assert.equal(scheduled.frames, desktopFrames(hash));
   return {
-    ...scheduleClips(pcm, labels),
+    ...scheduled,
     profile: commercialProfile,
     policies: desktopRules(hash),
     digest: hash,

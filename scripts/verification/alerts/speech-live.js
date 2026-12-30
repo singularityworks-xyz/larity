@@ -40,7 +40,8 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   assert.equal(new URL(env[key]).hostname, "127.0.0.1");
 }
 assert.equal(new URL(env.DATABASE_URL).password, "fixture");
-const amounts = process.argv[2] === "--commercial-amounts";
+const subjects = process.argv[2] === "--commercial-subjects";
+const amounts = subjects || process.argv[2] === "--commercial-amounts";
 const experiments = (env.REPLAY_EXPERIMENTS ?? "").split(",").filter(Boolean);
 assert(
   experiments.every(
@@ -93,7 +94,7 @@ async function speechInput() {
     );
     if (amounts) {
       assert(profile.commercialCues);
-      return amountSchedule();
+      return amountSchedule(subjects);
     }
     return commercialSchedule(refusalFirst);
   }
@@ -592,6 +593,9 @@ async function finalize(sessionId, base) {
     speaker: t.speaker.type,
     diarization: t.speaker.diarizationIndices,
     namedIndex: names?.namedIndex(t.speaker),
+    ...(subjects
+      ? { corrections: t.analysis?.outcome?.corrections ?? [] }
+      : {}),
     findings: t.analysis?.outcome?.findings?.map((f) => ({
       category: f.category,
       description: f.description,
