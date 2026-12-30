@@ -83,12 +83,12 @@ function findWords(source: TurnSource, start: number, end: number) {
   return [];
 }
 
-function supported(words: SpeechWord[], literal: string) {
-  if (
-    !words.length ||
-    words.some((w) => w.confidence === null || w.confidence < 0.9)
-  ) {
-    return false;
+export function literalStatus(words: SpeechWord[], literal: string) {
+  if (!words.length) {
+    return "missing_source";
+  }
+  if (words.some((w) => w.confidence === null || w.confidence < 0.9)) {
+    return "low_confidence";
   }
   // Formatting can introduce a currency, decimal or scale even with very
   // high recognition confidence. Require independent literal agreement.
@@ -96,7 +96,13 @@ function supported(words: SpeechWord[], literal: string) {
     .map((w) => w.raw)
     .join(" ")
     .replace(punctuation, "");
-  return raw.toLowerCase() === literal.toLowerCase();
+  return raw.toLowerCase() === literal.toLowerCase()
+    ? "supported"
+    : "format_change";
+}
+
+function supported(words: SpeechWord[], literal: string) {
+  return literalStatus(words, literal) === "supported";
 }
 
 function extract(span: ClaimSpan, source?: TurnSource) {
@@ -360,6 +366,58 @@ export function supportedTerm(
   );
 }
 
+// "Change X from A to B" is an instruction with a destination. A range
+// or a restart does not have that meaning. Never discard the original pair.
+const discountInstruction =
+  /^(?:for [\p{L} -]{1,80},\s*)?(?:please )?(change|increase|raise|lower|reduce|decrease) (?:the |our )?discount from\s+$/iu;
+const discountRule = /^(?:[^.?!:\n]+:\s*)?discounts?\s+/iu;
+const toDestination = /^\s+to\s+$/iu;
+const endInstruction = /^[.!]?$/u;
+const increasing = /^(?:increase|raise)$/iu;
+const decreasing = /^(?:lower|reduce|decrease)$/iu;
+function instructedDiscount(
+  span: ClaimSpan,
+  current: ReturnType<typeof amounts>,
+  rule: string,
+  limit: Amount
+) {
+  const [from, to] = current.range ?? [];
+  if (
+    !(from?.verified && to?.verified) ||
+    from.approximate ||
+    to.approximate ||
+    current.restarted ||
+    from.unit !== "%" ||
+    !sameUnits(from, to) ||
+    !sameUnits(to, limit) ||
+    !discountRule.test(rule)
+  ) {
+    return;
+  }
+  const before = span.text.slice(0, from.start - span.start);
+  const verb = discountInstruction.exec(before)?.[1];
+  if (
+    !(
+      verb &&
+      toDestination.test(
+        span.text.slice(from.end - span.start, to.start - span.start)
+      ) &&
+      endInstruction.test(span.text.slice(to.end - span.start))
+    )
+  ) {
+    return;
+  }
+  const delta = compareDecimal(to.value, from.value);
+  if (
+    !delta ||
+    (delta < 0 && increasing.test(verb)) ||
+    (delta > 0 && decreasing.test(verb))
+  ) {
+    return;
+  }
+  return to;
+}
+
 export function assessRuleAmount(
   span: ClaimSpan,
   source?: TurnSource,
@@ -367,10 +425,26 @@ export function assessRuleAmount(
 ) {
   const current = amounts(span, source);
   const thresholds = rule ? thresholdsFor(rule) : [];
+  const [limit] = thresholds;
+  if (rule && limit && thresholds.length === 1 && current.range) {
+    if (!(source && endsStatement(span, source))) {
+      return "unverified";
+    }
+    const relation = approvalBoundary(rule, limit);
+    const destination = instructedDiscount(span, current, rule, limit);
+    if (!(relation && destination)) {
+      return "unverified";
+    }
+    return restrictedSide(
+      relation,
+      compareDecimal(destination.value, limit.value)
+    )
+      ? "review"
+      : "compatible";
+  }
   if (!supportedAmount(current, span.text, rule, thresholds)) {
     return "unverified";
   }
-  const [limit] = thresholds;
   if (!(rule && limit) || thresholds.length !== 1) {
     return "review";
   }
@@ -385,4 +459,27 @@ export function assessRuleAmount(
   return restrictedSide(relation, compareDecimal(term.value, limit.value))
     ? "review"
     : "compatible";
+}
+
+// A calendar date carries its own unit. Validate both tokens together
+// without assigning a unit to other bare numbers in the same sentence.
+export function literalSpan(
+  source: TurnSource | undefined,
+  span: ClaimSpan,
+  offset: number,
+  text: string
+) {
+  if (
+    !source?.complete ||
+    source.text.slice(span.start, span.end) !== span.text
+  ) {
+    return false;
+  }
+  const start = span.start + offset;
+  return supported(findWords(source, start, start + text.length), text);
+}
+
+const fullStop = /[.!?।]$/u;
+export function endsStatement(span: ClaimSpan, source: TurnSource) {
+  return fullStop.test(span.text) || !source.text.slice(span.end).trim();
 }

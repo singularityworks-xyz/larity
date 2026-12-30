@@ -41,6 +41,7 @@ import {
   reportsMeasurementCoverage,
 } from "./claims";
 import { assessComparison, comparesClaims, indexedClauses } from "./comparison";
+import { deadlineEvidence } from "./deadline";
 import {
   type DecisionInvocation,
   type DecisionInvoke,
@@ -57,7 +58,12 @@ import {
   followUpCandidate,
   startFollowUpTrace,
 } from "./follow-up";
-import { guardrailSeverity, intrinsicRule, ruleCategory } from "./guardrails";
+import {
+  guardrailSeverity,
+  intrinsicRule,
+  ruleCategory,
+  ruleText,
+} from "./guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { directPressure, repeatedDemand } from "./pressure";
 import { type RiskDecision, readBatch } from "./risk-batch";
@@ -591,6 +597,49 @@ function comparisonIssue(
   };
 }
 
+function checkComparisonTerms(
+  context: Tier4Context,
+  cited: Evidence,
+  prior: ClaimSpan,
+  span: ClaimSpan,
+  proof: NonNullable<RiskDecision["comparison"]>
+) {
+  if (proof.attribute === "deadline") {
+    const previous = cited[speechSource];
+    const result = deadlineEvidence(
+      prior,
+      span,
+      previous?.sessionId === context.sessionId ? previous : undefined,
+      currentSource(context)
+    );
+    if (result === "compatible") {
+      return "compatible";
+    }
+    if (result === "conflict") {
+      return "supported";
+    }
+    if (result === "unverified") {
+      incrementCounter("pipeline.live_unverified_deadline_total");
+      return null;
+    }
+  }
+  if (
+    !supportsAmounts(
+      context,
+      cited,
+      prior,
+      span,
+      proof.quantity === "supported",
+      proof.currentStatus === "assertion" &&
+        (proof.attribute === "price" || proof.attribute === "quantity")
+    )
+  ) {
+    incrementCounter("pipeline.live_unverified_comparison_amount_total");
+    return null;
+  }
+  return "supported";
+}
+
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
@@ -614,20 +663,15 @@ function buildComparison(
   if (!prior || prior === "compatible") {
     return prior;
   }
-  if (
-    !supportsAmounts(
-      context,
-      cited,
-      prior,
-      span,
-      risk.comparison.quantity === "supported",
-      risk.comparison.currentStatus === "assertion" &&
-        (risk.comparison.attribute === "price" ||
-          risk.comparison.attribute === "quantity")
-    )
-  ) {
-    incrementCounter("pipeline.live_unverified_comparison_amount_total");
-    return null;
+  const quantities = checkComparisonTerms(
+    context,
+    cited,
+    prior,
+    span,
+    risk.comparison
+  );
+  if (quantities !== "supported") {
+    return quantities;
   }
   if (compatibleStatements(risk.kind, cited, span.text, context.utterance)) {
     return "compatible";
@@ -656,7 +700,9 @@ function buildComparison(
         surfaceReason: pairedReason(response, context.utterance, span, {
           text: cited.text,
           span: prior,
-          numericVerified: risk.comparison.quantity === "supported",
+          numericVerified:
+            risk.comparison.quantity === "supported" &&
+            risk.comparison.attribute !== "deadline",
         }),
         claimIndex: span.index,
         evidenceId: cited.id,
@@ -850,7 +896,7 @@ function evaluateRisk(
     const assessment = assessRuleAmount(
       span,
       currentSource(context),
-      rule?.value
+      rule?.guardrail ? ruleText(rule) : rule?.value
     );
     if (assessment === "compatible") {
       return "compatible";

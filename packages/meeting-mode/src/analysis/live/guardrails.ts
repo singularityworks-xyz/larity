@@ -229,7 +229,7 @@ const discloseAction =
   /\b(?:disclos(?:e[sd]?|ing|ure)|shar(?:e[sd]?|ing)|reveal(?:s|ed|ing)?|publish(?:es|ed|ing)?)\b/iu;
 
 // The label and retrieval hints in asConstraint are not part of the instruction.
-function ruleText(constraint: Constraint) {
+export function ruleText(constraint: Constraint) {
   const prefix = `${constraint.guardrail?.name}: `;
   const body = constraint.value.startsWith(prefix)
     ? constraint.value.slice(prefix.length)

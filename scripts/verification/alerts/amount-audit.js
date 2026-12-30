@@ -1,4 +1,7 @@
-import { amounts } from "../../../packages/meeting-mode/src/analysis/live/amounts";
+import {
+  amounts,
+  literalStatus,
+} from "../../../packages/meeting-mode/src/analysis/live/amounts";
 import { claimSpans } from "../../../packages/meeting-mode/src/analysis/live/claims";
 import {
   attachSource,
@@ -37,6 +40,7 @@ export function amountEvidence(turn) {
       startSample: term.words[0]?.startSample,
       endSample: term.words.at(-1)?.endSample,
       status: status(term, group),
+      literalStatus: literalStatus(term.words, term.literal),
     }));
   });
 }

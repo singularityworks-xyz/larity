@@ -278,3 +278,16 @@ test("a declined assurance and an independent promised result stay separate thro
   expect(warning).not.toHaveProperty("assurance");
   expect(result.views.map((view) => view.selected)).toEqual([[warning.id], []]);
 });
+
+test("numeric provenance is visible even when a range or bare date masks the reason", () => {
+  const r = recorded("Change the discount from 9% to 19%.", 0);
+  r.evidence.parts[0].words.at(-1).confidence = 0.7;
+  expect(
+    finalAmountEvidence(r.result, r.evidence).map((t) => t.literalStatus)
+  ).toEqual(["supported", "low_confidence"]);
+  const d = recorded("By May 10.", 0);
+  d.evidence.parts[0].words.at(-1).raw = "eleven";
+  const diagnostic = finalAmountEvidence(d.result, d.evidence);
+  expect(diagnostic[0].literalStatus).toBe("format_change");
+  expect(JSON.stringify(diagnostic)).not.toContain("eleven");
+});

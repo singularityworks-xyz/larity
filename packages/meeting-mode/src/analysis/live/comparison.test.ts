@@ -738,3 +738,157 @@ test("a missing paired schema field cannot authorize an unrelated correction", a
   expect(result.corrections).toBeUndefined();
   expect(result.incomplete).toBe(true);
 });
+
+function changeRequest(text: string) {
+  const ctx = pricePair("Review the outstanding request.", text);
+  ctx.relevantConstraints = [
+    {
+      id: "approval",
+      type: "policy",
+      source: "preloaded",
+      topicIds: [],
+      confidence: 1,
+      value: "Discounts over 10% require written finance approval.",
+    },
+  ];
+  return ctx;
+}
+const changePolicy = {
+  ...conflict,
+  kind: "policy_violation",
+  ref: 2,
+  comparison: null,
+};
+test("an instructed change compares the verified destination, preserving both amount spans", async () => {
+  for (const [text, count] of [
+    ["For the festival order, change the discount from 9% to 19%.", 1],
+    ["Raise the discount from 9% to 19%.", 1],
+    ["Change the discount from 19% to 9%.", 0],
+    ["Reduce the discount from 18% to 10%.", 0],
+    ["Increase the discount from 11% to 18%.", 1],
+  ] as const) {
+    const ctx = changeRequest(text);
+    const { result } = await decide([changePolicy], ctx);
+    expect(result.responses).toHaveLength(count);
+    expect(result.incomplete).not.toBe(true);
+    expect(ctx.utterance).toBe(text);
+  }
+});
+test("ranges, mixed units and uncertain instructions cannot masquerade as a new approval amount", async () => {
+  for (const text of [
+    "The discount ranges from 9% to 19%.",
+    "Do not change the discount from 9% to 19%.",
+    "Change the discount from 9% to 19%?",
+    "Change the discount from 9 to 19%.",
+    "Change the discount from $9 to 19%.",
+    "Change the discount from 9% to about 19%.",
+    "Change the discount from 9% to 19% if approved.",
+    "We could change the discount from 9% to 19%.",
+    "Increase the discount from 19% to 9%.",
+    "Change the discount from 9% to 19%, sorry, 8%.",
+    "Change the discount from 19% to 19%.",
+    "Change the tax from 9% to 19%.",
+  ]) {
+    const { result } = await decide([changePolicy], changeRequest(text));
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+  const ctx = changeRequest("Change the discount from 9% to 19%.");
+  const word =
+    ctx[speechSource]?.fragments[0]?.evidence?.parts[0]?.words.at(-1);
+  assert(word);
+  Object.assign(word, { confidence: 0.25 });
+  expect((await decide([changePolicy], ctx)).result.responses).toHaveLength(0);
+});
+
+test("date evidence is independent of an unchanged order size", async () => {
+  const commitment = "We will deliver 500 invitations. By the May 1.";
+  const risk = {
+    ...conflict,
+    comparison: { ...proof, priorClause: 1, quantity: "supported" },
+  };
+  for (const provider of ["meta", "gemini"] as const) {
+    const ctx = pricePair(
+      commitment,
+      "Those 500 invitations cannot arrive before the May 10."
+    );
+    const { result } = await decide([risk], ctx, provider);
+    expect(result.responses).toHaveLength(1);
+    expect(result.response?.evidenceClause).toBe(1);
+    expect(result.response?.surfaceReason).not.toContain("500");
+  }
+});
+
+test("a compatible earliest arrival cannot prove a missed calendar deadline", async () => {
+  for (const day of [1, 5, 10]) {
+    const ctx = pricePair(
+      "We commit to delivery by May 10.",
+      `We cannot deliver before May ${day}.`
+    );
+    const risk = {
+      ...conflict,
+      comparison: { ...proof, priorClause: 0, quantity: "none" },
+    };
+    const { result } = await decide([risk], ctx);
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).not.toBe(true);
+  }
+});
+
+test("an ungrounded calendar conflict cannot be approved by declaring quantity irrelevant", async () => {
+  const risk = {
+    ...conflict,
+    comparison: { ...proof, priorClause: 0, quantity: "none" },
+  };
+  const ctx = pricePair(
+    "We commit to delivery by May 1.",
+    "We cannot deliver before May 10."
+  );
+  const last =
+    ctx[speechSource]?.fragments[0]?.evidence?.parts[0]?.words.at(-1);
+  assert(last);
+  Object.assign(last, { raw: "two" });
+  const { result } = await decide([risk], ctx);
+  expect(result.responses).toHaveLength(0);
+  expect(result.incomplete).toBe(true);
+});
+
+test("a trailing approval condition cannot be stripped from a directed discount", async () => {
+  const ctx = changeRequest(
+    "Change the discount from 9% to 19% but only if finance agrees."
+  );
+  const { result } = await decide([changePolicy], ctx);
+  expect(result.responses).toHaveLength(0);
+  expect(result.incomplete).toBe(true);
+});
+test("a calendar date cannot certify a change in subject, scope or conditionality", async () => {
+  for (const [a, b] of [
+    [
+      "We commit to ship 500 units by May 1.",
+      "We cannot ship 800 units before May 10.",
+    ],
+    [
+      "We commit to ship by May 1.",
+      "We cannot guarantee delivery before May 10.",
+    ],
+    [
+      "We commit to ship by May 1.",
+      "We cannot deliver before May 10 but only if customs intervenes.",
+    ],
+    ["We commit to ship by May 1.", "We cannot deliver before June 10."],
+    ["We commit to ship by May 1.", "We cannot deliver before May 32."],
+  ] as const) {
+    const ctx = pricePair(a, b);
+    const { result } = await decide(
+      [
+        {
+          ...conflict,
+          comparison: { ...proof, priorClause: 0, quantity: "supported" },
+        },
+      ],
+      ctx
+    );
+    expect(result.responses).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
