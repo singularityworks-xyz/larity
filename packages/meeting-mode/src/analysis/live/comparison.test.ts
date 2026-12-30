@@ -953,3 +953,50 @@ test("a refusal needs the same guaranteed outcome even when the model asserts in
     expect(!!result.incomplete, current).toBe(!accepted);
   }
 });
+
+test("an earlier inability to guarantee is insufficient proof of a settled obligation, but the new promise still stands", async () => {
+  for (const [prior, current, outcome] of [
+    [
+      "We cannot guarantee delivery by Friday.",
+      "We guarantee delivery by Friday.",
+      "delivery by Friday",
+    ],
+    [
+      "I can't promise weekend coverage.",
+      "I promise weekend coverage.",
+      "weekend coverage",
+    ],
+    ["We cannot promise setup.", "We guarantee training.", "training"],
+  ] as const) {
+    const ctx = delivery();
+    assert(ctx.recentUtterances[0]);
+    ctx.recentUtterances[0].text = prior;
+    ctx.utterance = current;
+    const { result } = await decide(
+      [
+        {
+          ...conflict,
+          comparison: {
+            ...proof,
+            priorClause: 0,
+            currentStatus: "assertion",
+            period: "same_event",
+          },
+        },
+        {
+          ...conflict,
+          kind: "risky_commitment",
+          assurance: { ...placement, outcome },
+          ref: 0,
+          comparison: null,
+        },
+      ],
+      ctx
+    );
+    expect(
+      result.responses?.map((r) => r.alertType),
+      prior
+    ).toEqual(["risky_commitment"]);
+    expect(result.incomplete).toBe(true);
+  }
+});

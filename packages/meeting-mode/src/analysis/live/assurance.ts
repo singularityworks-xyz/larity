@@ -187,6 +187,8 @@ export function assuranceRejection(
 // Different objects or deadlines need further evidence. Do not infer a
 // calendar ordering, collapse paraphrases or declare the claims compatible.
 const undertaking = /^(?:we|i) (?:guarantee|promise) (.+?)$/iu;
+const unableToGuarantee =
+  /^(?:we|i) can(?:not|['’]t) (?:guarantee|promise) .+$/iu;
 const refused =
   /^(?:we|i) (?:cannot|can['’]t|will not|won['’]t) (?:guarantee|promise) (.+?)$/iu;
 const ending = /[.!;,]+$/u;
@@ -197,6 +199,14 @@ function promisedTerms(text: string, pattern: RegExp) {
     .replace(/\s+/gu, " ");
 }
 export function mismatchedRefusal(previous: string, current: string) {
+  // An earlier inability to make a promise does not establish binding
+  // terms. Keep the later undertaking eligible for its own rule check.
+  if (
+    unableToGuarantee.test(previous.trim()) &&
+    undertaking.test(current.trim())
+  ) {
+    return true;
+  }
   const denied = promisedTerms(current, refused);
   if (!denied) {
     return false;
