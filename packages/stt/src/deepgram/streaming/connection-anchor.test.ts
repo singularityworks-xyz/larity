@@ -590,3 +590,59 @@ test("baseline connections never attach word evidence to local deliveries", asyn
     stop();
   }
 });
+
+test("sequenced silent samples after a final revoke on restart without changing the published transcript", async () => {
+  createdSockets.length = 0;
+  const conn = new DeepgramConnection("silence-hint", 0, false, true);
+  Object.assign(conn, {
+    cue: new CueEndpoint({ commercial: true, transitions: false }),
+  });
+  const tokens: { readonly ms: number }[] = [];
+  const payloads: string[] = [];
+  const stop = subscribeLocalEvents((_channel, raw, evidence) => {
+    if (evidence?.silence) {
+      tokens.push(evidence.silence);
+      payloads.push(raw);
+    }
+  });
+  try {
+    conn.sendAudio(Buffer.alloc(1024, 20), 0);
+    await tick(10);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    socket.emit("open");
+    for (let i = 1; i < 21; i++) {
+      conn.sendAudio(Buffer.alloc(1024), i);
+    }
+    socket.emit("message", {
+      ...finalResult(0, 0.032),
+      channel: {
+        alternatives: [
+          {
+            transcript: "$20.",
+            confidence: 0.99,
+            words: [
+              {
+                speaker: 0,
+                word: "twenty",
+                punctuated_word: "$20.",
+                start: 0,
+                end: 0.032,
+                confidence: 0.99,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await tick(5);
+    expect(tokens[0]?.ms).toBe(640);
+    expect(payloads[0]).not.toContain('"silence"');
+    conn.sendAudio(Buffer.alloc(1024), 21);
+    expect(tokens[0]?.ms).toBe(672);
+    conn.sendAudio(Buffer.alloc(1024, 10), 22);
+    expect(tokens[0]?.ms).toBe(0);
+  } finally {
+    stop();
+    await conn.close();
+  }
+});

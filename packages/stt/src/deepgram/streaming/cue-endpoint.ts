@@ -47,6 +47,7 @@ function commercialCue(text: string) {
   );
 }
 
+const zeroFrame = Buffer.alloc(1024);
 const samplesPerMs = 16;
 const quietRms = 420;
 const quietSamples = 128 * samplesPerMs;
@@ -87,10 +88,63 @@ export class CueEndpoint {
     this.options = { ...options };
   }
 
+  private nextSequence?: number;
+  private zeroStart = -1;
+  private observation?: { ms: number };
+
+  revokeSilence() {
+    if (this.observation) {
+      this.observation.ms = 0;
+      this.observation = undefined;
+    }
+  }
+
+  silenceAfter(endSeconds: number, voice: number) {
+    this.revokeSilence();
+    const end = Math.round(endSeconds * 16_000);
+    if (
+      !(this.options.commercial && Number.isSafeInteger(voice)) ||
+      voice < 0 ||
+      voice >= 2000 ||
+      voice % 1000 === 999 ||
+      this.zeroStart < 0 ||
+      !this.lastVoiced ||
+      !(end >= this.zeroStart && end < this.sentSamples)
+    ) {
+      return;
+    }
+    this.observation = { ms: (this.sentSamples - end) / samplesPerMs };
+    return this.observation;
+  }
+
+  private trackSilence(pcm: Buffer, sequence?: number) {
+    if (!this.options.commercial) {
+      return;
+    }
+    const valid =
+      sequence !== undefined &&
+      Number.isSafeInteger(sequence) &&
+      sequence >= 0 &&
+      pcm.length === 1024;
+    const continuous = valid && sequence === this.nextSequence;
+    this.nextSequence = valid ? sequence + 1 : undefined;
+    // Only exact digital silence is eligible. Noise suppression, voice
+    // thresholds and wall time cannot establish that samples were silent.
+    const silent = valid && pcm.equals(zeroFrame);
+    if (!(continuous && silent)) {
+      this.revokeSilence();
+      this.zeroStart = valid && !silent ? this.sentSamples + 512 : -1;
+    } else if (this.observation) {
+      this.observation.ms += 32;
+    }
+  }
+
   fresh() {
+    this.revokeSilence();
     return new CueEndpoint(this.options);
   }
-  sent(pcm: Buffer): false | "flush" | "request" {
+  sent(pcm: Buffer, sequence?: number): false | "flush" | "request" {
+    this.trackSilence(pcm, sequence);
     for (let start = 0; start + 1 < pcm.length; start += 1024) {
       const end = Math.min(start + 1024, pcm.length - (pcm.length % 2));
       const samples = (end - start) / 2;
@@ -140,6 +194,7 @@ export class CueEndpoint {
   }
 
   partial(text: string, endSeconds: number, voice = -1): boolean {
+    this.revokeSilence();
     this.revise(text, voice);
     return this.arm(text, endSeconds, false, voice);
   }

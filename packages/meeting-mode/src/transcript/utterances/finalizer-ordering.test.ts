@@ -515,3 +515,56 @@ test.each([
     start === 4 ? [prefix, tail] : [[prefix, tail].join(" ")]
   );
 });
+
+test("a confirmed amount can reuse observed silence only while uninterrupted and enabled", async () => {
+  const outputs: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        profile: (session) => ({ commercialCues: session !== "control" }),
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  f.onUtterancePublished((turn) => {
+    outputs.push(turn.sessionId);
+    return Promise.resolve();
+  });
+  const sessions = [
+    "quiet",
+    "restart",
+    "stalled",
+    "control",
+    "resumed",
+    "fragment",
+  ];
+  for (const sessionId of sessions) {
+    const silence = { ms: 1250 };
+    const text =
+      sessionId === "fragment"
+        ? "We will charge $90 per"
+        : "We will charge $90.";
+    await f.process(
+      { ...makeFinal(0, text, Date.now() - 8000), sessionId },
+      {
+        complete: false,
+        parts: [],
+        silence,
+        ...(sessionId === "resumed" ? { resumedPromise: true as const } : {}),
+      }
+    );
+    if (sessionId !== "stalled") {
+      silence.ms = sessionId === "restart" ? 0 : 1400;
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 240));
+  expect(outputs).toEqual(["quiet"]);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  expect(outputs.toSorted()).toEqual(sessions.toSorted());
+  for (const id of sessions) {
+    await f.closeSession(id);
+  }
+});

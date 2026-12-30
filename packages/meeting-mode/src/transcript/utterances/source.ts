@@ -24,8 +24,14 @@ export interface TurnSource {
 export function attachSource(
   turn: Utterance,
   result: SttResult,
-  evidence?: SpeechEvidence
+  supplied?: SpeechEvidence
 ) {
+  let evidence = supplied;
+  // Keep the mutable silence timer out of the evidence snapshot.
+  if (evidence?.silence) {
+    const { silence: _silence, ...source } = evidence;
+    evidence = source.parts.length ? source : undefined;
+  }
   if (!evidence) {
     if (turn[speechSource]) {
       turn[speechSource] = undefined;

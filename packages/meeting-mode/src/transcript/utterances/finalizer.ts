@@ -20,7 +20,13 @@ import { isEcho } from "../echo";
 import { ContactNames } from "../speakers/contact-names";
 import type { SpeakerIdentifier } from "../speakers/identifier";
 import { withoutRevokedIdentity } from "../speakers/mappings";
-import { continuesPending, endpointWindow, maxWindowMs } from "./endpoint";
+import {
+  amountSilence,
+  amountWindowMs,
+  continuesPending,
+  endpointWindow,
+  maxWindowMs,
+} from "./endpoint";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
 import { attachSource, sourceFor, speechSource } from "./source";
@@ -400,7 +406,8 @@ export class UtteranceFinalizer {
             evidence?.resumedPromise,
             merger.commercial
           )
-        : 0
+        : 0,
+      amountSilence(result.transcript, merger.commercial, evidence)
     );
 
     let ringBuffer = this.ringBuffers.get(sessionId);
@@ -664,7 +671,11 @@ export class UtteranceFinalizer {
    * past the pending audio end plus `mergerPublishGapMs` if no new final arrives — otherwise
    * pipeline and alerts lag one utterance behind realtime speech.
    */
-  private scheduleMergerGapFlush(sessionId: string, windowMs: number): void {
+  private scheduleMergerGapFlush(
+    sessionId: string,
+    windowMs: number,
+    silence?: SpeechEvidence["silence"]
+  ): void {
     const merger = this.mergers.get(sessionId);
     const pending = merger?.peekPending();
     if (!pending) {
@@ -684,14 +695,42 @@ export class UtteranceFinalizer {
 
     this.clearMergerFlushTimer(sessionId);
 
-    const timerFired = beginReplayWait(sessionId, pending.utteranceId, delayMs);
-    const handle = setTimeout(() => {
+    // Never count the provider's wait twice when we have continuous PCM
+    // for a closed amount. Recheck the same token inside the session queue.
+    const credit = silence && windowMs === amountWindowMs ? silence.ms : 0;
+    const earlyMs = Math.ceil(
+      Math.max(
+        0,
+        base,
+        pendingEndMs + windowMs - Date.now(),
+        windowMs - credit + 32
+      )
+    );
+    const firstMs = credit > 0 ? Math.min(delayMs, earlyMs) : delayMs;
+    const deadline = PERF.now() + delayMs;
+    const earlyFired = beginReplayWait(sessionId, pending.utteranceId, firstMs);
+    const normalFired =
+      firstMs < delayMs
+        ? beginReplayWait(sessionId, pending.utteranceId, delayMs)
+        : earlyFired;
+    let handle: ReturnType<typeof setTimeout>;
+    const fire = (early: boolean) => {
+      const timerFired = early ? earlyFired : normalFired;
       const released = timerFired?.();
       const flush = this.enqueue(sessionId, async () => {
         if (
           this.mergerFlushTimers.get(sessionId) !== handle ||
           merger?.peekPending() !== pending
         ) {
+          return;
+        }
+        if (early && !(silence && silence.ms >= windowMs)) {
+          handle = setTimeout(
+            fire,
+            Math.max(0, Math.ceil(deadline - PERF.now())),
+            false
+          );
+          this.mergerFlushTimers.set(sessionId, handle);
           return;
         }
         this.mergerFlushTimers.delete(sessionId);
@@ -701,8 +740,8 @@ export class UtteranceFinalizer {
         log.error({ err: error, sessionId }, "Merger gap flush failed");
       });
       this.trackPublishedHandler(sessionId, flush);
-    }, delayMs);
-
+    };
+    handle = setTimeout(fire, firstMs, firstMs < delayMs);
     this.mergerFlushTimers.set(sessionId, handle);
   }
 

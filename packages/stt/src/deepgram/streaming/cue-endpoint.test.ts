@@ -328,3 +328,45 @@ test("ranges can wait for trailing qualifications without accelerating confirmat
     expect(c.resumedPromise(text, 2.048), text).toBe(true);
   }
 });
+
+test("commercial silence credit follows real sequenced PCM and is revoked permanently on any interruption", () => {
+  for (const change of ["sample", "gap", "unsequenced", "socket", "partial"]) {
+    const c = new CueEndpoint({ commercial: true, transitions: false });
+    c.sent(voice, 0);
+    for (let seq = 1; seq <= 20; seq++) {
+      c.sent(silence, seq);
+    }
+    expect(c.silenceAfter(0.032, 999)).toBeUndefined();
+    expect(c.silenceAfter(0.032, 1999)).toBeUndefined();
+    const observation = c.silenceAfter(0.032, 0);
+    expect(observation?.ms).toBe(640);
+    c.sent(silence, 21);
+    expect(observation?.ms).toBe(672);
+    if (change === "sample") {
+      const quiet = Buffer.alloc(1024);
+      quiet.writeInt16LE(1, 1022);
+      c.sent(quiet, 22);
+    } else if (change === "socket") {
+      c.fresh();
+    } else if (change === "partial") {
+      c.partial("Wait", 0.7, 0);
+    } else {
+      c.sent(silence, change === "gap" ? 23 : undefined);
+    }
+    c.sent(silence, 24);
+    expect(observation?.ms).toBe(0);
+  }
+});
+
+test("missing capture data, unsequenced audio and transition-only detectors give no silence credit", () => {
+  for (const c of [new CueEndpoint(), commercialStream()]) {
+    c.sent(voice);
+    c.sent(silence);
+    expect(c.silenceAfter(0.032, 0)).toBeUndefined();
+  }
+  const c = new CueEndpoint({ commercial: true, transitions: false });
+  c.sent(voice, 0);
+  c.sent(silence, 2);
+  c.sent(silence, 3);
+  expect(c.silenceAfter(0.032, 0)).toBeUndefined();
+});

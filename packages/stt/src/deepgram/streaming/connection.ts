@@ -288,6 +288,7 @@ export class DeepgramConnection {
       );
       this.isConnected = false;
       this.isConnecting = false;
+      this.cue?.revokeSilence();
 
       // Safety flush: a transient close must not discard intermediate finals
       // already accumulated for the in-flight utterance (no-op when empty).
@@ -481,7 +482,7 @@ export class DeepgramConnection {
         break;
       }
       this.pendingFrames.shift();
-      const action = this.cue?.sent(frame.pcm);
+      const action = this.cue?.sent(frame.pcm, frame.sequence);
       if (action === "request" && this.pendingFrames.length > 0) {
         this.cue?.takeRequest();
       }
@@ -574,6 +575,9 @@ export class DeepgramConnection {
 
   private async handleTranscript(result: TranscriptResult): Promise<void> {
     const { is_final, channel, start, duration } = result;
+    if (is_final) {
+      this.cue?.revokeSilence();
+    }
     const endpoint = result.speech_final || result.from_finalize;
     const alternative = channel?.alternatives?.[0];
 
@@ -750,7 +754,16 @@ export class DeepgramConnection {
       });
       return;
     }
-    await this.publishTranscript(sttResult, evidence);
+    const silence =
+      this.isConnected && !this.isClosed
+        ? this.cue?.silenceAfter(start + flushDuration, diarizationIndex)
+        : undefined;
+    await this.publishTranscript(
+      sttResult,
+      silence
+        ? { ...(evidence ?? { complete: false, parts: [] }), silence }
+        : evidence
+    );
   }
 
   private captureAnchor() {
@@ -855,6 +868,7 @@ export class DeepgramConnection {
 
   async close(): Promise<void> {
     this.isClosed = true;
+    this.cue?.revokeSilence();
     this.stopKeepAlive();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

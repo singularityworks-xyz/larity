@@ -1,4 +1,4 @@
-import type { SttResult } from "@larity/stt";
+import type { SpeechEvidence, SttResult } from "@larity/stt";
 import type { Utterance } from "./types";
 
 const openClause =
@@ -17,6 +17,15 @@ const unfinishedRepair =
   /(?:^|[.,;:!।]\s+)(?:sorry(?:,? i mean(?:t)?)?|actually|correction|i mean(?:t)?|no[, ]+wait|mera matlab|मेरा मतलब)[.!।]?$/iu;
 const terminal = /[.!?।]$/u;
 export const maxWindowMs = 8000;
+export const amountWindowMs = 1350;
+function closedAmount(text: string) {
+  const raw = text.trim();
+  return (
+    terminal.test(raw) &&
+    amount.test(raw) &&
+    !openClause.test(raw.replace(terminal, ""))
+  );
+}
 
 export function endpointWindow(
   text: string,
@@ -36,7 +45,7 @@ export function endpointWindow(
     return 0;
   }
   if (resumedPromise || (words <= 12 && amount.test(raw))) {
-    return 1350;
+    return amountWindowMs;
   }
   if (terminal.test(raw)) {
     return 0;
@@ -128,4 +137,19 @@ export function continuousVoice(previous: Utterance, current: Utterance) {
   return a.diarizationIndices.some(
     (i) => i !== 999 && b.diarizationIndices.includes(i)
   );
+}
+
+export function amountSilence(
+  text: string,
+  commercial: boolean,
+  evidence?: SpeechEvidence
+) {
+  if (
+    commercial &&
+    evidence?.silence &&
+    !evidence.resumedPromise &&
+    closedAmount(text)
+  ) {
+    return evidence.silence;
+  }
 }
