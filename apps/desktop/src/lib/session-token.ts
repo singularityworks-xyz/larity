@@ -1,65 +1,31 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { CONTROL_URL } from "./env";
 
-const marker = `larity.vault.${CONTROL_URL}`;
-let current: string | null = null;
-let writes: Promise<void> = Promise.resolve();
+import { createSessionVault } from "./session-vault";
 
-function credential(operation: "read" | "write" | "clear", token?: string) {
-  return invoke<string | null>("session_credential", {
-    origin: CONTROL_URL,
-    operation,
-    token,
-  });
-}
-
-export function getStoredSessionToken() {
-  return current;
-}
-
-function save(token: string | null) {
-  current = token;
-  writes = writes.then(async () => {
-    try {
-      localStorage.removeItem(marker);
-      localStorage.removeItem("larity.session-token");
-      if (!isTauri()) {
-        return;
-      }
-      if (token) {
-        await credential("write", token);
-        if (current === token) {
-          localStorage.setItem(marker, "1");
-        }
-      } else {
-        await credential("clear");
-      }
-    } catch {
-      window.dispatchEvent(new Event("larity:vault-unavailable"));
+const vault = createSessionVault({
+  storage: () => localStorage,
+  origin: CONTROL_URL,
+  credential: (operation, token) => {
+    if (!isTauri()) {
+      return Promise.reject(new Error("Native vault unavailable"));
     }
-  });
-  return writes;
-}
-
-export async function hydrateSession() {
-  try {
-    const legacy = localStorage.getItem("larity.session-token");
-    if (legacy) {
-      await save(legacy);
-      return;
-    }
-    if (isTauri() && localStorage.getItem(marker)) {
-      current = await credential("read");
-    }
-  } catch {
-    window.dispatchEvent(new Event("larity:vault-unavailable"));
-  }
-}
+    return invoke<string | null>("session_credential", {
+      origin: CONTROL_URL,
+      operation,
+      token,
+    });
+  },
+  unavailable: () =>
+    window.dispatchEvent(new Event("larity:vault-unavailable")),
+});
+export const hydrateSession = vault.hydrate;
+export const getStoredSessionToken = vault.read;
 export function storeSessionToken(token: string) {
-  return save(token);
+  return vault.save(token);
 }
 export function clearStoredSessionToken() {
-  return save(null);
+  return vault.save(null);
 }
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
