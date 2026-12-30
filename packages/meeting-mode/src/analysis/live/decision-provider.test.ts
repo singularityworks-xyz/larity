@@ -40,3 +40,19 @@ test("the grouped schema and prompt independently opt into corrections and follo
     }
   }
 });
+
+test("paired decisions distinguish a prohibited action from a prohibited guarantee across prompt paths", () => {
+  for (const [revision, clarity, handoff] of [
+    [false, false, false],
+    [true, true, false],
+    [false, true, true],
+  ] as const) {
+    const prompt = decisionInstructions(true, revision, clarity, handoff, true);
+    expect(prompt).toContain("If the rule forbids the action itself");
+    expect(prompt).toContain("policy_violation with assurance null");
+    expect(prompt).toContain("If the rule forbids making the promise");
+    expect(
+      decisionInstructions(true, revision, clarity, handoff, false)
+    ).not.toContain("assurance null");
+  }
+});
