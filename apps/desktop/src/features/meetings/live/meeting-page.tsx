@@ -202,9 +202,8 @@ function LiveSession({
   const [warning, setWarning] = useState("");
   const {
     devices,
-    framesDropped,
+    upload,
     framesReceived,
-    framesSent,
     isStreamActive,
     lastTs,
     micDeviceId,
@@ -916,9 +915,23 @@ function LiveSession({
                 <p className="text-xs">
                   Frames received from Rust: {framesReceived}
                 </p>
-                <p className="text-xs">Frames sent to realtime: {framesSent}</p>
                 <p className="text-xs">
-                  Frames dropped by backpressure: {framesDropped}
+                  Frames sent (including retries): {upload.framesSent}
+                </p>
+                <p className="text-xs">
+                  Frames missing or dropped: {upload.framesDropped}
+                </p>
+                <p className="text-xs">
+                  Queued: {upload.pending} · Awaiting confirmation:{" "}
+                  {upload.unconfirmed}
+                </p>
+                <p className="text-xs">
+                  Next sequence acknowledged (mic / system):{" "}
+                  {upload.confirmed.join(" / ")}
+                </p>
+                <p className="text-xs">
+                  Reconnect attempts since stable connection:{" "}
+                  {upload.reconnectAttempts}
                 </p>
                 <p className="text-xs">
                   Last frame timestamp: {lastTs || "none"}

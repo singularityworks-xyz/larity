@@ -29,8 +29,7 @@ export function useAudioCapture({
 
   const [status, setStatus] = useState<AudioStatusSnapshot | null>(null);
   const [framesReceived, setFramesReceived] = useState(0);
-  const [framesSent, setFramesSent] = useState(0);
-  const [framesDropped, setFramesDropped] = useState(0);
+  const [upload, setUpload] = useState(() => streamingClient.getMetrics());
   const [lastTs, setLastTs] = useState<number>(0);
   // Active raw-audio Channel (P4.1). Created per startCapture; cleared on
   // stop/unmount so a stale channel can never feed a new session.
@@ -41,10 +40,8 @@ export function useAudioCapture({
   } | null>(null);
   const stopping = useRef<Promise<void> | null>(null);
   const audioFrameCountsRef = useRef({
-    dropped: 0,
     lastTs: 0,
     received: 0,
-    sent: 0,
   });
   const [outputs, setOutputs] = useState<AudioDevice[]>([]);
   const [sysDeviceId, setSysDeviceId] = useState(initialOutput ?? "");
@@ -194,12 +191,8 @@ export function useAudioCapture({
 
   const syncFrameMetrics = useCallback(() => {
     const counts = audioFrameCountsRef.current;
-    const metrics = streamingClient.getMetrics();
-    counts.sent = metrics.framesSent;
-    counts.dropped = metrics.framesDropped;
+    setUpload(streamingClient.getMetrics());
     setFramesReceived(counts.received);
-    setFramesSent(counts.sent);
-    setFramesDropped(counts.dropped);
     setLastTs(counts.lastTs);
   }, [streamingClient]);
 
@@ -207,9 +200,8 @@ export function useAudioCapture({
     outputs,
     setSysDeviceId,
     devices,
-    framesDropped,
+    upload,
     framesReceived,
-    framesSent,
     isStreamActive,
     lastTs,
     sysDeviceId,
