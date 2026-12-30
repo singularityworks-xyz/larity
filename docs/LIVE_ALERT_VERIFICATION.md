@@ -470,3 +470,20 @@ For continuous meetings, `issues[].stages` starts at the source turn end and lis
 The isolated English paired experiment checks a nominated pressure warning against the external speaker's words. A direct ultimatum must connect a demand or refusal to an adverse consequence. For repeated pressure the decision must cite a separate earlier utterance containing the same urgent demand. The earlier segment must finish before or at the current speech onset. Both voices must be attributable to the same external speaker. The earlier clause index is retained for the existing evidence recheck. Rejected nominations leave the evaluation incomplete and independent supported siblings can still surface.
 
 Run `bun test packages/meeting-mode/src/analysis/live/pressure.test.ts`. These are injected nominations on both provider adapters. The conservative English checks can miss paraphrases, indirect leverage and custom pressure rules. They do not establish intent. Measure those cases on independently reviewed conversations before promotion. The baseline remains unchanged.
+
+### First paired audio check at 869aa29d
+
+See the [redacted two-run audit](../.audit/alerts/speech-pair-869aa29d.json). The paired experiment ran first, then the evidence-only control. Both used English Deepgram, Meta, an injected embedding outage, default desktop layout and no extra endpoint cues. Two Chromium viewers watched the same ten clips in separate disposable sessions. All 19 final segments had complete word records in each run. Text, timing boundaries, assembled turns and recorded word diagnostics agreed across all ten clips. These checks cannot prove equality of unrecorded word confidences or internal model judgments.
+
+| Measure | Evidence control | Paired |
+| --- | ---: | ---: |
+| Required viewers reached | 7/7 | 4/7 |
+| Issues reaching all viewers | 4/4 | 2/4 |
+| Within two seconds of clip end | 1/4 | 1/4 |
+| Within two seconds of deciding phrase | 0/4 | 0/4 |
+| Turns unresolved after retries | 0 | 2 |
+| Estimated transcription and model cost | $0.03861510 | $0.04085979 |
+
+The paired run missed the date reversal and the instructed discount increase. The script recorded two unverified comparison amount decisions and three unverified rule amounts across attempts. The controls produced no unexpected cards. Both runs passed durability, receipt, recording and isolation checks. This single pair cannot establish comparative speed or generalization. Historical outage trials used different revisions and cue settings. Keep their results separate. Billed and infrastructure costs remain unknown.
+
+Use `bun scripts/verification/alerts/speech-pair.js "$CONTROL_LOG" "$PAIRED_LOG"` to compare private captures with matching configurations. Keep the control first regardless of execution order. Only the redacted report belongs in Git.

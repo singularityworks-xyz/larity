@@ -491,3 +491,54 @@ test("a decision with no socket delivery keeps measured timings, avoiding inferr
     decisionMs: 590,
   });
 });
+
+test("a paired audit identifies input differences without exposing private transcripts or event IDs", async () => {
+  const { auditPair } = await import("./speech-pair.js");
+  const { fixtureDigest } = await import("./speech-fixture.js");
+  const control = {
+    ...timedSample(),
+    revision: "a".repeat(40),
+    digest: fixtureDigest,
+    profile: "deepgram-ember",
+    channel: 0,
+    embeddingMode: "outage",
+    experiments: {
+      paired: false,
+      evidence: true,
+      dualUrgent: false,
+      commercialCues: false,
+    },
+    wordEvidence: [],
+  };
+  for (const t of control.turns) {
+    t.text = "private";
+  }
+  const paired = structuredClone(control);
+  paired.experiments.paired = true;
+  paired.stt[1].text = "new-private";
+  paired.turns[3].durationMs -= 1;
+  paired.turns[2].text = "another-private";
+  paired.events[0].id = "private-id";
+  paired.events[1].renderMs = undefined;
+  const result = auditPair(control, paired);
+  expect(result.releaseEvidence).toBe(false);
+  expect(result.inputs[0]).toMatchObject({ sameFinals: true, sameTurns: true });
+  expect(result.inputs[1].sameFinals).toBe(false);
+  expect(result.inputs[2].sameTurns).toBe(false);
+  expect(result.inputs[3]).toMatchObject({
+    sameTurns: false,
+    sameTurnText: true,
+    sameWordDiagnostics: false,
+  });
+  expect(result.control.issues.delivered).toBe(4);
+  expect(result.paired.issues.delivered).toBe(3);
+  expect(JSON.stringify(result)).not.toContain("private");
+  for (const change of [
+    { revision: "b".repeat(40) },
+    { embeddingMode: "provider" },
+    { digest: "b".repeat(64) },
+    { experiments: { ...paired.experiments, commercialCues: true } },
+  ]) {
+    expect(() => auditPair(control, { ...paired, ...change })).toThrow();
+  }
+});
