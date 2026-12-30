@@ -101,3 +101,36 @@ test("paired prompts check refusals against existing obligations without creatin
     );
   }
 });
+
+test("the brief reasoning replay preserves the full paired instructions and excludes specialized calls", () => {
+  for (const args of [
+    [true, false, false, false, true],
+    [true, true, false, false, true],
+    [true, false, true, true, true],
+    [true, false, false, false, false],
+    [false, false, false, false, false],
+  ] as const) {
+    const [grouped, revision, clarity, handoff, paired] = args;
+    const base = decisionInstructions(
+      grouped,
+      revision,
+      clarity,
+      handoff,
+      paired
+    );
+    const trial = decisionInstructions(
+      grouped,
+      revision,
+      clarity,
+      handoff,
+      paired,
+      "brief"
+    );
+    if (grouped && paired && !revision && !clarity) {
+      expect(trial.startsWith(base)).toBe(true);
+      expect(trial).toContain("32 tokens");
+    } else {
+      expect(trial).toBe(base);
+    }
+  }
+});

@@ -147,3 +147,31 @@ test("refusal audit separates omissions, wrong alerts and silent controls", asyn
   rows[9].id = "unknown";
   expect(() => summarizeRefusals(rows)).toThrow();
 });
+
+test("brief reasoning trials cannot be mixed with shortened instructions", async () => {
+  const { summarize } = await import("./commercial-decision-report.js");
+  const rows = order.map(({ compact, ...trial }) => ({
+    ...trial,
+    brief: compact,
+    revision: "e".repeat(40),
+    model: "muse-ember-1.1",
+    digest: "3".repeat(64),
+    calls: 1,
+    completed: 1,
+    ms: 100,
+    providerMs: 95,
+    cpuMs: 1,
+    input: 100,
+    output: 20,
+    usd: 0.000_014,
+    failed: false,
+    passed: false,
+    alerts: 0,
+    specialized: false,
+  }));
+  const result = summarize(rows);
+  expect(result.brief.count).toBe(40);
+  expect(result.compact).toBeUndefined();
+  rows[1].compact = true;
+  expect(() => summarize(rows)).toThrow();
+});

@@ -39,8 +39,8 @@ export function scoreDecision(item, result) {
   );
 }
 
-export function runner(compact) {
-  const call = emberDecision(true, true, compact);
+export function runner(replay) {
+  const call = emberDecision(true, true, replay);
   let active;
   const analyzer = new LiveDecisionAnalyzer({
     provider: "meta",
@@ -99,12 +99,20 @@ if (import.meta.main) {
   const revision = execFileSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  const runners = [runner(false), runner(true)];
+  const brief = process.argv.includes("--brief");
+  const runners = [runner(false), runner(brief ? "brief" : true)];
   for (const trial of order) {
     const item = frozenCases.find((c) => c.id === trial.id);
     const result = await runners[Number(trial.compact)](item);
+    const { compact, ...pair } = trial;
     console.log(
-      JSON.stringify({ revision, model: EMBER_MODEL, ...trial, ...result })
+      JSON.stringify({
+        revision,
+        model: EMBER_MODEL,
+        ...pair,
+        [brief ? "brief" : "compact"]: compact,
+        ...result,
+      })
     );
   }
 }

@@ -85,9 +85,11 @@ export function summarize(rows) {
   assert.match(rows[0].revision, revision);
   const inputs = new Map();
   const deltas = [];
+  const variant = Object.hasOwn(rows[0], "brief") ? "brief" : "compact";
   for (const [i, r] of rows.entries()) {
     const { pair, id, compact } = order[i];
-    assert.deepEqual([r.pair, r.id, r.compact], [pair, id, compact]);
+    assert(!Object.hasOwn(r, variant === "brief" ? "compact" : "brief"));
+    assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
     assert.equal(r.model, "muse-ember-1.1");
     assert.equal(r.specialized, false);
@@ -109,8 +111,8 @@ export function summarize(rows) {
   return {
     revision: rows[0].revision,
     releaseEvidence: false,
-    baseline: arm(rows.filter((r) => !r.compact)),
-    compact: arm(rows.filter((r) => r.compact)),
+    baseline: arm(rows.filter((r) => !r[variant])),
+    [variant]: arm(rows.filter((r) => r[variant])),
     matched: deltas.length,
     correctSingleCallDeltaMs: stats(deltas),
   };

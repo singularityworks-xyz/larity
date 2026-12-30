@@ -53,9 +53,10 @@ export function decisionInstructions(
   clarity = false,
   handoff = false,
   paired = false,
-  compact = false
+  replay: boolean | "brief" = false
 ) {
-  if (compact && grouped && paired && !revision && !clarity && !handoff) {
+  const trial = grouped && paired && !revision && !clarity && !handoff;
+  if (trial && replay === true) {
     return compactInstructions;
   }
   if (grouped && handoff && clarity && !revision) {
@@ -73,7 +74,10 @@ export function decisionInstructions(
         ? comparisonInstructions + assuranceInstructions + pressureInstructions
         : "") +
       (revision ? correctionInstructions : "") +
-      (clarity ? clarityInstructions : "")
+      (clarity ? clarityInstructions : "") +
+      (trial && replay === "brief"
+        ? " Keep internal reasoning brief. Aim for 32 tokens before the JSON. Include every supported risk and all required fields."
+        : "")
     );
   }
   return revision
@@ -125,7 +129,7 @@ export function singleSchemaFor(
 export function emberDecision(
   grouped: boolean,
   paired = false,
-  compact = false
+  replay: boolean | "brief" = false
 ): DecisionInvoke {
   const client = new OpenAI({
     apiKey: META_API_KEY,
@@ -148,7 +152,7 @@ export function emberDecision(
               clarity,
               handoff,
               paired,
-              compact
+              replay
             ),
           },
           { role: "user", content: prompt },
