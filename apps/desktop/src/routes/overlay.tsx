@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { OverlayShell } from "../features/meetings/overlay/overlay-shell";
+import type { OverlayWindowParams } from "../features/meetings/overlay/window";
 
-export function OverlayPage() {
+export function OverlayPage({ params }: { params: OverlayWindowParams }) {
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
@@ -13,7 +14,7 @@ export function OverlayPage() {
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-transparent">
-      <OverlayShell />
+      <OverlayShell params={params} />
     </div>
   );
 }

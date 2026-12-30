@@ -1,6 +1,6 @@
 use audio::engine::CaptureMode;
 use audio::{AudioCaptureStatus, AudioDevice, VadState};
-use meeting_detection::MeetingDetectionHint;
+
 use tauri::{
     AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder,
     ipc::{Channel, Response},
@@ -8,7 +8,6 @@ use tauri::{
 
 pub mod audio;
 mod credentials;
-pub mod meeting_detection;
 
 #[cfg(target_os = "linux")]
 mod linux_media_permission {
@@ -410,11 +409,6 @@ async fn audio_capture_status(
 }
 
 #[tauri::command]
-async fn meeting_detection_check_heuristic() -> Result<Option<MeetingDetectionHint>, String> {
-    meeting_detection::check_process_or_audio_heuristic()
-}
-
-#[tauri::command]
 fn focus_meeting_panel(app: AppHandle) -> Result<(), String> {
     let main = app
         .get_webview_window(audio::MAIN_WINDOW_LABEL)
@@ -424,21 +418,50 @@ fn focus_meeting_panel(app: AppHandle) -> Result<(), String> {
     main.set_focus().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-async fn create_overlay_window(app: AppHandle, url: String) -> Result<(), String> {
-    // Extract path+query from the URL so we can use WebviewUrl::App.
-    // WebviewUrl::External skips Tauri IPC bridge injection on Windows WebView2,
-    // which causes the overlay to render completely blank (no JS runs).
-    let path_and_query = if let Ok(parsed) = tauri::Url::parse(&url) {
-        let path = parsed.path();
-        match parsed.query() {
-            Some(q) => format!("{path}?{q}"),
-            None => path.to_string(),
-        }
-    } else {
-        url
-    };
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OverlaySnapshot {
+    session_id: String,
+    client_name: String,
+    meeting_title: String,
+    user_id: String,
+    role: String,
+    started_at: u64,
+}
+type OverlayState = std::sync::Mutex<Option<OverlaySnapshot>>;
 
+#[tauri::command]
+fn overlay_snapshot(
+    window: tauri::WebviewWindow,
+    state: State<'_, OverlayState>,
+) -> Result<OverlaySnapshot, String> {
+    if window.label() != audio::OVERLAY_WINDOW_LABEL {
+        return Err("Overlay required".into());
+    }
+    state
+        .lock()
+        .map_err(|_| "Overlay busy")?
+        .clone()
+        .ok_or_else(|| "Meeting unavailable".into())
+}
+
+#[tauri::command]
+async fn create_overlay_window(
+    window: tauri::WebviewWindow,
+    params: OverlaySnapshot,
+    state: State<'_, OverlayState>,
+) -> Result<(), String> {
+    if window.label() != audio::MAIN_WINDOW_LABEL || params.session_id.is_empty() {
+        return Err("Main meeting window required".into());
+    }
+    let app = window.app_handle().clone();
+    if app
+        .get_webview_window(audio::OVERLAY_WINDOW_LABEL)
+        .is_some()
+    {
+        return Err("Overlay already open".into());
+    }
+    *state.lock().map_err(|_| "Overlay busy")? = Some(params);
     // Start hidden: show only after the page has painted to avoid white flash.
     // On Windows, WebView2's .build() must NOT be called from a sync command
     // handler — it blocks the IPC thread causing a deadlock → blank window.
@@ -447,7 +470,7 @@ async fn create_overlay_window(app: AppHandle, url: String) -> Result<(), String
     let _window = WebviewWindowBuilder::new(
         &app,
         "meeting-overlay",
-        WebviewUrl::App(path_and_query.into()),
+        WebviewUrl::App("overlay.html".into()),
     )
     .title("Larity Meeting")
     .inner_size(376.0, 480.0)
@@ -573,6 +596,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
+            app.manage(OverlayState::default());
             app.manage(audio::AudioState::default());
             app.manage(audio::VadState::default());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
@@ -590,6 +614,13 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .on_window_event(|window, event| {
+            if window.label() == audio::OVERLAY_WINDOW_LABEL
+                && matches!(event, tauri::WindowEvent::Destroyed)
+                && let Ok(mut state) = window.state::<OverlayState>().lock()
+            {
+                *state = None;
+            }
+
             if window.label() == audio::MAIN_WINDOW_LABEL
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
@@ -612,7 +643,7 @@ pub fn run() {
             audio_capture_start,
             audio_capture_stop,
             audio_capture_status,
-            meeting_detection_check_heuristic,
+            overlay_snapshot,
             vad_start,
             vad_stop,
             vad_set_amplitude_listener,

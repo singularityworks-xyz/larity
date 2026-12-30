@@ -8,21 +8,59 @@ import App from "./app";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { RouteErrorBoundary } from "./components/route-error-boundary";
 import { ThemeProvider } from "./components/theme-provider";
-import { LoginPage } from "./features/auth/login-page";
-import { RegisterPage } from "./features/auth/register-page";
-import { WelcomePage } from "./features/auth/welcome-page";
-import { AddClientPage } from "./features/clients/add-page";
-import { ClientsPage } from "./features/clients/clients-page";
-import { ClientDetailPage } from "./features/clients/detail-page";
-import { HomePage } from "./features/home/home-page";
-import { MeetingPage } from "./features/meetings/live/meeting-page";
-import { MeetingPostPage } from "./features/meetings/review/meeting-post-page";
-import { MeetingBriefPage } from "./features/meetings/setup/brief-page";
-import { JoinMeetingPage } from "./features/meetings/setup/join-page";
-import { StartMeetingPage } from "./features/meetings/setup/start-page";
-import { WaitingRoomPage } from "./features/meetings/setup/waiting-room-page";
-import { OnboardingPage } from "./features/onboarding/onboarding-page";
-import { SettingsPage } from "./features/settings/settings-page";
+
+const LoginPage = React.lazy(async () => ({
+  default: (await import("./features/auth/login-page")).LoginPage,
+}));
+const RegisterPage = React.lazy(async () => ({
+  default: (await import("./features/auth/register-page")).RegisterPage,
+}));
+const WelcomePage = React.lazy(async () => ({
+  default: (await import("./features/auth/welcome-page")).WelcomePage,
+}));
+const AddClientPage = React.lazy(async () => ({
+  default: (await import("./features/clients/add-page")).AddClientPage,
+}));
+const ClientsPage = React.lazy(async () => ({
+  default: (await import("./features/clients/clients-page")).ClientsPage,
+}));
+const ClientDetailPage = React.lazy(async () => ({
+  default: (await import("./features/clients/detail-page")).ClientDetailPage,
+}));
+const HomePage = React.lazy(async () => ({
+  default: (await import("./features/home/home-page")).HomePage,
+}));
+const MeetingPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/live/meeting-page")).MeetingPage,
+}));
+const MeetingPostPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/review/meeting-post-page"))
+    .MeetingPostPage,
+}));
+const MeetingBriefPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/setup/brief-page"))
+    .MeetingBriefPage,
+}));
+const JoinMeetingPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/setup/join-page"))
+    .JoinMeetingPage,
+}));
+const StartMeetingPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/setup/start-page"))
+    .StartMeetingPage,
+}));
+const WaitingRoomPage = React.lazy(async () => ({
+  default: (await import("./features/meetings/setup/waiting-room-page"))
+    .WaitingRoomPage,
+}));
+const OnboardingPage = React.lazy(async () => ({
+  default: (await import("./features/onboarding/onboarding-page"))
+    .OnboardingPage,
+}));
+const SettingsPage = React.lazy(async () => ({
+  default: (await import("./features/settings/settings-page")).SettingsPage,
+}));
+
 import { initAuthDeepLink } from "./lib/auth-deeplink";
 import { queryClient } from "./lib/query";
 import {
@@ -31,7 +69,7 @@ import {
   onboardingLoader,
   rootIndexLoader,
 } from "./routes/_guard";
-import { OverlayPage } from "./routes/overlay";
+
 import { AuthGuardSkeleton } from "./routes/shared";
 
 async function start() {
@@ -49,14 +87,8 @@ async function start() {
     },
     { once: true }
   );
-  if (window.location.pathname !== "/overlay") {
-    await hydrateSession();
-  }
+  await hydrateSession();
   const router = createBrowserRouter([
-    {
-      path: "/overlay",
-      element: <OverlayPage />,
-    },
     {
       path: "/welcome",
       loader: guestOnlyLoader,
@@ -197,7 +229,9 @@ async function start() {
       <AppErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
-            <RouterProvider router={router} />
+            <React.Suspense fallback={<p role="status">Loading…</p>}>
+              <RouterProvider router={router} />
+            </React.Suspense>
           </ThemeProvider>
         </QueryClientProvider>
       </AppErrorBoundary>

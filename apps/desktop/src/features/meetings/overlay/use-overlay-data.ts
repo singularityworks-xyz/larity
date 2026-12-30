@@ -5,23 +5,9 @@ import { useAlertQueue } from "../alerts/use-alert-queue";
 import { mapSpeakerToParticipant } from "../live/mappers";
 import type { LiveParticipant } from "../live/types";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
+import type { OverlayWindowParams } from "./window";
 
 const WHITESPACE_RE = /\s+/;
-
-function parseOverlayParams() {
-  const params = new URLSearchParams(window.location.search);
-  return {
-    sessionId: params.get("sessionId") ?? "",
-    clientName: params.get("clientName") ?? "Client",
-    meetingTitle: params.get("meetingTitle") ?? "Live meeting",
-    startedAtMs: (() => {
-      const raw = Number.parseInt(params.get("startedAt") ?? "", 10);
-      return Number.isFinite(raw) ? raw : Date.now();
-    })(),
-    userId: params.get("userId") ?? "overlay-viewer",
-    role: params.get("role") ?? "participant",
-  };
-}
 
 function extractStringField(
   data: Record<string, unknown>,
@@ -46,9 +32,7 @@ function participantToTeammate(p: LiveParticipant): OverlayTeammate {
   return { id: p.id, name: p.name, initials: initials || "?" };
 }
 
-export function useOverlayData() {
-  const params = useMemo(() => parseOverlayParams(), []);
-
+export function useOverlayData(params: OverlayWindowParams) {
   const [currentTopic, setCurrentTopic] = useState<string | null>(null);
   const [currentSpeaker, setCurrentSpeaker] = useState<OverlaySpeaker | null>(
     null
@@ -293,7 +277,7 @@ export function useOverlayData() {
     sessionId: params.sessionId,
     setAlertsMuted,
     setExpandedAlertId,
-    startedAtMs: params.startedAtMs,
+    startedAtMs: params.startedAt,
     alertsMuted,
     visibleAlerts,
     pendingCount: alertQueue.pendingCount,

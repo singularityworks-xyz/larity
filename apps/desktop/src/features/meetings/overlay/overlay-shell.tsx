@@ -3,12 +3,12 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
 import { cx } from "../../../lib/ui";
-import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { AlertRegion } from "./alert-region";
 import { AmbientStrip } from "./ambient-strip";
 import { OverlayFooter } from "./overlay-footer";
 import { useOverlayData } from "./use-overlay-data";
 import { VoiceGradient } from "./voice-gradient";
+import type { OverlayWindowParams } from "./window";
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -29,9 +29,9 @@ async function closeSelf() {
   }
 }
 
-export function OverlayShell() {
-  const data = useOverlayData();
-  const confirmSpeakerMapping = useConfirmSpeakerMapping();
+export function OverlayShell({ params }: { params: OverlayWindowParams }) {
+  const data = useOverlayData(params);
+  const [mapping, setMapping] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [isEndingBusy, setIsEndingBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
@@ -165,7 +165,7 @@ export function OverlayShell() {
                 <div className="flex justify-end gap-2">
                   <button
                     className="rounded bg-bg-subtle px-2 py-1 text-[10px] text-fg hover:bg-bg-hover disabled:opacity-50"
-                    disabled={confirmSpeakerMapping.isPending}
+                    disabled={mapping}
                     onClick={() => {
                       data.setIdentityGuesses((prev) =>
                         prev.filter((g) => g.id !== guess.id)
@@ -184,14 +184,15 @@ export function OverlayShell() {
                   </button>
                   <button
                     className="rounded bg-accent px-2 py-1 text-[10px] text-on-accent hover:bg-accent/80 disabled:opacity-50"
-                    disabled={confirmSpeakerMapping.isPending}
+                    disabled={mapping}
                     onClick={async () => {
-                      if (confirmSpeakerMapping.isPending) {
+                      if (mapping) {
                         return;
                       }
                       try {
-                        await confirmSpeakerMapping.mutateAsync({
-                          meetingId: data.sessionId,
+                        setMapping(true);
+                        await requestMapping({
+                          sessionId: data.sessionId,
                           deepgramIndex: guess.index,
                           clientMemberId: guess.memberId,
                         });
@@ -210,20 +211,19 @@ export function OverlayShell() {
                             return next;
                           });
                         }
-                      } catch (err) {
-                        const msg =
-                          err instanceof Error ? err.message : String(err);
+                      } catch {
                         setCardErrors((prev) => ({
                           ...prev,
-                          [guess.id]: `Failed to map speaker ${guess.index} to member ${guess.memberId} for meeting ${data.sessionId}: ${msg}`,
+                          [guess.id]:
+                            "Could not save speaker. Try again in the main window.",
                         }));
+                      } finally {
+                        setMapping(false);
                       }
                     }}
                     type="button"
                   >
-                    {confirmSpeakerMapping.isPending
-                      ? "Confirming..."
-                      : "Confirm"}
+                    {mapping ? "Confirming..." : "Confirm"}
                   </button>
                 </div>
               </div>
@@ -247,4 +247,29 @@ export function OverlayShell() {
       </div>
     </div>
   );
+}
+
+async function requestMapping(input: {
+  sessionId: string;
+  deepgramIndex: string;
+  clientMemberId: string;
+}) {
+  const requestId = crypto.randomUUID();
+  let finish: (saved: boolean) => void = () => undefined;
+  const done = new Promise<boolean>((resolve) => {
+    finish = resolve;
+  });
+  const release = await listen<boolean>(`mapping:${requestId}`, (e) =>
+    finish(e.payload)
+  );
+  const timer = setTimeout(() => finish(false), 10_000);
+  try {
+    await emit("overlay:map", { ...input, requestId });
+    if (!(await done)) {
+      throw new Error("Mapping unavailable");
+    }
+  } finally {
+    clearTimeout(timer);
+    release();
+  }
 }

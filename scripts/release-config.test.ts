@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("release CSP and both native HTTP scopes use the selected origins", () => {
+test("release CSP and the main HTTP scope use the selected origins", () => {
   const dir = mkdtempSync(join(tmpdir(), "larity-release-"));
   const path = "apps/desktop/src-tauri";
   const read = (name: string) =>
@@ -38,7 +38,10 @@ test("release CSP and both native HTTP scopes use the selected origins", () => {
       );
       const scopes = read("capabilities/default.json");
       expect(scopes).toHaveLength(2);
-      for (const scope of scopes) {
+      expect(
+        scopes[1].permissions.every((item: unknown) => typeof item === "string")
+      ).toBe(true);
+      for (const scope of scopes.slice(0, 1)) {
         expect(scope.permissions).toContainEqual({
           identifier: "http:default",
           allow: [{ url: `${origin}/*` }],

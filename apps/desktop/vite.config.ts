@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [tailwindcss(), react()],
 
+    build: { rolldownOptions: { input: ["index.html", "overlay.html"] } },
     clearScreen: false,
     server: {
       port: 1420,

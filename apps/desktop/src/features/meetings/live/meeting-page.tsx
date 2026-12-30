@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -130,6 +130,36 @@ function LiveSession() {
   const { data: meetingData } = useMeeting(meetingId);
   const { data: members = [] } = useClientMembers(meetingData?.clientId ?? "");
   const confirmSpeakerMapping = useConfirmSpeakerMapping();
+  const mapSpeaker = confirmSpeakerMapping.mutateAsync;
+  useEffect(() => {
+    let active = true;
+    const release = listen<{
+      sessionId: string;
+      requestId: string;
+      clientMemberId: string;
+      deepgramIndex: string;
+    }>("overlay:map", ({ payload }) => {
+      if (!(active && meetingId) || payload.sessionId !== sessionId) {
+        return;
+      }
+      const reply = (saved: boolean) =>
+        emit(`mapping:${payload.requestId}`, saved);
+      mapSpeaker({
+        meetingId,
+        clientMemberId: payload.clientMemberId,
+        deepgramIndex: payload.deepgramIndex,
+      })
+        .then(
+          () => reply(true),
+          () => reply(false)
+        )
+        .catch(() => undefined);
+    });
+    return () => {
+      active = false;
+      release.then((fn) => fn()).catch(() => undefined);
+    };
+  }, [sessionId, meetingId, mapSpeaker]);
   const role = state.role ?? "participant";
   const wsBaseUrl = getWsBaseUrl(state.websocketUrl);
   const userId = session.user?.id ?? FALLBACK_USER_ID;

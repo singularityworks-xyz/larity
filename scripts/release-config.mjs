@@ -28,7 +28,7 @@ config.app.security.csp = policy.replace(
 // The native HTTP plugin has a separate allowlist from the WebView CSP.
 const scopeFile = "apps/desktop/src-tauri/capabilities/default.json";
 const capabilities = JSON.parse(readFileSync(scopeFile, "utf8"));
-for (const label of ["main", "meeting-overlay"]) {
+for (const label of ["main"]) {
   const capability = capabilities.find((item) => item.windows.includes(label));
   const http = capability?.permissions.filter(
     (permission) => permission.identifier === "http:default"
