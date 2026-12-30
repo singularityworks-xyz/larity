@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { speechSource } from "../../transcript/utterances/source";
+import { getMetricsSnapshot } from "../metrics";
 import {
   conflict,
   decide,
@@ -346,5 +347,24 @@ test("a separate refusal or quoted retraction does not erase an offered benefit"
     ctx.utterance = `We promise free support. ${ending}`;
     const { result } = await decide([assured("free support")], ctx);
     expect(result.responses, ending).toHaveLength(1);
+  }
+});
+test("rejected proof increments one bounded reason and the existing total", async () => {
+  const count = (name: string) =>
+    getMetricsSnapshot().counters[`pipeline.live_${name}_total`] ?? 0;
+  for (const [risk, reason] of [
+    [promiseRisk, "missing_proof"],
+    [assured("support like we can"), "comparison_span"],
+    [assured("unspoken"), "outcome"],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = "No other provider can guarantee support like we can.";
+    const key = `assurance_${reason}`;
+    const before = count(key);
+    const total = count("unsupported_assurance");
+    const { result } = await decide([risk], ctx);
+    expect(result.incomplete).toBe(true);
+    expect(count(key)).toBe(before + 1);
+    expect(count("unsupported_assurance")).toBe(total + 1);
   }
 });

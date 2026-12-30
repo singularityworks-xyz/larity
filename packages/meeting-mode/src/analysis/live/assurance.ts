@@ -84,20 +84,6 @@ const hypothetical =
 // direct promises of negative outcomes distinct from these loss notices.
 const loss =
   /(?<!\bnever |\bnot |\bwon['’]t )\b(?:lose|losing|forfeit|give up|no longer (?:get|receive|have|keep)|not (?:going to )?(?:get|receive|have|keep)|won['’]t (?:get|receive|have|keep))\b[^.!?;]*\b(?:guaranteed|assured)\b|\b(?:not|never|no longer) (?:be )?(?:guaranteed|assured)\b/iu;
-function asserted(text: string, basis: z.infer<typeof force>, outcome: string) {
-  if (speculative.test(text) || hypothetical.test(text)) {
-    return false;
-  }
-  if (commitment.test(text)) {
-    return true;
-  }
-  const compared = exclusiveOutcome(text);
-  if (compared) {
-    return containsOutcome(compared, outcome);
-  }
-  return basis !== "explicit" && !loss.test(text) && certainty.test(text);
-}
-
 const numeric = /[0-9$£€₹%]/u;
 function groundedOutcome(text: string, span: ClaimSpan, source?: TurnSource) {
   if (!containsOutcome(span.text, text)) {
@@ -126,29 +112,50 @@ function groundedOutcome(text: string, span: ClaimSpan, source?: TurnSource) {
 
 // Resolve the provider's evidence against this clause only. Never retain the
 // returned quote in a receipt, diagnostic event, or card.
-export function supportedAssurance(
+export function assuranceRejection(
   proof: z.infer<typeof assuranceField> | undefined,
   span: ClaimSpan,
   utterance: string,
   source?: TurnSource
 ) {
-  if (
-    !proof ||
-    proof.force === "unknown" ||
-    !(proof.owner === "team" || proof.owner === "speaker")
-  ) {
-    return false;
+  if (!proof) {
+    return "missing_proof";
+  }
+  if (proof.force === "unknown") {
+    return "uncertain";
+  }
+  if (proof.owner !== "team" && proof.owner !== "speaker") {
+    return "owner";
   }
   const text = span.text;
-  if (
-    !groundedOutcome(proof.outcome, span, source) ||
-    question.test(text) ||
-    denial.test(text) ||
-    reported.test(text) ||
-    indirect.test(utterance.slice(0, span.start)) ||
-    disavowsPrior(utterance.slice(span.end))
-  ) {
-    return false;
+  if (!groundedOutcome(proof.outcome, span, source)) {
+    return "outcome";
   }
-  return asserted(text, proof.force, proof.outcome);
+  if (question.test(text)) {
+    return "question";
+  }
+  if (denial.test(text)) {
+    return "denial";
+  }
+  if (reported.test(text) || indirect.test(utterance.slice(0, span.start))) {
+    return "reported";
+  }
+  if (disavowsPrior(utterance.slice(span.end))) {
+    return "withdrawn";
+  }
+  if (speculative.test(text) || hypothetical.test(text)) {
+    return "speculative";
+  }
+  if (commitment.test(text)) {
+    return;
+  }
+  const compared = exclusiveOutcome(text);
+  if (compared) {
+    return containsOutcome(compared, proof.outcome)
+      ? undefined
+      : "comparison_span";
+  }
+  if (proof.force === "explicit" || loss.test(text) || !certainty.test(text)) {
+    return "missing_force";
+  }
 }

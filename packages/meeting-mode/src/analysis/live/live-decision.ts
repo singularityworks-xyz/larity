@@ -32,7 +32,7 @@ import {
   comparableAmounts,
   supportedTerm,
 } from "./amounts";
-import { supportedAssurance } from "./assurance";
+import { assuranceRejection } from "./assurance";
 import {
   type ClaimSpan,
   claimSpans,
@@ -799,20 +799,20 @@ function validatePairedResult(
   ) {
     return null;
   }
-  if (
-    result.alertType === "risky_commitment" &&
-    !(
-      attributable(context.speaker) &&
-      supportedAssurance(
-        risk.assurance,
-        span,
-        context.utterance,
-        currentSource(context)
-      )
-    )
-  ) {
-    incrementCounter("pipeline.live_unsupported_assurance_total");
-    return null;
+  if (result.alertType === "risky_commitment") {
+    const reason = attributable(context.speaker)
+      ? assuranceRejection(
+          risk.assurance,
+          span,
+          context.utterance,
+          currentSource(context)
+        )
+      : "attribution";
+    if (reason) {
+      incrementCounter(`pipeline.live_assurance_${reason}_total`);
+      incrementCounter("pipeline.live_unsupported_assurance_total");
+      return null;
+    }
   }
   return {
     ...result,
