@@ -34,7 +34,10 @@
     "deep-link": { "desktop": { "schemes": ["larity"] } }
   },
   "bundle": {
-    "macOS": { "entitlements": "Entitlements.plist" },
+    "macOS": {
+      "entitlements": "Entitlements.plist",
+      "minimumSystemVersion": "13.0"
+    },
     "active": true,
     "targets": "all",
     "icon": [

@@ -238,6 +238,25 @@ jobs:
           xcrun stapler validate macos/larity.app
           spctl --assess --type execute macos/larity.app
           hdiutil verify dmg/*.dmg
+          mount_dir="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" dmg/*.dmg
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          ditto "$mount_dir/larity.app" "$RUNNER_TEMP/larity.app"
+          installed="$RUNNER_TEMP/larity.app"
+          codesign --verify --deep --strict "$installed"
+          spctl --assess --type execute "$installed"
+          lipo -verify_arch arm64 "$installed/Contents/MacOS/larity"
+          plist="$installed/Contents/Info.plist"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 13.0
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$plist")" = larity
+          for key in NSMicrophoneUsageDescription NSAudioCaptureUsageDescription NSScreenCaptureUsageDescription; do
+            test -n "$(plutil -extract "$key" raw "$plist")"
+          done
+          "$installed/Contents/MacOS/larity" &
+          pid=$!
+          sleep 6
+          kill -0 "$pid"
+          kill "$pid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: desktop-macos

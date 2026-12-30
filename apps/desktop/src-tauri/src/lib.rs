@@ -685,6 +685,18 @@ pub fn run() {
             linux_media_permission_reset,
             linux_media_permission_ensure_prompt,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error building tauri application")
+        .run(|_app, _event| {
+            // Route a menu/Dock quit through the same close request as Cmd-W.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = _event
+                && let Some(main) = _app.get_webview_window(audio::MAIN_WINDOW_LABEL)
+            {
+                api.prevent_exit();
+                let _ = main.close();
+            }
+        });
 }
