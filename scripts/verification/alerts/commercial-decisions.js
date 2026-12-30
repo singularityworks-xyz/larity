@@ -6,6 +6,7 @@ import { LiveDecisionAnalyzer } from "../../../packages/meeting-mode/src/analysi
 import { EMBER_MODEL } from "../../../packages/meeting-mode/src/env";
 import { commercialCases, commercialRules } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
+import { streamDecision } from "./decision-stream";
 import { decisionMatches, replayDecision } from "./decisions.js";
 import { emberUsd } from "./usage.js";
 
@@ -51,7 +52,10 @@ export function riskOrder(text) {
 }
 
 export function runner(replay) {
-  const call = emberDecision(true, true, replay);
+  const call =
+    replay === "streamed"
+      ? streamDecision()
+      : emberDecision(true, true, replay);
   let active;
   const analyzer = new LiveDecisionAnalyzer({
     provider: "meta",
@@ -65,6 +69,9 @@ export function runner(replay) {
       const start = performance.now();
       try {
         const result = await call(prompt, signal, revision, clarity, handoff);
+        if (result.stream) {
+          stats.stream = result.stream;
+        }
         stats.order = riskOrder(result.text);
         stats.input += result.promptTokens;
         stats.output += result.completionTokens;
@@ -112,6 +119,7 @@ if (import.meta.main) {
     encoding: "utf8",
   }).trim();
   const variants = new Map([
+    ["--streamed", "streamed"],
     ["--brief", "brief"],
     ["--category-first", "categoryFirst"],
   ]);

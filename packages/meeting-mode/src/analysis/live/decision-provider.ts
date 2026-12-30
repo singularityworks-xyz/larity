@@ -126,6 +126,51 @@ export function singleSchemaFor(
   };
 }
 
+export function emberRequest(
+  prompt: string,
+  grouped: boolean,
+  paired: boolean,
+  revision: boolean,
+  clarity: boolean,
+  handoff = false,
+  replay: boolean | "brief" | "categoryFirst" = false
+): OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming {
+  return {
+    model: EMBER_MODEL,
+    messages: [
+      {
+        role: "system",
+        content: decisionInstructions(
+          grouped,
+          revision,
+          clarity,
+          handoff,
+          paired,
+          replay
+        ),
+      },
+      { role: "user", content: prompt },
+    ],
+    reasoning_effort: "minimal",
+    max_completion_tokens: paired ? 1536 : 512,
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "Decision",
+        strict: true,
+        schema: grouped
+          ? batchSchemaFor(
+              revision,
+              clarity,
+              paired,
+              replay === "categoryFirst" && !handoff
+            )
+          : singleSchemaFor("meta", revision),
+      },
+    },
+  };
+}
+
 export function emberDecision(
   grouped: boolean,
   paired = false,
@@ -141,40 +186,7 @@ export function emberDecision(
       incrementCounter("pipeline.live_handoff_prompt_total");
     }
     const result = await client.chat.completions.create(
-      {
-        model: EMBER_MODEL,
-        messages: [
-          {
-            role: "system",
-            content: decisionInstructions(
-              grouped,
-              revision,
-              clarity,
-              handoff,
-              paired,
-              replay
-            ),
-          },
-          { role: "user", content: prompt },
-        ],
-        reasoning_effort: "minimal",
-        max_completion_tokens: paired ? 1536 : 512,
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "Decision",
-            strict: true,
-            schema: grouped
-              ? batchSchemaFor(
-                  revision,
-                  clarity,
-                  paired,
-                  replay === "categoryFirst" && !handoff
-                )
-              : singleSchemaFor("meta", revision),
-          },
-        },
-      },
+      emberRequest(prompt, grouped, paired, revision, clarity, handoff, replay),
       { signal }
     );
     return {

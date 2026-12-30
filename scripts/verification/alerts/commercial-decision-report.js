@@ -63,10 +63,58 @@ export function decisionBudget(rows, overheadMs) {
     correctQuiet: rows.filter((r) => r.passed).length - correct.length,
   };
 }
+const streamTimes = [
+  "headersMs",
+  "firstChunkMs",
+  "firstContentMs",
+  "lastContentMs",
+  "stopMs",
+  "doneMs",
+];
+function checkStream(row) {
+  if (!(row.streamed && row.completed)) {
+    assert.equal(row.stream, undefined);
+    return;
+  }
+  assert.equal(row.calls, 1);
+  const { stream } = row;
+  assert.deepEqual(
+    Object.keys(stream).sort(),
+    [...streamTimes, "parts"].sort()
+  );
+  assert(Number.isSafeInteger(stream.parts) && stream.parts > 0);
+  let last = 0;
+  for (const key of streamTimes) {
+    assert(Number.isSafeInteger(stream[key]) && stream[key] >= last);
+    last = stream[key];
+  }
+  assert(last <= row.providerMs + 1);
+}
+function content(rows, required) {
+  const observations = rows
+    .filter((r) => requiredIds.has(r.id) === required && r.stream)
+    .map((r) => r.stream);
+  return {
+    count: observations.length,
+    ...Object.fromEntries(
+      [...streamTimes, "parts"].map((key) => [
+        key,
+        stats(observations.map((s) => s[key])),
+      ])
+    ),
+    afterContentMs: stats(observations.map((s) => s.doneMs - s.firstContentMs)),
+    contentSpanMs: stats(
+      observations.map((s) => s.lastContentMs - s.firstContentMs)
+    ),
+  };
+}
 function arm(rows) {
   const total = (k) => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
     count: rows.length,
+    content: rows[0]?.streamed
+      ? { required: content(rows, true), quiet: content(rows, false) }
+      : undefined,
     firstKeys: rows.every((r) => Object.hasOwn(r, "order"))
       ? Object.fromEntries(
           ["kind", "comparison", "other"].map((k) => [
@@ -156,7 +204,7 @@ export function summarize(rows) {
   const inputs = new Map();
   const required = [];
   const quiet = [];
-  const variants = ["brief", "compact", "categoryFirst"];
+  const variants = ["brief", "compact", "categoryFirst", "streamed"];
   const variant = variants.find((k) => Object.hasOwn(rows[0], k));
   assert(variant);
   for (const [i, r] of rows.entries()) {
@@ -166,6 +214,7 @@ export function summarize(rows) {
       [variant]
     );
     checkOrder(variant, r);
+    checkStream(r);
     assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
     assert.equal(r.model, "muse-ember-1.1");
