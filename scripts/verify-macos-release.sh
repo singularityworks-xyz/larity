@@ -34,6 +34,7 @@ verify_distributor() {
 
 verify_application() {
   verify_distributor "$1"
+  grep -E '^CodeDirectory .*flags=.*[(,]runtime[),]' "$work/signature"
   codesign --verify --deep --strict "$1"
   codesign -d --entitlements - --xml "$1" >"$work/entitlements.plist"
   test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.audio-input" "$work/entitlements.plist")" = true
