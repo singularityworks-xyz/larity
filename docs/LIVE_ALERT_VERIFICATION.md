@@ -938,3 +938,25 @@ Adding an illustrative 600 ms for confirmation and delivery would leave 20 of 25
 The initial Gemini preflight returned HTTP 400 for excessive schema complexity. The paired Gemini adapter now leaves the array count to the shared reader and uses a 1536-token output cap. Each page still evaluates at most eight risks. Private nominations beyond the page can suppress a conflicting shared label. Two HTTP 503 preflight checks preceded the successful start. Diagnostic calls are excluded from the table. Production selection is unchanged.
 
 Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-gemini-c41c811.jsonl`. For a separately authorized billable repeat use `bun scripts/verification/alerts/commercial-decisions.js --live --gemini` with the configured provider credentials, the pinned models and `LIVE_AI_PROVIDER=meta`.
+
+### Time already spent in silence after an amount
+
+The commercial experiment can count contiguous silent PCM toward the 1350 ms correction window for a short, punctuated amount. It requires a provider final, an identified voice and sequenced 32 ms mono frames. A nonzero sample, missing frame, new interim or connection change revokes the observation. The merger checks the same observation again before publication. If insufficient silence arrived, it falls back to the original deadline. The release profile is still off by default.
+
+The [five alternating speech pairs](../.audit/alerts/commercial-amount-4d4ef0c.jsonl) used the same commercial detector in both arms. Control withheld only the silence timing signal. The clock starts at the last voiced sample and ends at publication of the assembled turn, before model inference or desktop rendering.
+
+| Standalone 15% offer | Control | Silence counted |
+| --- | ---: | ---: |
+| Provider final median ms | 642 | 635 |
+| Assembled turn median ms | 1996 | 1732 |
+| Assembled turn range ms | 1982–2017 | 1722–1737 |
+| Assembled turn p95 ms | 2017 | 1737 |
+| Early releases or split turns across all cases | 0/15 | 0/15 |
+
+All five candidate offers used observed silence. The paired reduction was 245–295 ms, median 268 ms. Both arms assembled all five corrections from 15% to 5% and all five delivery ranges followed by an exception as single turns. Each arm received 55 interim and 20 final segments. The range and its exception arrived as one provider final. The delayed split in that case remains covered by local tests.
+
+The 16-core host used Bun 1.4.5. Sampled one-minute load was below 4.1 and maximum audio scheduling lag was 3 ms. Median process CPU seconds were 0.875 and 0.864. Both arms ran 88.32 seconds of synthesized speech and pauses each at an estimated USD 0.01001 per arm. Actual billing and quota headroom are unknown.
+
+Even the fastest candidate turn exceeded the 1500 ms display target before analysis began. No inference or recipient display was measured here. Exact digital silence in synthetic fixtures may be rare with a live microphone. Keep the experiment gated.
+
+Recompute with `bun scripts/verification/alerts/commercial-report.js .audit/alerts/commercial-amount-4d4ef0c.jsonl`. For an authorized repeat, run `bash scripts/verification/alerts/commercial-series.sh --live "$NEW_PRIVATE_DIRECTORY" --amounts`. New series alternate the first arm each round. Historical promise runs retain their original order.

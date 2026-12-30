@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { digest } from "./commercial-replay.js";
+import { amountDigest, amountScripts, digest } from "./commercial-replay.js";
 import { costEstimate } from "./usage.js";
 
 const names = [
@@ -37,9 +37,21 @@ function total(list, key) {
   return list.reduce((sum, r) => sum + Number(r[key]), 0);
 }
 
-function checkCase(c, index) {
-  assert.equal(c.id, names[index]);
-  assert.equal(c.continued, ["exception", "repair"].includes(c.id));
+function checkCase(c, index, amounts, arm) {
+  assert.equal(c.id, amounts ? amountScripts[index][0] : names[index]);
+  assert.equal(
+    c.continued,
+    amounts
+      ? amountScripts[index].length > 2
+      : ["exception", "repair"].includes(c.id)
+  );
+  if (c.credited !== undefined) {
+    assert.equal(c.credited, true);
+    assert(amounts && c.id === "amount" && arm === "commercial");
+    if (c.usable) {
+      assert(c.turnMs >= 1350);
+    }
+  }
   for (const n of [c.turns, c.finals, c.cueFlushes, c.resumed]) {
     count(n);
   }
@@ -66,14 +78,21 @@ function checkCase(c, index) {
   }
 }
 
+function expectedArm(i, alternating) {
+  const candidate = alternating ? [1, 2].includes(i % 4) : i % 2 === 1;
+  return candidate ? "commercial" : "control";
+}
 function validate(r, i, first) {
+  const amounts = first.digest === amountDigest;
   assert.equal(r.ordinal, i + 1);
-  assert.equal(r.arm, i % 2 ? "commercial" : "control");
+  assert.equal(r.alternating, first.alternating);
+  assert(r.alternating === true || r.alternating === undefined);
+  assert.equal(r.arm, expectedArm(i, amounts || first.alternating));
   assert.equal(r.releaseEvidence, false);
-  assert.equal(r.digest, digest);
+  assert.equal(r.digest, amounts ? amountDigest : digest);
   assert(commit.test(r.revision) && r.revision === first.revision);
   assert.deepEqual(r.options, first.options);
-  assert.equal(r.seconds, 34.816);
+  assert.equal(r.seconds, amounts ? 17.664 : 34.816);
   assert.equal(
     r.estimatedUsd,
     costEstimate({ seconds: r.seconds, language: "en", counters: {} })
@@ -92,14 +111,16 @@ function validate(r, i, first) {
     assert(Number.isFinite(n) && n >= 0);
   }
   assert(r.wall >= r.seconds);
-  assert.equal(r.cases.length, names.length);
-  r.cases.forEach(checkCase);
+  assert.equal(r.cases.length, amounts ? amountScripts.length : names.length);
+  for (const [j, c] of r.cases.entries()) {
+    checkCase(c, j, amounts, r.arm);
+  }
   const flushes = total(r.cases, "cueFlushes"),
     resumed = total(r.cases, "resumed");
   assert.equal(flushes, r.counters["stt.cue_buffered_final_total"] ?? 0);
   assert.equal(flushes, r.counters["stt.commercial_buffered_total"] ?? 0);
   assert.equal(resumed, r.counters["stt.commercial_resumed_total"] ?? 0);
-  if (!(i % 2)) {
+  if (!amounts && r.arm === "control") {
     assert.equal(
       flushes + resumed + (r.counters["stt.cue_finalize_sent_total"] ?? 0),
       0
@@ -124,6 +145,9 @@ function arm(rows) {
   const cases = rows.flatMap((r) => r.cases);
   return {
     runs: rows.length,
+    ...(rows[0].digest === amountDigest
+      ? { credited: cases.filter((c) => c.credited).length }
+      : {}),
     faultyRuns: rows.filter(broken).length,
     errors: total(rows, "errors"),
     unassigned: total(rows, "unassigned"),
@@ -158,9 +182,15 @@ function timings(list) {
 function compare(control, commercial, index, healthy) {
   const a = control.map((r) => r.cases[index]);
   const b = commercial.map((r) => r.cases[index]);
+  const amounts = control[0].digest === amountDigest;
   const paired =
     healthy &&
-    a.every((c, i) => c.usable && b[i].usable && b[i].cueFlushes > 0);
+    a.every(
+      (c, i) =>
+        c.usable &&
+        b[i].usable &&
+        (amounts ? b[i].credited === true : b[i].cueFlushes > 0)
+    );
   const before = timings(a),
     after = timings(b);
   const savedMs = paired
@@ -183,6 +213,8 @@ function compare(control, commercial, index, healthy) {
 export function summarizeSeries(rows) {
   assert.equal(rows.length, 10);
   const { options } = rows[0];
+  const ids =
+    rows[0].digest === amountDigest ? amountScripts.map(([id]) => id) : names;
   assert.equal(options.channels, "1");
   assert.equal(options.language, "en");
   assert.equal(options.diarize, "true");
@@ -199,20 +231,24 @@ export function summarizeSeries(rows) {
   return {
     releaseEvidence: false,
     revision: rows[0].revision,
-    digest,
+    digest: rows[0].digest,
     control: arm(control),
     commercial: arm(commercial),
     cases: Object.fromEntries(
-      names.map((id, i) => [id, compare(control, commercial, i, healthy)])
+      ids.map((id, i) => [id, compare(control, commercial, i, healthy)])
     ),
   };
 }
 const whitespace = /\s+/u;
 const prefix = "COMMERCIAL_REPORT ";
-function collect(dir) {
+function collect(dir, alternating) {
+  let previous = Number.NEGATIVE_INFINITY;
   return Array.from({ length: 10 }, (_, i) => {
-    const arm = i % 2 ? "commercial" : "control";
+    const arm = expectedArm(i, alternating);
     const base = join(dir, `${Math.floor(i / 2) + 1}-${arm}`);
+    const recorded = statSync(`${base}.time`).mtimeMs;
+    assert(recorded > previous, "Speech trials are out of order");
+    previous = recorded;
     const lines = readFileSync(`${base}.log`, "utf8")
       .split("\n")
       .filter((line) => line.startsWith(prefix));
@@ -224,14 +260,21 @@ function collect(dir) {
       .map(Number);
     assert.equal(timing.length, 3);
     const [wall, user, system] = timing;
-    return { ...report, ordinal: i + 1, wall, user, system };
+    return {
+      ...report,
+      ...(alternating ? { alternating: true } : {}),
+      ordinal: i + 1,
+      wall,
+      user,
+      system,
+    };
   });
 }
 if (import.meta.main) {
   const [file, dir] = process.argv.slice(2);
   const collecting = file === "--collect";
   const rows = collecting
-    ? collect(dir)
+    ? collect(dir, process.argv.includes("--alternating"))
     : readFileSync(file, "utf8")
         .trim()
         .split("\n")

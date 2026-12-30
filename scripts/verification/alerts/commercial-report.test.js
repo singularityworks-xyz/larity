@@ -96,3 +96,78 @@ test("a failed speech request invalidates performance even when the rows look co
   expect(r.commercial.faultyRuns).toBe(1);
   expect(r.cases.exclusive.savedMs).toBeNull();
 });
+
+test("only an alternating amount series with observed silence credit can claim a timing difference", async () => {
+  const { amountDigest } = await import("./commercial-replay");
+  const rows = sample().map((r, i) => {
+    const commercial = [1, 2].includes(i % 4);
+    const cases = ["amount", "revised", "conditional"].map((id, j) => ({
+      id,
+      continued: j > 0,
+      turns: 1,
+      finals: 1,
+      cueFlushes: 0,
+      resumed: 0,
+      early: false,
+      words: true,
+      providerWords: true,
+      drained: false,
+      usable: true,
+      split: false,
+      finalMs: 650,
+      turnMs: j === 0 ? 2000 : 655,
+      ...(commercial && j === 0 ? { credited: true, turnMs: 1700 } : {}),
+    }));
+    return {
+      ...r,
+      arm: commercial ? "commercial" : "control",
+      cases,
+      counters: {},
+      seconds: 17.664,
+      digest: amountDigest,
+      estimatedUsd: 0.002_001_92,
+    };
+  });
+  const report = summarizeSeries(rows);
+  expect(report.cases.amount.savedMs.median).toBe(300);
+  expect(report.cases.revised.savedMs).toBeNull();
+  expect(report.commercial.credited).toBe(5);
+  const missing = structuredClone(rows);
+  missing[2].cases[0].credited = undefined;
+  expect(summarizeSeries(missing).cases.amount.savedMs).toBeNull();
+  for (const change of [
+    (a) => {
+      a[2].arm = "control";
+    },
+    (a) => {
+      a[2].cases[0].turnMs = 900;
+    },
+    (a) => {
+      a[0].cases[0].credited = true;
+    },
+    (a) => {
+      a[3].digest = "f".repeat(64);
+    },
+    (a) => {
+      a[1].cases[1].credited = true;
+    },
+  ]) {
+    const broken = structuredClone(rows);
+    change(broken);
+    expect(() => summarizeSeries(broken)).toThrow();
+  }
+});
+
+test("new promise runs alternate pair order while archived controls stay in their recorded order", () => {
+  const rows = sample();
+  for (const i of [2, 6]) {
+    [rows[i], rows[i + 1]] = [rows[i + 1], rows[i]];
+  }
+  for (const [i, row] of rows.entries()) {
+    row.ordinal = i + 1;
+    row.alternating = true;
+  }
+  expect(summarizeSeries(rows).cases.exclusive.savedMs.n).toBe(5);
+  rows[2].alternating = undefined;
+  expect(() => summarizeSeries(rows)).toThrow();
+});
