@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -24,7 +25,11 @@ const runs = Number(process.env.LARITY_SMOKE_RUNS ?? 1);
 if (!Number.isSafeInteger(runs) || runs < 1) {
   throw new Error("LARITY_SMOKE_RUNS must be a positive integer");
 }
-const release = process.env.LARITY_SMOKE_RELEASE === "1";
+const packageMac = process.env.LARITY_SMOKE_DMG === "1";
+if (packageMac && (process.platform !== "darwin" || process.arch !== "arm64")) {
+  throw new Error("DMG validation requires Apple Silicon");
+}
+const release = packageMac || process.env.LARITY_SMOKE_RELEASE === "1";
 const profile = release ? "release" : "debug";
 const temp = mkdtempSync(join(here, "..", ".smoke-"));
 const read = (file) => readFileSync(join(temp, file), "utf8");
@@ -182,36 +187,12 @@ try {
     );
   }
   copyFileSync(join(here, "probe.js"), join(temp, "src/probe.js"));
-  mkdirSync(join(temp, "src-tauri/examples"));
-  copyFileSync(
-    join(temp, "src-tauri/src/main.rs"),
-    join(temp, "src-tauri/examples/webview_smoke.rs")
-  );
-  run("bun", ["run", "build"], temp, {
+  const frontend = {
     VITE_SMOKE_REGISTER: register ? "1" : "0",
     VITE_CONTROL_URL: origin,
     VITE_WS_URL: origin.replace("http", "ws"),
-  });
-  run(
-    "cargo",
-    [
-      "build",
-      ...(release ? ["--release"] : []),
-      "--example",
-      "webview_smoke",
-      "--features",
-      "tauri/custom-protocol",
-      "--locked",
-    ],
-    join(temp, "src-tauri"),
-    { CARGO_TARGET_DIR: target }
-  );
-  const exe = join(
-    target,
-    profile,
-    "examples",
-    process.platform === "win32" ? "webview_smoke.exe" : "webview_smoke"
-  );
+  };
+  const exe = packageMac ? buildDmg(frontend, config) : buildExample(frontend);
   const env = { ...process.env };
   if (process.platform === "linux") {
     env.XDG_CONFIG_HOME = join(temp, "profile/config");
@@ -314,4 +295,79 @@ async function launch(exe, env) {
       await exit;
     }
   }
+}
+
+function buildExample(frontend) {
+  mkdirSync(join(temp, "src-tauri/examples"));
+  copyFileSync(
+    join(temp, "src-tauri/src/main.rs"),
+    join(temp, "src-tauri/examples/webview_smoke.rs")
+  );
+  run("bun", ["run", "build"], temp, frontend);
+  run(
+    "cargo",
+    [
+      "build",
+      ...(release ? ["--release"] : []),
+      "--example",
+      "webview_smoke",
+      "--features",
+      "tauri/custom-protocol",
+      "--locked",
+    ],
+    join(temp, "src-tauri"),
+    { CARGO_TARGET_DIR: target }
+  );
+  return join(
+    target,
+    profile,
+    "examples",
+    process.platform === "win32" ? "webview_smoke.exe" : "webview_smoke"
+  );
+}
+
+function buildDmg(frontend, config) {
+  // Never replace an ordinary app bundle or register the production scheme.
+  const output = join(target, "smoke-dmg");
+  run(
+    "bun",
+    [
+      "run",
+      "tauri",
+      "build",
+      "--ci",
+      "--no-sign",
+      "--bundles",
+      "app,dmg",
+      "--",
+      "--locked",
+    ],
+    temp,
+    {
+      ...frontend,
+      CI: "true",
+      CARGO_TARGET_DIR: output,
+    }
+  );
+  const bundle = join(output, "release/bundle");
+  const images = join(bundle, "dmg");
+  const image = readdirSync(images).find(
+    (file) => file === `larity_${config.version}_aarch64.dmg`
+  );
+  if (!image) {
+    throw new Error("Missing arm64 smoke disk image");
+  }
+  const installed = join(temp, "copied.app");
+  run(
+    "bash",
+    [
+      join(here, "../test-desktop-macos.sh"),
+      join(images, image),
+      join(bundle, "macos/larity.app"),
+      installed,
+      config.identifier,
+    ],
+    temp
+  );
+  return join(installed, "Contents/MacOS/larity");
 }
