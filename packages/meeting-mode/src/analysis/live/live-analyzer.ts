@@ -44,6 +44,7 @@ export interface LiveAnalysis {
   incomplete?: boolean;
   more?: ReviewedRisk[];
   promptTokens: number;
+  recheckSilence?: boolean;
   response: Tier4Response | null;
   responses?: Tier4Response[];
   retryClaims?: RetryClaims;

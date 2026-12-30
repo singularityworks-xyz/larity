@@ -159,7 +159,7 @@ function sameSource(
 
 export type EvidenceCheck = (
   turn: Utterance,
-  risk?: Tier4Response,
+  risk?: Tier4Response | "quiet",
   targets?: ClaimReference[]
 ) => boolean;
 
@@ -233,6 +233,37 @@ function ledgerCheck(
   return (id: string) => checks.get(id)?.() ?? false;
 }
 
+// A shared content warning or quiet decision may use an unchanged
+// unidentified voice. Claims about a person still require attribution.
+function needsAttribution(risk: Tier4Response | "quiet" | undefined) {
+  if (risk === "quiet") {
+    return false;
+  }
+  return (
+    !risk ||
+    risk.evidenceClause !== undefined ||
+    risk.routing === "personal" ||
+    risk.alertType === "pressure_detected"
+  );
+}
+
+export function staleSilence(
+  analysis: LiveAnalysis,
+  risks: Tier4Response[],
+  turn: Utterance,
+  check: EvidenceCheck
+) {
+  if (analysis.recheckSilence && !risks.length && !check(turn, "quiet")) {
+    incrementCounter("pipeline.stale_silence_total");
+    return true;
+  }
+  return false;
+}
+
+function requiresSourceCheck(r?: Tier4Response) {
+  return !r || r.evidenceClause !== undefined || r.recheckTrigger;
+}
+
 export function comparisonCheck(
   context: Tier4Context,
   revisions: LiveRevisions,
@@ -241,8 +272,9 @@ export function comparisonCheck(
   const history = context.recentUtterances;
   const valid = ledgerCheck(context, revisions, sources);
   const { latest, resolve } = sources;
-  return (trigger, r, targets) => {
-    if (r && r.evidenceClause === undefined && !r.recheckTrigger) {
+  return (trigger, nomination, targets) => {
+    const r = nomination === "quiet" ? undefined : nomination;
+    if (!requiresSourceCheck(r)) {
       return true;
     }
     const turns = new Map(
@@ -253,13 +285,7 @@ export function comparisonCheck(
     const current = resolve(
       turns.get(trigger.utteranceId) ?? sources.liveTrigger ?? trigger
     );
-    // A shared warning can be grounded in the words of an unidentified
-    // speaker. A changed source still invalidates that decision.
-    const requireAttribution =
-      !r ||
-      r.evidenceClause !== undefined ||
-      r.routing === "personal" ||
-      r.alertType === "pressure_detected";
+    const requireAttribution = needsAttribution(nomination);
     if (
       !sameSource(trigger, current, requireAttribution) ||
       trigger.text !== current.text
@@ -311,8 +337,9 @@ export function recheckComparisons(
   const risks =
     analysis.responses ?? (analysis.response ? [analysis.response] : []);
   if (
-    (analysis.corrections?.length || analysis.correctedUtteranceId) &&
-    !check(turn, undefined, analysis.corrections)
+    staleSilence(analysis, risks, turn, check) ||
+    ((analysis.corrections?.length || analysis.correctedUtteranceId) &&
+      !check(turn, undefined, analysis.corrections))
   ) {
     return {
       ...analysis,

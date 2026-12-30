@@ -144,6 +144,9 @@ export async function reviewDecision(
       input,
       signal
     );
+    if (decision.recheckSilence) {
+      result.recheckSilence = true;
+    }
     onRequest?.(decision);
     recordReviewTrace(page, decision.followUpTrace);
     result.promptTokens += decision.promptTokens;

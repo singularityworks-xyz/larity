@@ -1149,6 +1149,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         );
         return {
           ...batch,
+          recheckSilence: this.paired,
           followUpTrace,
           ...(context.deferredGuardrails?.length
             ? { incomplete: true, corrections: undefined }

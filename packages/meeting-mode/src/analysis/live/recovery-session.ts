@@ -17,7 +17,7 @@ import {
   sameDeliveryAudience,
 } from "./checkpoints";
 import { type ClaimReference, explicitRevision } from "./claim-index";
-import type { EvidenceCheck } from "./evidence";
+import { type EvidenceCheck, staleSilence } from "./evidence";
 import type { LiveAnalysis } from "./live-analyzer";
 import {
   buildRecoveryBatch,
@@ -433,7 +433,7 @@ export class RecoverySession {
         mapped.get(utterance.utteranceId) ?? [],
         item.retryClaims
       );
-      if (!risks) {
+      if (!risks || staleSilence(analysis, risks, utterance, decision.check)) {
         failed.push(item);
         continue;
       }

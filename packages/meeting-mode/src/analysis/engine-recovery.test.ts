@@ -11,6 +11,7 @@ import {
   utterance,
 } from "./engine-live.fixture";
 import { checkpointSchema } from "./live/checkpoints";
+import { decide } from "./live/comparison.fixture";
 import type { LiveAnalyzer } from "./live/live-analyzer";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 
@@ -1041,4 +1042,99 @@ test("a stale correction cannot withdraw a live warning during recovery or certi
   expect(f.removed).toHaveLength(0);
   expect(attempts).toBe(3);
   expect(records.get(edit.utteranceId)?.checkpoint.state).toBe("unresolved");
+});
+
+test("a silent paired decision cannot certify a changed transcript during live or recovery inference", async () => {
+  for (const when of ["stable", "live", "recovery"]) {
+    const turn = {
+      ...utterance(1, "Our support is billed monthly."),
+      revision: 1,
+      channel: 0,
+    };
+    turn.speaker.confidence = 0;
+    const history = [turn];
+    const { store, records } = recoveryFixtureStore();
+    let calls = 0;
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: async (ctx) => {
+          calls++;
+          if (when === "recovery" && calls === 1) {
+            return { ...emptyDecision(), incomplete: true };
+          }
+          const { result } = await decide([], ctx);
+          if (when !== "stable") {
+            history[0] = {
+              ...turn,
+              revision: 2,
+              text: "Our support is always free.",
+            };
+          }
+          return result;
+        },
+      },
+      { history, analysisStore: store }
+    );
+    f.engine.evaluateUtteranceQueued(turn);
+    await f.engine.waitForIdle(turn.sessionId);
+    f.engine.closeAll();
+    expect(f.alerts).toEqual([]);
+    expect(records.get(turn.utteranceId)?.checkpoint.state, when).toBe(
+      when === "stable" ? "complete" : "unresolved"
+    );
+    expect(calls).toBe(when === "stable" ? 1 : 3);
+  }
+});
+
+test("a revised in-place turn can recover a critical disclosure after a stale quiet decision", async () => {
+  const turn = {
+    ...utterance(1, "Here is the public label."),
+    revision: 1,
+    channel: 0,
+  };
+  const { store, records } = recoveryFixtureStore();
+  const revised = "The secret is blue.";
+  const f = fixture(
+    {
+      grouped: true,
+      analyze: async (ctx) => {
+        if (ctx.utterance === revised) {
+          return (
+            await decide(
+              [
+                {
+                  kind: "information_risk",
+                  severity: "critical",
+                  confidence: 1,
+                  claim: 0,
+                  ref: 0,
+                  comparison: null,
+                  assurance: null,
+                },
+              ],
+              ctx
+            )
+          ).result;
+        }
+        const { result } = await decide([], ctx);
+        Object.assign(turn, { revision: 2, text: revised });
+        return result;
+      },
+    },
+    { history: [turn], analysisStore: store }
+  );
+  f.engine.evaluateUtteranceQueued(turn);
+  await f.engine.waitForIdle(turn.sessionId);
+  f.engine.closeAll();
+  expect(f.contexts.map((c) => c.utterance)).toEqual([
+    "Here is the public label.",
+    revised,
+  ]);
+  expect(f.alerts).toHaveLength(1);
+  expect(f.alerts[0]).toMatchObject({
+    category: "information_risk",
+    recovered: true,
+  });
+  expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("recovered");
 });
