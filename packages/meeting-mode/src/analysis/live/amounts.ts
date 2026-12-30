@@ -160,8 +160,8 @@ const unrelated = /[!?]|\.(?:\s+|$)/u;
 
 // Work only with explicit addends in this source. Never infer a missing
 // scale or replace a stated total with a computed number.
-function exactSum(a: string, b: string, total: string) {
-  const parts = [a, b, total].map((value) => value.split("."));
+function exactSum(addends: Amount[], total: Amount) {
+  const parts = [total, ...addends].map(({ value }) => value.split("."));
   if (
     parts.some(
       ([whole, fraction]) =>
@@ -170,13 +170,14 @@ function exactSum(a: string, b: string, total: string) {
   ) {
     return false;
   }
-  const places = Math.max(
-    ...parts.map(([, fraction]) => fraction?.length ?? 0)
+  const places = parts.reduce(
+    (max, [, fraction]) => Math.max(max, fraction?.length ?? 0),
+    0
   );
-  const [left, right, expected] = parts.map(([whole, fraction = ""]) =>
+  const [expected, ...values] = parts.map(([whole, fraction = ""]) =>
     BigInt(whole + fraction.padEnd(places, "0"))
   );
-  return left !== undefined && right !== undefined && left + right === expected;
+  return values.reduce((sum, value) => sum + value, 0n) === expected;
 }
 
 function inconsistentTotal(source: TurnSource, term: Amount) {
@@ -188,30 +189,57 @@ function inconsistentTotal(source: TurnSource, term: Amount) {
     { text: prefix, index: 0, start: 0, end: prefix.length },
     source
   );
-  const a = terms.at(-2);
-  const b = terms.at(-1);
-  if (!(a && b)) {
+  const last = terms.at(-1);
+  if (!last) {
     return false;
   }
-  const between = prefix.slice(a.end, b.start);
-  const tail = prefix.slice(b.end);
+  const tail = prefix.slice(last.end);
   const cue = sumCue.exec(tail);
-  if (
-    !plusCue.test(between) ||
-    unrelated.test(between) ||
-    tail.length > 96 ||
-    !cue ||
-    !joinedTotal.test(tail.slice(0, cue.index))
-  ) {
+  if (tail.length > 96 || !cue || !joinedTotal.test(tail.slice(0, cue.index))) {
     return false;
+  }
+
+  return unsupportedSum(prefix, terms, last, term);
+}
+
+function unsupportedSum(
+  prefix: string,
+  terms: Amount[],
+  last: Amount,
+  term: Amount
+) {
+  // Walk only the uninterrupted sum immediately preceding this total.
+  // A matching suffix can still omit a fee or an incompatible unit.
+  const addends = [last];
+  let right = last;
+  let hasRange = false;
+  let hasSum = false;
+  for (let i = terms.length - 2; i >= 0; i--) {
+    const left = terms[i];
+    if (!left) {
+      break;
+    }
+    const between = prefix.slice(left.end, right.start);
+    if (unrelated.test(between)) {
+      break;
+    }
+    if (rangeJoin.test(between)) {
+      hasRange = true;
+    } else if (plusCue.test(between)) {
+      hasSum = true;
+    } else {
+      break;
+    }
+    addends.push(left);
+    right = left;
   }
   return (
-    !(a.verified && b.verified) ||
-    a.approximate ||
-    b.approximate ||
-    !sameUnits(a, term) ||
-    !sameUnits(b, term) ||
-    !exactSum(a.value, b.value, term.value)
+    hasSum &&
+    (hasRange ||
+      addends.some(
+        (item) => !item.verified || item.approximate || !sameUnits(item, term)
+      ) ||
+      !exactSum(addends, term))
   );
 }
 

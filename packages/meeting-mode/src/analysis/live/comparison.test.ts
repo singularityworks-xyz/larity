@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { speechSource } from "../../transcript/utterances/source";
+import { claimSpans } from "./claims";
 import {
   conflict,
   decide,
@@ -593,6 +594,31 @@ test("consistent totals retain exact decimal evidence and remain comparable", as
     );
     const { result } = await decide([{ ...bid, claim: 2 }], ctx);
     expect(result.responses).toHaveLength(1);
+  }
+});
+
+test("a total must account for every connected addend, even when the last two alone match", async () => {
+  for (const [items, total, count] of [
+    ["$100 plus $200 plus $300", "$500", 0],
+    ["$100 plus $200 plus $300", "$600", 1],
+    ["$0.01 plus $0.02 plus $0.03", "$0.06", 1],
+    ["$100 to $200 plus $300", "$500", 0],
+    ["$100 plus $200 to $300", "$400", 0],
+    ["€100 plus $200 plus $300", "$500", 0],
+    ["about $100 plus $200 plus $300", "$500", 0],
+    ["$100. Atlas costs $200 plus $300", "$500", 1],
+    ["$100 plus $200. Atlas costs $300 plus $400", "$700", 1],
+  ] as const) {
+    const ctx = pricePair(
+      "The total was $1,000.",
+      `The fee is ${items}. The total is ${total}.`
+    );
+    const claim = claimSpans(ctx.utterance).length - 1;
+    const { result } = await decide([{ ...bid, claim }], ctx);
+    expect(result.responses).toHaveLength(count);
+    if (!count) {
+      expect(result.incomplete).toBe(true);
+    }
   }
 });
 
