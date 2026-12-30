@@ -28,7 +28,7 @@ rubato = "0.14.1"
 tokio = { version = "1.52.3", features = ["full"] }
 byteorder = "1.5.0"
 thiserror = "2.0.18"
-base64 = "0.22.1"
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 voice_activity_detector = "0.2.1"
 window-vibrancy = "0.8.1"
 # 2.10 requires Rust 1.94. Keep this in sync with the JS plugin and release toolchain.

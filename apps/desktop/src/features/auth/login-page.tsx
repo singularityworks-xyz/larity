@@ -94,7 +94,7 @@ export function LoginPage() {
 
     const token = result.data?.token;
     if (token) {
-      storeSessionToken(token);
+      await storeSessionToken(token);
     }
 
     navigate("/");

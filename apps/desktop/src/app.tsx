@@ -47,7 +47,7 @@ function App() {
               } finally {
                 await queryClient.cancelQueries();
                 queryClient.clear();
-                clearStoredSessionToken();
+                await clearStoredSessionToken();
                 navigate("/login");
               }
             }}

@@ -25,13 +25,14 @@ export async function startOAuth(provider: "google" | "github") {
   await openUrl(url.href);
 }
 
-async function verifyCallback(token: string) {
+async function verifyCallback(token: string, onLogin: () => void) {
   try {
     const res = await authClient.getSession({
       fetchOptions: { headers: { Authorization: `Bearer ${token}` } },
     });
-    if (res.data?.user && storeSessionToken(token)) {
-      window.location.replace("/home");
+    if (res.data?.user) {
+      await storeSessionToken(token);
+      onLogin();
       return;
     }
   } catch {
@@ -40,23 +41,23 @@ async function verifyCallback(token: string) {
   window.location.replace("/login?error=oauth_verification_failed");
 }
 
-function receive(urls: string[]) {
+function receive(urls: string[], onLogin: () => void) {
   for (const url of urls) {
     const token = consumeIntent(localStorage, url);
     if (token) {
-      verifyCallback(token).catch(() => undefined);
+      verifyCallback(token, onLogin).catch(() => undefined);
       return;
     }
   }
 }
 
-export function initAuthDeepLink() {
+export function initAuthDeepLink(onLogin: () => void) {
   if (!isTauri() || window.location.pathname === "/overlay") {
     return;
   }
   // Subscribe first so a callback arriving during startup cannot be missed.
-  onOpenUrl(receive)
+  onOpenUrl((urls) => receive(urls, onLogin))
     .then(() => getCurrent())
-    .then((urls) => receive(urls ?? []))
+    .then((urls) => receive(urls ?? [], onLogin))
     .catch(() => console.warn("Desktop sign-in callbacks unavailable"));
 }

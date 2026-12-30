@@ -1,3 +1,4 @@
+import { hydrateSession } from "./lib/session-token";
 import "./styles/globals.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
@@ -33,154 +34,176 @@ import {
 import { OverlayPage } from "./routes/overlay";
 import { AuthGuardSkeleton } from "./routes/shared";
 
-const router = createBrowserRouter([
-  {
-    path: "/overlay",
-    element: <OverlayPage />,
-  },
-  {
-    path: "/welcome",
-    loader: guestOnlyLoader,
-    element: <WelcomePage />,
-  },
-  {
-    path: "/login",
-    loader: guestOnlyLoader,
-    element: <LoginPage />,
-  },
-  {
-    path: "/register",
-    loader: guestOnlyLoader,
-    element: <RegisterPage />,
-  },
-  {
-    path: "/onboarding",
-    loader: onboardingLoader,
-    element: <OnboardingPage />,
-  },
-  {
-    path: "/",
-    element: <App />,
-    errorElement: <RouteErrorBoundary />,
-    children: [
-      {
-        index: true,
-        loader: rootIndexLoader,
-        element: <React.Fragment />,
-      },
-      {
-        path: "home",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <HomePage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "clients",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <ClientsPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "clients/:clientId",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <ClientDetailPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "clients/add",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <AddClientPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meetings/start",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <StartMeetingPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meetings/join",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <JoinMeetingPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meeting/:sessionId/waiting-room",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <WaitingRoomPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meetings/:meetingId/brief",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <MeetingBriefPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meeting/:sessionId",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <MeetingPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "meeting-post/:meetingId",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <MeetingPostPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-      {
-        path: "settings",
-        loader: authGateLoader,
-        element: (
-          <AuthGuardSkeleton>
-            <SettingsPage />
-          </AuthGuardSkeleton>
-        ),
-      },
-    ],
-  },
-]);
+async function start() {
+  window.addEventListener(
+    "larity:vault-unavailable",
+    () => {
+      const notice = document.createElement("button");
+      notice.className =
+        "fixed inset-x-2 bottom-2 z-50 rounded bg-amber-100 p-3 text-black";
+      notice.type = "button";
+      notice.textContent =
+        "System credential storage unavailable. Sign-in may not persist. Dismiss";
+      notice.onclick = () => notice.remove();
+      document.body.append(notice);
+    },
+    { once: true }
+  );
+  if (window.location.pathname !== "/overlay") {
+    await hydrateSession();
+  }
+  const router = createBrowserRouter([
+    {
+      path: "/overlay",
+      element: <OverlayPage />,
+    },
+    {
+      path: "/welcome",
+      loader: guestOnlyLoader,
+      element: <WelcomePage />,
+    },
+    {
+      path: "/login",
+      loader: guestOnlyLoader,
+      element: <LoginPage />,
+    },
+    {
+      path: "/register",
+      loader: guestOnlyLoader,
+      element: <RegisterPage />,
+    },
+    {
+      path: "/onboarding",
+      loader: onboardingLoader,
+      element: <OnboardingPage />,
+    },
+    {
+      path: "/",
+      element: <App />,
+      errorElement: <RouteErrorBoundary />,
+      children: [
+        {
+          index: true,
+          loader: rootIndexLoader,
+          element: <React.Fragment />,
+        },
+        {
+          path: "home",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <HomePage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "clients",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <ClientsPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "clients/:clientId",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <ClientDetailPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "clients/add",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <AddClientPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meetings/start",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <StartMeetingPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meetings/join",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <JoinMeetingPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meeting/:sessionId/waiting-room",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <WaitingRoomPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meetings/:meetingId/brief",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <MeetingBriefPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meeting/:sessionId",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <MeetingPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "meeting-post/:meetingId",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <MeetingPostPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
+          path: "settings",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <SettingsPage />
+            </AuthGuardSkeleton>
+          ),
+        },
+      ],
+    },
+  ]);
 
-initAuthDeepLink();
+  initAuthDeepLink(() => router.navigate("/", { replace: true }));
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <RouterProvider router={router} />
-        </ThemeProvider>
-      </QueryClientProvider>
-    </AppErrorBoundary>
-  </React.StrictMode>
-);
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <AppErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <RouterProvider router={router} />
+          </ThemeProvider>
+        </QueryClientProvider>
+      </AppErrorBoundary>
+    </React.StrictMode>
+  );
+}
+start().catch(() => {
+  document.body.textContent = "Unable to start Larity. Please reopen the app.";
+});

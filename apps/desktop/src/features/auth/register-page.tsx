@@ -183,7 +183,7 @@ export function RegisterPage() {
 
       const token = signUpResult.data?.token;
       if (token) {
-        storeSessionToken(token);
+        await storeSessionToken(token);
       }
       await createOrgOrJoin(orgMode, orgName, inviteCode, token ?? undefined);
       navigate("/onboarding");

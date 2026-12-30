@@ -7,6 +7,7 @@ use tauri::{
 };
 
 pub mod audio;
+mod credentials;
 pub mod meeting_detection;
 
 #[cfg(target_os = "linux")]
@@ -591,6 +592,7 @@ pub fn run() {
             audio_preflight,
             create_overlay_window,
             focus_meeting_panel,
+            credentials::session_credential,
             audio_capture_list_devices,
             audio_capture_start,
             audio_capture_stop,
