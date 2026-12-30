@@ -108,6 +108,9 @@ export function useAudioCapture({
       if (audioChannelRef.current === current) {
         audioChannelRef.current = null;
       }
+      if (role === "host") {
+        streamingClient.markIncomplete();
+      }
       const message = String(error);
       setWarning(`Failed to start capture: ${message}`);
     }

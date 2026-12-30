@@ -417,3 +417,84 @@ test("dual-channel restart matches the Rust loopback replay trace", async () => 
   });
   client.disconnect();
 });
+
+for (const seconds of [10, 45]) {
+  test(`bounded recovery reports a ${seconds}s dual-source outage accurately`, async () => {
+    installManualSocket();
+    const client = new AudioStreamingClient({
+      wsBaseUrl: "ws://localhost",
+      role: "host",
+      userId: "u",
+    });
+    client.connect("s");
+    const socket = manualSockets[0];
+    const samples = new Uint8Array(1024);
+    const count = Math.ceil((seconds * 1000) / 32);
+    for (let sequence = 0; sequence < count; sequence++) {
+      for (const tag of [0, 1]) {
+        client.handleRawAudioFrame(
+          { tag, sequence, ts: 1000 + 32 * sequence, samples },
+          "s"
+        );
+      }
+    }
+    socket?.open();
+    const done = client.drain();
+    for (const channel of [0, 1]) {
+      socket?.onmessage?.({
+        data: JSON.stringify({
+          type: "audio_recorded",
+          channel,
+          nextSequence: count,
+        }),
+      });
+    }
+    expect(await done).toBe(seconds === 10);
+    expect(client.getMetrics().framesDropped).toBe(
+      Math.max(0, count * 2 - 1876)
+    );
+    client.disconnect();
+  });
+}
+
+test("four hours of synthetic dual-source frames with batched ACKs", async () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({
+    wsBaseUrl: "ws://localhost",
+    role: "host",
+    userId: "u",
+  });
+  client.connect("s");
+  const socket = manualSockets[0];
+  if (!socket) {
+    throw new Error("Missing socket");
+  }
+  socket.open();
+  const samples = new Uint8Array(1024);
+  for (let sequence = 0; sequence < 450_000; sequence++) {
+    for (const tag of [0, 1]) {
+      client.handleRawAudioFrame(
+        { tag, sequence, ts: 1000 + 32 * sequence, samples },
+        "s"
+      );
+    }
+    if (sequence % 100 === 99) {
+      for (const channel of [0, 1]) {
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: "audio_recorded",
+            channel,
+            nextSequence: sequence + 1,
+          }),
+        });
+      }
+      socket.sent.length = 0;
+    }
+  }
+  expect(await client.drain()).toBe(true);
+  expect(client.getMetrics()).toMatchObject({
+    framesSent: 900_000,
+    framesDropped: 0,
+  });
+  client.disconnect();
+}, 60_000);

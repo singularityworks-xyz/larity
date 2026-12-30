@@ -164,6 +164,8 @@ export class AudioStreamingClient {
     this.incomplete = false;
     this.nextSequence.fill(0);
     this.captureBase.fill(0);
+    this.reconnectAttempts = 0;
+    this.warning = "";
     this.replay.length = 0;
     this.pendingFrames.length = 0;
     this.streamStarted = false;
@@ -186,6 +188,7 @@ export class AudioStreamingClient {
     if (this.replay.length > this.maxPendingFrames) {
       this.incomplete = true;
       this.replay.shift();
+      this.metrics.framesDropped += 1;
       this.warning =
         "Recording confirmation is delayed. Some audio may be missing.";
     }
@@ -269,7 +272,6 @@ export class AudioStreamingClient {
     this.currentSessionId = sessionId;
     this.isExplicitlyDisconnected = false;
     this.clearReconnectTimer();
-    this.clearFlushTimer();
 
     if (
       this.socket?.readyState === WebSocket.OPEN ||
@@ -518,6 +520,9 @@ export class AudioStreamingClient {
   }
 
   getWarning(): string {
+    if (this.incomplete) {
+      return "Recording is incomplete. Audio gaps cannot be recovered by reconnecting.";
+    }
     return this.warning;
   }
 
