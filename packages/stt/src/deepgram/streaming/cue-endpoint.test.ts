@@ -248,3 +248,28 @@ test("an infinitive inside a complete promise remains eligible", () => {
     expect(detector.partial(text, 2.048), text).toBe(true);
   }
 });
+
+test("an exclusive promise waits for the speaker's own undertaking", () => {
+  for (const kind of ["partial", "confirmedFinal"] as const) {
+    const detector = commercialStream();
+    for (let i = 0; i < 6; i++) {
+      detector.sent(silence);
+    }
+    for (const fragment of [
+      "You would lose guaranteed uptime.",
+      "No one else can guarantee uptime.",
+      "No one else can guarantee uptime like we.",
+      "No other vendor can guarantee uptime like they can.",
+      "No one else can guarantee uptime like we can, unless.",
+      "No other vendor can guarantee three to five days like we can.",
+      "No one else can guarantee uptime like we can?",
+      "We said no one else can guarantee uptime like we can.",
+      "Nobody else can promise support as we do. Unless.",
+    ]) {
+      expect(detector[kind](fragment, 2.048), fragment).toBe(false);
+    }
+    expect(
+      detector[kind]("No other vendor can guarantee uptime like we can.", 2.048)
+    ).toBe(true);
+  }
+});

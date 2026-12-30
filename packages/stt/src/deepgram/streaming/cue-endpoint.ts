@@ -1,3 +1,4 @@
+import { exclusiveOutcome } from "../../english";
 import { incrementCounter, recordHistogram } from "../../metrics";
 
 // Only an endpoint hint. A provider final remains the sole source of text
@@ -28,11 +29,17 @@ const openTerm =
 // The infinitive in "promise to ship" belongs to the verb. A subsequent
 // "to" can separate spoken bounds even when neither amount contains digits.
 const possibleRange = /\bto\b|\d[%\s]*(?:-|–|—)\s*[$€£₹]?\d/iu;
+const ended = /[.!]$/u;
 function commercialCue(text: string) {
   if (text.length > 220 || uncertain.test(text)) {
     return false;
   }
-  const outcome = promise.exec(text.trim())?.[1]?.trim();
+  const statement = text.trim();
+  if (!ended.test(statement)) {
+    return false;
+  }
+  const outcome =
+    promise.exec(statement)?.[1]?.trim() ?? exclusiveOutcome(statement);
   return Boolean(
     outcome && !openTerm.test(outcome) && !possibleRange.test(outcome)
   );

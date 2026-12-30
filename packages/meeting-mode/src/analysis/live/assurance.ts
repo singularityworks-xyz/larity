@@ -1,3 +1,4 @@
+import { exclusiveOutcome } from "@larity/stt/english";
 import { z } from "zod";
 import type { TurnSource } from "../../transcript/utterances/source";
 import { amounts } from "./amounts";
@@ -69,9 +70,6 @@ const hypothetical =
 // direct promises of negative outcomes distinct from these loss notices.
 const loss =
   /(?<!\bnever |\bnot |\bwon['’]t )\b(?:lose|losing|forfeit|give up|no longer (?:get|receive|have|keep)|not (?:going to )?(?:get|receive|have|keep)|won['’]t (?:get|receive|have|keep))\b[^.!?;]*\b(?:guaranteed|assured)\b|\b(?:not|never|no longer) (?:be )?(?:guaranteed|assured)\b/iu;
-const exclusive =
-  /^(?:(?:okay|ok|so|i mean)[, ]+){0,2}(?:no ?one else|nobody else|no other [\p{L}-]+) (?:can )?(?:guarantees?|promises?) ([^,;.!?]{1,120}?) (?:like|as|the way) (?:we|i|our team|our company) (?:can|do|does)(?:,? (?:okay|ok))?[.!]?$/iu;
-
 function asserted(text: string, basis: z.infer<typeof force>, outcome: string) {
   if (speculative.test(text) || hypothetical.test(text)) {
     return false;
@@ -79,7 +77,7 @@ function asserted(text: string, basis: z.infer<typeof force>, outcome: string) {
   if (commitment.test(text)) {
     return true;
   }
-  const compared = exclusive.exec(text)?.[1];
+  const compared = exclusiveOutcome(text);
   if (compared) {
     return containsOutcome(compared, outcome);
   }
