@@ -347,7 +347,7 @@ These figures use [Deepgram](https://deepgram.com/pricing) and [Meta](https://de
 
 ## Signed English evidence
 
-For each signed room in `languages.en.rooms`, include `{session, startMs, endMs, authorizedViewers, samples}`. Use a common clock for room boundaries and room-relative milliseconds for other times. The lengths of the unique per-room viewer lists sum to `realConcurrentUsers`. The sum of full room durations must match `realMeetingHours` to the nearest millisecond. Include the referring speaker as `speaker` and at least one teammate. Use stable redacted speaker and viewer IDs. Count only authorized viewers.
+For each signed room in `languages.en.rooms`, include `{session, tenantId, canary, sourceSha256, startMs, endMs, authorizedViewers, samples, integrity}`. Use a common clock for room boundaries and room-relative milliseconds for other times. The lengths of the unique per-room viewer lists sum to `realConcurrentUsers`. The sum of full room durations must match `realMeetingHours` to the nearest millisecond. Include the referring speaker as `speaker` and at least one teammate. Use stable redacted speaker and viewer IDs. Count only authorized viewers.
 
 Each sample carries the following fields.
 
@@ -362,6 +362,20 @@ Each sample carries the following fields.
 Every label that replaces an alert requires all authorized replacement displays. A prior warning must first appear by the end of its correcting turn, allowing one millisecond of rounding. A shared warning keeps the same ID for every viewer, including delayed, unlabeled and recovered copies. An incomplete or conflicting delivery cannot earn full live credit.
 
 These consistency checks cannot establish independent labeling, consent, the completeness of an upstream export or the authenticity of a provider invoice. Verify those against the original archive before approval. Do not sign synthetic fixtures.
+
+### Check room isolation and storage
+
+Before either load run, use distinct opaque tenant aliases for different organizations. Assign every room a unique `canary` consisting of `larity_probe_` and 32 lowercase hexadecimal characters. Include that synthetic marker in a room-specific fact used by the decision service. Use at least two tenants. Workload digest v2 binds the assignment to the recording, viewers and labels. Freeze new digests for both arms.
+
+For each room, run `bun scripts/verification/alerts/load-integrity.js private-capture.json restored.pcm` locally. Supply the original channel order, sample format and frame boundaries in the restored playback so the bytes can be compared with the frozen source. Store the resulting object as `integrity`. Keep the input and raw provider evidence in the private archive.
+
+The private JSON contains `session`, `tenantId`, arrays `turns`, `requests`, `displays` and one `summary` object. Every nested artifact needs its observed session and tenant alias plus its actual `text`. Use opaque IDs from the same private mapping throughout.
+
+- Export each sampled durable turn with its ID, speaker ID, channel and times as in the reviewed workload. Include each measured display with `id`, `turnId` and `recipient`.
+- For every sampled decision request include `providerId`, the provider's unique receipt identifier, `turnIds` for the evaluated triggers, and the context in `text`. Include the final authorized summary in the scan.
+- Compare the resulting recording hash, turn and display addresses, unique request hashes and summary digest with the private archive. The scan rejects a foreign marker in any of the four surfaces. The room's own marker must occur in its request context.
+
+These checks detect exact marker transfers, including case changes. They cannot establish the completeness of an export, identify a paraphrased leak or independently authenticate a provider receipt. Verify those separately. The local collector sends no audio or text to a provider.
 
 ## Release and rollback
 

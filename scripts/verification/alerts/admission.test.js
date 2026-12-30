@@ -5,6 +5,7 @@ import { fixtureEnv, passingFixture } from "../readiness-fixture.js";
 import {
   groupedFixtureEnv as env,
   freezeSyntheticWorkload,
+  simulateArtifacts,
   simulatedProofForTests,
 } from "./admission-fixture.js";
 import { labelsDigest } from "./holdout.js";
@@ -279,6 +280,7 @@ test("a duplicate unlabeled warning cannot evade admission by changing IDs", () 
     id: "unexpected",
   };
   renders.push(extra);
+  simulateArtifacts(report.languages.en.rooms[0]);
   expect(admit(report)).toContain("capacity=5");
   renders.push({ ...extra, id: "retry" });
   expect(scoreLive(samples).issueQuality.precision).toBe(108 / 110);
@@ -791,6 +793,7 @@ test("a withdrawn warning needs every labeled replacement display", () => {
       renderedMs: 9600,
     });
   }
+  simulateArtifacts(report.languages.en.rooms[0]);
   expect(admit(report)).toContain("capacity=5");
   row.renders.pop();
   expect(scoreLive(samples).issueQuality.precision).toBe(60 / 61);
@@ -1153,6 +1156,7 @@ test("the recipient tail can fail even when enough complete issues arrive in tim
   const report = proofWithExtraSamples(6);
   const { samples } = report.languages.en.rooms[0];
   samples[0].renders = samples[0].renders.slice(0, -15);
+  simulateArtifacts(report.languages.en.rooms[0]);
   const late = [
     ...samples[1].renders.slice(-15),
     ...samples[2].renders.slice(-12),
@@ -1261,4 +1265,10 @@ test("perfect holdout counts cannot replace measured coverage or an independentl
   }
   holdout.labelsSha256 = labelsDigest(holdout.meetings);
   expect(() => admit(report)).toThrow("holdout coverage");
+});
+
+test("room evidence must include storage, actual inference and audience canary scans", () => {
+  const report = simulatedProofForTests();
+  report.languages.en.rooms[0].integrity = undefined;
+  expect(() => admit(report)).toThrow("room integrity");
 });

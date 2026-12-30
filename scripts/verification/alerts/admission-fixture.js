@@ -6,10 +6,31 @@ import { reference } from "./english.js";
 import { labelsDigest } from "./holdout.js";
 import { syntheticMeetings } from "./holdout-fixture.js";
 
+import { collectRoomIntegrity } from "./load-integrity";
 import { workloadDigest } from "./workload.js";
 
+export function simulateArtifacts(room) {
+  const { session, tenantId, canary } = room;
+  const scope = { session, tenantId };
+  const turns = room.samples.flatMap((s) => s.turns);
+  room.integrity = collectRoomIntegrity({
+    ...scope,
+    recordedSha256: room.sourceSha256,
+    turns: turns.map((t) => ({ ...scope, ...t, text: "fixture turn" })),
+    displays: room.samples.flatMap((s) =>
+      s.renders.map((d) => ({ ...scope, ...d, text: "fixture display" }))
+    ),
+    requests: [
+      { ...scope, providerId: session, turnIds: [turns[0].id], text: canary },
+    ],
+    summary: { ...scope, text: "fixture summary" },
+  });
+}
 export function freezeSyntheticWorkload(report) {
   const en = report.languages.en;
+  for (const room of en.rooms) {
+    simulateArtifacts(room);
+  }
   en.labelsSha256 = workloadDigest(en.rooms);
   en.referenceLabelsSha256 = en.labelsSha256;
 }
@@ -86,6 +107,8 @@ function syntheticRoom(n, billing) {
   return {
     session,
     authorizedViewers,
+    tenantId: `tenant-${n % 10}`,
+    canary: `larity_probe_${(n + 1).toString(16).padStart(32, "0")}`,
     sourceSha256: (n + 1).toString(16).padStart(64, "0"),
     startMs: 100,
     endMs: 3_600_100,

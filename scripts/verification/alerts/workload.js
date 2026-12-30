@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { checkCanaries } from "./load-integrity";
 
 const digest = /^[0-9a-f]{64}$/u;
 function reviewedSample({
@@ -45,8 +46,16 @@ function reviewedSample({
 // Keep the reviewer-defined array order. The signed observation may add
 // runtime state, receipt clocks and costs without changing the review.
 export function workloadDigest(rooms) {
-  const hash = createHash("sha256").update("larity/grouped-workload/v1\n");
-  for (const { session, sourceSha256, authorizedViewers, samples } of rooms) {
+  checkCanaries(rooms);
+  const hash = createHash("sha256").update("larity/grouped-workload/v2\n");
+  for (const {
+    session,
+    sourceSha256,
+    authorizedViewers,
+    samples,
+    tenantId,
+    canary,
+  } of rooms) {
     assert(
       typeof sourceSha256 === "string" && digest.test(sourceSha256),
       "Missing workload source digest"
@@ -55,6 +64,8 @@ export function workloadDigest(rooms) {
       .update(
         JSON.stringify([
           session,
+          tenantId,
+          canary,
           sourceSha256,
           authorizedViewers,
           samples.map(reviewedSample),

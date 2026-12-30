@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { validReasonBox } from "../scripts/verification/alerts/display.js";
 import { reference } from "../scripts/verification/alerts/english.js";
+import { validateRoomIntegrity } from "../scripts/verification/alerts/load-integrity";
 import {
   requireAdjudication,
   scoreLive,
@@ -451,6 +452,10 @@ export function validateLiveAlerts(report) {
     evidence.labelsSha256,
     "Reviewed workload changed"
   );
+  const seenRequests = new Set();
+  for (const room of rooms) {
+    validateRoomIntegrity(room, seenRequests);
+  }
   validateHoldout(evidence.holdout);
 }
 
