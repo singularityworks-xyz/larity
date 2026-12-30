@@ -40,6 +40,14 @@ function arm(rows) {
   const total = (k) => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
     count: rows.length,
+    firstKeys: rows.every((r) => Object.hasOwn(r, "order"))
+      ? Object.fromEntries(
+          ["kind", "comparison", "other"].map((k) => [
+            k,
+            rows.flatMap((r) => r.order ?? []).filter((v) => v === k).length,
+          ])
+        )
+      : undefined,
     sensitivity: [400, 600, 800].map((ms) => decisionBudget(rows, ms)),
     passed: total("passed"),
     failed: total("failed"),
@@ -103,10 +111,25 @@ export function summarize(rows) {
   assert.match(rows[0].revision, revision);
   const inputs = new Map();
   const deltas = [];
-  const variant = Object.hasOwn(rows[0], "brief") ? "brief" : "compact";
+  const variants = ["brief", "compact", "categoryFirst"];
+  const variant = variants.find((k) => Object.hasOwn(rows[0], k));
+  assert(variant);
   for (const [i, r] of rows.entries()) {
     const { pair, id, compact } = order[i];
-    assert(!Object.hasOwn(r, variant === "brief" ? "compact" : "brief"));
+    assert.deepEqual(
+      variants.filter((k) => Object.hasOwn(r, k)),
+      [variant]
+    );
+    if (variant === "categoryFirst") {
+      assert(
+        r.order === null ||
+          (Array.isArray(r.order) &&
+            r.order.every((k) => ["kind", "comparison", "other"].includes(k)))
+      );
+      if (r.passed) {
+        assert(r.order?.length >= r.alerts);
+      }
+    }
     assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
     assert.equal(r.model, "muse-ember-1.1");

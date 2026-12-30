@@ -87,9 +87,15 @@ export const correctionInstructions =
 export function batchSchemaFor(
   revision: boolean,
   clarity = false,
-  paired = false
+  paired = false,
+  categoryFirst = false
 ) {
   const batchSchema = schemaForRisks(clarity, paired);
+  if (categoryFirst && paired && !revision && !clarity) {
+    const item = batchSchema.properties.risks.items;
+    const { comparison, assurance, ...common } = item.properties;
+    item.properties = { ...common, comparison, assurance };
+  }
   if (!revision) {
     return batchSchema;
   }

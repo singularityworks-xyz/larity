@@ -134,3 +134,24 @@ test("the brief reasoning replay preserves the full paired instructions and excl
     }
   }
 });
+
+test("category-first replay only reorders paired risk fields on plain decisions", () => {
+  const base = batchSchemaFor(false, false, true);
+  const trial = batchSchemaFor(false, false, true, true);
+  expect(trial).toEqual(base);
+  expect(Object.keys(base.properties.risks.items.properties)[0]).toBe(
+    "comparison"
+  );
+  expect(Object.keys(trial.properties.risks.items.properties)).toEqual(
+    trial.properties.risks.items.required
+  );
+  for (const [revision, clarity, paired] of [
+    [true, false, true],
+    [false, true, true],
+    [false, false, false],
+  ] as const) {
+    expect(
+      JSON.stringify(batchSchemaFor(revision, clarity, paired, true))
+    ).toBe(JSON.stringify(batchSchemaFor(revision, clarity, paired)));
+  }
+});

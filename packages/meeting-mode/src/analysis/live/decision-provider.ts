@@ -53,7 +53,7 @@ export function decisionInstructions(
   clarity = false,
   handoff = false,
   paired = false,
-  replay: boolean | "brief" = false
+  replay: boolean | "brief" | "categoryFirst" = false
 ) {
   const trial = grouped && paired && !revision && !clarity && !handoff;
   if (trial && replay === true) {
@@ -129,7 +129,7 @@ export function singleSchemaFor(
 export function emberDecision(
   grouped: boolean,
   paired = false,
-  replay: boolean | "brief" = false
+  replay: boolean | "brief" | "categoryFirst" = false
 ): DecisionInvoke {
   const client = new OpenAI({
     apiKey: META_API_KEY,
@@ -165,7 +165,12 @@ export function emberDecision(
             name: "Decision",
             strict: true,
             schema: grouped
-              ? batchSchemaFor(revision, clarity, paired)
+              ? batchSchemaFor(
+                  revision,
+                  clarity,
+                  paired,
+                  replay === "categoryFirst" && !handoff
+                )
               : singleSchemaFor("meta", revision),
           },
         },

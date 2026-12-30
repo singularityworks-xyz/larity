@@ -75,6 +75,25 @@ test("frozen comparison rejects drift and counts all incomplete or unmetered cal
     specialized: false,
   }));
   expect(summarize(rows).matched).toBe(40);
+  const trial = rows.map(({ compact, ...row }) => ({
+    ...row,
+    categoryFirst: compact,
+    order: row.alerts ? [compact ? "kind" : "comparison"] : [],
+  }));
+  expect(summarize(trial).categoryFirst.firstKeys).toEqual({
+    kind: 25,
+    comparison: 0,
+    other: 0,
+  });
+  for (const patch of [
+    { compact: false },
+    { order: [] },
+    { order: ["invalid"] },
+  ]) {
+    expect(() =>
+      summarize([{ ...trial[0], ...patch }, ...trial.slice(1)])
+    ).toThrow();
+  }
   expect(() => summarize(rows.slice(1))).toThrow();
   const first = rows[0];
   for (const patch of [
@@ -195,4 +214,13 @@ test("decision budgets retain missed warnings and separate completed silence", a
     quiet: 2,
     correctQuiet: 1,
   });
+});
+
+test("replay records only the first key of each returned risk, never arbitrary provider output", async () => {
+  const { riskOrder } = await import("./commercial-decisions.js");
+  expect(
+    riskOrder('{"risks":[{"comparison":null},{"kind":"a"},{"private":"b"}]}')
+  ).toEqual(["comparison", "kind", "other"]);
+  expect(riskOrder('{"risks":[]}')).toEqual([]);
+  expect(riskOrder("broken")).toBeNull();
 });

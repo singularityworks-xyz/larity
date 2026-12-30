@@ -39,6 +39,17 @@ export function scoreDecision(item, result) {
   );
 }
 
+export function riskOrder(text) {
+  try {
+    return JSON.parse(text).risks.map((risk) => {
+      const key = Object.keys(risk)[0];
+      return key === "kind" || key === "comparison" ? key : "other";
+    });
+  } catch {
+    return null;
+  }
+}
+
 export function runner(replay) {
   const call = emberDecision(true, true, replay);
   let active;
@@ -54,6 +65,7 @@ export function runner(replay) {
       const start = performance.now();
       try {
         const result = await call(prompt, signal, revision, clarity, handoff);
+        stats.order = riskOrder(result.text);
         stats.input += result.promptTokens;
         stats.output += result.completionTokens;
         stats.completed++;
@@ -99,8 +111,19 @@ if (import.meta.main) {
   const revision = execFileSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  const brief = process.argv.includes("--brief");
-  const runners = [runner(false), runner(brief ? "brief" : true)];
+  const variants = new Map([
+    ["--brief", "brief"],
+    ["--category-first", "categoryFirst"],
+  ]);
+  const variant = variants.get(process.argv[3]) ?? "compact";
+  assert(
+    process.argv.length === 3 ||
+      (process.argv.length === 4 && variant !== "compact")
+  );
+  const runners = [
+    runner(false),
+    runner(variant === "compact" ? true : variant),
+  ];
   for (const trial of order) {
     const item = frozenCases.find((c) => c.id === trial.id);
     const result = await runners[Number(trial.compact)](item);
@@ -110,7 +133,7 @@ if (import.meta.main) {
         revision,
         model: EMBER_MODEL,
         ...pair,
-        [brief ? "brief" : "compact"]: compact,
+        [variant]: compact,
         ...result,
       })
     );
