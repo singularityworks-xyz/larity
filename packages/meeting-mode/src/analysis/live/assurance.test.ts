@@ -270,6 +270,14 @@ test("an exclusive assurance needs a first-person undertaking tied to the same o
   for (const [line, outcome] of [
     ["No other provider can guarantee uptime like we can.", "uptime"],
     [
+      "No other provider can guarantee support like we can.",
+      "support like we can",
+    ],
+    [
+      "Nobody else can guarantee next-day replacement the way our team can.",
+      "next-day replacement the way our team can",
+    ],
+    [
       "I mean, no other provider can guarantee uptime like we can, okay.",
       "uptime",
     ],
@@ -297,6 +305,16 @@ test("a comparison cannot supply a missing owner, obligation or promised outcome
       "uptime",
     ],
     ["No other provider can guarantee uptime like we can.", "provider"],
+    ["No other provider can guarantee uptime like we can.", "like we can"],
+    ["No other provider can guarantee it like we can.", "it like we can"],
+    [
+      "No other provider can guarantee uptime like they can.",
+      "uptime like they can",
+    ],
+    [
+      "No other provider can guarantee uptime like we can. I retract that promise.",
+      "uptime like we can",
+    ],
     ["No other provider can match our uptime.", "uptime"],
     ["Can anyone guarantee uptime like we can?", "uptime"],
     [
@@ -354,7 +372,7 @@ test("rejected proof increments one bounded reason and the existing total", asyn
     getMetricsSnapshot().counters[`pipeline.live_${name}_total`] ?? 0;
   for (const [risk, reason] of [
     [promiseRisk, "missing_proof"],
-    [assured("support like we can"), "comparison_span"],
+    [assured("like we can"), "comparison_span"],
     [assured("unspoken"), "outcome"],
   ] as const) {
     const ctx = delivery();

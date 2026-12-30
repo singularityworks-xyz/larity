@@ -1,4 +1,4 @@
-import { exclusiveOutcome } from "@larity/stt/english";
+import { exclusiveComparison } from "@larity/stt/english";
 import { z } from "zod";
 import type { TurnSource } from "../../transcript/utterances/source";
 import { amounts } from "./amounts";
@@ -149,9 +149,12 @@ export function assuranceRejection(
   if (commitment.test(text)) {
     return;
   }
-  const compared = exclusiveOutcome(text);
+  const compared = exclusiveComparison(text);
   if (compared) {
-    return containsOutcome(compared, proof.outcome)
+    // Permit the exact comparison suffix only with the complete underlying outcome.
+    const outcome =
+      proof.outcome === compared.phrase ? compared.outcome : proof.outcome;
+    return containsOutcome(compared.outcome, outcome)
       ? undefined
       : "comparison_span";
   }
