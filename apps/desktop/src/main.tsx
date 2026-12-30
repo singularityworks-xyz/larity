@@ -1,3 +1,4 @@
+import { MotionConfig } from "motion/react";
 import { hydrateSession } from "./lib/session-token";
 import "./styles/globals.css";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -231,11 +232,13 @@ async function start() {
     <React.StrictMode>
       <AppErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <ThemeProvider>
-            <React.Suspense fallback={<p role="status">Loading…</p>}>
-              <RouterProvider router={router} />
-            </React.Suspense>
-          </ThemeProvider>
+          <MotionConfig reducedMotion="user">
+            <ThemeProvider>
+              <React.Suspense fallback={<p role="status">Loading…</p>}>
+                <RouterProvider router={router} />
+              </React.Suspense>
+            </ThemeProvider>
+          </MotionConfig>
         </QueryClientProvider>
       </AppErrorBoundary>
     </React.StrictMode>

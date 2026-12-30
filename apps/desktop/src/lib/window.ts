@@ -7,7 +7,7 @@ export interface WindowProfile {
 }
 
 export const WINDOW_PROFILES = {
-  intro: { width: 380, height: 520 },
+  intro: { width: 640, height: 520 },
   auth: { width: 860, height: 560 },
   app: { width: 1200, height: 750 },
 } satisfies Record<string, WindowProfile>;

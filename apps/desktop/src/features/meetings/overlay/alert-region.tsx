@@ -33,7 +33,9 @@ export function AlertRegion({
     if (visibleAlerts.length > prevLengthRef.current) {
       container.scrollTo({
         top: container.scrollHeight,
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
       });
     }
     prevLengthRef.current = visibleAlerts.length;

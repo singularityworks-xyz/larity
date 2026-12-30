@@ -272,3 +272,28 @@
   app-region: drag;
   -webkit-app-region: drag;
 }
+
+/* Keep evidence anchors and selectable text while skipping offscreen layout. */
+[id^="utterance-"] {
+  contain-intrinsic-block-size: auto 64px;
+  content-visibility: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  button {
+    border: 1px solid ButtonText;
+  }
+}

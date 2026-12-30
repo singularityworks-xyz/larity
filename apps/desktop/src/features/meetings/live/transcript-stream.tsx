@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -165,8 +166,12 @@ export function TranscriptStream({
   const [mode, setMode] = useState<StreamMode>("full");
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
-  const visible = utterances.filter((u) =>
-    mode === "commitments" ? u.isCommitment : true
+  const visible = useMemo(
+    () =>
+      mode === "commitments"
+        ? utterances.filter((u) => u.isCommitment)
+        : utterances,
+    [mode, utterances]
   );
 
   const showLiveTail =
@@ -202,6 +207,11 @@ export function TranscriptStream({
       return;
     }
     const node = document.getElementById(`utterance-${scrollTargetId}`);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      node?.scrollIntoView({ block: "center" });
+      onConsumedScrollTarget();
+      return;
+    }
     node?.scrollIntoView({ behavior: "smooth", block: "center" });
     node?.animate(
       [
@@ -370,14 +380,19 @@ export function TranscriptStream({
 
           {!listIsEmpty && mode === "full" && (
             <div className="py-2 pl-2">
-              {visible.map((row) => (
-                <TranscriptRow
-                  key={row.id}
-                  meetingStartedAtMs={meetingStartedAtMs}
-                  row={row}
-                />
-              ))}
-
+              <div
+                aria-label="Final transcript"
+                aria-relevant="additions"
+                role="log"
+              >
+                {visible.map((row) => (
+                  <TranscriptRow
+                    key={row.id}
+                    meetingStartedAtMs={meetingStartedAtMs}
+                    row={row}
+                  />
+                ))}
+              </div>
               {pendingFinals.map((row) => (
                 <div
                   className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 opacity-60"

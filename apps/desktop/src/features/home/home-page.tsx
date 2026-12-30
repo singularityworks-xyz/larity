@@ -175,7 +175,7 @@ const Header = memo(function Header({
       <div
         className="pointer-events-none absolute inset-0 bg-bottom bg-cover"
         style={{
-          backgroundImage: "url(/images/larity-banner-full.png)",
+          backgroundImage: "url(/images/larity-banner-full.webp)",
         }}
       />
       {theme === "dark" && (
