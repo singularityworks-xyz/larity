@@ -230,7 +230,7 @@ export function SettingsPage() {
 
   const [events, setEvents] = useState<VadDebugEvent[]>([]);
   const [warning, setWarning] = useState("");
-  const [permissionDecision, setPermissionDecision] = useState("loading");
+
   const [audioDeviceCount, setAudioDeviceCount] = useState<number | null>(null);
   const [, setLastPreflightError] = useState<string>("");
 
@@ -284,12 +284,6 @@ export function SettingsPage() {
     );
   }, [vadManager]);
   useEffect(() => releaseTest, [releaseTest]);
-
-  useEffect(() => {
-    invoke<string>("linux_media_permission_get_decision")
-      .then((decision) => setPermissionDecision(decision))
-      .catch(() => setPermissionDecision("unknown"));
-  }, []);
 
   const correlationState: CorrelationState = speechDetected
     ? TEAM_MEMBER_STATE
@@ -379,18 +373,6 @@ export function SettingsPage() {
     setEvents([]);
     setLastSpeechStartTs(null);
     setLastSpeechEndTs(null);
-  }
-
-  async function resetPermissionDecision() {
-    try {
-      await invoke("linux_media_permission_reset");
-      const decision = await invoke<string>(
-        "linux_media_permission_get_decision"
-      );
-      setPermissionDecision(decision);
-    } catch (error) {
-      setWarning(`Unable to reset permission decision: ${String(error)}`);
-    }
   }
 
   async function handleAddGuardrail(e: React.FormEvent) {
@@ -516,24 +498,14 @@ export function SettingsPage() {
 
           {isRunning && <MicLevelBar controllerRef={amplitudeControllerRef} />}
 
-          <div className="mt-5 flex items-center justify-between border-border-subtle border-t pt-5">
-            <div className="flex flex-col gap-1">
-              <span className="font-medium text-fg text-xs">
-                Linux Media Permission
-              </span>
-              <span className="text-[11px] text-fg-muted capitalize">
-                {permissionDecision}
-              </span>
-            </div>
-            <button
-              className="inline-flex h-7 items-center rounded font-medium text-[11px] text-fg-muted transition-colors hover:text-fg"
-              onClick={() => resetPermissionDecision().catch(console.error)}
-              type="button"
-            >
-              Reset Decision
-            </button>
-          </div>
-
+          <button
+            className="mt-4 text-xs underline disabled:opacity-50"
+            disabled={isRunning}
+            onClick={() => navigate("/onboarding")}
+            type="button"
+          >
+            Check microphone and system audio
+          </button>
           <div className="mt-4 grid grid-cols-2 gap-4 rounded-lg border border-border-subtle bg-bg p-4 text-xs">
             <div className="flex flex-col gap-1.5 text-fg-muted">
               <span className="font-semibold text-[10px] text-fg-subtle uppercase tracking-wider">

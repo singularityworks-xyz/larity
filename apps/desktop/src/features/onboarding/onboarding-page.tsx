@@ -1,30 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
-import {
-  ArrowRight,
-  Calendar,
-  Check,
-  Mic,
-  MicOff,
-  MonitorUp,
-  Shield,
-} from "lucide-react";
+import { ArrowRight, Check, Mic, MonitorUp, Shield } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { useLoaderData, useNavigate } from "react-router-dom";
 import { TitleBar } from "../../components/title-bar";
 import {
   buttonClass,
-  calendarComingSoonClass,
-  calendarPlaceholderClass,
   cx,
   formErrorClass,
+  inputClass,
   permissionDescriptionClass,
   permissionInfoClass,
   permissionLabelClass,
   permissionStateClass,
   permissionStatusClass,
-  progressDotClass as progressDotBaseClass,
-  progressDotsClass,
   statusDotClass,
   wizardBodyClass,
   wizardCardClass,
@@ -34,6 +23,7 @@ import {
   wizardStepLabelClass,
   wizardTitleClass,
 } from "../../lib/ui";
+import { createOrgOrJoin, validateOrgInput } from "../auth/organization";
 import { useAuthSession } from "../auth/use-session";
 
 type PermissionKey = "microphone" | "systemAudio" | "notifications";
@@ -76,7 +66,7 @@ function usePermissions() {
         [key]: {
           status: "unavailable",
           requested: true,
-          detail: String(error),
+          detail: audioHelp(key, String(error)),
         },
       }));
     }
@@ -213,7 +203,7 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
           state={permissions.microphone}
         />
         <PermissionRow
-          description="Play computer audio to test. If unavailable, only your mic will be recorded."
+          description="Play a sound to test. Meeting capture may include other apps. If unavailable, only your mic will be recorded."
           icon={<MonitorUp size={14} />}
           label="System audio loopback"
           onRequest={requestSystemAudio}
@@ -249,301 +239,110 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-function StepCalendar({ onSkip }: { onSkip: () => void }) {
-  return (
-    <>
-      <div className={wizardBodyClass}>
-        <div className={cx(permissionStatusClass, "mb-2")}>
-          <div className="flex items-center gap-2.5">
-            <div className="shrink-0 text-fg-subtle">
-              <Calendar size={14} />
-            </div>
-            <div className={permissionInfoClass}>
-              <span className={permissionLabelClass}>Calendar connect</span>
-              <span className={permissionDescriptionClass}>
-                Sync your meetings to get briefs and alerts
-              </span>
-            </div>
-          </div>
-          <span className={calendarComingSoonClass}>Coming soon</span>
-        </div>
-
-        <div className={calendarPlaceholderClass}>
-          <Calendar size={20} />
-          <p>
-            Google and Microsoft calendar integration will be available in a
-            future update. You can still start and join meetings manually.
-          </p>
-        </div>
-      </div>
-
-      <div className={wizardFooterClass}>
-        <button
-          className={buttonClass({ size: "lg" })}
-          onClick={onSkip}
-          type="button"
-        >
-          Skip for now
-          <ArrowRight size={14} />
-        </button>
-      </div>
-    </>
-  );
+function audioHelp(key: "microphone" | "systemAudio", reason: string) {
+  const mic = key === "microphone";
+  if (navigator.platform.startsWith("Mac")) {
+    const category = mic ? "Microphone" : "Screen & System Audio Recording";
+    return `${reason} Check Privacy & Security → ${category} for Larity, then reopen the app if prompted.`;
+  }
+  if (navigator.platform.startsWith("Win")) {
+    return mic
+      ? "Check microphone access for desktop apps in Windows privacy settings."
+      : `${reason} Check the default Windows playback device and play audio before retrying.`;
+  }
+  return mic
+    ? `${reason} Check your input in Sound settings.`
+    : `${reason} Check that parec or pw-record is installed and your output is active.`;
 }
 
-const VOICE_BAR_COUNT = 16;
-
-function StepVoice({ onComplete }: { onComplete: () => void }) {
-  const [state, setState] = useState<"idle" | "recording" | "done">("idle");
-  const [countdown, setCountdown] = useState(10);
-  const [level, setLevel] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const frameRef = useRef(0);
-  const isRecordingRef = useRef(false);
-  const jitterSeeds = useMemo(
-    () =>
-      Array.from({ length: VOICE_BAR_COUNT }, () => 0.4 + 0.6 * Math.random()),
-    []
-  );
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-      }
-      if (streamRef.current) {
-        for (const track of streamRef.current.getTracks()) {
-          track.stop();
-        }
-      }
-    },
-    []
-  );
-
-  async function startRecording() {
+function WorkspaceSetup({ onComplete }: { onComplete: () => void }) {
+  const [mode, setMode] = useState<"create" | "join">("create");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const session = useAuthSession();
+  const creating = mode === "create";
+  async function submit() {
+    const reason = validateOrgInput(mode, name.trim(), code.trim());
+    if (reason) {
+      setError(reason);
+      return;
+    }
+    setBusy(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-
-      const audioContext = new AudioContext();
-      const source = audioContext.createMediaStreamSource(stream);
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 64;
-      source.connect(analyser);
-      analyserRef.current = analyser;
-
-      setState("recording");
-      isRecordingRef.current = true;
-      frameRef.current = 0;
-      setCountdown(10);
-
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-      const animate = () => {
-        if (!(analyserRef.current && isRecordingRef.current)) {
-          return;
-        }
-        analyser.getByteFrequencyData(dataArray);
-        const avg =
-          dataArray.reduce((sum, val) => sum + val, 0) / dataArray.length;
-        const nextLevel = Math.min(1, avg / 64);
-        frameRef.current += 1;
-        if (frameRef.current % 2 === 0) {
-          setLevel(nextLevel);
-        }
-        if (isRecordingRef.current) {
-          rafRef.current = requestAnimationFrame(animate);
-        }
-      };
-      rafRef.current = requestAnimationFrame(animate);
-
-      timerRef.current = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            stopRecording();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } catch {
-      setState("done");
-    }
-  }
-
-  function stopRecording() {
-    isRecordingRef.current = false;
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-    analyserRef.current = null;
-    setState("done");
-    setLevel(0);
-  }
-
-  function handleComplete() {
-    onComplete();
-  }
-
-  function voiceControls() {
-    if (state === "idle") {
-      return (
-        <button
-          className={buttonClass({ size: "lg" })}
-          onClick={startRecording}
-          type="button"
-        >
-          <Mic size={14} />
-          Start mic check
-        </button>
+      await createOrgOrJoin(mode, name.trim(), code.trim());
+      await session.refetch();
+      onComplete();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not set up your organization"
       );
+    } finally {
+      setBusy(false);
     }
-
-    if (state === "recording") {
-      return (
-        <>
-          <span className="font-medium font-mono text-[13px] text-fg-muted tabular-nums">
-            {countdown}s
-          </span>
-          <button
-            className={buttonClass({ variant: "secondary" })}
-            onClick={stopRecording}
-            type="button"
-          >
-            <MicOff size={14} />
-            Stop
-          </button>
-        </>
-      );
-    }
-
-    return (
-      <span className="font-medium font-mono text-[13px] text-fg-muted tabular-nums">
-        Calibrated
-      </span>
-    );
   }
-
   return (
-    <>
-      <div className={wizardBodyClass}>
-        <div className="grid gap-4 text-center">
-          <div className="flex h-10 items-end justify-center gap-0.5 py-1">
-            {Array.from({ length: VOICE_BAR_COUNT }, (_, i) => {
-              const jitter = jitterSeeds[i] ?? 0.7;
-              const rawHeight =
-                state === "recording" ? Math.max(3, level * 40 * jitter) : 3;
-              const scaleY = rawHeight / 40;
-              return (
-                <div
-                  className={cx(
-                    "w-[3px] rounded-none bg-border transition-[height,background-color] duration-[80ms] ease-[cubic-bezier(0.2,0,0,1)]",
-                    state === "recording" && "bg-accent"
-                  )}
-                  key={`voice-bar-${i.toString()}`}
-                  style={{
-                    height: "40px",
-                    transform: `scaleY(${scaleY})`,
-                    transformOrigin: "bottom",
-                  }}
-                />
-              );
-            })}
-          </div>
-
-          {voiceControls()}
-
-          <p className="m-0 font-medium text-fg-muted text-xs leading-normal">
-            Speak naturally for 10 seconds. This calibrates your microphone for
-            local voice detection.
-          </p>
-
-          <p className="m-0 inline-flex items-center gap-1 font-medium text-[11px] text-fg-subtle leading-[1.45] [&_svg]:h-3 [&_svg]:w-3">
-            <Shield size={12} />
-            We do not store voice samples. Audio never leaves your device during
-            calibration.
-          </p>
-        </div>
-      </div>
-
-      <div className={wizardFooterClass}>
-        {state === "done" ? (
-          <button
-            className={buttonClass({ size: "lg" })}
-            onClick={handleComplete}
-            type="button"
-          >
-            Go to home
-            <ArrowRight size={14} />
-          </button>
-        ) : (
-          <button
-            className={buttonClass({ size: "lg", variant: "secondary" })}
-            onClick={handleComplete}
-            type="button"
-          >
-            Skip calibration
-          </button>
-        )}
-      </div>
-    </>
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <label>
+        Organization
+        <select
+          className={inputClass}
+          disabled={busy}
+          onChange={(e) => {
+            setMode(e.target.value === "create" ? "create" : "join");
+            setError("");
+          }}
+          value={mode}
+        >
+          <option value="create">Create an organization</option>
+          <option value="join">Join with an invite</option>
+        </select>
+      </label>
+      <label>
+        {creating ? "Organization name" : "Invite code"}
+        <input
+          className={inputClass}
+          disabled={busy}
+          onChange={(e) => {
+            if (creating) {
+              setName(e.target.value);
+            } else {
+              setCode(e.target.value.toUpperCase());
+            }
+          }}
+          required
+          value={creating ? name : code}
+        />
+      </label>
+      {error && (
+        <p className={formErrorClass} role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className={buttonClass({ size: "lg" })}
+        disabled={busy}
+        type="submit"
+      >
+        {busy ? "Saving…" : "Continue"}
+      </button>
+    </form>
   );
-}
-
-const STEPS = ["Permissions check", "Calendar connect", "Voice baseline"];
-
-function progressDotClass(i: number, step: number): string {
-  if (i === step) {
-    return cx(progressDotBaseClass, "w-4 bg-accent");
-  }
-  if (i < step) {
-    return cx(progressDotBaseClass, "bg-accent");
-  }
-  return progressDotBaseClass;
-}
-
-function renderStepContent(
-  step: number,
-  onSetStep: (step: number) => void,
-  onNavigateToHome: () => void
-) {
-  if (step === 0) {
-    return <StepPermissions onComplete={() => onSetStep(1)} />;
-  }
-  if (step === 1) {
-    return <StepCalendar onSkip={() => onSetStep(2)} />;
-  }
-  return <StepVoice onComplete={onNavigateToHome} />;
 }
 
 export function OnboardingPage() {
-  const [step, setStep] = useState(0);
-  const session = useAuthSession();
+  const { hasOrg } = useLoaderData<{ hasOrg: boolean }>();
+  const [ready, setReady] = useState(hasOrg);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (session.user?.orgId) {
-      navigate("/home", { replace: true });
-    }
-  }, [session.user?.orgId, navigate]);
-
   return (
     <>
       <TitleBar />
@@ -551,15 +350,19 @@ export function OnboardingPage() {
         <div className={wizardCardClass}>
           <div className={wizardHeaderClass}>
             <h1 className={wizardTitleClass}>Set up Larity</h1>
-            <p className={wizardStepLabelClass}>{STEPS[step]}</p>
-            <div className={progressDotsClass}>
-              {STEPS.map((label, i) => (
-                <div className={progressDotClass(i, step)} key={label} />
-              ))}
-            </div>
+            <p className={wizardStepLabelClass}>
+              {ready
+                ? "Check your meeting devices"
+                : "Choose your organization"}
+            </p>
           </div>
-
-          {renderStepContent(step, setStep, () => navigate("/home"))}
+          {ready ? (
+            <StepPermissions
+              onComplete={() => navigate("/home", { replace: true })}
+            />
+          ) : (
+            <WorkspaceSetup onComplete={() => setReady(true)} />
+          )}
         </div>
       </div>
     </>

@@ -38,8 +38,5 @@ export async function onboardingLoader() {
   if (!user) {
     throw redirect("/welcome");
   }
-  if ((user as { orgId?: string }).orgId) {
-    throw redirect("/home");
-  }
-  return null;
+  return { hasOrg: Boolean((user as { orgId?: string }).orgId) };
 }
