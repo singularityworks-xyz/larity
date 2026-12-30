@@ -25,6 +25,14 @@ const target = Number(process.env.SOAK_COUNT ?? 100);
 const render = process.argv.includes("--render");
 const cooldown = process.argv.includes("--cooldown");
 assert(!cooldown || (speed === 1 && !process.argv.includes("--healthy")));
+const immediateDeferral = process.argv.includes("--immediate-deferral");
+const retryAfterMs = Number(process.env.SOAK_RETRY_AFTER_MS ?? 3000);
+assert(cooldown || !(immediateDeferral || process.env.SOAK_RETRY_AFTER_MS));
+assert(
+  Number.isSafeInteger(retryAfterMs) &&
+    retryAfterMs > 0 &&
+    retryAfterMs <= 60_000
+);
 const faultInjection = !(cooldown || process.argv.includes("--healthy"));
 const ramp = !process.argv.includes("--single");
 assert(Number.isInteger(seconds) && seconds >= 12 && seconds <= 7200);
@@ -255,7 +263,7 @@ function simulatedDecision(rooms) {
       );
       await wait(throttle ? 120 : duration);
       if (pause) {
-        resumeAt = now() + 3000;
+        resumeAt = now() + retryAfterMs;
       }
       if (injected || throttle) {
         request.errors++;
@@ -264,7 +272,9 @@ function simulatedDecision(rooms) {
         }
         throw Object.assign(new Error("Injected provider refusal"), {
           status: throttle ? 429 : 503,
-          headers: pause ? new Headers({ "retry-after": "3" }) : undefined,
+          headers: pause
+            ? new Headers({ "retry-after-ms": String(retryAfterMs) })
+            : undefined,
         });
       }
       const text = JSON.stringify({ risks });
@@ -290,7 +300,12 @@ function simulatedDecision(rooms) {
       ) {
         r.violations++;
       }
-      return analyzer.analyze(context, input, signal, options);
+      return analyzer.analyze(
+        context,
+        input,
+        signal,
+        immediateDeferral && options ? { urgent: options.urgent } : options
+      );
     },
   };
 }
@@ -536,6 +551,8 @@ async function stage(n, length, phase) {
       profile: "simulated-providers",
       faultInjection,
       cooldown,
+      immediateDeferral,
+      retryAfterMs: cooldown ? retryAfterMs : undefined,
       phase,
       n,
       speed,

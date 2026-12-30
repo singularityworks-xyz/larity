@@ -142,7 +142,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
                 }
               : undefined,
             early,
-            !!admission?.priority
+            admission?.priority ? enqueuePerf + 500 : undefined
           );
           result.latencies.queueMs = queueMs;
           ticket?.finish(result);
@@ -656,7 +656,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     queuedAtMs?: number,
     onDecision?: (result: LiveResult) => void,
     filtered?: PreFilterDecision & { preFilterMs: number },
-    urgent = false
+    cooldownWaitUntil?: number
   ): Promise<PipelineEvaluationResult> {
     const start = performance.now();
     const { sessionId } = utterance;
@@ -715,7 +715,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       const check = this.evidenceCheck(context, revisions, utterance);
       const finishReplay = beginReplayDecision(runAnalysis, utterance);
       const decision = runAnalysis
-        ? this.liveAnalyzer.analyze(context, input, signal, { urgent })
+        ? this.liveAnalyzer.analyze(context, input, signal, {
+            urgent: cooldownWaitUntil !== undefined,
+            cooldownWaitUntil,
+          })
         : {
             classification: null,
             response: null,

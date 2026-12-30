@@ -67,12 +67,37 @@ export class DecisionRequests {
     return Math.max(0, this.resumeAt - performance.now());
   }
 
+  private async waitForOpening(signal: AbortSignal, latest: number) {
+    signal.throwIfAborted();
+    const room = latest - this.resumeAt;
+    if (room <= 0) {
+      return;
+    }
+    const resume = this.resumeAt + Math.random() * Math.min(100, room);
+    incrementCounter("pipeline.decision_cooldown_wait_total");
+    await wait(resume - performance.now(), signal);
+    signal.throwIfAborted();
+    if (performance.now() > latest) {
+      incrementCounter("pipeline.decision_cooldown_expired_total");
+      throw new Error("Decision cooldown budget expired");
+    }
+  }
+
   async run<T>(
     invoke: () => Promise<T>,
     signal: AbortSignal,
     deadline: number,
-    urgent: boolean
+    urgent: boolean,
+    cooldownWaitUntil?: number
   ) {
+    // A new urgent job may still have queue budget when a shared pause
+    // ends. Wait once, without charging a request or moving either deadline.
+    if (urgent && cooldownWaitUntil !== undefined && this.cooldownMs() > 0) {
+      await this.waitForOpening(
+        signal,
+        Math.min(cooldownWaitUntil, deadline - minimumAttemptMs)
+      );
+    }
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       if (performance.now() < this.resumeAt) {

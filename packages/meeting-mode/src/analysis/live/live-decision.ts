@@ -1067,7 +1067,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
     context: Tier4Context,
     _input: Tier2Input,
     signal: AbortSignal,
-    options?: { urgent: boolean }
+    options?: { urgent: boolean; cooldownWaitUntil?: number }
   ): Promise<LiveAnalysis> {
     const empty: LiveAnalysis = {
       classification: null,
@@ -1136,7 +1136,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
               invoke,
               controller.signal,
               deadline,
-              options?.urgent ?? false
+              options?.urgent ?? false,
+              options?.cooldownWaitUntil
             )
           : invoke(),
       ]);

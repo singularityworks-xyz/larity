@@ -55,7 +55,7 @@ export interface LiveAnalyzer {
     context: Tier4Context,
     input: Tier2Input,
     signal: AbortSignal,
-    options?: { urgent: boolean }
+    options?: { urgent: boolean; cooldownWaitUntil?: number }
   ): Promise<LiveAnalysis>;
   cooldownMs?: (sessionId: string) => number;
   readonly grouped?: boolean;
