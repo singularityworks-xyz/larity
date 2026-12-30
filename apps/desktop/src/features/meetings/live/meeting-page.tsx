@@ -541,6 +541,11 @@ export function MeetingPage() {
         </div>
       ) : null}
 
+      {status?.error ? (
+        <div className={warningBannerClass} role="alert">
+          {status.error}
+        </div>
+      ) : null}
       {warning ? (
         <div
           aria-live="polite"

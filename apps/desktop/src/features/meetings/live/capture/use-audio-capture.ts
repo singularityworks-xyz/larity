@@ -53,9 +53,7 @@ export function useAudioCapture({
         "audio_capture_status"
       );
       setStatus(nextStatus);
-      if (nextStatus.error) {
-        setWarning(`System audio unavailable: ${nextStatus.error}`);
-      }
+
       setIsStreamActive(nextStatus?.active ?? false);
     } catch (error) {
       setWarning(`Unable to read capture status: ${String(error)}`);
@@ -163,6 +161,14 @@ export function useAudioCapture({
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
     }
   }, [role, setWarning]);
+
+  useEffect(() => {
+    if (!status?.active) {
+      return;
+    }
+    const timer = window.setInterval(() => refreshStatus(), 3000);
+    return () => window.clearInterval(timer);
+  }, [status?.active, refreshStatus]);
 
   const syncFrameMetrics = useCallback(() => {
     const counts = audioFrameCountsRef.current;

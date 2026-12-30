@@ -206,6 +206,8 @@ pub struct CaptureHandles {
     pub _sys_worker: Option<StreamWorker>,
     pub sys_task: Option<tauri::async_runtime::JoinHandle<()>>,
     pub sys_error: Option<String>,
+    pub mic_failed: Arc<AtomicBool>,
+    pub sys_failed: Arc<AtomicBool>,
     pub _mixer: Option<Arc<AudioMixer>>,
 }
 
@@ -252,16 +254,17 @@ fn build_f32_input_stream(
     config: &cpal::StreamConfig,
     ring: &Arc<SpscRing>,
     unpark: &std::thread::Thread,
-    err_fn: fn(cpal::StreamError),
+    failed: &Arc<AtomicBool>,
 ) -> Result<Stream, String> {
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
+        let failed = failed.clone();
         device.build_input_stream(
             cfg,
             move |data: &[f32], _: &cpal::InputCallbackInfo| {
                 ring.push(data);
                 unpark.unpark();
             },
-            err_fn,
+            move |_| failed.store(true, Ordering::Release),
             None,
         )
     };
@@ -283,11 +286,12 @@ fn build_i16_input_stream(
     config: &cpal::StreamConfig,
     ring: &Arc<SpscRing>,
     unpark: &std::thread::Thread,
-    err_fn: fn(cpal::StreamError),
+    failed: &Arc<AtomicBool>,
 ) -> Result<Stream, String> {
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
         let channels = cfg.channels as usize;
         let mut conv = vec![0.0f32; WORK_QUANTUM - WORK_QUANTUM % channels];
+        let failed = failed.clone();
         device.build_input_stream(
             cfg,
             move |data: &[i16], _: &cpal::InputCallbackInfo| {
@@ -299,7 +303,7 @@ fn build_i16_input_stream(
                 }
                 unpark.unpark();
             },
-            err_fn,
+            move |_| failed.store(true, Ordering::Release),
             None,
         )
     };
@@ -335,9 +339,8 @@ pub fn start_capture(
         None
     };
 
-    let err_fn: fn(cpal::StreamError) = |err| {
-        eprintln!("an error occurred on stream: {}", err);
-    };
+    let mic_failed = Arc::new(AtomicBool::new(false));
+    let sys_failed = Arc::new(AtomicBool::new(false));
 
     // P4.4: the worker emits amplitude only while a JS listener is
     // registered (overlay visualizers / VadManager).
@@ -403,12 +406,20 @@ pub fn start_capture(
         let mic_unpark = mic_worker.thread_handle();
 
         let mic_stream = match mic_format {
-            cpal::SampleFormat::F32 => {
-                build_f32_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-            }
-            cpal::SampleFormat::I16 => {
-                build_i16_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-            }
+            cpal::SampleFormat::F32 => build_f32_input_stream(
+                &mic_device,
+                &mic_config,
+                &mic_ring,
+                &mic_unpark,
+                &mic_failed,
+            ),
+            cpal::SampleFormat::I16 => build_i16_input_stream(
+                &mic_device,
+                &mic_config,
+                &mic_ring,
+                &mic_unpark,
+                &mic_failed,
+            ),
             _ => return Err("Unsupported sample format".into()),
         }?;
 
@@ -455,7 +466,11 @@ pub fn start_capture(
                         running: Arc::new(AtomicBool::new(true)),
                         source: SourceType::Sys,
                     });
-                    mac_capture = Some(super::macos_capture::start(ring, worker.thread_handle())?);
+                    mac_capture = Some(super::macos_capture::start(
+                        ring,
+                        worker.thread_handle(),
+                        sys_failed.clone(),
+                    )?);
                     sys_worker = Some(worker);
                 }
             } else {
@@ -506,14 +521,14 @@ pub fn start_capture(
                         &sys_config,
                         &sys_ring,
                         &sys_unpark,
-                        err_fn,
+                        &sys_failed,
                     ),
                     cpal::SampleFormat::I16 => build_i16_input_stream(
                         &sys_device,
                         &sys_config,
                         &sys_ring,
                         &sys_unpark,
-                        err_fn,
+                        &sys_failed,
                     ),
                     _ => return Err("Unsupported sample format".into()),
                 }?;
@@ -544,6 +559,8 @@ pub fn start_capture(
         _sys_worker: sys_worker,
         sys_task,
         sys_error,
+        sys_failed,
+        mic_failed,
         _mixer: mixer,
     })
 }

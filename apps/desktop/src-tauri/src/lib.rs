@@ -375,7 +375,13 @@ async fn audio_capture_status(
         });
     };
     let handles = &capture.handles;
-    let backend = if handles._mixer.is_none() || handles.sys_error.is_some() {
+    let mic_failed = handles
+        .mic_failed
+        .load(std::sync::atomic::Ordering::Acquire);
+    let sys_failed = handles
+        .sys_failed
+        .load(std::sync::atomic::Ordering::Acquire);
+    let backend = if handles._mixer.is_none() || handles.sys_error.is_some() || sys_failed {
         "microphone-only"
     } else if cfg!(target_os = "windows") {
         "wasapi"
@@ -387,7 +393,16 @@ async fn audio_capture_status(
     Ok(AudioCaptureStatus {
         active: true,
         backend: backend.into(),
-        error: handles.sys_error.clone(),
+        error: if mic_failed {
+            Some("Microphone interrupted. Stop capture, select an input and restart.".into())
+        } else if sys_failed {
+            Some("System audio interrupted. Check your output device and restart capture.".into())
+        } else {
+            handles
+                .sys_error
+                .as_ref()
+                .map(|message| format!("Microphone only. System audio unavailable: {message}"))
+        },
         mixer_drops: handles._mixer.as_ref().map_or(0, |m| m.dropped_count()),
     })
 }
@@ -557,6 +572,20 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            if window.label() == audio::MAIN_WINDOW_LABEL
+                && matches!(event, tauri::WindowEvent::Destroyed)
+            {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let capture = app.state::<audio::AudioState>().capture.lock().await.take();
+                    tauri::async_runtime::spawn_blocking(move || drop(capture));
+                    if let Some(overlay) = app.get_webview_window(audio::OVERLAY_WINDOW_LABEL) {
+                        let _ = overlay.close();
+                    }
+                });
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             audio_preflight,
             create_overlay_window,
