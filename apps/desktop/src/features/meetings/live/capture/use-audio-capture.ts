@@ -168,18 +168,33 @@ export function useAudioCapture({
     return stopping.current;
   }, [refreshStatus, setWarning, streamingClient]);
 
-  useEffect(() => {
-    if (role === "host") {
-      if (navigator.platform.startsWith("Win")) {
-        invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
-          .then(setOutputs)
-          .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`));
-      }
-      invoke<AudioDevice[]>("audio_capture_list_devices")
-        .then((list) => setDevices(list))
+  const [refreshingDevices, setRefreshingDevices] = useState(false);
+  const listing = useRef(false);
+  const refreshDevices = useCallback(async () => {
+    if (role !== "host" || listing.current) {
+      return;
+    }
+    listing.current = true;
+    setRefreshingDevices(true);
+    try {
+      const inputs = invoke<AudioDevice[]>("audio_capture_list_devices")
+        .then(setDevices)
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
+      const outputsTask = navigator.platform.startsWith("Win")
+        ? invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
+            .then(setOutputs)
+            .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`))
+        : undefined;
+      await Promise.all([inputs, outputsTask]);
+    } finally {
+      listing.current = false;
+      setRefreshingDevices(false);
     }
   }, [role, setWarning]);
+
+  useEffect(() => {
+    refreshDevices();
+  }, [refreshDevices]);
 
   useEffect(() => {
     if (!status?.active) {
@@ -198,6 +213,8 @@ export function useAudioCapture({
 
   return {
     outputs,
+    refreshingDevices,
+    refreshDevices,
     setSysDeviceId,
     devices,
     upload,

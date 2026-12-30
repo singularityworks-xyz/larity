@@ -202,6 +202,8 @@ function LiveSession({
   const [warning, setWarning] = useState("");
   const {
     devices,
+    refreshDevices,
+    refreshingDevices,
     upload,
     framesReceived,
     isStreamActive,
@@ -848,9 +850,20 @@ function LiveSession({
                 >
                   Stop capture
                 </button>
+                <button
+                  className={buttonClass()}
+                  disabled={refreshingDevices || isBusy}
+                  onClick={refreshDevices}
+                  type="button"
+                >
+                  {refreshingDevices ? "Checking devices…" : "Refresh devices"}
+                </button>
               </div>
 
-              {devices.length > 0 ? (
+              {devices.length ||
+              micDeviceId ||
+              outputs.length ||
+              (navigator.platform.startsWith("Win") && sysDeviceId) ? (
                 <div className={cx(controlRowClass, "mt-4")}>
                   <label className={labelClass}>
                     Microphone:
@@ -861,6 +874,12 @@ function LiveSession({
                       value={micDeviceId || ""}
                     >
                       <option value="">(OS Default)</option>
+                      {micDeviceId &&
+                        !devices.some((d) => d.id === micDeviceId) && (
+                          <option disabled value={micDeviceId}>
+                            Selected microphone unavailable
+                          </option>
+                        )}
                       {devices.map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.name}
@@ -868,7 +887,7 @@ function LiveSession({
                       ))}
                     </select>
                   </label>
-                  {outputs.length ? (
+                  {navigator.platform.startsWith("Win") ? (
                     <label className={labelClass}>
                       System audio
                       <select
@@ -881,6 +900,12 @@ function LiveSession({
                           Default output{" "}
                           {outputs.find((d) => d.is_default)?.name}
                         </option>
+                        {sysDeviceId &&
+                          !outputs.some((d) => d.id === sysDeviceId) && (
+                            <option disabled value={sysDeviceId}>
+                              Selected output unavailable
+                            </option>
+                          )}
                         {outputs.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name}
