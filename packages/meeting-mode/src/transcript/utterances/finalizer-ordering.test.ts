@@ -599,7 +599,7 @@ const library = "We can offer the library 15%.";
 async function replayBoundary(
   first: string,
   second: string,
-  delay: number,
+  delay: number | "final-first",
   interim?: string
 ) {
   jest.useFakeTimers();
@@ -631,13 +631,31 @@ async function replayBoundary(
       { ...makeFinal(0, first, base + 18_580), start: 18.58, duration: 4.57 },
       first === range ? resumed : undefined
     );
-    if (interim) {
-      await f.process({ ...next, transcript: interim, isFinal: false });
+    if (delay === "final-first") {
+      jest.advanceTimersByTime(1349);
+      const queued = f.process(next, resumed);
+      jest.advanceTimersByTime(1);
+      await queued;
+    } else {
+      if (interim) {
+        const partial = { ...next, transcript: interim, isFinal: false };
+        await f.process(partial);
+        jest.advanceTimersByTime(1000);
+        await f.process(partial);
+      }
+      jest.advanceTimersByTime(interim ? delay - 1000 : delay);
+      await f.process(next, second === support ? resumed : undefined);
     }
-    jest.advanceTimersByTime(delay);
-    await f.process(next, second === support ? resumed : undefined);
     const atSecondFinal = [...emitted];
     if (second === support || second === library) {
+      // Reconstruct the repair interim. The trace only retained final arrivals.
+      jest.advanceTimersByTime(820);
+      await f.process({
+        ...makeFinal(0, "Actually", base + 26_590),
+        start: 26.59,
+        isFinal: false,
+      });
+      jest.advanceTimersByTime(1966);
       await f.process({
         ...makeFinal(
           0,
@@ -663,6 +681,24 @@ test.each([
     atSecondFinal: [range],
     emitted: [range, `${support} Actually, we cannot promise that.`],
   });
+});
+
+test("a queued final wins the race against a stale expiry callback", async () => {
+  expect(await replayBoundary(range, support, "final-first")).toEqual({
+    atSecondFinal: [range],
+    emitted: [range, `${support} Actually, we cannot promise that.`],
+  });
+});
+
+test("repeated interims cannot postpone the original maximum wait", async () => {
+  const tail = "Unless the order changes.";
+  expect((await replayBoundary(range, tail, 7999, "Unless")).emitted).toEqual([
+    `${range} ${tail}`,
+  ]);
+  expect((await replayBoundary(range, tail, 8000, "Unless")).emitted).toEqual([
+    range,
+    tail,
+  ]);
 });
 
 test("a revised partial cannot bind a new promise to the previous range", async () => {
