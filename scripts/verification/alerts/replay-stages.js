@@ -10,6 +10,28 @@ function unique(points, stage) {
     : undefined;
 }
 
+function mergerWait(report, uid, flush, start) {
+  const releases = report.marks.filter(
+    (m) => m.uid === uid && m.stage === "merger_release"
+  );
+  const at = unique(releases, "merger_release");
+  if (!(at >= flush && at <= start)) {
+    return;
+  }
+  const { scheduledMs, timerMs, queueMs } = releases[0];
+  if (
+    ![scheduledMs, timerMs, queueMs].every(
+      (n) => Number.isSafeInteger(n) && n >= 0
+    )
+  ) {
+    return;
+  }
+  // The timer and queue durations are rounded separately from the report clock.
+  if (timerMs + queueMs <= at - flush + 2) {
+    return { scheduledMs, timerMs, queueMs };
+  }
+}
+
 export function measuredStages(report, uid, event, speechEndMs) {
   const turns = report.turns.filter((t) => t.uid === uid && t.revision === 1);
   const [turn] = turns;
@@ -42,6 +64,10 @@ export function measuredStages(report, uid, event, speechEndMs) {
   }
   if (start >= flush) {
     stages.preparationMs = start - flush;
+    const merger = mergerWait(report, uid, flush, start);
+    if (merger) {
+      stages.merger = merger;
+    }
   }
   if (finish >= start) {
     stages.decisionMs = finish - start;

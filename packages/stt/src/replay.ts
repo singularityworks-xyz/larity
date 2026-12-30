@@ -1,6 +1,13 @@
 // An isolated speech replay owns one meeting for the lifetime of its
 // process. No signal from a client may select a decision contract.
 type ReplayMark =
+  | {
+      stage: "merger_release";
+      uid: string;
+      scheduledMs: number;
+      timerMs: number;
+      queueMs: number;
+    }
   | { stage: "confirmed" | "flush"; ch: number; endSample: number }
   | { stage: "start" | "finish"; uid: string; revision?: number };
 export interface ReplayProfile {
@@ -49,4 +56,29 @@ export function beginReplayDecision(
   const revision = turn.revision;
   mark({ stage: "start", uid, revision });
   return () => mark({ stage: "finish", uid, revision });
+}
+
+// The timeout can fire before a queued sibling supersedes the pending turn.
+// Emit only when the finalizer verifies ownership and releases the turn.
+export function beginReplayWait(
+  sessionId: string,
+  uid: string,
+  scheduledMs: number
+) {
+  const mark = replayFor(sessionId)?.mark;
+  if (!mark) {
+    return;
+  }
+  const scheduled = performance.now();
+  return () => {
+    const fired = performance.now();
+    return () =>
+      mark({
+        stage: "merger_release",
+        uid,
+        scheduledMs,
+        timerMs: Math.round(fired - scheduled),
+        queueMs: Math.round(performance.now() - fired),
+      });
+  };
 }

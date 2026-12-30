@@ -1,4 +1,5 @@
 import type { SpeechEvidence, SttResult } from "@larity/stt";
+import { beginReplayWait } from "@larity/stt/replay";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
 import {
@@ -658,7 +659,9 @@ export class UtteranceFinalizer {
 
     this.clearMergerFlushTimer(sessionId);
 
+    const timerFired = beginReplayWait(sessionId, pending.utteranceId, delayMs);
     const handle = setTimeout(() => {
+      const released = timerFired?.();
       const flush = this.enqueue(sessionId, async () => {
         if (
           this.mergerFlushTimers.get(sessionId) !== handle ||
@@ -667,6 +670,7 @@ export class UtteranceFinalizer {
           return;
         }
         this.mergerFlushTimers.delete(sessionId);
+        released?.();
         await this.flushMergerPendingAfterGap(sessionId);
       }).catch((error) => {
         log.error({ err: error, sessionId }, "Merger gap flush failed");

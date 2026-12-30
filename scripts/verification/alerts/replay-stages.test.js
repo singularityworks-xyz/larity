@@ -84,3 +84,26 @@ test("a decision predating the phrase cannot be counted as a completed phrase de
   expect(phraseStages(row)[0].decisionFinishedMs).toBeUndefined();
   expect(phraseStages(row)[0].decisionMs).toBeUndefined();
 });
+
+test("only the timer that actually released this turn explains time inside preparation", () => {
+  const row = recording();
+  const mark = {
+    stage: "merger_release",
+    uid: "private",
+    at: 13_093,
+    scheduledMs: 50,
+    timerMs: 51,
+    queueMs: 7,
+  };
+  row.marks.push(mark, { ...mark, uid: "later" });
+  expect(phraseStages(row)[0].merger).toEqual({
+    scheduledMs: 50,
+    timerMs: 51,
+    queueMs: 7,
+  });
+  mark.timerMs = 80;
+  expect(phraseStages(row)[0].merger).toBeUndefined();
+  mark.timerMs = 51;
+  row.marks.push({ ...mark });
+  expect(phraseStages(row)[0].merger).toBeUndefined();
+});

@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { beginReplayDecision, pinReplay, replayFor } from "./replay";
+import {
+  beginReplayDecision,
+  beginReplayWait,
+  pinReplay,
+  replayFor,
+} from "./replay";
 
 test("isolated replay flags cannot enable other meetings, change mid-session or run on production", () => {
   const settings = {
@@ -43,6 +48,18 @@ test("isolated replay flags cannot enable other meetings, change mid-session or 
       { stage: "start", uid: "u", revision: 1 },
       { stage: "finish", uid: "u", revision: 1 },
     ]);
+    expect(beginReplayWait("other", "u", 1350)).toBeUndefined();
+    const fired = beginReplayWait("replay", "u", 1350);
+    const release = fired?.();
+    expect(marks).toHaveLength(2);
+    release?.();
+    expect(marks[2]).toMatchObject({
+      stage: "merger_release",
+      uid: "u",
+      scheduledMs: 1350,
+      timerMs: expect.any(Number),
+      queueMs: expect.any(Number),
+    });
     flags.paired = false;
     expect(replayFor("replay")?.paired).toBe(true);
     expect(replayFor("other")).toBeUndefined();
