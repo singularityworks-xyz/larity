@@ -132,6 +132,14 @@ test("desktop diagnostics isolate one switch and discard private fields", async 
   b.turns[0].state = "deferred";
   const report = compareDesktop(a, b);
   expect(report.arms[0].layoutPackets).toBe(5);
+  expect(report.arms[0].requiredLatency).toEqual({ p50: 1000, p95: 1000 });
+  const missing = structuredClone(b);
+  missing.events.at(-1).renderMs = undefined;
+  expect(compareDesktop(a, missing).arms[1]).toMatchObject({
+    p95: 1000,
+    requiredLatency: { p95: null },
+    issues: { requiredLatency: { p95: null } },
+  });
   b.events[0].dualUrgent = true;
   expect(() => compareDesktop(a, b)).toThrow("layout");
   b.events[0].dualUrgent = false;

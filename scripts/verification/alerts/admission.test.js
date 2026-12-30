@@ -1121,3 +1121,57 @@ test("grouped admission needs development groups even with a valid holdout diges
   holdout.labelsSha256 = labelsDigest(holdout.meetings);
   expect(() => admit(report)).toThrow("Missing development groups");
 });
+
+test("a recovered issue cannot make the remaining shared warnings pass the tail gate", () => {
+  const report = proofWithExtraSamples(6);
+  const { samples } = report.languages.en.rooms[0];
+  samples[0].renders.at(-1).recovered = true;
+  for (const row of samples.slice(1, 4)) {
+    row.renders.at(-1).renderedMs += 600;
+  }
+  const score = scoreLive(samples);
+  expect(score.issues).toMatchObject({
+    expected: 72,
+    delivered: 71,
+    underTwoSeconds: 68,
+    p95: 1400,
+  });
+  expect(score.issueQuality.recall).toBeGreaterThan(0.97);
+  expect(score.eligible).toBe(false);
+  expect(score.requiredLatency.p95).toBe(1400);
+  expect(score.issues.requiredLatency.p95).toBe(2000);
+  expect(() => admit(report)).toThrow("Meeting missed a live release target");
+  samples[1].renders.at(-1).renderedMs--;
+  expect(admit(report)).toContain("capacity=5");
+});
+
+test("the recipient tail can fail even when enough complete issues arrive in time", () => {
+  const report = proofWithExtraSamples(6);
+  const { samples } = report.languages.en.rooms[0];
+  samples[0].renders = samples[0].renders.slice(0, -15);
+  const late = [
+    ...samples[1].renders.slice(-15),
+    ...samples[2].renders.slice(-12),
+  ];
+  for (const render of late) {
+    render.renderedMs += 600;
+  }
+  const score = scoreLive(samples);
+  expect(score).toMatchObject({
+    expected: 828,
+    correct: 813,
+    p95: 1400,
+    requiredLatency: { p95: 2000 },
+    issues: {
+      expected: 72,
+      delivered: 71,
+      underTwoSeconds: 69,
+      requiredLatency: { p95: 1400 },
+    },
+    eligible: false,
+  });
+  expect(score.recall).toBeGreaterThan(0.97);
+  expect(() => admit(report)).toThrow("Meeting missed a live release target");
+  late[0].renderedMs--;
+  expect(admit(report)).toContain("capacity=5");
+});

@@ -440,3 +440,30 @@ test("a representative mix can lack critical labels but cannot hide a critical m
   expect(summary.metrics.recall).toBeGreaterThan(0.97);
   expect(summary.eligibleOnPointEstimates).toBe(false);
 });
+
+test("a missed warning cannot move the required median below the holdout gate", () => {
+  const room = meeting(81);
+  const [sample] = room.samples;
+  room.samples = Array.from({ length: 101 }, (_, i) => {
+    const row = structuredClone(sample);
+    row.id = String(i);
+    row.expected[0].turnId = row.id;
+    row.renders[0].turnId = row.id;
+    row.renders[0].id = row.id;
+    row.renders[0].renderedMs = i < 50 ? 4500 : 4501;
+    if (i === 100) {
+      row.renders = [];
+    }
+    return row;
+  });
+  const hash = labelsDigest([room]);
+  for (const delay of [1501, 1500]) {
+    room.samples[50].renders[0].renderedMs = 3000 + delay;
+    const report = evaluateHoldout([room], hash).representative;
+    expect(report.metrics.criticalRecall).toBeGreaterThan(0.99);
+    expect(report.eligibleOnPointEstimates).toBe(delay === 1500);
+    expect(report.issues.p50).toBe(1500);
+    expect(report.issues.requiredLatency.p50).toBe(delay);
+    expect(report.requiredLatency.p50).toBe(delay);
+  }
+});

@@ -374,6 +374,7 @@ export function speechReport(reports) {
       rendered: only.rendered,
       recall: only.recall,
       precision: only.precision,
+      requiredLatency: only.requiredLatency,
       p50: only.p50,
       p95: only.p95,
       early: only.early,

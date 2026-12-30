@@ -262,3 +262,18 @@ test("ambiguous labels and impossible useful windows cannot produce a score", ()
   run.expected = [{ ...expected[1], usefulUntilMs: 999 }];
   expect(() => scoreLive([run])).toThrow("deadline");
 });
+
+test("missing ranks stay undefined for quiet, invalid and incomplete displays", () => {
+  const row = sample();
+  row.renders[1].renderedMs = 999;
+  const score = scoreLive([row]);
+  expect(score.requiredLatency).toEqual({ p50: 1200, p95: null });
+  expect(score.issues.requiredLatency).toEqual({ p50: 1200, p95: null });
+  expect(score.categories.policy_violation.requiredLatency).toEqual({
+    p50: null,
+    p95: null,
+  });
+  const quiet = scoreLive([{ ...row, expected: [], renders: [] }]);
+  expect(quiet.requiredLatency).toEqual({ p50: null, p95: null });
+  expect(quiet.issues.requiredLatency).toEqual({ p50: null, p95: null });
+});

@@ -112,6 +112,7 @@ test("every audience must see the same risk before it counts as one fully displa
     underTwoSeconds: 1,
     p50: 1000,
     p95: 2300,
+    requiredLatency: { p50: 2300, p95: null },
   });
   expect(speechReport([report]).categoryOnly.issues).toMatchObject({
     expected: 4,

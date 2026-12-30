@@ -249,14 +249,23 @@ function collectIssues({ expected, renders }, displayed, issues) {
   }
 }
 
-function issueStats({ expected, delays }) {
+// A missing or uncredited display ranks after all successful displays.
+// Preserve the historical percentiles for the delivered subset alongside it.
+function latency(delays, expected) {
   delays.sort((a, b) => a - b);
+  const ranks = (size) => ({
+    p50: delays[Math.ceil(size * 0.5) - 1] ?? null,
+    p95: delays[Math.ceil(size * 0.95) - 1] ?? null,
+  });
+  return { ...ranks(delays.length), requiredLatency: ranks(expected) };
+}
+
+function issueStats({ expected, delays }) {
   return {
     expected,
     delivered: delays.length,
     underTwoSeconds: delays.filter((n) => n < 2000).length,
-    p50: delays[Math.ceil(delays.length * 0.5) - 1] ?? null,
-    p95: delays[Math.ceil(delays.length * 0.95) - 1] ?? null,
+    ...latency(delays, expected),
   };
 }
 
@@ -280,12 +289,9 @@ function auditWithdrawals(row) {
 }
 
 function details(counts, delays) {
-  const percentile = (p) => delays[Math.ceil(delays.length * p) - 1] ?? null;
-  delays.sort((a, b) => a - b);
   return {
     ...counts,
-    p50: percentile(0.5),
-    p95: percentile(0.95),
+    ...latency(delays, counts.expected),
     recall: ratio(counts.correct, counts.expected),
     precision: ratio(counts.correct, counts.rendered),
     criticalRecall: ratio(counts.correctCritical, counts.critical),
@@ -298,9 +304,10 @@ function details(counts, delays) {
 
 function meetsQuality(result, representative = false) {
   return (
-    result.p50 !== null &&
-    result.p50 <= 1500 &&
-    result.p95 < 2000 &&
+    result.requiredLatency.p50 !== null &&
+    result.requiredLatency.p50 <= 1500 &&
+    result.requiredLatency.p95 !== null &&
+    result.requiredLatency.p95 < 2000 &&
     result.recall >= 0.97 &&
     (result.criticalRecall >= 0.99 ||
       (representative && result.critical === 0)) &&
