@@ -154,7 +154,9 @@ try {
   strictEqual(utterance.utteranceId, "t");
   strictEqual(utterance.timestamp, 1234);
   strictEqual(utterance.duration, 0.032);
-  strictEqual(utterance.speaker.speakerId, "e");
+  strictEqual(utterance.revision, 2);
+  strictEqual(utterance.speaker.userId, undefined);
+  strictEqual(utterance.speaker.nameDisputed, true);
   const done = {
     state: "recovered",
     attempt: 2,
@@ -208,6 +210,25 @@ try {
     { ...turn, turnId: "pending-review", text: "Synthetic disclosure" },
     true
   );
+  await recordTurn(second, {
+    ...turn,
+    turnId: "pending-review",
+    revision: 2,
+    text: "Revised synthetic disclosure",
+    channel: 0,
+    offsetSamples: 128,
+    lengthSamples: 640,
+    speaker: { ...turn.speaker, speechTimestamp: 1242 },
+  });
+  const revisedTurn = (await journal.load(true)).find(
+    (r) => r.utterance.utteranceId === "pending-review"
+  ).utterance;
+  strictEqual(revisedTurn.text, "Revised synthetic disclosure");
+  strictEqual(revisedTurn.timestamp, 1242);
+  strictEqual(revisedTurn.channel, 0);
+  strictEqual(revisedTurn.startOffset, 0.008);
+  strictEqual(revisedTurn.duration, 0.04);
+  strictEqual(revisedTurn.speaker.nameDisputed, true);
   await recordTurn(
     second,
     { ...turn, turnId: "claim-review", text: "Synthetic review claim" },

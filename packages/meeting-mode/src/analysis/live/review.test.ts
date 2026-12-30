@@ -203,3 +203,14 @@ test("only the latest authorized issue appears in review, including after its co
   ).toHaveLength(0);
   expect(reviewFindings([first, last, wrong], "ben").findings).toHaveLength(0);
 });
+
+test("changed canonical ownership revokes coaching without reversing historical corrections", () => {
+  const changed = { ...row, sourceRevoked: true };
+  expect(
+    reviewFindings([changed, correct], "ada").findings.map((f) => f.id)
+  ).toEqual(["c"]);
+  expect(reviewFindings([changed], "ada").findings.map((f) => f.id)).toEqual([
+    "a",
+    "c",
+  ]);
+});

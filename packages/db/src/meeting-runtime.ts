@@ -534,45 +534,69 @@ export async function saveReviewAnalysis(
   return changed === 1;
 }
 
-const analysisFields = {
-  turnId: true,
-  channel: true,
-  offsetSamples: true,
-  lengthSamples: true,
-  text: true,
-  speaker: true,
-  analysis: true,
-} as const;
+// The job and its receipts belong to revision one. A later echo or
+// reassignment can revoke that identity but can never grant a new one.
+// Compare every revision so reverting a reassignment cannot restore access.
+export const analysisSource = Prisma.sql`CROSS JOIN LATERAL (
+  SELECT COALESCE(MAX(v.revision),1) AS "sourceRevision",
+    COALESCE(bool_or(
+      v.channel <> t.channel OR v.text <> t.text OR
+      v."offsetSamples" <> t."offsetSamples" OR v."lengthSamples" <> t."lengthSamples" OR
+      (v.speaker - 'name') IS DISTINCT FROM (t.speaker - 'name') OR
+      (t.speaker->>'type'='EXTERNAL' AND v.speaker->'name' IS DISTINCT FROM t.speaker->'name')
+    ),false) AS "sourceRevoked"
+  FROM canonical_turns v WHERE v."meetingId"=t."meetingId"
+    AND v."turnId"=t."turnId" AND v.revision>1
+) src`;
 
-export function readReviewAnalysis(
-  { orgId, clientId, meetingId, sessionId, revision }: SummaryScope,
+interface AnalysisRow {
+  analysis: Prisma.JsonValue;
+  channel: number;
+  lengthSamples: number;
+  offsetSamples: bigint;
+  sourceRevision?: number;
+  sourceRevoked?: boolean;
+  sourceTextChanged?: boolean;
+  sourceTimestamp?: Prisma.JsonValue;
+  speaker: Prisma.JsonValue;
+  text: string;
+  turnId: string;
+}
+
+function analysisPage(
+  db: Prisma.TransactionClient,
+  filter: Prisma.Sql,
   after?: string
 ) {
-  return prisma.canonicalTurn.findMany({
-    where: {
-      meetingId,
-      revision: 1,
-      turnId: after === undefined ? undefined : { gt: after },
-      analysis: { not: Prisma.DbNull },
-      runtime: {
-        sessionId,
-        revision,
-        state: "PROCESSING",
-        meeting: { clientId, client: { orgId } },
-        stages: {
-          some: {
-            revision,
-            stage: "SUMMARY",
-            finishedAt: null,
-            result: { equals: Prisma.DbNull },
-          },
-        },
-      },
-    },
-    select: analysisFields,
-    orderBy: { turnId: "asc" },
-    take: 128,
-  });
+  const cursor =
+    after === undefined ? Prisma.empty : Prisma.sql`AND t."turnId">${after}`;
+  return db.$queryRaw<
+    AnalysisRow[]
+  >`SELECT t."turnId", v.channel, v."offsetSamples",
+    v."lengthSamples", v.text, t.speaker, t.analysis, src.*,
+    v.text <> t.text AS "sourceTextChanged",
+    v.speaker->'speechTimestamp' AS "sourceTimestamp"
+    FROM canonical_turns t ${analysisSource}
+    JOIN canonical_turns v ON v."meetingId"=t."meetingId"
+      AND v."turnId"=t."turnId" AND v.revision=src."sourceRevision"
+    WHERE t.revision=1 AND t.analysis IS NOT NULL AND ${filter}
+    ${cursor} ORDER BY t."turnId" ASC LIMIT 128`;
+}
+
+export function readReviewAnalysis(scope: SummaryScope, after?: string) {
+  return analysisPage(
+    prisma,
+    Prisma.sql`t."meetingId"=${scope.meetingId} AND EXISTS (
+    SELECT 1 FROM meeting_runtimes r
+    JOIN meetings m ON m.id=r."meetingId"
+    JOIN meeting_stages s ON s."meetingId"=r."meetingId" AND s.revision=r.revision
+    WHERE ${scoped(scope)} AND m."clientId"=${scope.clientId}
+      AND r."sessionId"=${scope.sessionId} AND r.revision=${scope.revision}
+      AND r.state='PROCESSING' AND s.stage='SUMMARY'
+      AND s."finishedAt" IS NULL AND s.result IS NULL
+  )`,
+    after
+  );
 }
 
 // Serialize with owner handoff and seal. The original speech owns the job,
@@ -625,22 +649,14 @@ export function readTurnAnalysis(
     if (!locked.length) {
       throw new Error("Analysis lease lost");
     }
-    return tx.canonicalTurn.findMany({
-      where: {
-        meetingId: lease.meetingId,
-        revision: 1,
-        analysis: { not: Prisma.DbNull },
-        OR: pendingOnly
-          ? ["pending", "deferred"].map((state) => ({
-              analysis: { path: ["state"], equals: state },
-            }))
-          : undefined,
-        turnId: after === undefined ? undefined : { gt: after },
-      },
-      orderBy: { turnId: "asc" },
-      take: 128,
-      select: analysisFields,
-    });
+    const pending = pendingOnly
+      ? Prisma.sql`AND t.analysis->>'state' IN ('pending','deferred')`
+      : Prisma.empty;
+    return analysisPage(
+      tx,
+      Prisma.sql`t."meetingId"=${lease.meetingId} ${pending}`,
+      after
+    );
   });
 }
 

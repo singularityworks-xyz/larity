@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { prisma } from "@larity/db";
-import { saveReviewAnalysis } from "@larity/db/meeting-runtime";
+import {
+  readReviewAnalysis,
+  saveReviewAnalysis,
+} from "@larity/db/meeting-runtime";
 import { settleSealedMeeting } from "meeting-mode";
 
 async function verifyReviewClaim(scope) {
@@ -57,6 +60,18 @@ export async function verifySealed(scope) {
   assert.equal(await save({ orgId: "foreign" }), false);
   assert.equal(await save({ clientId: "other" }), false);
   assert.equal(await save({ sessionId: "wrong" }), false);
+  const page = await readReviewAnalysis(scope);
+  const revised = page.find((r) => r.turnId === "review-example");
+  assert.equal(revised.sourceRevision, 4);
+  assert.equal(revised.sourceRevoked, true);
+  for (const patch of [
+    { orgId: "other" },
+    { clientId: "other" },
+    { sessionId: "other" },
+    { revision: revision + 1 },
+  ]) {
+    assert.deepEqual(await readReviewAnalysis({ ...scope, ...patch }), []);
+  }
   await verifyReviewClaim(scope);
   let calls = 0;
   const verify = () =>
@@ -84,6 +99,10 @@ export async function verifySealed(scope) {
               "interrupted-3",
             ].includes(ctx.triggerUtteranceId)
           );
+          if (ctx.triggerUtteranceId === "pending-review") {
+            assert.equal(ctx.utterance, "Revised synthetic disclosure");
+            assert.equal(ctx.speaker.nameDisputed, true);
+          }
           calls++;
           return Promise.resolve({
             response: null,

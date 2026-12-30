@@ -15,6 +15,7 @@ export const LAST_ATTEMPT = 3;
 export interface DeferredTurn {
   attempt: number;
   retryClaims?: RetryClaims;
+  sourceTextChanged?: boolean;
   utterance: Utterance;
 }
 
@@ -157,6 +158,7 @@ export class LiveRecovery {
       },
       attempt,
       retryClaims: item.retryClaims,
+      sourceTextChanged: item.sourceTextChanged,
     });
     this.schedule();
   }

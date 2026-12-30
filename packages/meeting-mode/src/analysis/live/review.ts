@@ -19,6 +19,7 @@ export interface ReviewRow {
   analysis: unknown;
   channel: number;
   offsetSamples: bigint;
+  sourceRevoked?: boolean;
   speaker: unknown;
   turnId: string;
 }
@@ -69,6 +70,7 @@ function visible(
     return finding.targetUserId === undefined;
   }
   return (
+    !row.sourceRevoked &&
     !!userId &&
     finding.targetUserId === userId &&
     owner(row, speakerMappings) ===

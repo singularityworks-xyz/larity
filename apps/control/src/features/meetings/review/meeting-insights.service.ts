@@ -1,4 +1,5 @@
 import { isMeetingAnalysis } from "@larity/db/meeting-analysis.types";
+import { analysisSource } from "@larity/db/meeting-runtime";
 import { type ReviewRow, reviewFindings } from "meeting-mode";
 import { prisma } from "../../../lib/prisma";
 import { recordAccess } from "../../meeting-records/record-access";
@@ -15,8 +16,8 @@ export const MeetingInsightsService = {
       await Promise.all([
         prisma.$queryRaw<
           ReviewRow[]
-        >`SELECT t."turnId", t.channel, t."offsetSamples", t.speaker, t.analysis
-         FROM canonical_turns t
+        >`SELECT t."turnId", t.channel, t."offsetSamples", t.speaker, t.analysis, src."sourceRevoked"
+         FROM canonical_turns t ${analysisSource}
          WHERE t."meetingId"=${meetingId} AND t.revision=1 AND t.analysis IS NOT NULL
            AND (t.analysis->>'state' NOT IN ('complete','filtered')
              OR t.analysis->'outcome' ? 'corrections')`,

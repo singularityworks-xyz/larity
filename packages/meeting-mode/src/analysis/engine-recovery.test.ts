@@ -1138,3 +1138,27 @@ test("a revised in-place turn can recover a critical disclosure after a stale qu
   });
   expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("recovered");
 });
+
+test("restored recovery cannot silently rebind a scoped retry to changed words", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const turn = utterance(1);
+  records.set(turn.utteranceId, {
+    utterance: turn,
+    sourceTextChanged: true,
+    checkpoint: {
+      state: "deferred",
+      version: 1,
+      attempt: 1,
+      retryClaims: [{ claimIndex: 0, category: "policy_violation" }],
+    },
+  });
+  const f = fixture(
+    { grouped: true, analyze: async () => emptyDecision() },
+    { analysisStore: store }
+  );
+  await f.engine.resumeAnalysis(turn.sessionId);
+  await f.engine.waitForIdle(turn.sessionId);
+  f.engine.closeAll();
+  expect(f.contexts).toHaveLength(0);
+  expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("unresolved");
+});

@@ -262,7 +262,7 @@ export async function settleAnalysis({
     });
     if (current.retryClaims) {
       const spans = claimSpans(turn.text);
-      if (current.retryClaims.some((i) => !spans[i])) {
+      if (row.sourceTextChanged || current.retryClaims.some((i) => !spans[i])) {
         await record(row, { ...row.checkpoint, reason: "sealed_incomplete" });
         return;
       }

@@ -128,7 +128,8 @@ export class RecoverySession {
               (r.checkpoint.state === "pending" ||
                 r.checkpoint.state === "deferred")
           )
-          .map(({ utterance, checkpoint }) => ({
+          .map(({ utterance, checkpoint, sourceTextChanged }) => ({
+            sourceTextChanged,
             utterance,
             attempt: Math.max(1, checkpoint.attempt),
             retryClaims: checkpoint.retryClaims,
@@ -156,7 +157,7 @@ export class RecoverySession {
       }
     }
     this.history.push(...rows.slice(-48).map((r) => r.utterance));
-    for (const { utterance, checkpoint } of rows) {
+    for (const { utterance, checkpoint, sourceTextChanged } of rows) {
       if (checkpoint.state === "deferred" || checkpoint.state === "pending") {
         if (checkpoint.outcome?.findings?.length) {
           this.findings.set(
@@ -165,6 +166,7 @@ export class RecoverySession {
           );
         }
         this.lane.defer({
+          sourceTextChanged,
           utterance,
           attempt: Math.max(1, checkpoint.attempt),
           retryClaims: checkpoint.retryClaims,
@@ -335,6 +337,14 @@ export class RecoverySession {
   }
 
   private async reserve(item: DeferredTurn) {
+    if (item.sourceTextChanged && item.retryClaims) {
+      await this.save(
+        { ...item, attempt: item.attempt + 1 },
+        "unresolved",
+        "changed_retry_source"
+      );
+      return false;
+    }
     if (item.attempt >= LAST_ATTEMPT) {
       // A different owner spent the final attempt and died before saving.
       await this.save(item, "unresolved", "retry_limit");

@@ -11,7 +11,10 @@ import {
   currentMappings,
   withoutRevokedIdentity,
 } from "../../transcript/speakers/mappings";
-import type { Utterance } from "../../transcript/utterances/types";
+import {
+  createDisputedSpeaker,
+  type Utterance,
+} from "../../transcript/utterances/types";
 import { tier4AlertTypeLiterals } from "../types";
 
 const space = /\s+/u;
@@ -83,6 +86,7 @@ export type Outcome = NonNullable<Checkpoint["outcome"]>;
 export type Finding = NonNullable<Outcome["findings"]>[number];
 export interface StoredAnalysis {
   checkpoint: Checkpoint;
+  sourceTextChanged?: boolean;
   utterance: Utterance;
 }
 export type SignalSource = Pick<Utterance, "sessionId" | "utteranceId">;
@@ -237,20 +241,24 @@ export function storedAnalysis(
 ): StoredAnalysis {
   const { speechTimestamp, ...speaker } = identity.parse(row.speaker);
   const checkpoint = checkpointSchema.parse(row.analysis);
-  const safeSpeaker = withoutRevokedIdentity(speaker, (index) =>
-    mappings.get(index)
-  );
+  const safeSpeaker = row.sourceRevoked
+    ? createDisputedSpeaker(row.channel === 0 ? 999 : 1999)
+    : withoutRevokedIdentity(speaker, (index) => mappings.get(index));
   return {
     checkpoint,
+    sourceTextChanged: row.sourceTextChanged,
     utterance: {
       sessionId,
       utteranceId: row.turnId,
-      revision: 1,
+      revision: row.sourceRevision ?? 1,
       startOffset: Number(row.offsetSamples) / 16_000,
       duration: row.lengthSamples / 16_000,
       channel: row.channel,
       text: row.text,
-      timestamp: speechTimestamp,
+      timestamp:
+        typeof row.sourceTimestamp === "number"
+          ? row.sourceTimestamp
+          : speechTimestamp,
       speaker: safeSpeaker,
       mergedCount: 1,
       confidenceScore: safeSpeaker.confidence,

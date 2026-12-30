@@ -85,6 +85,39 @@ export async function verifyReview(lease, sessionId) {
   assert(!JSON.stringify(theirs).includes("Private reminder"));
   assert.equal(own.analysis, null);
   assert.deepEqual(own.importantPoints, []);
+  const revise = async (revision, userId) =>
+    recordTurn(lease, {
+      sessionId,
+      turnId,
+      revision,
+      text: "Synthetic test",
+      channel: 0,
+      offsetSamples: 512,
+      lengthSamples: 512,
+      speaker: {
+        userId,
+        type: "TEAM",
+        confidence: 1,
+        speakerId: "ada",
+        name: "Member",
+        diarizationIndices: [0],
+        speechTimestamp: 2345,
+        isCurrentUser: true,
+      },
+    });
+  await revise(2, owner);
+  assert((await read(owner)).recovery.findings.some((f) => f.id === "p"));
+  await revise(3, peer);
+  for (const id of [owner, peer]) {
+    const updated = await read(id);
+    assert.deepEqual(
+      updated.recovery.findings.map((f) => f.id),
+      ["a1", "s"]
+    );
+    assert(!JSON.stringify(updated).includes("Private reminder"));
+  }
+  await revise(4, owner);
+  assert(!JSON.stringify(await read(owner)).includes("Private reminder"));
   await prisma.meetingParticipant.deleteMany({
     where: { meetingId, userId: owner },
   });

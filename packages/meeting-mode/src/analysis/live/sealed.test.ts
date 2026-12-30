@@ -560,3 +560,18 @@ test("a missing retry clause cannot be cleared by a silent sealed review", async
   expect(result.unresolved).toBe(1);
   expect(prompts).toHaveLength(0);
 });
+
+test("sealed review cannot reuse a clause index after a wording change", async () => {
+  const row = { ...entry(1, guarantee, "deferred"), sourceTextChanged: true };
+  row.checkpoint.retryClaims = [
+    { claimIndex: 0, category: "risky_commitment", targetUserId: "ada" },
+  ];
+  const prompts: string[] = [];
+  await settleAnalysis({
+    ...options,
+    rows: [row],
+    analyzer: analyzer([{ risks: [risky] }], prompts),
+  });
+  expect(prompts).toHaveLength(0);
+  expect(row.checkpoint.state).toBe("unresolved");
+});
