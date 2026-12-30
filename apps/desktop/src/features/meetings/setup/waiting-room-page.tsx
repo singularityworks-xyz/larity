@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,6 +14,7 @@ import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTheme } from "../../../components/theme-provider";
 import { cx } from "../../../lib/ui";
+import type { AudioDevice } from "../live/capture/use-audio-capture";
 import type { AgendaItem } from "../types";
 import { useMeeting } from "../use-meeting";
 import { useMeetingBrief } from "../use-meeting-brief";
@@ -36,8 +38,13 @@ export function WaitingRoomPage() {
   const [selectedAgenda, setSelectedAgenda] = useState<AgendaItem[]>([]);
   const [customAgendaText, setCustomAgendaText] = useState("");
 
+  const [output, setOutput] = useState<AudioDevice>();
   const handleJoin = () => {
-    const state = { ...(location.state || {}), pendingAgenda: selectedAgenda };
+    const state = {
+      ...(location.state || {}),
+      output,
+      pendingAgenda: selectedAgenda,
+    };
     navigate(`/meeting/${sessionId}`, { state });
   };
 
@@ -138,6 +145,10 @@ export function WaitingRoomPage() {
 
       <main className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-1 flex-col gap-4 overflow-hidden p-4 md:flex-row">
         <div className="flex flex-[2] flex-col overflow-hidden">
+          {location.state?.role === "host" &&
+            navigator.platform.startsWith("Mac") && (
+              <AppPicker onChange={setOutput} output={output} />
+            )}
           {meeting?.participants && meeting.participants.length > 0 && (
             <div className="mb-4 flex flex-col gap-2 rounded-xl border border-border bg-bg-elevated p-4 shadow-sm">
               <h3 className="flex items-center gap-2 font-semibold text-fg text-xs">
@@ -474,5 +485,73 @@ export function WaitingRoomPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+function AppPicker({
+  output,
+  onChange,
+}: {
+  output: AudioDevice | undefined;
+  onChange: (output: AudioDevice | undefined) => void;
+}) {
+  const [apps, setApps] = useState<AudioDevice[]>([]);
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  async function choose() {
+    setLoading(true);
+    try {
+      const sources = await invoke<AudioDevice[]>(
+        "audio_capture_list_devices",
+        { outputs: true }
+      );
+      setApps(sources);
+      setMessage(sources.length ? "" : "No applications available.");
+    } catch {
+      setMessage(
+        "Allow screen and system audio recording for Larity in System Settings, then retry."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <section className="mb-3 rounded-xl border border-border bg-bg-elevated p-3 text-xs">
+      <p>
+        System audio includes other apps unless you choose one. An app can
+        include multiple calls or tabs.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          className="underline"
+          disabled={loading}
+          onClick={choose}
+          type="button"
+        >
+          {apps.length ? "Refresh applications" : "Choose one application"}
+        </button>
+        {apps.length > 0 && (
+          <select
+            aria-label="Application for system audio"
+            className="max-w-full rounded bg-bg px-2 py-1"
+            onChange={(e) =>
+              onChange(apps.find((a) => a.id === e.target.value))
+            }
+            value={output?.id ?? ""}
+          >
+            <option value="">All applications</option>
+            {output && !apps.some((a) => a.id === output.id) && (
+              <option value={output.id}>{output.name} (unavailable)</option>
+            )}
+            {apps.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {message && <p role="status">{message}</p>}
+    </section>
   );
 }

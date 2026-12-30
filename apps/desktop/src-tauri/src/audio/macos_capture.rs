@@ -12,7 +12,33 @@ impl Drop for SystemCapture {
     }
 }
 
+fn source_id(app: &SCRunningApplication) -> String {
+    format!("{}:{}", app.process_id(), app.bundle_identifier())
+}
+
+pub fn sources() -> Result<Vec<super::AudioDevice>, String> {
+    let content = SCShareableContent::get().map_err(|e| e.to_string())?;
+    let mut sources: Vec<_> = content
+        .applications()
+        .into_iter()
+        .filter(|app| {
+            app.process_id() != std::process::id() as i32 && !app.bundle_identifier().is_empty()
+        })
+        .filter_map(|app| {
+            let name = app.application_name();
+            (!name.trim().is_empty()).then(|| super::AudioDevice {
+                id: source_id(&app),
+                name,
+                is_default: false,
+            })
+        })
+        .collect();
+    sources.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(sources)
+}
+
 pub fn start(
+    application: Option<&str>,
     ring: Arc<SpscRing>,
     worker: Thread,
     failed: Arc<AtomicBool>,
@@ -23,10 +49,17 @@ pub fn start(
         .into_iter()
         .next()
         .ok_or("No display available for system audio")?;
-    let filter = SCContentFilter::create()
-        .with_display(&display)
-        .with_excluding_windows(&[])
-        .build();
+    let filter = SCContentFilter::create().with_display(&display);
+    let filter = if let Some(id) = application {
+        let selected=content.applications().into_iter()
+            .find(|app|source_id(app)==id && app.process_id()!=std::process::id() as i32)
+            .ok_or("Selected application is no longer available. Rejoin to choose another application.")?;
+        filter
+            .with_including_applications(&[&selected], &[])
+            .build()
+    } else {
+        filter.with_excluding_windows(&[]).build()
+    };
     let config = SCStreamConfiguration::new()
         .with_width(2)
         .with_height(2)

@@ -520,6 +520,7 @@ pub fn start_capture(
                         source: SourceType::Sys,
                     });
                     mac_capture = Some(super::macos_capture::start(
+                        sys_device_id.as_deref(),
                         ring,
                         worker.thread_handle(),
                         sys_failed.clone(),

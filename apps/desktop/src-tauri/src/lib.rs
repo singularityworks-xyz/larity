@@ -110,8 +110,22 @@ fn preflight_distinguishes_missing_silent_and_active_sources() {
 }
 
 #[tauri::command]
-fn audio_capture_list_devices(outputs: Option<bool>) -> Result<Vec<AudioDevice>, String> {
-    audio::engine::list_devices(outputs.unwrap_or_default())
+async fn audio_capture_list_devices(
+    window: tauri::WebviewWindow,
+    outputs: Option<bool>,
+) -> Result<Vec<AudioDevice>, String> {
+    if window.label() != audio::MAIN_WINDOW_LABEL {
+        return Err("Main window required".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        if outputs == Some(true) {
+            return audio::macos_capture::sources();
+        }
+        audio::engine::list_devices(outputs.unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

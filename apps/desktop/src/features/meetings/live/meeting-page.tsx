@@ -48,6 +48,7 @@ interface MeetingLocationState {
   clientName?: string;
   meetingId?: string;
   meetingTitle?: string;
+  output?: { id: string; name: string };
   pendingAgenda?: Array<{ id: string; text: string }>;
   role?: "host" | "participant";
   startedAt?: number;
@@ -220,7 +221,13 @@ function LiveSession() {
     status,
     stopCapture,
     syncFrameMetrics,
-  } = useAudioCapture({ role, sessionId, setWarning, streamingClient });
+  } = useAudioCapture({
+    initialOutput: state.output?.id,
+    role,
+    sessionId,
+    setWarning,
+    streamingClient,
+  });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const alertQueue = useAlertQueue();
@@ -888,7 +895,9 @@ function LiveSession() {
                     </label>
                   ) : (
                     <span className={labelClass}>
-                      System capture can include sound from other apps.
+                      {state.output
+                        ? `System audio limited to ${state.output.name}`
+                        : "System capture can include sound from other apps."}
                     </span>
                   )}
                 </div>

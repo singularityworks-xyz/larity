@@ -13,11 +13,13 @@ export interface AudioDevice {
 }
 
 export function useAudioCapture({
+  initialOutput,
   role,
   sessionId,
   setWarning,
   streamingClient,
 }: {
+  initialOutput?: string;
   role: "host" | "participant";
   sessionId: string;
   setWarning: (warning: string) => void;
@@ -45,7 +47,7 @@ export function useAudioCapture({
     sent: 0,
   });
   const [outputs, setOutputs] = useState<AudioDevice[]>([]);
-  const [sysDeviceId, setSysDeviceId] = useState("");
+  const [sysDeviceId, setSysDeviceId] = useState(initialOutput ?? "");
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
 
@@ -171,9 +173,11 @@ export function useAudioCapture({
 
   useEffect(() => {
     if (role === "host") {
-      invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
-        .then(setOutputs)
-        .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`));
+      if (navigator.platform.startsWith("Win")) {
+        invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
+          .then(setOutputs)
+          .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`));
+      }
       invoke<AudioDevice[]>("audio_capture_list_devices")
         .then((list) => setDevices(list))
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
