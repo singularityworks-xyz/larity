@@ -1,4 +1,9 @@
 import { CONTROL_URL } from "./env";
+import { queryClient } from "./query";
+import {
+  clearStoredSessionToken,
+  getStoredSessionToken,
+} from "./session-token";
 
 const API_PREFIX = "/api";
 const controlUrl = CONTROL_URL;
@@ -34,15 +39,67 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
+  const token = getStoredSessionToken();
+  const automatic = !!token && !headers.has("Authorization");
+  if (automatic) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   const fetchFn = isTauri() ? tauriFetch : fetch;
-  const response = await fetchFn(`${controlUrl}${API_PREFIX}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
+  const deadline = AbortSignal.timeout(20_000);
+  const signal = init.signal
+    ? AbortSignal.any([deadline, init.signal])
+    : deadline;
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetchFn(`${controlUrl}${API_PREFIX}${path}`, {
+      ...init,
+      headers,
+      signal,
+      credentials: "include",
+    });
+    text = await response.text();
+  } catch {
+    if (init.signal?.aborted) {
+      throw new ApiError("Request cancelled", 0, "ABORTED");
+    }
+    if (deadline.aborted) {
+      throw new ApiError("Request timed out", 0, "TIMEOUT");
+    }
+    throw new ApiError("Unable to reach the server", 0, "NETWORK");
+  }
+  if (
+    response.status === 401 &&
+    automatic &&
+    token === getStoredSessionToken()
+  ) {
+    await clearStoredSessionToken();
+    queryClient.clear();
+    window.dispatchEvent(new Event("larity:expired"));
+  }
+  return parseEnvelope<T>(response, text);
+}
 
-  const payload = (await response.json()) as ApiEnvelope<T>;
-
+export function parseEnvelope<T>(
+  response: Pick<Response, "status" | "ok">,
+  text: string
+): T {
+  if (response.status === 204 || response.status === 205) {
+    return undefined as T;
+  }
+  let payload: ApiEnvelope<T>;
+  try {
+    payload = JSON.parse(text);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Expected an API envelope");
+    }
+  } catch {
+    throw new ApiError(
+      "Invalid server response",
+      response.status,
+      "INVALID_RESPONSE"
+    );
+  }
   if (!response.ok) {
     const message =
       payload.message ??
@@ -60,8 +117,8 @@ export async function apiRequest<T>(
 }
 
 export const api = {
-  get<T>(path: string): Promise<T> {
-    return apiRequest<T>(path, { method: "GET" });
+  get<T>(path: string, init?: RequestInit): Promise<T> {
+    return apiRequest<T>(path, { ...init, method: "GET" });
   },
   post<T>(path: string, body?: unknown, init?: RequestInit): Promise<T> {
     return apiRequest<T>(path, {

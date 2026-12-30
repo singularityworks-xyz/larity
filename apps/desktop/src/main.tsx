@@ -222,6 +222,9 @@ async function start() {
     },
   ]);
 
+  window.addEventListener("larity:expired", () => {
+    router.navigate("/login", { replace: true }).catch(() => undefined);
+  });
   initAuthDeepLink(() => router.navigate("/", { replace: true }));
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

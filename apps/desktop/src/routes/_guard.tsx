@@ -5,89 +5,41 @@ import {
   getStoredSessionToken,
 } from "../lib/session-token";
 
-function isGuestPath(pathname: string): boolean {
-  return (
-    pathname === "/welcome" || pathname === "/login" || pathname === "/register"
-  );
-}
-
-export async function authGateLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<null> {
-  const pathname = new URL(request.url).pathname;
+async function validatedUser() {
   const token = getStoredSessionToken();
-
-  if (token) {
-    return null;
+  const { data, error } = await authClient.getSession();
+  if (error && error.status !== 401) {
+    throw new Error(
+      "Unable to verify your session. Check your connection and retry."
+    );
   }
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    clearStoredSessionToken();
-    if (isGuestPath(pathname)) {
-      return null;
-    }
+  if (!data?.user && token && token === getStoredSessionToken()) {
+    await clearStoredSessionToken();
+  }
+  return data?.user;
+}
+export async function authGateLoader() {
+  if (!(await validatedUser())) {
     throw redirect("/welcome");
   }
-
   return null;
 }
-
 export async function rootIndexLoader(): Promise<never> {
-  const token = getStoredSessionToken();
-  if (token) {
-    throw redirect("/home");
-  }
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    clearStoredSessionToken();
-    throw redirect("/welcome");
-  }
-
-  throw redirect("/home");
+  throw redirect((await validatedUser()) ? "/home" : "/welcome");
 }
-
-export async function guestOnlyLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<null> {
-  const pathname = new URL(request.url).pathname;
-  const token = getStoredSessionToken();
-
-  if (token && isGuestPath(pathname)) {
+export async function guestOnlyLoader() {
+  if (await validatedUser()) {
     throw redirect("/home");
   }
-  if (token) {
-    return null;
-  }
-
-  const { data } = await authClient.getSession();
-  if (data?.user && isGuestPath(pathname)) {
-    throw redirect("/home");
-  }
-
   return null;
 }
-
-export async function onboardingLoader(): Promise<null> {
-  const token = getStoredSessionToken();
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    if (token) {
-      clearStoredSessionToken();
-    }
+export async function onboardingLoader() {
+  const user = await validatedUser();
+  if (!user) {
     throw redirect("/welcome");
   }
-
-  const user = data.user as { orgId?: string | null };
-  if (user.orgId) {
+  if ((user as { orgId?: string }).orgId) {
     throw redirect("/home");
   }
-
   return null;
 }

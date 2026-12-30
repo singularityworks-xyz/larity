@@ -13,38 +13,60 @@ export function useNotifications(userId?: string, token?: string) {
     }
     const wsControlUrl = CONTROL_URL.replace(HTTP_PREFIX, "ws");
 
-    const ws = new WebSocket(
-      `${wsControlUrl}/api/notifications?token=${token}`
-    );
-
-    ws.onopen = () => {
-      console.log("Connected to user notifications");
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "PRE_MEETING_BRIEF_READY") {
-          queryClient.invalidateQueries({
-            queryKey: ["meetings", data.meetingId, "brief"],
-          });
-
-          if (
-            "Notification" in window &&
-            Notification.permission === "granted"
-          ) {
-            new Notification("Meeting Brief Ready", {
-              body: data.message || "Your AI pre-meeting brief is ready.",
-            });
-          }
-        }
-      } catch (err) {
-        console.error("Failed to parse notification", err);
+    let ws: WebSocket | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    let stopped = false;
+    function connect() {
+      if (stopped || !navigator.onLine || ws) {
+        return;
       }
-    };
+      const url = new URL("/api/notifications", wsControlUrl);
+      url.searchParams.set("token", token ?? "");
+      const socket = new WebSocket(url);
+      ws = socket;
+      socket.onopen = () => {
+        queryClient.invalidateQueries({ queryKey: ["meetings"] });
+      };
+      socket.onclose = () => {
+        ws = undefined;
+        if (!stopped) {
+          retry = setTimeout(
+            connect,
+            Math.min(30_000, 1000 * 2 ** Math.min(5, attempts++))
+          );
+        }
+      };
+      socket.onmessage = (event) => {
+        attempts = 0;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "PRE_MEETING_BRIEF_READY") {
+            queryClient.invalidateQueries({
+              queryKey: ["meetings", data.meetingId, "brief"],
+            });
 
+            if (
+              "Notification" in window &&
+              Notification.permission === "granted"
+            ) {
+              new Notification("Meeting Brief Ready", {
+                body: data.message || "Your AI pre-meeting brief is ready.",
+              });
+            }
+          }
+        } catch {
+          console.warn("Invalid notification");
+        }
+      };
+    }
+    connect();
+    window.addEventListener("online", connect);
     return () => {
-      ws.close();
+      stopped = true;
+      window.removeEventListener("online", connect);
+      clearTimeout(retry);
+      ws?.close();
     };
   }, [queryClient, userId, token]);
 }
