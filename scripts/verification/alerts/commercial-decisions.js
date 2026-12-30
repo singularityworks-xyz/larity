@@ -13,6 +13,7 @@ import {
 } from "../../../packages/meeting-mode/src/env";
 import { commercialCases, commercialRules } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
+import { sparseDecision } from "./decision-sparse.js";
 import { streamDecision } from "./decision-stream";
 import { decisionMatches, replayDecision } from "./decisions.js";
 import { emberUsd } from "./usage.js";
@@ -68,6 +69,9 @@ export function failureClass(error, aborted) {
     : "unknown";
 }
 function providerCall(replay) {
+  if (replay === "sparse") {
+    return sparseDecision();
+  }
   if (replay === "gemini") {
     return geminiDecision(true, true);
   }
@@ -155,6 +159,7 @@ if (import.meta.main) {
     encoding: "utf8",
   }).trim();
   const variants = new Map([
+    ["--sparse", "sparse"],
     ["--gemini", "gemini"],
     ["--streamed", "streamed"],
     ["--brief", "brief"],
@@ -190,7 +195,7 @@ if (import.meta.main) {
       })
     );
     if (
-      variant === "gemini" &&
+      ["sparse", "gemini"].includes(variant) &&
       compact &&
       trial.pair === 1 &&
       trial.id === frozenCases[0].id &&

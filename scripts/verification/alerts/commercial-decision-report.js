@@ -204,7 +204,14 @@ export function summarize(rows) {
   const inputs = new Map();
   const required = [];
   const quiet = [];
-  const variants = ["brief", "compact", "categoryFirst", "streamed", "gemini"];
+  const variants = [
+    "sparse",
+    "brief",
+    "compact",
+    "categoryFirst",
+    "streamed",
+    "gemini",
+  ];
   const variant = variants.find((k) => Object.hasOwn(rows[0], k));
   assert(variant);
   for (const [i, r] of rows.entries()) {
