@@ -529,3 +529,54 @@ test("issue metadata round-trips in a restored private receipt without replaying
   expect(restarted.alerts).toEqual([]);
   expect(restarted.contexts).toEqual([]);
 });
+
+test("a repaired library offer survives restart without retiring the hotel warning until the hotel is explicitly corrected", async () => {
+  const hotel = turn(1, {
+    state: "complete",
+    outcome: { delivered: [receipt] },
+  });
+  hotel.utterance.text = "We can offer a hotel 15%.";
+  const library = turn(8);
+  library.utterance.text = "We can offer the library 15%. Sorry. I meant 5%.";
+  const analyze: LiveAnalyzer["analyze"] = async (ctx) => ({
+    ...empty,
+    corrections: ctx.correctionCandidates,
+  });
+  const rows = [hotel, library];
+  const before = await resume(rows, analyze);
+  expect(before.removed).toHaveLength(0);
+  expect(library.checkpoint.outcome?.corrections ?? []).toEqual([]);
+  const explicit = turn(17);
+  explicit.utterance.text = "Correction. I meant 5% for the hotel.";
+  rows.push(explicit);
+  const after = await resume(rows, analyze);
+  expect(after.removed.map((a) => a.id)).toEqual([receipt.id]);
+  expect(explicit.checkpoint.outcome?.corrections).toEqual([
+    { utteranceId: hotel.utterance.utteranceId, claimIndex: 0 },
+  ]);
+  expect((await resume(rows, analyze)).removed).toHaveLength(0);
+});
+
+test("an interrupted withdrawal for a different project never replays just because both offers had matching units", async () => {
+  const hotel = turn(1, {
+    state: "complete",
+    outcome: { delivered: [receipt] },
+  });
+  hotel.utterance.text = "We can offer a hotel 15%.";
+  const stale = { utteranceId: hotel.utterance.utteranceId, claimIndex: 0 };
+  const library = turn(8, {
+    reason: "withdrawal",
+    outcome: {
+      withdrawalPending: true,
+      corrections: [stale],
+      withdrawalRoutes: [{ ...receipt, ...stale }],
+    },
+  });
+  library.utterance.text = "We can offer the library 15%. Sorry. I meant 5%.";
+  const rows = [hotel, library];
+  for (let i = 0; i < 2; i++) {
+    const f = await resume(rows, async () => empty);
+    expect(f.removed).toEqual([]);
+    expect(library.checkpoint.state).toBe("unresolved");
+  }
+});

@@ -84,12 +84,16 @@ function tokens(text: string, lexical = text) {
 // A speaker may introduce and immediately repair a new term in one
 // final. A unit match alone cannot move that edit to an older project.
 // Only a restatement of the same addressed clause can nominate history.
-const inlineRepair = /(?:^|[\s,;.!])(?:sorry[,\s]+)?i (?:mean|meant)\s+/iu;
+const inlineRepair = /\bi (?:mean|meant)\s+/iu;
+// STT can punctuate each hesitation as its own sentence. Locate the
+// last substantive clause before the whole repair, not the last period.
+const trailingCue =
+  /(?:^|[\s,;.!:])(?:sorry|actually|correction|no[, ]+wait)$/iu;
 // A number supplied as the replacement is not an address for the
 // original. Preserve unit markers, project identifiers and cited old values.
 const replacementValue =
   /\bi (?:mean|meant)\s+(?:an?\s+)?(?:[$₹£€]\s*)?(\d+(?:[.,]\d+)*)/iu;
-const trailingSeparator = /[\s,;.!]+$/u;
+const trailingSeparator = /[\s,;.!:]+$/u;
 const normalizeAnchor = (text: string) =>
   text
     .toLowerCase()
@@ -101,7 +105,10 @@ function repairAnchor(text: string) {
   if (!cue || cue.index === 0) {
     return;
   }
-  const prior = text.slice(0, cue.index).replace(trailingSeparator, "");
+  let prior = text.slice(0, cue.index).replace(trailingSeparator, "");
+  while (trailingCue.test(prior)) {
+    prior = prior.replace(trailingCue, "").replace(trailingSeparator, "");
+  }
   const anchor = claimSpans(prior).at(-1)?.text;
   const replacement = text.slice(cue.index + cue[0].length);
   if (

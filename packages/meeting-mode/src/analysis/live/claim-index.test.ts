@@ -118,3 +118,29 @@ test("a replacement value already used elsewhere must not outrank the named subj
   expect(index.candidates(named).map((c) => c.utteranceId)).toEqual(["1"]);
   expect(index.candidates(turn(4, "Correction, I meant 5%."))).toEqual([]);
 });
+
+test("separate punctuation on repair markers cannot move a correction to another claim", () => {
+  const index = new ClaimIndex();
+  index.remember(turn(1, "We can offer a hotel 15%."));
+  for (const marker of [
+    "Sorry.",
+    "Sorry!",
+    "Sorry,",
+    "Actually.",
+    "Sorry. Actually,",
+    "Correction:",
+  ]) {
+    const different = turn(
+      2,
+      `We can offer the library 15%. ${marker} I meant 5%.`
+    );
+    expect(index.candidates(different), marker).toEqual([]);
+    expect(index.restoreTarget("1", 0, different), marker).toBeUndefined();
+    expect(
+      index
+        .candidates(turn(3, `${marker} I meant 5% for the hotel.`))
+        .map((c) => c.utteranceId),
+      marker
+    ).toEqual(["1"]);
+  }
+});
