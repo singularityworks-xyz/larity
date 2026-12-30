@@ -846,3 +846,18 @@ The [reverse-order layout pair](../.audit/alerts/commercial-desktop-3b80114.json
 All seven source scripts matched in both runs. No `pipeline.live_exclusive_normalized_total` event occurred. These observations cannot establish a benefit from accepting a verb or closing punctuation around a fully grounded exclusive benefit. The earlier rejection counter did not preserve the proposed wording.
 
 The refusal-first order also puts a guarantee after the speaker said they could not guarantee the outcome. A model can nominate the earlier refusal as a settled obligation. The paired validator now defers this nomination while retaining an independently supported risky promise. The opposite direction still requires matching promised terms. Injected tests exercise both orders and unrelated benefits. The saved reports establish delivery behavior before this guard. They do not record which earlier clause the model cited or prove the result of a new provider run.
+
+### Time until the first structured decision content
+
+Keep the existing request path. Streaming did not reliably shorten the time to a validated decision in [80 frozen synthetic trials](../.audit/alerts/commercial-stream-a46d50b7.jsonl). The median streamed minus ordinary delay on required warnings was +11 ms, ranging from −980 to +580 ms. Streaming was faster in 11 of 25 matched warning pairs. One partial chunk cannot establish the complete set of risks, exceptions or corrections.
+
+| Request | Correct warnings | Correct quiet | Warning median / p95 | Warning range | Input / output tokens | Estimated USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ordinary | 25/25 | 15/15 | 1243 / 2043 ms | 964–2120 ms | 65,245 / 7953 | 0.0073507 |
+| Streamed | 25/25 | 15/15 | 1234 / 1883 ms | 1009–2037 ms | 65,245 / 7779 | 0.0072898 |
+
+For the 25 required streamed decisions, the SDK returned its stream handle after a median 693 ms. The first content delta arrived after 1124 ms (p95 1711 ms). Only 115 ms median remained between first content and end of stream, including usage. This measures what the client could observe. It cannot distinguish provider queueing, internal reasoning or network buffering. Even with zero work after first content, a constant 600 ms for speech confirmation and display would put the median above 1.5 s. With complete decisions and that allowance, 19/25 ordinary and 21/25 streamed warnings would fall below two seconds. These are sensitivity calculations, without audio or desktop measurements.
+
+The replay alternated first position across five adjacent pairs per case with identical evidence hashes, schema, instructions, model and deadline. Each of the 80 decisions completed in one request with metered usage. Provider calls occupied 97,365 of 97,419 ms summed decision time. The sequential Bun 1.4.5 process took 97.58 s wall time and 0.67 CPU seconds on 16 cores with an initial one-minute load of 0.93. A separate streaming capability check cost an estimated $0.00019. Billing and quota headroom are unknown.
+
+Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-stream-a46d50b7.jsonl`. The billable synthetic command is `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --streamed`. Only completed responses reach the existing validator. Interrupted streams, refusals and truncation fail the trial. The timing output excludes generated text.
