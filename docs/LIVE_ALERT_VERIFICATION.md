@@ -960,3 +960,18 @@ The 16-core host used Bun 1.4.5. Sampled one-minute load was below 4.1 and maxim
 Even the fastest candidate turn exceeded the 1500 ms display target before analysis began. No inference or recipient display was measured here. Exact digital silence in synthetic fixtures may be rare with a live microphone. Keep the experiment gated.
 
 Recompute with `bun scripts/verification/alerts/commercial-report.js .audit/alerts/commercial-amount-4d4ef0c.jsonl`. For an authorized repeat, run `bash scripts/verification/alerts/commercial-series.sh --live "$NEW_PRIVATE_DIRECTORY" --amounts`. New series alternate the first arm each round. Historical promise runs retain their original order.
+
+### Amount warning through the desktop
+
+The [first desktop pair](../.audit/alerts/amount-desktop-2c017be.json) used the same percentage and range audio, commercial cues, paired decisions, a simulated embedding outage and two viewers. Only the control withheld confirmed silence. The policy prohibited offers above 10%. Both runs presented the first 15% offer to both viewers. Each assembled all three turns correctly, with no additional warnings for the correction or conditional range.
+
+| Last spoken word through slower viewer | Original hold | Silence counted |
+| --- | ---: | ---: |
+| Confirmation ms | 649 | 727 |
+| Preparation including hold ms | 1392 | 1035 |
+| Decision ms | 1822 | 1875 |
+| Full reason displayed ms | 3915 | 3696 |
+
+Both missed the two-second target. One pair cannot establish a desktop speed improvement. Even with zero preparation time each would still miss it.
+
+The replay also exposed a labeling ambiguity. The second clip repeated the exact 15% offer and immediately changed it to 5%. Both viewers received withdrawals for the first offer after the correction in each run. The original labels expected no withdrawals and the report retains two unexpected withdrawals per run. In one conversation this could reasonably be a correction of the first offer. The recording lacks the distinct subjects needed to determine whether the first offer should stand. Retire this sequence for withdrawal accuracy. Test separate named offers and an explicit correction of the original in a fresh sequence with frozen labels.
