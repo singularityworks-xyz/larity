@@ -6,7 +6,22 @@ Keep the current meeting owner and improve it incrementally. Rewriting the produ
 
 The review uses the integrated adaptive work at `7df4fb66` for code structure and the pinned adaptive reference at `89452586` for speech comparisons. The [verification runbook](../../LIVE_ALERT_VERIFICATION.md) gives the commands and rollout steps. Each result below has its own revision and workload. Later source changes do not inherit earlier measurements.
 
-## Latest measurements
+## Implementation checkpoint
+
+The [reliability plan](../../LIVE_ALERT_RELIABILITY_PLAN.md) records the original proposal. Use the following checks to distinguish implemented behavior from open release work.
+
+| Phase | What the checks establish | Remaining evidence |
+| --- | --- | --- |
+| 0 · Reproduction | [Recorded audit](../../LIVE_ALERT_VERIFICATION.md#reproduce-the-six-reviewed-english-recordings) separates generated issues, individual cards and complete displays. | The original temporary audio and logs are gone. Missing traces cannot be reconstructed from verdict counts. |
+| 1 · Speech | [Paired audio](../../LIVE_ALERT_VERIFICATION.md#repeat-after-calendar-and-discount-validation) recorded all seven required displays across four warnings. | Zero of four paired warnings reached everyone within two seconds of the deciding phrase. Test the combined range and exception on human audio. |
+| 2 · Decisions | [Paired comparisons](../../LIVE_ALERT_VERIFICATION.md#development-results) and grouped controls each passed 67 of 70 development trials at the second revision. | Neither passed all controls and reversals. The [provider comparison](../../LIVE_ALERT_VERIFICATION.md#frozen-provider-comparison-at-c41c811) also gives no reason to switch models. |
+| 3 · Delivery | [Visible reason checks](../../LIVE_ALERT_VERIFICATION.md#per-viewer-evidence-for-the-full-warning-reason) require the full warning reason for each recipient. The release profile persists through a local restart and restore. | Native display, mixed-version rollback and failover require independent verification. |
+| 4 · Latency | [Refusal-first speech](../../LIVE_ALERT_VERIFICATION.md#commercial-conditions-and-the-refusal-first-recheck) produced seven live warnings across eight opportunities and one recovery. | Only one was timely. A recovered evaluation cannot earn live credit. |
+| 5 · Generalization | Admission recomputes [holdout coverage](../../LIVE_ALERT_VERIFICATION.md#check-holdout-coverage-before-inference), provider receipts and [load stages](../../LIVE_ALERT_VERIFICATION.md#provider-ramp-and-recovery-observations). | Independent human labels, a provider-backed hour and signed operational evidence remain outstanding. |
+
+Each row has its own revision and denominator. The earlier adaptive results below provide historical comparisons. Repeated fixtures cannot be pooled into a release sample.
+
+## Earlier adaptive measurements
 
 | Workload | Measured result | Release interpretation |
 | --- | --- | --- |

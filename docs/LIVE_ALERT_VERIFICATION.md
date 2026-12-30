@@ -914,3 +914,27 @@ The [synthetic desktop replay](../.audit/alerts/commercial-desktop-99f7a30.json)
 | Dual | 3/4 | 0/4 | 2138 ms / unavailable |
 
 The dual pass recovered the exclusive assurance after a 3501 ms first decision and earned no live credit for it. For the seven delivered issues, confirmation took 428–691 ms and decisions took 1259–2264 ms. Receipt to display took 10–35 ms across recipients. Both passes missed the latency gates. One pair cannot establish a layout effect. This fixture exercises a standalone range and a separate exception. The combined range and exception regression remains local.
+
+### Frozen provider comparison at c41c811
+
+Keep Meta for the grouped experiment. Neither provider established release timing. The [redacted comparison](../.audit/alerts/commercial-gemini-c41c811.jsonl) used eight synthetic text cases, five adjacent pairs per case and alternating first position. No customer speech or transcript was part of this test. The clock covers analysis through alert construction. Every arm attempted one invocation per observation. Identical evidence hashes, instructions, local validation and a 3500 ms deadline were required. The adapters place instructions differently and use provider-specific schemas.
+
+| Decision measure | Muse Ember 1.1 | Gemini 3.5 Flash Lite |
+| --- | ---: | ---: |
+| Exact warnings | 25/25 | 2/25 |
+| Correct quiet decisions | 15/15 | 8/15 |
+| Completed invocations | 40/40 | 24/40 |
+| Incomplete evaluations | 0 | 20 |
+| Warning attempts median / p95 ms | 1177 / 1868 | 1395 / 3518 |
+| Warning attempts range ms | 922–2113 | 168–3518 |
+| Reported input / output tokens | 65245 / 7657 | 28107 / 1001 |
+| Process CPU ms | 220 | 188 |
+| Estimated USD | 0.0072471 | Unknown |
+
+Gemini had 13 deadlines, two HTTP 429 responses and one HTTP 503. Four completed invocations also failed validation or left work incomplete. A zero provider duration on a deadline means the analyzer returned before the invocation timer closed. The attempt times include fast failures. Only two warning pairs were correct on both sides. Their Gemini-minus-Meta differences were −8 and +164 ms. This sample cannot establish a speed advantage or separate model behavior from service availability. Provider billing, internal retries and quota headroom remain unverified. The 16-core host ran Bun 1.4.5 with one-minute load below one at sampled checks.
+
+Adding an illustrative 600 ms for confirmation and delivery would leave 20 of 25 Meta warnings under two seconds and none at or below 1500 ms. This is a sensitivity calculation. Use the desktop reports for actual display measurements.
+
+The initial Gemini preflight returned HTTP 400 for excessive schema complexity. The paired Gemini adapter now leaves the array count to the shared reader and uses a 1536-token output cap. Each page still evaluates at most eight risks. Private nominations beyond the page can suppress a conflicting shared label. Two HTTP 503 preflight checks preceded the successful start. Diagnostic calls are excluded from the table. Production selection is unchanged.
+
+Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-gemini-c41c811.jsonl`. For a separately authorized billable repeat use `bun scripts/verification/alerts/commercial-decisions.js --live --gemini` with the configured provider credentials, the pinned models and `LIVE_AI_PROVIDER=meta`.
