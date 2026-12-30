@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import {
+  classifierOutputLimit,
+  decisionOutputLimit,
+} from "../../../packages/meeting-mode/src/analysis/output-limits";
+
 // List rates, December 2026. No cached-input credit or negotiated discounts.
 // https://deepgram.com/pricing
 // https://dev.meta.ai/docs/pricing-rate-limits
@@ -84,6 +89,7 @@ const standard = {
   remainingEmbeddingRequests: 0,
 };
 export function providerPreflight({
+  paired = true,
   meetingCount = 100,
   turnsPerMinute = 60,
   embeddingCallsPerMinute = turnsPerMinute,
@@ -106,7 +112,11 @@ export function providerPreflight({
   count(classifierInput, 1);
   count(decisionOutput, 1);
   count(classifierOutput, 1);
-  assert(decisionOutput <= 512 && classifierOutput <= 1024);
+  assert.equal(typeof paired, "boolean");
+  const decisionCap = decisionOutputLimit(paired);
+  assert(
+    decisionOutput <= decisionCap && classifierOutput <= classifierOutputLimit
+  );
   const turns = meetingCount * turnsPerMinute;
   const decisions = turns + meetingCount * extraDecisionsPerMinute;
   const required = {
@@ -119,7 +129,8 @@ export function providerPreflight({
     ),
     // Include the provider's output reservation while requests are pending.
     tokensPerMinute: count(
-      (decisionInput + 512) * decisions + (classifierInput + 1024) * turns
+      (decisionInput + decisionCap) * decisions +
+        (classifierInput + classifierOutputLimit) * turns
     ),
   };
   const shortfalls = Object.keys(required).filter(
@@ -142,6 +153,11 @@ export function providerPreflight({
     embeddingCallsPerMinute,
     extraDecisionsPerMinute,
     language,
+    paired,
+    reservedOutputPerRequest: {
+      decision: decisionCap,
+      classifier: classifierOutputLimit,
+    },
     assumedTokens: {
       decisionInput,
       decisionOutput,

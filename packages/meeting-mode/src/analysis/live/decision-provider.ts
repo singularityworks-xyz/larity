@@ -8,6 +8,7 @@ import {
   META_BASE_URL,
 } from "../../env";
 import { incrementCounter } from "../metrics";
+import { decisionOutputLimit } from "../output-limits";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { assuranceInstructions } from "./assurance";
 import { comparisonInstructions } from "./comparison";
@@ -152,7 +153,7 @@ export function emberRequest(
       { role: "user", content: prompt },
     ],
     reasoning_effort: "minimal",
-    max_completion_tokens: paired ? 1536 : 512,
+    max_completion_tokens: decisionOutputLimit(paired),
     response_format: {
       type: "json_schema",
       json_schema: {
@@ -229,7 +230,9 @@ export function geminiDecision(
       contents: prompt,
       config: {
         abortSignal: signal,
-        ...(grouped && paired ? { maxOutputTokens: 1536 } : {}),
+        ...(grouped && paired
+          ? { maxOutputTokens: decisionOutputLimit(paired) }
+          : {}),
         ...(GEMINI_TIER4_MODEL.includes("flash-lite")
           ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
           : {}),

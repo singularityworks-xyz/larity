@@ -631,3 +631,66 @@ test("a replacement must also come from the observed correcting speaker and chan
     ).toBe(1);
   }
 });
+
+test("coverage before inference identifies too few independent issues even with every category present", async () => {
+  const { holdoutPlan } = await import("./holdout.js");
+  const { syntheticMeetings } = await import("./holdout-fixture.js");
+  const rooms = syntheticMeetings();
+  for (const sample of rooms.flatMap((m) => m.samples)) {
+    sample.renders = undefined;
+    sample.withdrawals = undefined;
+  }
+  const initial = holdoutPlan(rooms);
+  expect(initial.releaseEvidence).toBe(false);
+  expect(initial.missing).toEqual([]);
+  expect(initial.supportIfPerfect.representative.precision).toMatchObject({
+    issues: 210,
+    minimumIfPerfect: 189,
+    possible: true,
+  });
+  expect(initial.supportIfPerfect.challenge.criticalRecall).toMatchObject({
+    issues: 384,
+    minimumIfPerfect: 381,
+    possible: true,
+  });
+  const challenges = rooms.filter((m) => m.partition === "challenge");
+  challenges[3].samples.splice(-4);
+  expect(holdoutPlan(rooms).missing).toEqual(["challenge.criticalRecall"]);
+  for (const room of challenges) {
+    room.speakers.push("common");
+  }
+  expect(holdoutPlan(rooms).missing).toContain("challenge.recall");
+  expect(holdoutPlan(rooms).supportIfPerfect.challenge.groups).toBe(1);
+});
+
+test("quiet resamples block holdout support before inference and repeated viewers add no issues", async () => {
+  const { holdoutPlan } = await import("./holdout.js");
+  const { syntheticMeetings } = await import("./holdout-fixture.js");
+  const rooms = syntheticMeetings();
+  const reps = rooms.filter((m) => m.partition === "representative");
+  for (const room of reps.slice(2)) {
+    room.samples[0].expected = [];
+  }
+  for (const room of reps.slice(2)) {
+    room.samples.length = 1;
+  }
+  for (const room of reps.slice(0, 2)) {
+    const sample = room.samples[0];
+    room.samples = Array.from({ length: 100 }, (_, i) => ({
+      ...sample,
+      id: String(i),
+      expected: room.authorizedViewers.map((recipient) => ({
+        ...sample.expected[0],
+        recipient,
+        category: "scope_creep",
+        turnId: String(i),
+      })),
+    }));
+  }
+  const result = holdoutPlan(rooms);
+  expect(result.supportIfPerfect.representative.precision).toMatchObject({
+    issues: 200,
+    possible: false,
+  });
+  expect(result.missing).toContain("representative.precision");
+});

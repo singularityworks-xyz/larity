@@ -14,6 +14,7 @@ import {
 } from "../../../env";
 import { createMeetingModeLogger } from "../../../logger";
 import { incrementCounter } from "../../metrics";
+import { classifierOutputLimit } from "../../output-limits";
 import type {
   Tier2Classification,
   Tier2Input,
@@ -28,7 +29,6 @@ const schemaErrorCode = EMBER_ENABLED
   ? "META_SCHEMA_ERROR"
   : "GENERALCOMPUTE_SCHEMA_ERROR";
 const providerErrorCode = EMBER_ENABLED ? "META_ERROR" : "GENERALCOMPUTE_ERROR";
-const TIER2_MAX_COMPLETION_TOKENS = 1024;
 
 export interface Tier2InvokeResult {
   completionTokens: number;
@@ -249,7 +249,7 @@ export function buildTier2Request(input: Tier2Input): Tier2ChatRequest {
       { role: "user", content: buildTier2UserMessage(input) },
     ],
     temperature: 0,
-    max_tokens: TIER2_MAX_COMPLETION_TOKENS,
+    max_tokens: classifierOutputLimit,
     reasoning_effort: reasoningEffort(),
     response_format: {
       type: "json_schema",

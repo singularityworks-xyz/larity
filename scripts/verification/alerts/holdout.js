@@ -285,18 +285,22 @@ function metrics(sum) {
 
 // Fixed seed for repeatable meeting-level percentile intervals. Repeated
 // measurements of one meeting are not additional draws.
-function uncertainty(rooms) {
-  if (rooms.length < 2) {
-    return null;
-  }
+function resample(rooms, measure) {
   let seed = 123_456_789;
   const draw = () => {
     seed = (1_664_525 * seed + 1_013_904_223) % 4_294_967_296;
     return rooms[Math.floor((seed / 4_294_967_296) * rooms.length)];
   };
-  const runs = Array.from({ length: 2000 }, () =>
-    metrics(totals(Array.from({ length: rooms.length }, draw).flat()))
+  return Array.from({ length: 2000 }, () =>
+    measure(Array.from({ length: rooms.length }, draw).flat())
   );
+}
+
+function uncertainty(rooms) {
+  if (rooms.length < 2) {
+    return null;
+  }
+  const runs = resample(rooms, (items) => metrics(totals(items)));
   return Object.fromEntries(
     Object.keys(runs[0]).map((key) => {
       const values = runs
@@ -362,13 +366,19 @@ function clusterSummary(rooms, interval95) {
   };
 }
 
+const thresholds = { recall: 0.97, precision: 0.98, criticalRecall: 0.99 };
+function minimumIfPerfect(target) {
+  return Math.ceil((1.96 ** 2 * target) / (1 - target));
+}
+
 function support(counts, interval, omissions, clusters) {
-  const assess = (key, hits, total, target) => {
+  const assess = (key, hits, total) => {
+    const target = thresholds[key];
     const wilson = proportion(hits, total).interval95;
     return {
       target,
       wilson95: wilson,
-      minimumIfPerfect: Math.ceil((1.96 ** 2 * target) / (1 - target)),
+      minimumIfPerfect: minimumIfPerfect(target),
       sufficient: Boolean(
         wilson &&
           wilson[0] >= target &&
@@ -381,14 +391,98 @@ function support(counts, interval, omissions, clusters) {
     };
   };
   return {
-    recall: assess("recall", counts.hits, counts.required, 0.97),
-    precision: assess("precision", counts.hits, counts.rendered, 0.98),
+    recall: assess("recall", counts.hits, counts.required),
+    precision: assess("precision", counts.hits, counts.rendered),
     criticalRecall: assess(
       "criticalRecall",
       counts.criticalHits,
-      counts.critical,
-      0.99
+      counts.critical
     ),
+  };
+}
+
+// Before inference, only the support ceiling is knowable. Count each
+// reviewed issue once. A perfect run would display exactly that many.
+function plannedSupport(rooms, keys) {
+  const groups = connectedGroups(rooms);
+  const counts = new Map(
+    rooms.map((room) => {
+      const issues = new Map(
+        room.samples.flatMap((s) => s.expected.map((r) => [issueKey(r), r]))
+      );
+      return [
+        room,
+        {
+          all: issues.size,
+          critical: [...issues.values()].filter((r) => r.critical).length,
+        },
+      ];
+    })
+  );
+  const count = (items) =>
+    items.reduce(
+      (sum, r) => {
+        const n = counts.get(r);
+        sum.all += n.all;
+        sum.critical += n.critical;
+        return sum;
+      },
+      { all: 0, critical: 0 }
+    );
+  const total = count(rooms);
+  const draws = rooms.length > 1 ? resample(rooms, count) : [];
+  if (groups.length !== rooms.length && groups.length > 1) {
+    draws.push(...resample(groups, count));
+  }
+  const result = { groups: groups.length };
+  for (const key of keys) {
+    const field = key === "criticalRecall" ? "critical" : "all";
+    const minimum = minimumIfPerfect(thresholds[key]);
+    const issues = total[field];
+    const contributingGroups = groups.filter(
+      (group) => count(group)[field] > 0
+    ).length;
+    const emptyDraws = draws.filter((draw) => draw[field] === 0).length;
+    result[key] = {
+      issues,
+      minimumIfPerfect: minimum,
+      contributingGroups,
+      emptyDraws,
+      possible:
+        issues >= minimum && contributingGroups >= 2 && emptyDraws === 0,
+    };
+  }
+  return result;
+}
+
+export function holdoutPlan(meetings) {
+  const labelsSha256 = labelsDigest(meetings);
+  const coverage = holdoutCoverage(meetings);
+  if (!meetings.some((m) => m.partition === "development")) {
+    coverage.missing.push("development groups");
+  }
+  const supportIfPerfect = {};
+  for (const partition of ["representative", "challenge"]) {
+    const keys =
+      partition === "representative"
+        ? ["precision"]
+        : ["recall", "criticalRecall"];
+    const plan = plannedSupport(
+      meetings.filter((m) => m.partition === partition),
+      keys
+    );
+    supportIfPerfect[partition] = plan;
+    for (const key of keys) {
+      if (!plan[key].possible) {
+        coverage.missing.push(`${partition}.${key}`);
+      }
+    }
+  }
+  return {
+    releaseEvidence: false,
+    labelsSha256,
+    ...coverage,
+    supportIfPerfect,
   };
 }
 
@@ -475,13 +569,7 @@ if (import.meta.main) {
   const [path, hash] = process.argv.slice(2);
   const rows = JSON.parse(readFileSync(path, "utf8"));
   if (hash === "--coverage") {
-    console.log(
-      JSON.stringify(
-        { labelsSha256: labelsDigest(rows), ...holdoutCoverage(rows) },
-        null,
-        2
-      )
-    );
+    console.log(JSON.stringify(holdoutPlan(rows), null, 2));
   } else {
     console.log(
       hash === "--digest"

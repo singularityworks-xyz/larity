@@ -190,3 +190,45 @@ test("unmetered classifier calls are explicit and older captures remain unknown"
     unmeteredRequestsUsd: null,
   });
 });
+
+test("paired quota planning reserves the entire runtime cap on every call including retry traffic", async () => {
+  const { emberRequest } = await import(
+    "../../../packages/meeting-mode/src/analysis/live/decision-provider"
+  );
+  const workload = {
+    meetingCount: 100,
+    turnsPerMinute: 15,
+    extraDecisionsPerMinute: 1,
+    decisionInput: 1379,
+    classifierInput: 2591,
+  };
+  const single = providerPreflight({ ...workload, paired: false });
+  const paired = providerPreflight({
+    ...workload,
+    verified: true,
+    limits: single.required,
+  });
+  const cap = emberRequest(
+    "sample",
+    true,
+    true,
+    false,
+    false
+  ).max_completion_tokens;
+  expect(paired.required.tokensPerMinute).toBe(
+    (1379 + cap) * 1600 + (2591 + 1024) * 1500
+  );
+  expect(paired.shortfalls).toEqual(["tokensPerMinute"]);
+  expect(paired.sufficient).toBe(false);
+  expect(paired.estimatedUsd).toBe(single.estimatedUsd);
+  expect(
+    providerPreflight({ ...workload, decisionOutput: cap }).decisionUsd
+  ).toBeGreaterThan(paired.decisionUsd);
+  expect(() =>
+    providerPreflight({ ...workload, decisionOutput: cap + 1 })
+  ).toThrow();
+  expect(() =>
+    providerPreflight({ ...workload, paired: false, decisionOutput: 513 })
+  ).toThrow();
+  expect(() => providerPreflight({ ...workload, paired: "false" })).toThrow();
+});
