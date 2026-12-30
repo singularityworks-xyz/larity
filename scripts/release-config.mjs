@@ -18,11 +18,25 @@ if (
 const control = origin("VITE_CONTROL_URL", "https:");
 const realtime = origin("VITE_WS_URL", "wss:");
 const policy = config.app.security.csp;
-if (!policy.includes("connect-src ")) {
+if (!/connect-src [^;]+;/.test(policy)) {
   throw new Error("Missing desktop connection policy");
 }
 config.app.security.csp = policy.replace(
   /connect-src [^;]+;/,
   `connect-src 'self' ipc: http://ipc.localhost ${control} ${control.replace("https:", "wss:")} ${realtime};`
 );
+// The native HTTP plugin has a separate allowlist from the WebView CSP.
+const scopeFile = "apps/desktop/src-tauri/capabilities/default.json";
+const capabilities = JSON.parse(readFileSync(scopeFile, "utf8"));
+for (const label of ["main", "meeting-overlay"]) {
+  const capability = capabilities.find((item) => item.windows.includes(label));
+  const http = capability?.permissions.filter(
+    (permission) => permission.identifier === "http:default"
+  );
+  if (http?.length !== 1) {
+    throw new Error(`Missing or ambiguous HTTP scope for ${label}`);
+  }
+  http[0].allow = [{ url: `${control}/*` }];
+}
+writeFileSync(scopeFile, JSON.stringify(capabilities, null, 2));
 writeFileSync(file, JSON.stringify(config, null, 2));
