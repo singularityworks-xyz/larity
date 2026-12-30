@@ -135,8 +135,17 @@ export function RegisterPage() {
       if (token) {
         await storeSessionToken(token);
       }
-      await createOrgOrJoin(orgMode, orgName, inviteCode, token ?? undefined);
-      navigate("/onboarding");
+      // Once the account exists a retry must only repeat membership setup.
+      try {
+        await createOrgOrJoin(orgMode, orgName, inviteCode, token ?? undefined);
+      } catch {
+        navigate("/onboarding", {
+          replace: true,
+          state: { retryMembership: orgMode },
+        });
+        return;
+      }
+      navigate("/onboarding", { replace: true });
     } catch (requestError) {
       setError(
         requestError instanceof Error

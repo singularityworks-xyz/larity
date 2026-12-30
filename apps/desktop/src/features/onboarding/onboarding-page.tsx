@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, Check, Mic, MonitorUp, Shield } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
-import { useLoaderData, useNavigate } from "react-router-dom";
+import { useLoaderData, useLocation, useNavigate } from "react-router-dom";
 import { TitleBar } from "../../components/title-bar";
 import {
   buttonClass,
@@ -256,11 +256,18 @@ function audioHelp(key: "microphone" | "systemAudio", reason: string) {
 }
 
 function WorkspaceSetup({ onComplete }: { onComplete: () => void }) {
-  const [mode, setMode] = useState<"create" | "join">("create");
+  const retry = useLocation().state?.retryMembership;
+  const [mode, setMode] = useState<"create" | "join">(
+    retry === "join" ? "join" : "create"
+  );
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    retry
+      ? "Your account is ready. Organization setup failed. Check the details and try again."
+      : ""
+  );
   const session = useAuthSession();
   const creating = mode === "create";
   async function submit() {

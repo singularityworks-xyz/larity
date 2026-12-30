@@ -1,20 +1,33 @@
 import { z } from "zod";
 import { api } from "../../lib/api";
 
-function toSlug(value: string): string {
-  return value
+export function organizationSlug(value: string): string {
+  const slug = value
+    .trim()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9-]/g, "")
-    .slice(0, 64);
+    .slice(0, 64)
+    .replace(/^-+|-+$/g, "");
+  return slug || `org-${crypto.randomUUID()}`;
 }
 
 const orgNameSchema = z.object({
-  orgName: z.string().min(2, "Organization name must be at least 2 characters"),
+  orgName: z
+    .string()
+    .trim()
+    .min(2, "Organization name must be at least 2 characters")
+    .max(255, "Organization name cannot exceed 255 characters"),
 });
 
 const inviteCodeSchema = z.object({
-  code: z.string().min(6, "Invite code must be at least 6 characters"),
+  code: z
+    .string()
+    .trim()
+    .min(6, "Invite code must be at least 6 characters")
+    .max(64, "Invite code cannot exceed 64 characters"),
 });
 
 export function validateOrgInput(
@@ -44,8 +57,8 @@ export async function createOrgOrJoin(
 ) {
   const init = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
   if (orgMode === "create") {
-    const slug = toSlug(orgName);
-    await api.post("/orgs", { name: orgName, slug }, init);
+    const slug = organizationSlug(orgName);
+    await api.post("/orgs", { name: orgName.trim(), slug }, init);
   } else {
     await api.post("/orgs/join", { code: inviteCode.trim() }, init);
   }
