@@ -372,7 +372,7 @@ For each room, run `bun scripts/verification/alerts/load-integrity.js private-ca
 The private JSON contains `session`, `tenantId`, arrays `turns`, `requests`, `displays` and one `summary` object. Every nested artifact needs its observed session and tenant alias plus its actual `text`. Use opaque IDs from the same private mapping throughout.
 
 - Export each sampled durable turn with its ID, speaker ID, channel and times as in the reviewed workload. Include each measured display with `id`, `turnId` and `recipient`.
-- For every sampled decision request include `providerId`, the provider's unique receipt identifier, `turnIds` for the evaluated triggers, and the context in `text`. Include the final authorized summary in the scan.
+- For every sampled decision request include `providerId`, the provider's unique receipt identifier, `turnIds` for the evaluated triggers, and the context in `text`. Every sampled complete or recovered turn must have at least one receipt. A batch can cover several distinct triggers. A retry must have a separate receipt. Exclude filtered turns from the trigger list. Include the final authorized summary in the scan.
 - Compare the resulting recording hash, turn and display addresses, unique request hashes and summary digest with the private archive. The scan rejects a foreign marker in any of the four surfaces. The room's own marker must occur in its request context.
 
 These checks detect exact marker transfers, including case changes. They cannot establish the completeness of an export, identify a paraphrased leak or independently authenticate a provider receipt. Verify those separately. The local collector sends no audio or text to a provider.

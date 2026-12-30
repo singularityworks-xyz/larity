@@ -20,9 +20,14 @@ export function simulateArtifacts(room) {
     displays: room.samples.flatMap((s) =>
       s.renders.map((d) => ({ ...scope, ...d, text: "fixture display" }))
     ),
-    requests: [
-      { ...scope, providerId: session, turnIds: [turns[0].id], text: canary },
-    ],
+    requests: turns
+      .filter((t) => t.state !== "filtered")
+      .map((t) => ({
+        ...scope,
+        providerId: JSON.stringify([session, t.id]),
+        turnIds: [t.id],
+        text: canary,
+      })),
     summary: { ...scope, text: "fixture summary" },
   });
 }

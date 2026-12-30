@@ -159,3 +159,28 @@ test("recording digest comes from restored bytes even if the capture already cla
   expect(() => validateRoomIntegrity(room, new Set())).toThrow("playback");
   await expect(scanPlayback(raw, [])).rejects.toThrow("Empty");
 });
+
+test("provider coverage includes every sampled decision, with batches, retries and filtering", () => {
+  const { room, raw } = capture();
+  const late = { ...room.samples[0].turns[0], id: "late", state: "recovered" };
+  const filtered = { ...late, id: "filler", state: "filtered" };
+  room.samples[0].turns.push(late, filtered);
+  raw.turns.push(
+    { ...raw.turns[0], ...late },
+    { ...raw.turns[0], ...filtered }
+  );
+  room.integrity = collectRoomIntegrity(raw);
+  expect(() => validateRoomIntegrity(room, new Set())).toThrow(
+    "Unverified decision"
+  );
+  raw.requests[0].turnIds.push("late");
+  raw.requests.push({
+    ...raw.requests[0],
+    providerId: "retry",
+    turnIds: ["late"],
+  });
+  room.integrity = collectRoomIntegrity(raw);
+  validateRoomIntegrity(room, new Set());
+  room.integrity.requests[0].turnIds.push("t");
+  expect(() => validateRoomIntegrity(room, new Set())).toThrow("trigger");
+});

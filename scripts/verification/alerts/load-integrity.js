@@ -139,6 +139,7 @@ export function validateRoomIntegrity(room, seenRequests) {
     Array.isArray(proof.requests) && proof.requests.length,
     "Missing provider inference"
   );
+  const missing = new Set(ids);
   for (const { requestSha256, turnIds } of proof.requests) {
     assert(
       typeof requestSha256 === "string" &&
@@ -149,11 +150,16 @@ export function validateRoomIntegrity(room, seenRequests) {
     assert(
       Array.isArray(turnIds) &&
         turnIds.length &&
+        new Set(turnIds).size === turnIds.length &&
         turnIds.every((id) => ids.has(id)),
       "Unknown provider trigger"
     );
+    for (const id of turnIds) {
+      missing.delete(id);
+    }
     seenRequests.add(requestSha256);
   }
+  assert(!missing.size, "Unverified decision in sampled workload");
 }
 
 export async function scanPlayback(raw, chunks) {
