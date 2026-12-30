@@ -1,4 +1,4 @@
-import type { MeetingAnalysis } from "@larity/db/meeting-analysis.types";
+import type { MeetingAnalysis } from "@larity/contracts/meeting-analysis";
 
 export type DecisionStatus = "ACTIVE" | "SUPERSEDED" | "REVOKED";
 

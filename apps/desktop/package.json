@@ -16,8 +16,6 @@
     "@fontsource/geist-sans": "^5.2.5",
     "@fontsource/manrope": "^5.2.8",
     "@fontsource/share-tech-mono": "^5.2.7",
-    "@larity/db": "workspace:*",
-    "@larity/infra": "workspace:*",
     "@tanstack/react-query": "^5.101.1",
     "@tauri-apps/api": "~2.13.0",
     "@tauri-apps/plugin-deep-link": "~2.6.3",

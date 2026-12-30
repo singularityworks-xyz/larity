@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./audio": "./src/audio.ts",
+    "./meeting-analysis": "./src/meeting-analysis.ts",
     "./meeting": "./src/meeting.ts"
   },
   "scripts": {
