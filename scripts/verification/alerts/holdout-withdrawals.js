@@ -18,7 +18,7 @@ function nonblank(value) {
 // display counts intact. Freeze its original meaning for each viewer.
 export function requireWithdrawalTargets(room) {
   const targets = new Map();
-  const viewers = new Set();
+  const viewers = new Map();
   for (const sample of room.samples) {
     for (const risk of sample.expected) {
       if (risk.alertId === undefined) {
@@ -31,7 +31,10 @@ export function requireWithdrawalTargets(room) {
         "Ambiguous withdrawal target"
       );
       targets.set(risk.alertId, key);
-      viewers.add(address({ id: risk.alertId, recipient: risk.recipient }));
+      viewers.set(
+        address({ id: risk.alertId, recipient: risk.recipient }),
+        risk
+      );
     }
   }
   for (const sample of room.samples) {
@@ -39,12 +42,40 @@ export function requireWithdrawalTargets(room) {
       assert(viewers.has(address(edit)), "Missing reviewed withdrawal target");
     }
   }
+  return viewers;
+}
+
+function sameVoice(a, b) {
+  return a?.speakerId === b.speakerId && a?.channel === b.channel;
+}
+
+function freezeVoices(room, targets) {
+  const voices = new Map();
+  for (const sample of room.samples) {
+    for (const edit of sample.expectedWithdrawals ?? []) {
+      const original = targets.get(address(edit));
+      assert(
+        room.speakers.includes(edit.speakerId) &&
+          [0, 1].includes(edit.channel) &&
+          sameVoice(original, edit),
+        "Unverified correction source"
+      );
+      for (const event of [original, edit]) {
+        const prior = voices.get(event.turnId);
+        assert(
+          !prior || sameVoice(prior, event),
+          "Conflicting correction source"
+        );
+        voices.set(event.turnId, event);
+      }
+    }
+  }
 }
 
 // The correcting turn can be in a later sample. One correction and speech
 // timestamp must account for every viewer of the original display.
 export function freezeCorrections(room, viewers) {
-  requireWithdrawalTargets(room);
+  freezeVoices(room, requireWithdrawalTargets(room));
   const edits = new Map();
   const labels = new Set();
   for (const sample of room.samples) {
@@ -76,34 +107,60 @@ export function freezeCorrections(room, viewers) {
     assert(
       labels.has(target(risk)) &&
         edit?.turnId === risk.turnId &&
+        sameVoice(edit, risk) &&
         edit.speechEndMs === risk.speechEndMs,
       "Replacement target differs from the correction"
     );
   }
 }
 
+const viewerIssueKey = (r) => JSON.stringify([issueKey(r), r.recipient]);
+
 function priorDisplays(room) {
   const displays = new Map();
   for (const sample of room.samples) {
-    const labels = new Map(sample.expected.map((r) => [issueKey(r), r]));
+    const labels = new Map(sample.expected.map((r) => [viewerIssueKey(r), r]));
     for (const r of sample.renders) {
       const key = address(r);
       // A duplicate display cannot justify choosing a convenient timestamp.
       displays.set(
         key,
-        displays.has(key) ? null : { render: r, label: labels.get(issueKey(r)) }
+        displays.has(key)
+          ? null
+          : { render: r, label: labels.get(viewerIssueKey(r)) }
       );
     }
   }
   return displays;
 }
 
-function validSource(prior, edit, room) {
+// Use observed turn boundaries independently of the reviewer's cue.
+// Each canonical turn must have the same end across all viewer records.
+function observedSources() {
+  const ends = new Map();
+  return (label, event, at) => {
+    const end = event.turnEndMs;
+    if (
+      !(sameVoice(label, event) && Number.isFinite(end)) ||
+      end < label.speechEndMs ||
+      !(end <= at + 1)
+    ) {
+      return false;
+    }
+    if (!ends.has(event.turnId)) {
+      ends.set(event.turnId, end);
+    }
+    return ends.get(event.turnId) === end;
+  };
+}
+
+function validSource(prior, edit, room, observed) {
   if (!prior?.label) {
     return false;
   }
   const { label, render } = prior;
   return (
+    observed(label, render, render.renderedMs) &&
     label.alertId === render.id &&
     render.session === room.session &&
     render.category !== "information_risk" &&
@@ -116,12 +173,13 @@ function validSource(prior, edit, room) {
 
 export function invalidCorrections(room, viewers) {
   const displays = priorDisplays(room);
+  const observed = observedSources();
   const expected = room.samples.flatMap((s) => s.expectedWithdrawals ?? []);
   const labeled = new Set(expected.map(address));
   const invalid = new Set();
   for (const edit of expected) {
     const prior = displays.get(address(edit));
-    if (!validSource(prior, edit, room)) {
+    if (!validSource(prior, edit, room, observed)) {
       invalid.add(address(edit));
       continue;
     }
@@ -135,13 +193,13 @@ export function invalidCorrections(room, viewers) {
     }
   }
   for (const sample of room.samples) {
-    checkReplacements(sample, displays, invalid);
+    checkReplacements(sample, displays, invalid, observed);
   }
-  checkRemovalTimes(room, invalid);
+  checkRemovalTimes(room, invalid, observed);
   return invalid.size;
 }
 
-function checkRemovalTimes(room, invalid) {
+function checkRemovalTimes(room, invalid, observed) {
   // Score missing and unexpected tuples separately in the shared scorer.
   for (const sample of room.samples) {
     const targets = new Map(
@@ -154,7 +212,7 @@ function checkRemovalTimes(room, invalid) {
       }
       const at = removal.withdrawnMs;
       if (
-        !Number.isFinite(at) ||
+        !(Number.isFinite(at) && observed(edit, removal, at)) ||
         at < edit.speechEndMs ||
         at > room.durationMs
       ) {
@@ -164,22 +222,21 @@ function checkRemovalTimes(room, invalid) {
   }
 }
 
-const replacementKey = (r) => JSON.stringify([issueKey(r), r.recipient]);
-function checkReplacements(sample, displays, invalid) {
+function checkReplacements(sample, displays, invalid, observed) {
   const expected = new Map(
     sample.expected
       .filter((r) => r.replacesId !== undefined)
-      .map((r) => [replacementKey(r), r])
+      .map((r) => [viewerIssueKey(r), r])
   );
   for (const render of sample.renders) {
     if (render.replacesId === undefined) {
       continue;
     }
-    const key = replacementKey(render);
+    const key = viewerIssueKey(render);
     const risk = expected.get(key);
     const prior = displays.get(target(render));
     if (
-      !(prior && risk) ||
+      !(prior && risk && observed(risk, render, render.renderedMs)) ||
       personalCategory(prior.render.category) !==
         personalCategory(render.category) ||
       render.renderedMs < risk.speechEndMs ||

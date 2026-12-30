@@ -13,7 +13,11 @@ import {
   type StoredAnalysis,
   sameDeliveryAudience,
 } from "./checkpoints";
-import { ClaimIndex, type ClaimReference } from "./claim-index";
+import {
+  ClaimIndex,
+  type ClaimReference,
+  sameCorrectionOwner,
+} from "./claim-index";
 
 const severalClaims = /[.!?;।]\s+\S|\b(?:and|also|plus|but|aur)\b/iu;
 const percentage = /%|\bper\s*cent\b/iu;
@@ -31,17 +35,12 @@ export function replaces(current: Utterance, prior: Utterance) {
     oldValues?.length === 1 &&
     values?.length === 1 &&
     oldValues[0] !== values[0] &&
-    current.sessionId === prior.sessionId &&
-    prior.channel !== undefined &&
-    prior.channel === current.channel &&
+    sameCorrectionOwner(current, prior) &&
     current.timestamp > prior.timestamp &&
     gap >= -250 &&
     gap <= 15_000 &&
     !!current.speaker.userId &&
-    current.speaker.userId === prior.speaker.userId &&
-    current.speaker.type === prior.speaker.type &&
-    current.speaker.confidence > 0 &&
-    prior.speaker.confidence > 0
+    current.speaker.userId === prior.speaker.userId
   );
 }
 

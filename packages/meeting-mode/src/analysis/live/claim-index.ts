@@ -60,10 +60,26 @@ export function explicitRevision(text: string) {
 function owner(turn: Utterance, speaker = turn.speaker) {
   const { userId, speakerId, confidence, type } = speaker;
   const id = userId || (type === "EXTERNAL" ? speakerId : undefined);
-  if (!id || confidence <= 0 || turn.channel === undefined) {
+  if (
+    !id ||
+    speaker.nameDisputed ||
+    !(confidence > 0 && confidence <= 1) ||
+    turn.channel === undefined
+  ) {
     return;
   }
-  return JSON.stringify([turn.sessionId, turn.channel, type, id]);
+  return JSON.stringify([
+    turn.sessionId,
+    turn.channel,
+    type,
+    userId ? "account" : "slot",
+    id,
+  ]);
+}
+
+export function sameCorrectionOwner(current: Utterance, prior: Utterance) {
+  const key = owner(current);
+  return !!key && key === owner(prior);
 }
 
 function tokens(text: string, lexical = text) {
@@ -254,8 +270,7 @@ export class ClaimIndex {
     if (
       !(entries && entry) ||
       entry.text !== target.text ||
-      entry.owner !== owner(turn) ||
-      turn.speaker.nameDisputed
+      entry.owner !== owner(turn)
     ) {
       return false;
     }

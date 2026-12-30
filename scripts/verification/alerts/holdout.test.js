@@ -204,8 +204,11 @@ test("one unauthorized interruption blocks otherwise passing holdout scores", ()
 
 function correctedMeeting() {
   const m = meeting(1);
-  m.samples[0].expected[0].alertId = "a";
+  const voice = { speakerId: m.speakers[0], channel: 0 };
+  Object.assign(m.samples[0].expected[0], voice, { alertId: "a" });
+  Object.assign(m.samples[0].renders[0], voice, { turnEndMs: 3200 });
   const edit = {
+    ...voice,
     turnId: "t2",
     id: "a",
     recipient: "speaker",
@@ -221,7 +224,9 @@ function correctedMeeting() {
     charges: [],
     renders: [],
     expectedWithdrawals: [edit],
-    withdrawals: [{ ...edit, session: m.session, withdrawnMs: 5500 }],
+    withdrawals: [
+      { ...edit, session: m.session, turnEndMs: 5200, withdrawnMs: 5500 },
+    ],
   });
   return m;
 }
@@ -321,6 +326,7 @@ function replacementMeeting() {
         visibleWidth: 180,
         visibleHeight: 36,
       },
+      turnEndMs: 5200,
       renderedMs: 5700,
     },
   ];
@@ -568,4 +574,60 @@ test("swapping two correct display IDs cannot retarget a frozen correction", () 
   );
   s.expected[0].alertId = undefined;
   expect(() => labelsDigest([m])).toThrow("withdrawal target");
+});
+
+test("a correct alert ID cannot excuse an unverified or different source on either end of a correction", () => {
+  for (const patch of [
+    { speakerId: "other" },
+    { speakerId: undefined },
+    { channel: 1 },
+    { channel: undefined },
+    { turnEndMs: 5900 },
+    { turnEndMs: 0 },
+    { turnEndMs: undefined },
+  ]) {
+    for (const original of [true, false]) {
+      const room = correctedMeeting();
+      room.speakers.push("other");
+      const digest = labelsDigest([room]);
+      const [offer, edit] = room.samples;
+      Object.assign(original ? offer.renders[0] : edit.withdrawals[0], patch);
+      const score = evaluateHoldout([room], digest).representative;
+      expect(score.invalidWithdrawals).toBe(1);
+      expect(score.eligibleOnPointEstimates).toBe(false);
+    }
+  }
+});
+
+test("a reviewed withdrawal requires the same known speaker and track as its original warning", () => {
+  for (const patch of [
+    { speakerId: "other" },
+    { speakerId: undefined },
+    { channel: 1 },
+    { channel: undefined },
+  ]) {
+    const room = correctedMeeting();
+    room.speakers.push("other");
+    Object.assign(room.samples[1].expectedWithdrawals[0], patch);
+    expect(() => labelsDigest([room])).toThrow("correction source");
+  }
+  const room = correctedMeeting();
+  room.speakers = ["different"];
+  expect(() => labelsDigest([room])).toThrow("correction source");
+});
+
+test("a replacement must also come from the observed correcting speaker and channel", () => {
+  const room = replacementMeeting();
+  const digest = labelsDigest([room]);
+  for (const patch of [
+    { speakerId: "other" },
+    { channel: 1 },
+    { turnEndMs: 5600 },
+  ]) {
+    const wrong = structuredClone(room);
+    Object.assign(wrong.samples[1].renders[0], patch);
+    expect(
+      evaluateHoldout([wrong], digest).representative.invalidWithdrawals
+    ).toBe(1);
+  }
 });

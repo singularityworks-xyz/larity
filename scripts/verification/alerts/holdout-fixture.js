@@ -90,18 +90,26 @@ export function syntheticMeetings() {
     return room;
   });
   const correction = rooms[8].samples[2];
+  const voice = { speakerId: rooms[8].speakers[0], channel: 0 };
   const edit = {
+    ...voice,
     turnId: "fix",
     id: "2",
     recipient: "speaker",
     speechEndMs: 68_000,
   };
-  correction.expected[0].alertId = edit.id;
+  Object.assign(correction.expected[0], voice, { alertId: edit.id });
+  Object.assign(correction.renders[0], voice, { turnEndMs: 63_200 });
   correction.evaluations++;
   correction.accounted++;
   correction.expectedWithdrawals = [edit];
   correction.withdrawals = [
-    { ...edit, session: rooms[8].session, withdrawnMs: 68_500 },
+    {
+      ...edit,
+      session: rooms[8].session,
+      turnEndMs: 68_200,
+      withdrawnMs: 68_500,
+    },
   ];
   return [development, ...rooms];
 }

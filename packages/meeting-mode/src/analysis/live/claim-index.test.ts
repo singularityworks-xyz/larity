@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Utterance } from "../../transcript/utterances/types";
 import { ClaimIndex } from "./claim-index";
+import { replaces } from "./revisions";
 
 function turn(timestamp: number, text: string): Utterance {
   return {
@@ -175,4 +176,45 @@ test("a lead-in hesitation cannot mask a later local repair", () => {
       turn(2, "Actually, offer the library 15%. Sorry. I meant 5%.")
     )
   ).toEqual([]);
+});
+
+test("a disputed identity cannot authorize a percentage withdrawal even with a retained account", () => {
+  for (const which of ["original", "edit", "reassigned"]) {
+    const prior = turn(1, "Give Atlas an 18% discount.");
+    const edit = turn(4000, "Correction, offer Atlas a 5% discount.");
+    const index = new ClaimIndex((s) =>
+      which === "reassigned" ? { ...s, nameDisputed: true } : s
+    );
+    if (which === "original") {
+      prior.speaker.nameDisputed = true;
+    }
+    if (which === "edit") {
+      edit.speaker.nameDisputed = true;
+    }
+    index.remember(prior);
+    if (which !== "reassigned") {
+      expect(replaces(edit, prior)).toBe(false);
+    }
+    expect(index.candidates(edit)).toEqual([]);
+    expect(index.restoreTarget("1", 0, edit)).toBeUndefined();
+  }
+});
+
+test("a local voice slot and an account with the same spelling are distinct correction owners", () => {
+  const prior = turn(1, "We agreed to the Atlas discount of 18%.");
+  prior.speaker = {
+    ...prior.speaker,
+    type: "EXTERNAL",
+    speakerId: "ada",
+    userId: undefined,
+  };
+  const edit = turn(4000, "Correction, the Atlas discount is 5%.");
+  edit.speaker = { ...edit.speaker, type: "EXTERNAL", speakerId: "another" };
+  const index = new ClaimIndex();
+  index.remember(prior);
+  expect(index.candidates(edit)).toEqual([]);
+  expect(index.restoreTarget("1", 0, edit)).toBeUndefined();
+  edit.speaker = { ...prior.speaker };
+  expect(index.candidates(edit)).toHaveLength(1);
+  expect(index.restoreTarget("1", 0, edit)?.text).toBe(prior.text);
 });

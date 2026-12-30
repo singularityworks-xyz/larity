@@ -1335,3 +1335,13 @@ test("load review freezes the original target independently of runtime alert IDs
   }
   expect(workloadDigest(rooms)).not.toBe(moved);
 });
+
+test("perfect aggregate counts cannot hide a holdout withdrawal from another channel", () => {
+  const report = simulatedProofForTests();
+  const { meetings } = report.languages.en.holdout;
+  const correction = meetings
+    .flatMap((m) => m.samples)
+    .find((s) => s.withdrawals.length);
+  correction.withdrawals[0].channel = 1;
+  expect(() => admit(report)).toThrow("challenge");
+});

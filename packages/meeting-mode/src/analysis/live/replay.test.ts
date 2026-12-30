@@ -580,3 +580,29 @@ test("an interrupted withdrawal for a different project never replays just becau
     expect(library.checkpoint.state).toBe("unresolved");
   }
 });
+
+test("a disputed speaker with an old account ID cannot resume a pending withdrawal", async () => {
+  for (const disputed of [0, 1]) {
+    const prior = turn(1, {
+      state: "complete",
+      outcome: { delivered: [receipt] },
+    });
+    const ref = { utteranceId: prior.utterance.utteranceId, claimIndex: 0 };
+    const edit = turn(8, {
+      reason: "withdrawal",
+      outcome: {
+        withdrawalPending: true,
+        corrections: [ref],
+        withdrawalRoutes: [{ ...receipt, ...ref }],
+      },
+    });
+    const rows = [prior, edit];
+    const { utterance: source } = disputed ? edit : prior;
+    source.speaker = { ...source.speaker, nameDisputed: true };
+    for (let i = 0; i < 2; i++) {
+      const result = await resume(rows, async () => empty);
+      expect(result.removed).toEqual([]);
+      expect(edit.checkpoint.state).toBe("unresolved");
+    }
+  }
+});
