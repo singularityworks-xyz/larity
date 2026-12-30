@@ -120,17 +120,28 @@ function stillCited(before: string, after: string, index: number) {
   );
 }
 
-function sameVoice(a: SpeakerIdentity, b: SpeakerIdentity) {
+function sameVoice(
+  a: SpeakerIdentity,
+  b: SpeakerIdentity,
+  requireAttribution = true
+) {
   return (
     a.type === b.type &&
     a.userId === b.userId &&
     a.speakerId === b.speakerId &&
-    b.confidence > 0 &&
-    !b.nameDisputed
+    a.isCurrentUser === b.isCurrentUser &&
+    Boolean(a.isHost) === Boolean(b.isHost) &&
+    Boolean(a.confidence > 0) === Boolean(b.confidence > 0) &&
+    Boolean(a.nameDisputed) === Boolean(b.nameDisputed) &&
+    (!requireAttribution || (b.confidence > 0 && !b.nameDisputed))
   );
 }
 
-function sameSource(before: Utterance, after: Utterance) {
+function sameSource(
+  before: Utterance,
+  after: Utterance,
+  requireAttribution = true
+) {
   return (
     (before.revision ?? 0) === (after.revision ?? 0) &&
     before.channel === after.channel &&
@@ -142,7 +153,7 @@ function sameSource(before: Utterance, after: Utterance) {
     before.speaker.diarizationIndices.every(
       (value, i) => value === after.speaker.diarizationIndices[i]
     ) &&
-    sameVoice(before.speaker, after.speaker)
+    sameVoice(before.speaker, after.speaker, requireAttribution)
   );
 }
 
@@ -242,7 +253,17 @@ export function comparisonCheck(
     const current = resolve(
       turns.get(trigger.utteranceId) ?? sources.liveTrigger ?? trigger
     );
-    if (!sameSource(trigger, current) || trigger.text !== current.text) {
+    // A shared warning can be grounded in the words of an unidentified
+    // speaker. A changed source still invalidates that decision.
+    const requireAttribution =
+      !r ||
+      r.evidenceClause !== undefined ||
+      r.routing === "personal" ||
+      r.alertType === "pressure_detected";
+    if (
+      !sameSource(trigger, current, requireAttribution) ||
+      trigger.text !== current.text
+    ) {
       return false;
     }
     if (

@@ -325,3 +325,22 @@ test("a stable authenticated microphone may carry a trailing negation across fin
     )
   ).toEqual({ live: true, recovery: true });
 });
+
+test("deferred evidence retains the voice indices captured before an in-place reassignment", async () => {
+  const source = item(1);
+  const voices: number[][] = [];
+  const lane = new LiveRecovery({
+    sessionId: "s",
+    delayMs: 0,
+    process: (batch) => {
+      voices.push([...batch.utterance.speaker.diarizationIndices]);
+      return Promise.resolve([]);
+    },
+    exhaust: () => Promise.reject(new Error("unexpected exhaustion")),
+  });
+  lane.defer(source);
+  source.utterance.speaker.diarizationIndices[0] = 1007;
+  await lane.idle();
+  lane.close();
+  expect(voices).toEqual([[0]]);
+});

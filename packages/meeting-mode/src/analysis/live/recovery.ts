@@ -148,7 +148,13 @@ export class LiveRecovery {
       ...turn
     } = utterance;
     this.pending.set(id, {
-      utterance: { ...turn, speaker: { ...turn.speaker } },
+      utterance: {
+        ...turn,
+        speaker: {
+          ...turn.speaker,
+          diarizationIndices: [...turn.speaker.diarizationIndices],
+        },
+      },
       attempt,
       retryClaims: item.retryClaims,
     });

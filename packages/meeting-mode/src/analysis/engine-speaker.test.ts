@@ -404,3 +404,71 @@ test("a surviving citation cannot silently lose the condition governing it", asy
   expect(f.alerts.map((a) => a.claimIndex)).toEqual([1]);
   expect(result.tier4Outcome?.incomplete).toBe(true);
 });
+
+test("a paired disclosure requires the original transcript at publication even without a named speaker", async () => {
+  for (const change of [
+    "stable",
+    "revision",
+    "text",
+    "channel",
+    "assignment",
+    "voice",
+  ]) {
+    const turn = {
+      ...utterance(1, "The secret is blue."),
+      channel: 1,
+      revision: 1,
+      speaker: {
+        speakerId: "spk_1002",
+        name: "Speaker 3",
+        type: "EXTERNAL" as const,
+        isCurrentUser: false,
+        diarizationIndices: [1002],
+        confidence: 0,
+      },
+    };
+    const history: Utterance[] = [turn];
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: async (ctx) => {
+          const { result } = await decide(
+            [
+              {
+                ...conflict,
+                kind: "information_risk",
+                comparison: null,
+                ref: 0,
+              },
+            ],
+            ctx
+          );
+          expect(result.response?.alertType).toBe("information_risk");
+          if (change === "revision") {
+            history[0] = { ...turn, revision: 2 };
+          }
+          if (change === "text") {
+            turn.text = "The public label is blue.";
+          }
+          if (change === "channel") {
+            turn.channel = 0;
+          }
+          if (change === "assignment") {
+            turn.speaker.confidence = 1;
+          }
+          if (change === "voice") {
+            turn.speaker.diarizationIndices[0] = 1003;
+          }
+          return result;
+        },
+      },
+      { history }
+    );
+    const outcome = await f.engine.evaluateUtterance(turn);
+    f.engine.closeAll();
+    expect(f.alerts.length, change).toBe(change === "stable" ? 1 : 0);
+    expect(!!outcome.tier4Outcome?.incomplete, change).toBe(
+      change !== "stable"
+    );
+  }
+});

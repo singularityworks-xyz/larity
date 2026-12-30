@@ -820,9 +820,7 @@ function validatePairedResult(
   }
   return {
     ...result,
-    recheckTrigger:
-      result.alertType === "risky_commitment" ||
-      result.alertType === "pressure_detected",
+    recheckTrigger: true,
     surfaceReason: pairedReason(result, context.utterance, span),
   };
 }
