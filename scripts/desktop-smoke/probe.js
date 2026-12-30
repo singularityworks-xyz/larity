@@ -20,6 +20,35 @@ async function until(check, label, attempts = 150) {
   }
   throw new Error(`Timed out waiting for ${label}`);
 }
+function fill(selector, value) {
+  const input = document.querySelector(selector);
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value"
+  ).set;
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+async function signIn() {
+  fill("#login-email", "fixture@example.invalid");
+  fill("#login-password", "fixture-only");
+  await pause();
+  const submit = document.querySelector('form button[type="submit"]');
+  submit.click();
+  await until(
+    () => document.querySelector('form [role="alert"]') && !submit.disabled,
+    "retry after failed sign-in"
+  );
+  await report("retry-login");
+  submit.click();
+  await until(
+    () =>
+      location.pathname === "/onboarding" &&
+      document.body.innerText.includes("Choose your organization"),
+    "authenticated organization setup"
+  );
+  await report("onboarding");
+}
 async function main() {
   await report(`starting ${document.visibilityState}`);
   const retry = await until(
@@ -41,6 +70,7 @@ async function main() {
   button.click();
   await until(() => document.querySelector("#login-email"), "login form");
   await report("login");
+  await signIn();
   for (const id of ["alpha", "bravo"]) {
     await createOverlayWindow({
       sessionId: id,

@@ -32,31 +32,56 @@ const run = (command, args, cwd, env = {}) =>
 const probeId = randomUUID();
 const observations = new Set();
 let sessionRequests = 0;
+let signedIn = false;
+const user = {
+  id: "synthetic",
+  name: "Test User",
+  email: "fixture@example.invalid",
+};
 const result = Promise.withResolvers();
+function respondWithSession(res) {
+  sessionRequests++;
+  res.setHeader("Content-Type", "application/json");
+  if (!observations.has("offline")) {
+    if (process.env.LARITY_SMOKE_STALL === "1") {
+      // Leave the session request unanswered until the real client aborts.
+      const started = Date.now();
+      res.once("close", () => {
+        const elapsed = Date.now() - started;
+        console.log("Session request closed after", elapsed, "ms");
+        if (elapsed < 19_000 || elapsed > 30_000) {
+          result.reject(new Error("Unexpected session timeout"));
+        }
+        observations.add("aborted");
+      });
+      return;
+    }
+    res.statusCode = 503;
+    res.end('{"message":"Service unavailable"}');
+    return;
+  }
+  res.end(
+    signedIn
+      ? JSON.stringify({ user, session: { id: "fixture", userId: user.id } })
+      : "null"
+  );
+}
 const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.url === "/auth/get-session") {
-    sessionRequests++;
-    res.setHeader("Content-Type", "application/json");
-    if (!observations.has("offline")) {
-      if (process.env.LARITY_SMOKE_STALL === "1") {
-        // Leave the session request unanswered until the real client aborts.
-        const started = Date.now();
-        res.once("close", () => {
-          const elapsed = Date.now() - started;
-          console.log("Session request closed after", elapsed, "ms");
-          if (elapsed < 19_000 || elapsed > 30_000) {
-            result.reject(new Error("Unexpected session timeout"));
-          }
-          observations.add("aborted");
-        });
-        return;
-      }
-      res.statusCode = 503;
-      res.end('{"message":"Service unavailable"}');
+    respondWithSession(res);
+    return;
+  }
+  if (req.url === "/auth/sign-in/email" && req.method === "POST") {
+    if (!observations.has("retry-login")) {
+      // Exercise a rejected native fetch rather than a structured API error.
+      req.socket.destroy();
       return;
     }
-    res.end("null");
+    signedIn = true;
+    res.setHeader("Content-Type", "application/json");
+    // Keep the fixture session in memory. No credential is issued or stored.
+    res.end(JSON.stringify({ user, redirect: false }));
     return;
   }
   if (req.url === "/probe" && req.method === "POST") {
@@ -170,13 +195,16 @@ try {
     !(
       sessionRequests &&
       (process.env.LARITY_SMOKE_STALL !== "1" || observations.has("aborted")) &&
-      ["offline", "login", "alpha", "bravo"].every((id) => observations.has(id))
+      signedIn &&
+      ["offline", "login", "retry-login", "onboarding", "alpha", "bravo"].every(
+        (id) => observations.has(id)
+      )
     )
   ) {
     throw new Error("Missing smoke check");
   }
   console.log(
-    "Verified session recovery, guest navigation, overlay isolation and reopen"
+    "Verified session recovery, sign-in retry, onboarding, overlay isolation and reopen"
   );
 } finally {
   clearTimeout(deadline);

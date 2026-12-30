@@ -80,24 +80,29 @@ export function LoginPage() {
     setIsSubmitting(true);
     setError(null);
 
-    const result = await signIn.email({
-      email: parsed.data.email,
-      password: parsed.data.password,
-    });
+    try {
+      const result = await signIn.email({
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
 
-    setIsSubmitting(false);
+      if (result.error) {
+        setError(result.error.message ?? "Sign in failed");
+        return;
+      }
 
-    if (result.error) {
-      setError(result.error.message ?? "Sign in failed");
-      return;
+      const token = result.data?.token;
+      if (token) {
+        await storeSessionToken(token);
+      }
+      navigate("/");
+    } catch {
+      setError(
+        "Could not reach the sign-in service. Check your connection and try again."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const token = result.data?.token;
-    if (token) {
-      await storeSessionToken(token);
-    }
-
-    navigate("/");
   }
 
   async function handleSocial(provider: "google" | "github") {
@@ -209,7 +214,11 @@ export function LoginPage() {
               />
             </div>
 
-            {error ? <p className={formErrorClass}>{error}</p> : null}
+            {error ? (
+              <p className={formErrorClass} role="alert">
+                {error}
+              </p>
+            ) : null}
 
             <button
               className={buttonClass({ block: true })}
