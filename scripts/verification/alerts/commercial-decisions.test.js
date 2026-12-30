@@ -53,3 +53,60 @@ test("partial, wrong severity, wrong audience or duplicate alerts cannot pass", 
   );
   expect(scoreDecision(item, { alerts: [alert], failed: true })).toBe(false);
 });
+
+test("frozen comparison rejects drift and counts all incomplete or unmetered calls", async () => {
+  const { summarize } = await import("./commercial-decision-report.js");
+  const rows = order.map((trial) => ({
+    ...trial,
+    revision: "f".repeat(40),
+    model: "muse-ember-1.1",
+    digest: "2".repeat(64),
+    calls: 1,
+    completed: 1,
+    ms: 100,
+    providerMs: 95,
+    cpuMs: 3,
+    input: 100,
+    output: 20,
+    usd: 0.000_014,
+    failed: false,
+    passed: true,
+    alerts: frozenCases.find((c) => c.id === trial.id).expected.length,
+    specialized: false,
+  }));
+  expect(summarize(rows).matched).toBe(40);
+  expect(() => summarize(rows.slice(1))).toThrow();
+  const first = rows[0];
+  for (const patch of [
+    { digest: "3".repeat(64) },
+    { compact: true },
+    { specialized: true },
+    { ms: 2 },
+    { revision: "b".repeat(40) },
+    { passed: true, failed: true },
+    { usd: 0.1 },
+  ]) {
+    expect(() =>
+      summarize([{ ...first, ...patch }, ...rows.slice(1)])
+    ).toThrow();
+  }
+  Object.assign(first, {
+    completed: 0,
+    ms: 3501,
+    providerMs: 0,
+    input: 0,
+    output: 0,
+    passed: false,
+    failed: true,
+    usd: null,
+    alerts: 0,
+  });
+  const report = summarize(rows);
+  expect(report.matched).toBe(39);
+  expect(report.baseline).toMatchObject({
+    passed: 39,
+    failed: 1,
+    unmetered: 1,
+    ms: { max: 3501 },
+  });
+});
