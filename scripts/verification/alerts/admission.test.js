@@ -7,6 +7,7 @@ import {
   freezeSyntheticWorkload,
   simulatedProofForTests,
 } from "./admission-fixture.js";
+import { labelsDigest } from "./holdout.js";
 import { scoreLive } from "./score.js";
 
 const admit = (report) => admissionSql(JSON.stringify(report), env);
@@ -1071,4 +1072,52 @@ test("grouped admission requires full reason visibility for each viewer", () => 
     visibleHeight: 15,
   };
   expect(admit(report)).toContain("capacity=5");
+});
+
+test("grouped admission cannot substitute a blinded review flag for observations", () => {
+  const report = simulatedProofForTests();
+  report.languages.en.holdout = undefined;
+  expect(() => admit(report)).toThrow("Missing independent holdout");
+});
+
+test("grouped admission recomputes independent support from frozen labels and live results", () => {
+  const report = simulatedProofForTests();
+  const { holdout } = report.languages.en;
+  const rows = holdout.meetings;
+  const representative = rows.filter((r) => r.partition === "representative");
+  const challenges = rows.filter((r) => r.partition === "challenge");
+  expect(admit(report)).toContain("capacity=5");
+  const first = representative[0].samples[0];
+  first.expected[0].claim = "changed";
+  expect(() => admit(report)).toThrow("Labels or partition changed");
+  first.expected[0].claim = first.renders[0].claim;
+  first.errors.push("timeout");
+  expect(() => admit(report)).toThrow("representative");
+  first.errors.pop();
+  const freeze = () => {
+    holdout.labelsSha256 = labelsDigest(rows);
+  };
+  for (const r of challenges) {
+    r.speakers.push("common");
+  }
+  freeze();
+  expect(() => admit(report)).toThrow("challenge");
+  for (const r of challenges) {
+    r.speakers.pop();
+  }
+  for (const r of representative) {
+    r.samples = r.samples.slice(0, 1);
+  }
+  freeze();
+  expect(() => admit(report)).toThrow("representative");
+});
+
+test("grouped admission needs development groups even with a valid holdout digest", () => {
+  const report = simulatedProofForTests();
+  const { holdout } = report.languages.en;
+  holdout.meetings = holdout.meetings.filter(
+    (r) => r.partition !== "development"
+  );
+  holdout.labelsSha256 = labelsDigest(holdout.meetings);
+  expect(() => admit(report)).toThrow("Missing development groups");
 });

@@ -11,6 +11,7 @@ import {
 } from "./holdout-withdrawals.js";
 import {
   issueKey,
+  meetsRepresentativeTargets,
   proportion,
   requireAdjudication,
   scoreLive,
@@ -431,7 +432,9 @@ function summarize(rooms) {
       byCategory: score.categories,
     })),
     eligibleOnPointEstimates:
-      aggregate.eligible &&
+      (rooms[0].partition === "representative"
+        ? meetsRepresentativeTargets(aggregate)
+        : aggregate.eligible) &&
       aggregate.errors === 0 &&
       invalidRoutes === 0 &&
       invalidWithdrawals === 0,

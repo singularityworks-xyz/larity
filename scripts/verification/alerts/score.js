@@ -296,20 +296,21 @@ function details(counts, delays) {
   };
 }
 
-function meetsQuality(result) {
+function meetsQuality(result, representative = false) {
   return (
     result.p50 !== null &&
     result.p50 <= 1500 &&
     result.p95 < 2000 &&
     result.recall >= 0.97 &&
-    result.criticalRecall >= 0.99 &&
+    (result.criticalRecall >= 0.99 ||
+      (representative && result.critical === 0)) &&
     result.precision >= 0.98
   );
 }
 
-function meetsTargets(result) {
+function meetsTargets(result, representative = false) {
   return (
-    meetsQuality(result) &&
+    meetsQuality(result, representative) &&
     !result.duplicates &&
     !result.inconsistentIds &&
     !result.wrongWithdrawals &&
@@ -441,4 +442,13 @@ export function scoreLive(rows, onIssue, recipients) {
       meetsTargets(result) && meetsQuality({ ...complete, ...issueQuality }),
     categories: byCategory(rows),
   };
+}
+
+// A representative mix may contain no critical positives. The independent
+// challenge partition must still establish critical recall with support.
+export function meetsRepresentativeTargets(score) {
+  return (
+    meetsTargets(score, true) &&
+    meetsQuality({ ...score.issues, ...score.issueQuality }, true)
+  );
 }

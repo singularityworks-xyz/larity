@@ -1,63 +1,10 @@
 import { expect, test } from "bun:test";
 import { frozenMeetings } from "./frozen-meetings.js";
 import { evaluateHoldout, labelsDigest } from "./holdout.js";
+import { meeting } from "./holdout-fixture.js";
 import { scoreLive } from "./score.js";
 
 const overlapError = /overlap|Repeated/u;
-
-function meeting(i) {
-  const session = `room-${i}`;
-  const risk = {
-    turnId: "t1",
-    claim: "cap",
-    category: "self_contradiction",
-    recipient: "speaker",
-    speechEndMs: 3000,
-    critical: true,
-    severity: "critical",
-    evidenceId: "t0",
-    usefulUntilMs: 4900,
-  };
-  return {
-    session,
-    source: `meeting-${i}`,
-    digest: i.toString(16).padStart(64, "0"),
-    organization: `org-${i}`,
-    series: `series-${i}`,
-    speakers: [`person-${i}`],
-    scenario: `topic-${i}`,
-    partition: "representative",
-    durationMs: 60_000,
-    reviewers: ["review-a", "review-b"],
-    authorizedViewers: ["speaker", "teammate"],
-    samples: [
-      {
-        id: "case",
-        session,
-        evaluations: 1,
-        accounted: 1,
-        expected: [risk],
-        renders: [
-          {
-            ...risk,
-            id: "a",
-            session,
-            reasonBox: {
-              width: 180,
-              height: 36,
-              visibleWidth: 180,
-              visibleHeight: 36,
-            },
-            renderedMs: 3800,
-          },
-        ],
-        errors: [],
-        charges: [0.001],
-        withdrawals: [],
-      },
-    ],
-  };
-}
 
 test("repeat playback cannot count as independent holdout support", () => {
   const a = meeting(1),
@@ -470,4 +417,26 @@ test("holdout renders cannot earn credit after the room closes even inside the l
   expect(() => run([row])).toThrow("outside meeting");
   row.durationMs = 3800;
   expect(run([row]).representative.metrics.recall).toBe(1);
+});
+
+test("a representative mix can lack critical labels but cannot hide a critical miss", () => {
+  const room = meeting(1);
+  const [sample] = room.samples;
+  for (const r of [...sample.expected, ...sample.renders]) {
+    r.critical = false;
+    r.severity = "high";
+  }
+  room.samples = Array.from({ length: 100 }, (_, i) => ({
+    ...sample,
+    id: String(i),
+    expected: [{ ...sample.expected[0], claim: String(i) }],
+    renders: [{ ...sample.renders[0], claim: String(i), id: String(i) }],
+  }));
+  expect(scoreLive(room.samples).eligible).toBe(false);
+  expect(run([room]).representative.eligibleOnPointEstimates).toBe(true);
+  const missed = meeting(2).samples[0];
+  room.samples.push({ ...missed, session: room.session, renders: [] });
+  const summary = run([room]).representative;
+  expect(summary.metrics.recall).toBeGreaterThan(0.97);
+  expect(summary.eligibleOnPointEstimates).toBe(false);
 });

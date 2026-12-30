@@ -3,6 +3,8 @@ import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { releaseId } from "../../../infra/platform";
 import { fixtureEnv, passingFixture } from "../readiness-fixture.js";
 import { reference } from "./english.js";
+import { labelsDigest } from "./holdout.js";
+import { syntheticMeetings } from "./holdout-fixture.js";
 
 import { workloadDigest } from "./workload.js";
 
@@ -156,8 +158,10 @@ export function simulatedProofForTests(capacity = 5) {
     recovery: 1,
     infrastructure: 11,
   };
+  const meetings = syntheticMeetings();
   report.languages = {
     en: {
+      holdout: { meetings, labelsSha256: labelsDigest(meetings) },
       model: reference.model,
       stt: reference.stt,
       reference: reference.commit,

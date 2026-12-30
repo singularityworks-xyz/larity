@@ -449,4 +449,33 @@ export function validateLiveAlerts(report) {
     evidence.labelsSha256,
     "Reviewed workload changed"
   );
+  validateHoldout(evidence.holdout);
+}
+
+function validateHoldout(holdout) {
+  assert(Array.isArray(holdout?.meetings), "Missing independent holdout");
+  assert(
+    holdout.meetings.some((r) => r.partition === "development"),
+    "Missing development groups"
+  );
+  // Only grouped admission needs the pinned development manifests. Keep
+  // pause and baseline admission available without the audit files.
+  const {
+    evaluateHoldout,
+  } = require("../scripts/verification/alerts/holdout.js");
+  const { representative, challenge } = evaluateHoldout(
+    holdout.meetings,
+    holdout.labelsSha256
+  );
+  assert(
+    representative?.eligibleOnPointEstimates &&
+      representative.support.precision.sufficient,
+    "Insufficient representative holdout"
+  );
+  assert(
+    challenge?.eligibleOnPointEstimates &&
+      challenge.support.recall.sufficient &&
+      challenge.support.criticalRecall.sufficient,
+    "Insufficient challenge holdout"
+  );
 }
