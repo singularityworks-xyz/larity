@@ -110,11 +110,12 @@ jobs:
       - name: Run Rust Tests
         run: cargo test --locked --manifest-path apps/${{ matrix.app }}/src-tauri/Cargo.toml
 
-      - name: Test native Linux monitor against an isolated virtual output
+      - name: Test PulseAudio and PipeWire fallback against private virtual outputs
         if: matrix.app == 'desktop'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils xdg-utils desktop-file-utils xvfb xauth x11-utils
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils pipewire pipewire-bin wireplumber dbus-daemon xdg-utils desktop-file-utils xvfb xauth x11-utils
           bash scripts/test-desktop-pulse.sh
+          dbus-run-session -- bash scripts/test-desktop-pipewire.sh
 
       - name: Build Linux desktop app
         if: matrix.app == 'desktop'

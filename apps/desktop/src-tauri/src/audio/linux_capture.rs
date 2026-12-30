@@ -124,7 +124,6 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires the isolated null sink in scripts/test-desktop-pulse.sh"]
     async fn pulse_null_sink_receives_pcm() {
-        use tokio::io::AsyncWriteExt;
         assert!(
             std::env::var("PULSE_SERVER")
                 .unwrap()
@@ -139,10 +138,9 @@ mod tests {
             String::from_utf8_lossy(&sink.stdout).trim(),
             "larity_fixture"
         );
-        let (backend, (_monitor, mut reader, _)) = select_monitor().await.unwrap();
-        assert_eq!(backend, "parec");
-        let mut playback = Command::new("pacat")
-            .args([
+        verify_monitor(
+            "parec",
+            Command::new("pacat").args([
                 "--playback",
                 "--device=larity_fixture",
                 "--format=s16le",
@@ -150,7 +148,42 @@ mod tests {
                 "--rate=16000",
                 "--latency-msec=30",
                 "--raw",
-            ])
+            ]),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the isolated null sink in scripts/test-desktop-pipewire.sh"]
+    async fn pipewire_fallback_receives_pcm() {
+        let dir = std::env::var("PIPEWIRE_RUNTIME_DIR").unwrap();
+        assert!(dir.starts_with("/tmp/larity-pipewire."));
+        assert_eq!(
+            std::env::var("PULSE_SERVER").unwrap(),
+            format!("unix:{dir}/unavailable")
+        );
+        verify_monitor(
+            "pw-record",
+            Command::new("pw-play").args([
+                "--rate",
+                "16000",
+                "--channels",
+                "1",
+                "--format",
+                "s16",
+                "--target",
+                "larity_null",
+                "-",
+            ]),
+        )
+        .await;
+    }
+
+    async fn verify_monitor(expected: &str, player: &mut Command) {
+        use tokio::io::AsyncWriteExt;
+        let (backend, (_monitor, mut reader, _)) = select_monitor().await.unwrap();
+        assert_eq!(backend, expected);
+        let mut playback = player
             .stdin(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
