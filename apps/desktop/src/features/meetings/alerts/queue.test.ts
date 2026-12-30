@@ -183,3 +183,11 @@ test("the first authorized grouped alert pins the layout until the viewer resets
     expect(queueView(state).visibleAlerts).toHaveLength(flag === true ? 1 : 2);
   }
 });
+
+test("disputed attribution cannot expose a private card or hide an independent shared issue", () => {
+  const speaker = { ...rawDate.speaker, nameDisputed: true };
+  expect(
+    mapBackendAlertToMeetingAlert({ ...rawDate, speaker }, scope)
+  ).toBeFalsy();
+  expect(mapped({ ...rawDiscount, speaker }).id).toBe("price");
+});

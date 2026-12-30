@@ -4,6 +4,7 @@ import {
   parseAlertIssue,
   personalCategory,
 } from "@larity/contracts/alerts";
+import { verifiedTeamSpeaker } from "@larity/contracts/speakers";
 import type {
   AlertCategory,
   AlertRouting,
@@ -109,10 +110,7 @@ function authorized(
     data.routing === "personal" &&
     !!recipient.userId &&
     data.targetUserId === recipient.userId &&
-    speaker?.userId === recipient.userId &&
-    speaker.type === "TEAM" &&
-    typeof speaker.confidence === "number" &&
-    speaker.confidence > 0
+    verifiedTeamSpeaker(speaker, recipient.userId)
   );
 }
 

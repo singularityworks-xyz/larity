@@ -994,6 +994,14 @@ To reproduce in the isolated commercial desktop harness use `--commercial-subjec
 
 A persisted account ID can coexist with a disputed speaker assignment. The restart regression reproduced a pending withdrawal that still ran in that state. Claim lookup, replay and immediate percentage repairs now require an undisputed identity at both ends. The meeting and channel must match. A local external voice slot cannot identify an account just because its ID has the same spelling. The restart test checks two attempts with a dispute on either turn. The pending correction remains unresolved and the warning stays intact.
 
+The same dispute flag blocks new private coaching during routing, publication, realtime forwarding, desktop mapping and review. An explicit dispute on the current remote voice mapping also prevents a queued message from reaching the old account. A withdrawal containing only the old alert ID can still clear a card for its original authorized recipient. The shared warning remains independently visible. Synthetic tests exercised the stale account field at these boundaries. They do not establish that a production disclosure occurred.
+
+### Competing correction targets after restart
+
+A restart test gave the same speaker two active discounts of 15% and an interrupted withdrawal addressed to the hotel. The previous recovery path removed the hotel warning even when the edit named the library. Live lookup had selected the library. Recovery now checks all stored links against the same candidate set before retiring any claim. A tie leaves both warnings intact. An explicit hotel edit removes only the hotel warning, once across two attempts.
+
+For direct amount edits such as “I meant 5% for the South hotel”, a matching unit alone cannot override missing destination words in the original claim. The checks also cover currency and quantity. This conservative filter can miss paraphrased destinations. It applies to explicit numeric repairs with a trailing “for” phrase and does not infer a destination from pronouns.
+
 ### Visible removal after a named correction
 
 The [desktop replay at e56c79b](../.audit/alerts/subject-desktop-e56c79b.json) measured each recipient from the end of the named hotel edit until the card was absent after two animation frames. Both arms kept the hotel warning through the library correction. Each had zero wrong or missing withdrawal receipts.

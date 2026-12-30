@@ -1,5 +1,8 @@
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
-import { speakerRoleChange } from "@larity/contracts/speakers";
+import {
+  speakerRoleChange,
+  verifiedTeamSpeaker,
+} from "@larity/contracts/speakers";
 import { broadcast } from "../../sessions/session";
 import {
   deliverGrouped,
@@ -94,19 +97,6 @@ function validCategory(category: unknown) {
   return typeof category === "string" && Object.hasOwn(alertPriority, category);
 }
 
-function verifiedSpeaker(speaker: unknown, recipient: string) {
-  if (!speaker || typeof speaker !== "object") {
-    return false;
-  }
-  const { type, confidence, userId } = speaker as Record<string, unknown>;
-  return (
-    type === "TEAM" &&
-    typeof confidence === "number" &&
-    confidence > 0 &&
-    userId === recipient
-  );
-}
-
 function allowedAlert(
   alert: Record<string, unknown>,
   sessionId: string,
@@ -144,7 +134,7 @@ function allowedAlert(
       !!recipient &&
       alert.routing === "personal" &&
       recipient === alert.targetUserId &&
-      verifiedSpeaker(alert.speaker, recipient)
+      verifiedTeamSpeaker(alert.speaker, recipient)
     );
   }
   return strict

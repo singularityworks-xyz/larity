@@ -72,3 +72,17 @@ test("unselected meetings never accept an injected layout from an alert", async 
   ]);
   expect(JSON.parse(messages[0] ?? "{}")).not.toHaveProperty("dualUrgent");
 });
+
+test("disputed attribution prevents publication of coaching to the retained account", async () => {
+  const redis = { publish: mock(() => Promise.resolve(1)) };
+  const publisher = new AlertPublisher({ sessionId: "room", redis });
+  const alert = {
+    id: "private",
+    category: "self_contradiction",
+    routing: "personal",
+    targetUserId: "ada",
+    speaker: { type: "TEAM", userId: "ada", confidence: 1, nameDisputed: true },
+  } as Alert;
+  await expect(publisher.publish(alert)).rejects.toThrow();
+  expect(redis.publish).not.toHaveBeenCalled();
+});

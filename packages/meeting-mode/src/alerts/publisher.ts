@@ -1,4 +1,5 @@
 import { personalCategory } from "@larity/contracts/alerts";
+import { verifiedTeamSpeaker } from "@larity/contracts/speakers";
 import { redisKeys } from "@larity/db/redis/keys";
 import { sessionAlertProfile } from "@larity/stt/replay";
 import { LIVE_ALERT_MODE } from "../env";
@@ -20,6 +21,12 @@ export class AlertPublisher {
   }
 
   publish(alert: Alert): Promise<void> {
+    if (
+      personalCategory(alert.category) &&
+      !verifiedTeamSpeaker(alert.speaker, alert.targetUserId)
+    ) {
+      return Promise.reject(new Error("Invalid private alert recipient"));
+    }
     const grouped =
       LIVE_ALERT_MODE === "grouped" || alert.claimIndex !== undefined;
     return this.deliver(

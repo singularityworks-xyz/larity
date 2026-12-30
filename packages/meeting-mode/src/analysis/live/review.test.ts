@@ -214,3 +214,18 @@ test("changed canonical ownership revokes coaching without reversing historical 
     "c",
   ]);
 });
+
+test("disputed attribution with a retained account cannot authorize private review or erase a shared finding", () => {
+  const disputed = { ...speaker, nameDisputed: true };
+  expect(
+    reviewFindings([{ ...row, speaker: disputed }], "ada").findings.map(
+      (f) => f.id
+    )
+  ).toEqual(["a", "c"]);
+  expect(
+    reviewFindings(
+      [row, { ...correct, speaker: disputed }],
+      "peer"
+    ).findings.map((f) => f.id)
+  ).toEqual(["a", "c"]);
+});

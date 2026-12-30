@@ -496,3 +496,16 @@ test("an incident stop prevents retries, recovery sends and forwarded withdrawal
   expect(own.ws.data.membershipCheck).toBeUndefined();
   expect(other.ws.data.membershipCheck).toBeUndefined();
 });
+
+test("disputed attribution at the source or in the latest roster withholds coaching while allowing cleanup", async () => {
+  const viewer = connect("peer");
+  const speaker = { ...priorSpeaker, nameDisputed: true };
+  const disputed = JSON.stringify({ ...JSON.parse(privateWarning), speaker });
+  const roster = async () => [
+    { ...peer, speakerMappings: { 1000: { speaker } } },
+  ];
+  await handleAlertChannel(peerRoute, disputed, all);
+  await handleAlertChannel(peerRoute, privateWarning, roster);
+  expect(viewer.events).toHaveLength(0);
+  expect(await publishGroupedAlert(peerRoute, removal, roster, 10)).toBe(1);
+});

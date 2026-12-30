@@ -19,6 +19,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+// A speaker record can retain the last account while its attribution
+// is disputed. Do not use that account to release new private content.
+export function verifiedTeamSpeaker(speaker: unknown, recipient: unknown) {
+  return (
+    isRecord(speaker) &&
+    speaker.type === "TEAM" &&
+    typeof recipient === "string" &&
+    recipient.length > 0 &&
+    speaker.userId === recipient &&
+    (speaker.nameDisputed === undefined || speaker.nameDisputed === false) &&
+    typeof speaker.confidence === "number" &&
+    speaker.confidence > 0 &&
+    speaker.confidence <= 1
+  );
+}
+
 // A live VAD assignment need not be persisted. An explicit assignment
 // supersedes that evidence, even when the former speaker remains a member.
 export function speakerStillAssigned(
@@ -52,6 +68,8 @@ export function speakerStillAssigned(
       isRecord(slot) &&
       !("clientMemberId" in slot) &&
       isRecord(slot.speaker) &&
+      (slot.speaker.nameDisputed === undefined ||
+        slot.speaker.nameDisputed === false) &&
       slot.speaker.type === "TEAM" &&
       slot.speaker.userId === userId
     );

@@ -35,12 +35,17 @@ const identity = z.object({
   userId: z.string().optional(),
   speakerId: z.string().optional(),
   diarizationIndices: z.unknown().optional(),
+  nameDisputed: z.boolean().optional(),
   confidence: z.number().min(0).max(1),
 });
 
 function owner(row: ReviewRow, speakerMappings?: unknown) {
   const parsed = identity.safeParse(row.speaker);
-  if (!parsed.success || parsed.data.confidence <= 0) {
+  if (
+    !parsed.success ||
+    parsed.data.nameDisputed ||
+    parsed.data.confidence <= 0
+  ) {
     return;
   }
   const { type, userId, speakerId, diarizationIndices } = parsed.data;
