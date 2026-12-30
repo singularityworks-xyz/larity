@@ -13,6 +13,8 @@ import {
 import type React from "react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { cx } from "../../../lib/ui";
+import { useAuthSession } from "../../auth/use-session";
+import { notesKey } from "../notes";
 import type {
   Decision,
   ImportantPoint,
@@ -607,16 +609,19 @@ function BriefTab({
 }
 
 function NotesTab({ meetingId }: { meetingId: string }) {
+  const userId = useAuthSession().user?.id;
   const [notes, setNotes] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(`larity-meeting-notes-${meetingId}`);
+      const stored = userId
+        ? localStorage.getItem(notesKey(userId, meetingId))
+        : null;
       setNotes(stored || "");
     } catch {
       setNotes("");
     }
-  }, [meetingId]);
+  }, [meetingId, userId]);
 
   if (notes === null) {
     return <SkeletonRows count={1} />;

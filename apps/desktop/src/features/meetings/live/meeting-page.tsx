@@ -290,6 +290,7 @@ function LiveSession() {
   const finished = useRef(false);
   const [closeRequested, setCloseRequested] = useState(false);
   const [endError, setEndError] = useState("");
+  const [saveError, setSaveError] = useState(false);
   const [discardAllowed, setDiscardAllowed] = useState(false);
   const awaitingName = allowNameCustomization && configuredName === null;
   const route = useBlocker(
@@ -328,6 +329,12 @@ function LiveSession() {
       if (leaving.current || finished.current) {
         return;
       }
+      if (saveError) {
+        setEndError(
+          "Notes could not be saved. Copy them elsewhere and clear the notes field or retry saving before leaving."
+        );
+        return;
+      }
       leaving.current = true;
       setIsBusy(true);
       setEndError("");
@@ -364,7 +371,14 @@ function LiveSession() {
         setIsBusy(false);
       }
     },
-    [sessionId, isHost, stopCapture, streamingClient, completeNavigation]
+    [
+      saveError,
+      sessionId,
+      isHost,
+      stopCapture,
+      streamingClient,
+      completeNavigation,
+    ]
   );
 
   useEffect(() => {
@@ -726,16 +740,22 @@ function LiveSession() {
           </div>
         )}
 
-        <MeetingSidebar
-          clientId={meetingData?.clientId}
-          commitments={commitments}
-          meetingStartedAtMs={meetingStartedAtMs}
-          onChangeRole={handleRoleChange}
-          onEvidenceClick={handleEvidenceClick}
-          participants={participants}
-          pendingAgenda={state.pendingAgenda}
-          sessionId={sessionId || "unknown"}
-        />
+        {meetingId && session.user && (
+          <MeetingSidebar
+            clientId={meetingData?.clientId}
+            commitments={commitments}
+            key={meetingId}
+            meetingId={meetingId}
+            meetingStartedAtMs={meetingStartedAtMs}
+            onChangeRole={handleRoleChange}
+            onEvidenceClick={handleEvidenceClick}
+            onSaveError={setSaveError}
+            participants={participants}
+            pendingAgenda={state.pendingAgenda}
+            sessionId={sessionId}
+            userId={userId}
+          />
+        )}
       </div>
 
       {isHost ? (

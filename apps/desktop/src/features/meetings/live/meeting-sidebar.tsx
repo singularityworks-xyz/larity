@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { cx, inputClass } from "../../../lib/ui";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
+import { notesKey } from "../notes";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
 import type { LiveCommitment, LiveParticipant } from "./types";
@@ -104,16 +105,22 @@ function formatEvidenceClock(meetingStartMs: number, ts: number): string {
 interface MeetingSidebarProps {
   clientId?: string;
   commitments: LiveCommitment[];
+  meetingId: string;
   meetingStartedAtMs: number;
   onChangeRole?: (speakerId: string, role: "TEAM" | "EXTERNAL") => void;
   onEvidenceClick: (utteranceId: string) => void;
+  onSaveError: (error: boolean) => void;
   participants: LiveParticipant[];
   pendingAgenda?: Array<{ id: string; text: string }>;
   sessionId: string;
+  userId: string;
 }
 
 export function MeetingSidebar({
   clientId,
+  meetingId,
+  userId,
+  onSaveError,
   sessionId,
   participants,
   commitments,
@@ -122,7 +129,7 @@ export function MeetingSidebar({
   onChangeRole,
   pendingAgenda = [],
 }: MeetingSidebarProps) {
-  const storageKey = `larity-meeting-notes-${sessionId}`;
+  const storageKey = notesKey(userId, meetingId);
   const [notes, setNotes] = useState("");
   const [notesSavedVersion, setNotesSavedVersion] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
@@ -187,14 +194,18 @@ export function MeetingSidebar({
   const team = participants.filter((p) => p.type === "TEAM");
   const external = participants.filter((p) => p.type === "EXTERNAL");
 
-  const saveNotes = useCallback(() => {
-    try {
-      localStorage.setItem(storageKey, notes);
-      setNotesSavedVersion(notes);
-    } catch {
-      // ignore
-    }
-  }, [notes, storageKey]);
+  const saveNotes = useCallback(
+    (value: string) => {
+      try {
+        localStorage.setItem(storageKey, value);
+        setNotesSavedVersion(value);
+        onSaveError(false);
+      } catch {
+        onSaveError(true);
+      }
+    },
+    [storageKey, onSaveError]
+  );
 
   function renderParticipantRow(p: LiveParticipant) {
     const display = overrides[p.id] ?? p.name;
@@ -234,12 +245,12 @@ export function MeetingSidebar({
               confirmMapping={confirmMapping}
               createMember={createMember}
               deepgramIndex={p.id}
+              meetingId={meetingId}
               members={members}
               onComplete={() => setEditingId(null)}
               onLocalOverride={(name) =>
                 setOverrides((prev) => ({ ...prev, [p.id]: name }))
               }
-              sessionId={sessionId}
             />
           )}
           {editing && !(p.type === "EXTERNAL" && clientId) && (
@@ -494,7 +505,10 @@ export function MeetingSidebar({
               "min-h-[100px] focus:border-accent/50 focus:outline-none focus:ring-1 focus:ring-accent/30"
             )}
             id={`notes-${sessionId}`}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) => {
+              setNotes(e.target.value);
+              saveNotes(e.target.value);
+            }}
             placeholder="Capture while the meeting runs…"
             value={notes}
           />
@@ -506,12 +520,14 @@ export function MeetingSidebar({
                 dirty ? "text-fg-subtle" : "text-fg-subtle/40"
               )}
             >
-              {dirty ? "Unsaved changes" : "Saved locally"}
+              {dirty
+                ? "Save failed. Copy your notes before leaving."
+                : "Saved locally"}
             </span>
             {dirty && (
               <button
                 className="font-medium text-[10px] text-accent hover:underline"
-                onClick={saveNotes}
+                onClick={() => saveNotes(notes)}
                 type="button"
               >
                 Save now
@@ -526,7 +542,7 @@ export function MeetingSidebar({
 
 function IdentifyExternalSpeakerDropdown({
   clientId,
-  sessionId,
+  meetingId,
   deepgramIndex,
   members,
   createMember,
@@ -535,7 +551,7 @@ function IdentifyExternalSpeakerDropdown({
   onLocalOverride,
 }: {
   clientId: string;
-  sessionId: string;
+  meetingId: string;
   deepgramIndex: string;
   members: { id: string; name: string }[];
   // biome-ignore lint/suspicious/noExplicitAny: generic bypass
@@ -560,7 +576,7 @@ function IdentifyExternalSpeakerDropdown({
 
     try {
       await confirmMapping.mutateAsync({
-        meetingId: sessionId,
+        meetingId,
         deepgramIndex,
         clientMemberId: memberId,
       });
@@ -586,7 +602,7 @@ function IdentifyExternalSpeakerDropdown({
       });
 
       await confirmMapping.mutateAsync({
-        meetingId: sessionId,
+        meetingId,
         deepgramIndex,
         clientMemberId: newMember.id,
       });
