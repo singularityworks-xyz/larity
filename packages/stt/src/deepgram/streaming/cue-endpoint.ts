@@ -30,7 +30,7 @@ const openTerm =
 // "to" can separate spoken bounds even when neither amount contains digits.
 const possibleRange = /\bto\b|\d[%\s]*(?:-|–|—)\s*[$€£₹]?\d/iu;
 const ended = /[.!]$/u;
-function commercialCue(text: string) {
+function commercialOutcome(text: string) {
   if (text.length > 220 || uncertain.test(text)) {
     return false;
   }
@@ -38,8 +38,10 @@ function commercialCue(text: string) {
   if (!ended.test(statement)) {
     return false;
   }
-  const outcome =
-    promise.exec(statement)?.[1]?.trim() ?? exclusiveOutcome(statement);
+  return promise.exec(statement)?.[1]?.trim() ?? exclusiveOutcome(statement);
+}
+function commercialCue(text: string) {
+  const outcome = commercialOutcome(text);
   return Boolean(
     outcome && !openTerm.test(outcome) && !possibleRange.test(outcome)
   );
@@ -122,7 +124,9 @@ export class CueEndpoint {
     return (
       this.options.commercial &&
       this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs &&
-      commercialCue(text)
+      // A range or condition blocks acceleration, but the speaker can
+      // still qualify it after a pause. Keep that continuation eligible.
+      Boolean(commercialOutcome(text))
     );
   }
 

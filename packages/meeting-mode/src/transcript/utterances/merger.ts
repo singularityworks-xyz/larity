@@ -4,14 +4,20 @@ const syntheticPeriod = /([,;:])\.$/u;
 
 import { startsSpeakerStatement } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
-import { continuousVoice } from "./endpoint";
+import {
+  adjacentContinuation,
+  continuationText,
+  continuousVoice,
+} from "./endpoint";
 import type { Utterance } from "./types";
 
 export class UtteranceMerger {
   private readonly gapThreshold: number;
   private pending: Utterance | null = null;
 
-  constructor(gapThreshold: number = MERGE_GROUPING_MS) {
+  readonly commercial: boolean;
+  constructor(gapThreshold: number = MERGE_GROUPING_MS, commercial = false) {
+    this.commercial = commercial;
     this.gapThreshold = gapThreshold;
   }
 
@@ -51,6 +57,15 @@ export class UtteranceMerger {
       prev.sessionId !== next.sessionId ||
       next.startOffset < prev.startOffset ||
       !continuousVoice(prev, next)
+    ) {
+      return false;
+    }
+    // A partial may have kept the previous turn open. Recheck the
+    // provider's final timing before attaching a repair or exception.
+    if (
+      this.commercial &&
+      continuationText(prev, next.text, true) &&
+      !adjacentContinuation(prev, next.startOffset)
     ) {
       return false;
     }

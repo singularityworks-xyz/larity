@@ -1,5 +1,5 @@
 import type { SpeechEvidence, SttResult } from "@larity/stt";
-import { beginReplayWait } from "@larity/stt/replay";
+import { beginReplayWait, sessionAlertProfile } from "@larity/stt/replay";
 import { recordHistogram } from "../../analysis/metrics";
 import type { Tier2TopicDelta } from "../../analysis/types";
 import {
@@ -63,6 +63,7 @@ export type UtterancePublishedHandler = (
 
 export class UtteranceFinalizer {
   private readonly contacts = new ContactNames();
+  private readonly profile: (sessionId: string) => { commercialCues: boolean };
   private readonly adaptive: boolean;
   private readonly prefetchEmbedding: boolean;
   private readonly previews = new Map<
@@ -116,12 +117,14 @@ export class UtteranceFinalizer {
       mergerPublishGapMs?: number;
       mergerGapMs?: number;
       dependencies?: {
+        profile?: (sessionId: string) => { commercialCues: boolean };
         embedder?: UtteranceEmbedder;
         topicManager?: UtteranceTopicManager;
       };
     } = {}
   ) {
     this.publisher = publisher;
+    this.profile = options.dependencies?.profile ?? sessionAlertProfile;
     this.adaptive = options.adaptive ?? EMBER_ENABLED;
     this.prefetchEmbedding =
       options.prefetchEmbedding ?? (EMBER_ENABLED && SPECULATIVE_ENABLED);
@@ -234,8 +237,13 @@ export class UtteranceFinalizer {
 
   async process(result: SttResult, evidence?: SpeechEvidence) {
     if (!result.isFinal) {
-      const pending = this.mergers.get(result.sessionId)?.peekPending();
-      if (this.adaptive && pending && continuesPending(pending, result)) {
+      const merger = this.mergers.get(result.sessionId);
+      const pending = merger?.peekPending();
+      if (
+        this.adaptive &&
+        pending &&
+        continuesPending(pending, result, merger?.commercial)
+      ) {
         this.scheduleMergerGapFlush(result.sessionId, maxWindowMs);
       }
 
@@ -334,7 +342,8 @@ export class UtteranceFinalizer {
               ? endpointWindow(
                   result.transcript,
                   wordCount,
-                  evidence?.resumedPromise
+                  evidence?.resumedPromise,
+                  this.mergers.get(sessionId)?.commercial
                 )
               : 0
           );
@@ -385,7 +394,12 @@ export class UtteranceFinalizer {
     this.scheduleMergerGapFlush(
       sessionId,
       this.adaptive
-        ? endpointWindow(result.transcript, wordCount, evidence?.resumedPromise)
+        ? endpointWindow(
+            result.transcript,
+            wordCount,
+            evidence?.resumedPromise,
+            merger.commercial
+          )
         : 0
     );
 
@@ -628,7 +642,10 @@ export class UtteranceFinalizer {
   private getOrCreateMerger(sessionId: string): UtteranceMerger {
     let merger = this.mergers.get(sessionId);
     if (!merger) {
-      merger = new UtteranceMerger(this.mergerGroupingMs);
+      merger = new UtteranceMerger(
+        this.mergerGroupingMs,
+        this.profile(sessionId).commercialCues
+      );
       this.mergers.set(sessionId, merger);
     }
     return merger;

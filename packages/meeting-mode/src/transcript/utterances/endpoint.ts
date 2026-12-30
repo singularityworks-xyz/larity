@@ -5,6 +5,10 @@ const openClause =
   /(?:[,;:]|\b(?:and|but|unless|because|until|the|to|for|by|aur|lekin))$/iu;
 const promiseFragment =
   /\b(?:commit|promise|deliver|delivering|guarantee|ship|shipping)\b/iu;
+const commercialVerb = /\bwill (?:provide|charge|include)\b/iu;
+const qualification = /^(?:unless|except|only if|subject to|provided that)\b/iu;
+const unfinishedQualification =
+  /(?:^|[.!?]\s+)(?:unless|except|only if|subject to|provided that)[,.!]?$/iu;
 const amount = /(?:%|\bper\s*cent\b|[$₹€£]\s*\d)/iu;
 export const repair =
   /^(?:sorry\b|actually\b|correction\b|i mean(?:t)?\b|no[, ]+wait\b|mera matlab\b|मेरा मतलब)/iu;
@@ -17,10 +21,15 @@ export const maxWindowMs = 8000;
 export function endpointWindow(
   text: string,
   words: number,
-  resumedPromise = false
+  resumedPromise = false,
+  commercial = false
 ) {
   const raw = text.trim();
-  if (unfinishedRepair.test(raw) || openClause.test(raw)) {
+  if (
+    unfinishedRepair.test(raw) ||
+    (commercial && unfinishedQualification.test(raw)) ||
+    openClause.test(raw)
+  ) {
     return 1600;
   }
   if (repair.test(raw) && terminal.test(raw)) {
@@ -44,7 +53,11 @@ export function unassignedRemote(turn: Utterance) {
   );
 }
 
-export function continuesPending(turn: Utterance, result: SttResult) {
+export function continuesPending(
+  turn: Utterance,
+  result: SttResult,
+  commercial = false
+) {
   if (
     turn.channel !== result.channel ||
     unassignedRemote(turn) ||
@@ -53,13 +66,31 @@ export function continuesPending(turn: Utterance, result: SttResult) {
   ) {
     return false;
   }
-  const gap = result.start - turn.startOffset - turn.duration;
-  if (gap < -0.25 || gap > 1.5) {
-    return false;
-  }
   return (
-    repair.test(result.transcript.trim()) ||
+    adjacentContinuation(turn, result.start) &&
+    continuationText(turn, result.transcript, commercial)
+  );
+}
+
+export function adjacentContinuation(turn: Utterance, start: number) {
+  const gap = start - turn.startOffset - turn.duration;
+  return gap >= -0.25 && gap <= 1.5;
+}
+
+export function continuationText(
+  turn: Utterance,
+  text: string,
+  commercial: boolean
+) {
+  return (
+    repair.test(text.trim()) ||
     unfinishedRepair.test(turn.text) ||
+    (commercial && unfinishedQualification.test(turn.text)) ||
+    (commercial &&
+      (promiseFragment.test(turn.text) ||
+        commercialVerb.test(turn.text) ||
+        amount.test(turn.text)) &&
+      qualification.test(text.trim())) ||
     openClause.test(turn.text.replace(terminal, ""))
   );
 }

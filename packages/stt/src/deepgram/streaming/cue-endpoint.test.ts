@@ -310,3 +310,21 @@ test("a shared fallback voice cannot request or accelerate confirmation of a com
     }
   }
 });
+
+test("ranges can wait for trailing qualifications without accelerating confirmation", () => {
+  for (const text of [
+    "We promise delivery in three to five days.",
+    "We will charge between $100 and $200.",
+    "We guarantee delivery in 3–5 days.",
+  ]) {
+    const c = commercialStream();
+    for (let i = 0; i < 10; i++) {
+      c.sent(silence);
+    }
+    expect(c.partial(text, 2.048, 0)).toBe(false);
+    expect(c.confirmedFinal(text, 2.048, 0)).toBe(false);
+    expect(c.resumedPromise(text, 2.048)).toBe(false);
+    c.sent(voice);
+    expect(c.resumedPromise(text, 2.048), text).toBe(true);
+  }
+});

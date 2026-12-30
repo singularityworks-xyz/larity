@@ -423,3 +423,95 @@ test("a resumed promise waits for its same-voice correction without adopting int
     "We promise free support. Actually, we cannot promise that.",
   ]);
 });
+
+test("a qualifier can keep a pending commitment open only for a contiguous voice", () => {
+  const turn = {
+    channel: 0,
+    sessionId: "test-session",
+    confidenceScore: 1,
+    duration: 1,
+    mergedCount: 1,
+    speaker: createUnidentifiedSpeaker(0),
+    startOffset: 0,
+    text: "We promise delivery in three to five days.",
+    timestamp: 10,
+    utteranceId: "a",
+    wordCount: 8,
+  };
+  for (const cue of [
+    "Unless",
+    "Except",
+    "Only if",
+    "Subject to",
+    "Provided that",
+  ]) {
+    const partial = {
+      ...makeFinal(0, `${cue} the order`, 1100),
+      isFinal: false,
+      start: 1.1,
+    };
+    expect(continuesPending(turn, partial)).toBe(false);
+    expect(continuesPending(turn, partial, true), cue).toBe(true);
+    expect(
+      continuesPending(turn, { ...partial, diarizationIndex: 1 }, true)
+    ).toBe(false);
+    expect(continuesPending(turn, { ...partial, channel: 1 }, true)).toBe(
+      false
+    );
+    expect(continuesPending(turn, { ...partial, start: 5 }, true)).toBe(false);
+    expect(
+      continuesPending({ ...turn, text: "Good morning." }, partial, true)
+    ).toBe(false);
+    expect(endpointWindow(`${cue}.`, 2, false, true)).toBeGreaterThan(0);
+    expect(
+      continuesPending(
+        { ...turn, text: `${turn.text} ${cue}.` },
+        { ...partial, transcript: "the order" },
+        true
+      )
+    ).toBe(true);
+  }
+  expect(endpointWindow("Unless the order changes.", 4)).toBe(0);
+  expect(endpointWindow("We agreed to.", 3)).toBe(0);
+});
+
+test.each([
+  1.32, 4,
+])("a revised qualification must still be adjacent at confirmation (%s)", async (start) => {
+  const texts: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        profile: () => ({ commercialCues: true }),
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  f.onUtterancePublished((turn) => {
+    texts.push(turn.text);
+    return Promise.resolve();
+  });
+  const now = Date.now() - 6000;
+  const prefix = "We promise delivery in three to five days.";
+  const tail = "Unless customs delays the shipment.";
+  await f.process(makeFinal(0, prefix, now), {
+    complete: false,
+    parts: [],
+    resumedPromise: true,
+  });
+  await f.process({
+    ...makeFinal(0, "Unless payment", now + 1320),
+    start: 1.32,
+    isFinal: false,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1400));
+  expect(texts).toEqual([]);
+  await f.process({ ...makeFinal(0, tail, now + start * 1000), start });
+  await f.closeSession("test-session");
+  expect(texts).toEqual(
+    start === 4 ? [prefix, tail] : [[prefix, tail].join(" ")]
+  );
+});
