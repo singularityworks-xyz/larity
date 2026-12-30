@@ -1,0 +1,78 @@
+// Included only in the disposable test copy. Never imported by the shipped app.
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  closeOverlayWindow,
+  createOverlayWindow,
+} from "./features/meetings/overlay/window";
+
+const control = import.meta.env.VITE_CONTROL_URL;
+const report = (result) =>
+  fetch(`${control}/probe`, { method: "POST", body: result });
+const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+async function until(check, label) {
+  for (let i = 0; i < 150; i++) {
+    const value = await check();
+    if (value) {
+      return value;
+    }
+    await pause();
+  }
+  throw new Error(`Timed out waiting for ${label}`);
+}
+async function main() {
+  const button = await until(
+    () =>
+      location.pathname === "/welcome" &&
+      document.querySelector("button:not(:disabled)"),
+    "welcome"
+  );
+  button.click();
+  await until(() => document.querySelector("#login-email"), "login form");
+  await report("login");
+  for (const id of ["alpha", "bravo"]) {
+    await createOverlayWindow({
+      sessionId: id,
+      userId: "synthetic",
+      clientName: "Test client",
+      meetingTitle: `Test meeting ${id}`,
+      role: "host",
+      startedAt: Date.now(),
+    });
+    await until(
+      async () => (await fetch(`${control}/observed/${id}`)).ok,
+      `overlay ${id}`
+    );
+    await closeOverlayWindow();
+    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    await until(
+      async () => !(await WebviewWindow.getByLabel("meeting-overlay")),
+      "overlay close"
+    );
+  }
+  await report("passed");
+}
+async function overlay() {
+  if (location.search || location.hash) {
+    throw new Error("Unexpected overlay URL data");
+  }
+  const { sessionId } = await invoke("overlay_snapshot");
+  await until(
+    () =>
+      document.body.innerText.includes(`Test meeting ${sessionId}`) &&
+      document.querySelector('[aria-label="Expand to panel"]'),
+    "overlay contents"
+  );
+  let rejected = false;
+  try {
+    await invoke("audio_capture_list_devices");
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) {
+    throw new Error("Overlay could list devices");
+  }
+  await report(sessionId);
+}
+const test = getCurrentWindow().label === "main" ? main : overlay;
+test().catch((error) => report(`failed ${String(error)}`));

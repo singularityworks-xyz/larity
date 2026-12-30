@@ -1,0 +1,169 @@
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const desktop = resolve(here, "../../apps/desktop");
+const target = resolve(
+  process.env.CARGO_TARGET_DIR ?? join(desktop, "src-tauri/target")
+);
+const temp = mkdtempSync(join(desktop, "..", ".smoke-"));
+const read = (file) => readFileSync(join(temp, file), "utf8");
+const write = (file, data) => writeFileSync(join(temp, file), data);
+const run = (command, args, cwd, env = {}) =>
+  execFileSync(command, args, {
+    cwd,
+    stdio: "inherit",
+    env: { ...process.env, ...env },
+  });
+const probeId = randomUUID();
+const observations = new Set();
+let sessionRequests = 0;
+const result = Promise.withResolvers();
+const server = createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  if (req.url === "/auth/get-session") {
+    sessionRequests++;
+    res.setHeader("Content-Type", "application/json");
+    res.end("null");
+    return;
+  }
+  if (req.url === "/probe" && req.method === "POST") {
+    let message = "";
+    for await (const piece of req) {
+      message += piece;
+    }
+    console.log("WebView", message);
+    if (message.startsWith("failed")) {
+      result.reject(new Error(message));
+    }
+    observations.add(message);
+    if (message === "passed") {
+      result.resolve();
+    }
+  } else if (!observations.has(req.url?.split("/observed/")[1])) {
+    res.statusCode = 404;
+  }
+  res.end();
+});
+
+let app;
+let deadline;
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const files = execFileSync("git", ["ls-files", "-z", "--", "."], {
+    cwd: desktop,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean);
+  for (const file of files) {
+    const dest = join(temp, file);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(desktop, file), dest);
+  }
+  // Preserve any desktop-specific Bun resolutions when the workspace hoists
+  // another version of a package for a different app.
+  const modules = join(desktop, "node_modules");
+  if (existsSync(modules)) {
+    symlinkSync(modules, join(temp, "node_modules"), "junction");
+  }
+  const config = JSON.parse(read("src-tauri/tauri.conf.json"));
+  config.identifier = `com.larity.smoke.x${probeId}`;
+  config.app.windows[0].incognito = true;
+  config.plugins["deep-link"].desktop.schemes = [];
+  config.app.security.csp = config.app.security.csp.replace(
+    "connect-src ",
+    `connect-src ${origin} `
+  );
+  write("src-tauri/tauri.conf.json", JSON.stringify(config));
+  const caps = JSON.parse(read("src-tauri/capabilities/default.json"));
+  caps[0].permissions.find((p) => p.identifier === "http:default").allow = [
+    { url: `${origin}/*` },
+  ];
+  write("src-tauri/capabilities/default.json", JSON.stringify(caps));
+  for (const file of ["index.html", "overlay.html"]) {
+    write(
+      file,
+      read(file).replace(
+        "</body>",
+        '<script type="module" src="/src/probe.js"></script></body>'
+      )
+    );
+  }
+  copyFileSync(join(here, "probe.js"), join(temp, "src/probe.js"));
+  mkdirSync(join(temp, "src-tauri/examples"));
+  copyFileSync(
+    join(temp, "src-tauri/src/main.rs"),
+    join(temp, "src-tauri/examples/webview_smoke.rs")
+  );
+  run("bun", ["run", "build"], temp, {
+    VITE_CONTROL_URL: origin,
+    VITE_WS_URL: origin.replace("http", "ws"),
+  });
+  run(
+    "cargo",
+    [
+      "build",
+      "--example",
+      "webview_smoke",
+      "--features",
+      "tauri/custom-protocol",
+      "--locked",
+    ],
+    join(temp, "src-tauri"),
+    { CARGO_TARGET_DIR: target }
+  );
+  const exe = join(
+    target,
+    "debug",
+    "examples",
+    process.platform === "win32" ? "webview_smoke.exe" : "webview_smoke"
+  );
+  const env = { ...process.env };
+  if (process.platform === "win32") {
+    // Cargo copies native dependencies (including ONNX Runtime) to debug/.
+    env.PATH = `${join(target, "debug")};${process.env.PATH}`;
+  }
+  app = spawn(exe, [], { cwd: temp, stdio: "inherit", env });
+  app.once("error", result.reject);
+  app.once("exit", (code) => result.reject(new Error(`Early exit ${code}`)));
+  deadline = setTimeout(
+    () => result.reject(new Error("No WebView completion within 60s")),
+    60_000
+  );
+  await result.promise;
+  if (
+    !(
+      sessionRequests &&
+      ["login", "alpha", "bravo"].every((id) => observations.has(id))
+    )
+  ) {
+    throw new Error("Missing smoke check");
+  }
+  console.log("Verified guest navigation, overlay isolation and reopen");
+} finally {
+  clearTimeout(deadline);
+  if (app?.pid && app.exitCode === null && app.signalCode === null) {
+    const exit = once(app, "exit");
+    app.kill();
+    await exit;
+  }
+  server.close();
+  rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
+}

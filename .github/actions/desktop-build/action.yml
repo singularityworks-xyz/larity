@@ -16,3 +16,14 @@ runs:
         VITE_CONTROL_URL: https://control.example.invalid
         VITE_WS_URL: wss://realtime.example.invalid
       run: bun run tauri build --debug --ci --no-bundle -- --locked
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 24
+    - name: Verify the native login form and overlay lifecycle
+      shell: bash
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          xvfb-run -a node scripts/desktop-smoke/run.mjs
+        else
+          node scripts/desktop-smoke/run.mjs
+        fi
