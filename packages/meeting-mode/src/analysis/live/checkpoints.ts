@@ -198,13 +198,19 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
       if (turn.sessionId !== sessionId || state === "pending") {
         return Promise.resolve(false);
       }
-      return saveTurnAnalysis(lease, sessionId, turn.utteranceId, {
-        state,
-        retryClaims: checkpoint.retryClaims,
-        attempt,
-        reason,
-        outcome,
-      });
+      return saveTurnAnalysis(
+        lease,
+        sessionId,
+        turn.utteranceId,
+        {
+          state,
+          retryClaims: checkpoint.retryClaims,
+          attempt,
+          reason,
+          outcome,
+        },
+        turn.revision
+      );
     },
     load: async (pendingOnly) => {
       const restored: StoredAnalysis[] = [];

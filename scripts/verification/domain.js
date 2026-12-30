@@ -91,8 +91,9 @@ try {
     reason: "incomplete",
     retryClaims,
   };
+  let sourceRevision = 1;
   const write = (lease, checkpoint, id = sessionId) =>
-    saveTurnAnalysis(lease, id, turn.turnId, checkpoint);
+    saveTurnAnalysis(lease, id, turn.turnId, checkpoint, sourceRevision);
   const initial = analysisStore(first, sessionId);
   const [pendingTurn] = await initial.load(true);
   strictEqual(
@@ -148,6 +149,7 @@ try {
     (await readTurnAnalysis(second, sessionId, turn.turnId)).length,
     0
   );
+  sourceRevision = 2;
   const journal = analysisStore(second, sessionId);
   const [{ utterance, checkpoint }] = await journal.load(true);
   deepStrictEqual(checkpoint.retryClaims, retryClaims);
@@ -177,6 +179,18 @@ try {
     reason: "recovering",
     retryClaims,
   };
+  for (const stale of [
+    reserved,
+    done,
+    { state: "complete", attempt: 3 },
+    { state: "filtered", attempt: 3 },
+  ]) {
+    strictEqual(
+      await journal.save(pendingTurn.utterance, { ...stale, version: 1 }),
+      false,
+      "Old source revision cannot settle or reserve work"
+    );
+  }
   strictEqual(await write(second, reserved), true);
   strictEqual(await write(second, reserved), true);
   strictEqual(await write(first, done), false);
@@ -202,12 +216,27 @@ try {
   strictEqual(await write(second, done), true);
   strictEqual(await write(second, delayed), false);
   strictEqual(await write(second, { ...delayed, attempt: 3 }), false);
-  deepStrictEqual((await read(second))[0].analysis, { ...done, version: 1 });
+  deepStrictEqual((await read(second))[0].analysis, {
+    ...done,
+    version: 1,
+    sourceRevision,
+  });
   await rejects(recordTurn(first, { ...turn, revision: 3 }), /lease lost/);
   await verifyReview(second, sessionId);
   await recordTurn(
     second,
     { ...turn, turnId: "pending-review", text: "Synthetic disclosure" },
+    true
+  );
+  const originalPending = (await journal.load(true)).find(
+    (r) => r.utterance.utteranceId === "pending-review"
+  ).utterance;
+  strictEqual(
+    await journal.save(originalPending, {
+      version: 1,
+      state: "complete",
+      attempt: 1,
+    }),
     true
   );
   await recordTurn(second, {
@@ -220,6 +249,14 @@ try {
     lengthSamples: 640,
     speaker: { ...turn.speaker, speechTimestamp: 1242 },
   });
+  strictEqual(
+    await journal.save(originalPending, {
+      version: 1,
+      state: "complete",
+      attempt: 1,
+    }),
+    false
+  );
   const revisedTurn = (await journal.load(true)).find(
     (r) => r.utterance.utteranceId === "pending-review"
   ).utterance;
@@ -286,7 +323,7 @@ try {
     await journal.saveSignal(forTurn, "s1", { ...ack, targetUserId: "other" }),
     false
   );
-  const overflow = { state: "deferred", attempt: 1, reason: "overflow" };
+  const overflow = { state: "deferred", attempt: 2, reason: "overflow" };
   const settled = await Promise.all([
     journal.saveSignal(forTurn, "s1", ack),
     journal.saveSignal(forTurn, "s2", {
@@ -294,11 +331,11 @@ try {
       category: "missing_clarity",
       key: `${sessionId}:missing_clarity:topic`,
     }),
-    saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow),
+    saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow, 2),
   ]);
   deepStrictEqual(settled, [true, true, true]);
   strictEqual(
-    await saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow),
+    await saveTurnAnalysis(second, sessionId, forTurn.utteranceId, overflow, 2),
     true
   );
   strictEqual(await journal.saveSignal(forTurn, "s1", ack), true);

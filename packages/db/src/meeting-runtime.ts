@@ -415,6 +415,22 @@ export function recordTurn(
         ? { version: 1, state: "pending", attempt: 0 }
         : undefined;
     await tx.canonicalTurn.create({ data: { ...data, analysis } });
+    if (latest) {
+      // Touch the job row in the same transaction. A racing checkpoint
+      // UPDATE must recheck this version even if its statement began first.
+      await tx.$executeRaw`UPDATE canonical_turns t SET analysis =
+        t.analysis || jsonb_build_object('sourceRevision', ${turn.revision}::int)
+        || CASE WHEN t.analysis->>'state' IN ('complete','filtered','recovered')
+          AND (p.text <> ${turn.text} OR p.channel <> ${turn.channel}
+            OR p."offsetSamples" <> ${data.offsetSamples} OR p."lengthSamples" <> ${turn.lengthSamples})
+          THEN '{"state":"deferred","reason":"revised_source"}'::jsonb
+          ELSE '{}'::jsonb END
+        FROM canonical_turns p
+        WHERE t."meetingId"=${lease.meetingId} AND t."turnId"=${turn.turnId}
+          AND t.revision=1 AND t.analysis IS NOT NULL
+          AND p."meetingId"=t."meetingId" AND p."turnId"=t."turnId"
+          AND p.revision=${latest.revision}`;
+    }
   });
 }
 
@@ -605,8 +621,12 @@ export async function saveTurnAnalysis(
   lease: Lease,
   sessionId: string,
   turnId: string,
-  checkpoint: TurnCheckpoint
+  checkpoint: TurnCheckpoint,
+  sourceRevision = 1
 ): Promise<boolean> {
+  if (!Number.isSafeInteger(sourceRevision) || sourceRevision < 1) {
+    return false;
+  }
   if (!Number.isSafeInteger(checkpoint.attempt) || checkpoint.attempt < 1) {
     throw new Error("Invalid analysis attempt");
   }
@@ -616,7 +636,11 @@ export async function saveTurnAnalysis(
     checkpoint.state === "unresolved" ||
     (checkpoint.state === "deferred" &&
       (checkpoint.reason === "delivery" || checkpoint.reason === "withdrawal"));
-  const snapshot = JSON.stringify({ ...checkpoint, version: 1 });
+  const snapshot = JSON.stringify({
+    ...checkpoint,
+    version: 1,
+    sourceRevision: sourceRevision === 1 ? undefined : sourceRevision,
+  });
   const changed = await prisma.$executeRaw`WITH current_owner AS (
     SELECT r."meetingId" FROM meeting_runtimes r WHERE ${owned(lease)}
       AND r."sessionId"=${sessionId} AND r.state IN ('LIVE','DRAINING') FOR SHARE
@@ -624,6 +648,9 @@ export async function saveTurnAnalysis(
   UPDATE canonical_turns t SET analysis=(${snapshot}::jsonb - 'signals') || ${preserveSignals}
   FROM current_owner r WHERE t."meetingId"=r."meetingId"
     AND t."turnId"=${turnId} AND t.revision=1
+    AND COALESCE((t.analysis->>'sourceRevision')::int,
+      (SELECT MAX(v.revision) FROM canonical_turns v
+        WHERE v."meetingId"=t."meetingId" AND v."turnId"=t."turnId"))=${sourceRevision}
     AND ((t.analysis - 'signals')=(${snapshot}::jsonb - 'signals') OR (
       t.analysis->>'state' IN ('pending','deferred')
       AND ((t.analysis->>'attempt')::integer < ${checkpoint.attempt}
