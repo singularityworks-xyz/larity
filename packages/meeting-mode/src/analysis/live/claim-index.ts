@@ -106,6 +106,25 @@ const inlineRepair =
 // original. Preserve unit markers, project identifiers and cited old values.
 const replacementValue =
   /\b(?:i (?:mean|meant)|(?:make|change) that|no[, ]+wait|sorry|actually|correction)\b[\s.,;!:]+(?:an?\s+)?(?:[$₹£€]\s*)?(\d+(?:[.,]\d+)*)/iu;
+// A new value can match the unit of an unrelated offer. When the
+// correction names its destination, require its material words in the
+// earlier claim. This only vetoes candidates and never authorizes an edit.
+const destination = /\bfor\s+(.+?)(?=\s+instead of\b|[,;.!?]|$)/iu;
+export function matchesDestination(repair: string, original: string) {
+  const value = replacementValue.exec(repair);
+  if (!value) {
+    return true;
+  }
+  const named = destination.exec(
+    repair.slice(value.index + value[0].length)
+  )?.[1];
+  if (!named) {
+    return true;
+  }
+  const prior = tokens(original);
+  return [...tokens(named)].every((key) => prior.has(key));
+}
+
 const trailingSeparator = /[\s,;.!:]+$/u;
 const normalizeAnchor = (text: string) =>
   text
@@ -225,6 +244,7 @@ export class ClaimIndex {
       if (
         best &&
         (!anchor || normalizeAnchor(best.text) === anchor) &&
+        matchesDestination(span.text, best.text) &&
         this.assigned(best, turn)
       ) {
         result.add(best);
@@ -292,19 +312,24 @@ export class ClaimIndex {
     claimIndex: number,
     turn: Utterance
   ): ClaimReference | undefined {
-    const entry = this.turns.get(utteranceId)?.[claimIndex];
-    const anchor = repairAnchor(turn.text);
-    if (
-      !entry ||
-      (anchor && normalizeAnchor(entry.text) !== anchor) ||
-      entry.owner !== owner(turn) ||
-      !this.assigned(entry, turn) ||
-      !explicitRevision(turn.text) ||
-      entry.at >= turn.timestamp
-    ) {
-      return;
-    }
-    return { utteranceId, claimIndex, text: entry.text };
+    return this.candidates(turn).find(
+      (ref) => ref.utteranceId === utteranceId && ref.claimIndex === claimIndex
+    );
+  }
+
+  // Retirement removes the target from search. Only a previously verified
+  // link can retry, and both the correcting turn and ownership must still match.
+  canRetry(target: ClaimReference, turn: Utterance) {
+    const prior = this.turns.get(target.utteranceId)?.[target.claimIndex];
+    const edit = this.turns.get(turn.utteranceId)?.[0];
+    return !!(
+      prior?.retired &&
+      prior.text === target.text &&
+      prior.owner === owner(turn) &&
+      this.assigned(prior, turn) &&
+      edit &&
+      this.matchesSource(edit, turn)
+    );
   }
 
   retire(target: ClaimReference) {

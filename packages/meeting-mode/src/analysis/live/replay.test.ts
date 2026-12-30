@@ -606,3 +606,42 @@ test("a disputed speaker with an old account ID cannot resume a pending withdraw
     }
   }
 });
+
+test("a stale receipt cannot redirect a named or ambiguous correction to a second project on restart", async () => {
+  for (const [text, expected] of [
+    ["Correction, I meant 5% for the library.", []],
+    ["Correction, I meant 5%.", []],
+    ["Correction, I meant 5% for the hotel.", ["hotel"]],
+  ] as const) {
+    const hotel = turn(1, {
+      state: "complete",
+      outcome: { delivered: [{ ...receipt, id: "hotel" }] },
+    });
+    const library = turn(2, {
+      state: "complete",
+      outcome: { delivered: [{ ...receipt, id: "library" }] },
+    });
+    hotel.utterance.text = "Offer the hotel 15%.";
+    library.utterance.text = "Offer the library 15%.";
+    const ref = { utteranceId: hotel.utterance.utteranceId, claimIndex: 0 };
+    const edit = turn(8, {
+      reason: "withdrawal",
+      outcome: {
+        withdrawalPending: true,
+        corrections: [ref],
+        withdrawalRoutes: [{ ...receipt, ...ref, id: "hotel" }],
+      },
+    });
+    edit.utterance.text = text;
+    const rows = [hotel, library, edit];
+    const f = await resume(rows, async () => empty);
+    expect(
+      f.removed.map((r) => r.id),
+      text
+    ).toEqual([...expected]);
+    if (!expected.length) {
+      expect(edit.checkpoint.state).toBe("unresolved");
+    }
+    expect((await resume(rows, async () => empty)).removed).toEqual([]);
+  }
+});

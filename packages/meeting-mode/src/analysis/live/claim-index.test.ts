@@ -218,3 +218,51 @@ test("a local voice slot and an account with the same spelling are distinct corr
   expect(index.candidates(edit)).toHaveLength(1);
   expect(index.restoreTarget("1", 0, edit)?.text).toBe(prior.text);
 });
+
+test("recovery cannot restore a losing or tied project address", () => {
+  const index = new ClaimIndex();
+  index.remember(turn(1, "Offer the hotel 15%."));
+  index.remember(turn(2, "Offer the library 15%."));
+  const edit = turn(3, "Correction, I meant 5% for the library.");
+  expect(index.candidates(edit).map((r) => r.utteranceId)).toEqual(["2"]);
+  expect(index.restoreTarget("1", 0, edit)).toBeUndefined();
+  expect(index.restoreTarget("2", 0, edit)?.text).toBe(
+    "Offer the library 15%."
+  );
+  const ambiguous = turn(4, "Correction, I meant 5%.");
+  expect(index.candidates(ambiguous)).toEqual([]);
+  for (const id of ["1", "2"]) {
+    expect(index.restoreTarget(id, 0, ambiguous)).toBeUndefined();
+  }
+});
+
+test("a lone matching unit cannot override an explicit destination for the replacement amount", () => {
+  for (const [original, replacement, other, same] of [
+    [
+      "Give the North hotel 18% off.",
+      "I meant 5% for",
+      "the South hotel",
+      "the North hotel",
+    ],
+    ["The Atlas renewal costs $500.", "Make that $400 for", "Orion", "Atlas"],
+    [
+      "Ship 80 units to Austin.",
+      "Correction, 40 units for",
+      "Boston",
+      "Austin",
+    ],
+  ] as const) {
+    const prior = turn(1, original);
+    const index = new ClaimIndex();
+    index.remember(prior);
+    const wrong = turn(4000, `${replacement} ${other}.`);
+    const right = turn(4000, `${replacement} ${same}.`);
+    expect(index.candidates(wrong)).toEqual([]);
+    expect(index.restoreTarget("1", 0, wrong)).toBeUndefined();
+    expect(replaces(wrong, prior)).toBe(false);
+    expect(index.candidates(right)).toHaveLength(1);
+    if (original.includes("%")) {
+      expect(replaces(right, prior)).toBe(true);
+    }
+  }
+});

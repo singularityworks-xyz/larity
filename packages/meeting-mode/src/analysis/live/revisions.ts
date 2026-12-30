@@ -16,6 +16,7 @@ import {
 import {
   ClaimIndex,
   type ClaimReference,
+  matchesDestination,
   sameCorrectionOwner,
 } from "./claim-index";
 
@@ -36,6 +37,7 @@ export function replaces(current: Utterance, prior: Utterance) {
     values?.length === 1 &&
     oldValues[0] !== values[0] &&
     sameCorrectionOwner(current, prior) &&
+    matchesDestination(current.text, prior.text) &&
     current.timestamp > prior.timestamp &&
     gap >= -250 &&
     gap <= 15_000 &&
@@ -163,14 +165,19 @@ export class LiveRevisions {
     if (withheld.undelivered || withheld.delivered) {
       this.withheld.set(utteranceId, withheld);
     }
-    for (const edit of outcome?.corrections ?? []) {
-      const target = this.claims.restoreTarget(
-        edit.utteranceId,
-        edit.claimIndex,
-        utterance
-      );
-      if (target && this.claims.retire(target)) {
-        this.noteCorrection(utterance, target);
+    if (outcome?.corrections?.length) {
+      // Resolve the whole batch before retiring anything. Removing a sibling
+      // can otherwise break a tie in favor of an unverified receipt.
+      const candidates = this.claims.candidates(utterance);
+      for (const edit of outcome.corrections) {
+        const target = candidates.find(
+          (c) =>
+            c.utteranceId === edit.utteranceId &&
+            c.claimIndex === edit.claimIndex
+        );
+        if (target && this.claims.retire(target)) {
+          this.noteCorrection(utterance, target);
+        }
       }
     }
     if (outcome?.withdrawalPending) {
@@ -265,7 +272,7 @@ export class LiveRevisions {
     let attempted = 0;
     let invalidated = false;
     for (const ref of refs) {
-      if (!this.claims.restoreTarget(ref.utteranceId, ref.claimIndex, turn)) {
+      if (!this.claims.canRetry(ref, turn)) {
         invalidated = true;
         continue;
       }
