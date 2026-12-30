@@ -483,16 +483,31 @@ async fn create_overlay_window(app: AppHandle, url: String) -> Result<(), String
 }
 
 #[tauri::command]
-async fn vad_start(app: AppHandle, state: State<'_, VadState>) -> Result<(), String> {
+async fn vad_start(
+    window: tauri::WebviewWindow,
+    owner: String,
+    state: State<'_, VadState>,
+) -> Result<(), String> {
+    if window.label() != audio::MAIN_WINDOW_LABEL || owner.is_empty() {
+        return Err("Main window owner required".into());
+    }
+    let mut active = state.vad_tx.lock().await;
+    if active.is_some() {
+        return Err("Voice detection busy".into());
+    }
+    let app = window.app_handle().clone();
     let amplitude = state.amplitude_listeners.clone();
     let vad_tx = audio::vad::spawn_vad_task(app, amplitude).map_err(|e| e.to_string())?;
-    *state.vad_tx.lock().await = Some(vad_tx);
+    *active = Some((owner, vad_tx));
     Ok(())
 }
 
 #[tauri::command]
-async fn vad_stop(state: State<'_, VadState>) -> Result<(), String> {
-    *state.vad_tx.lock().await = None;
+async fn vad_stop(owner: String, state: State<'_, VadState>) -> Result<(), String> {
+    let mut active = state.vad_tx.lock().await;
+    if active.as_ref().is_some_and(|(id, _)| id == &owner) {
+        *active = None;
+    }
     Ok(())
 }
 

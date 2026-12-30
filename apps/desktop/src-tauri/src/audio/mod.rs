@@ -44,7 +44,7 @@ pub struct AudioState {
 
 #[derive(Clone)]
 pub struct VadState {
-    pub vad_tx: Arc<Mutex<Option<vad::VadTx>>>,
+    pub vad_tx: Arc<Mutex<Option<(String, vad::VadTx)>>>,
     /// Refcounted amplitude listeners (P4.4). Toggled from JS via
     /// `vad_set_amplitude_listener`; gates `raw-mic-amplitude` (overlay)
     /// and `vad-amplitude` (main window) at ≤15 Hz.

@@ -140,10 +140,18 @@ export class AudioStreamingClient {
   private readonly pendingFrames: { data: Uint8Array; ts: number }[] = [];
   private readonly nextSequence: [number, number] = [0, 0];
   private readonly captureBase: [number, number] = [0, 0];
-  private readonly replay: { data: Uint8Array; ts: number }[] = [];
+  private readonly replay: {
+    channel: Channel;
+    sequence: number;
+    data: Uint8Array;
+    ts: number;
+  }[] = [];
   private streamStarted = false;
   private incomplete = false;
 
+  markIncomplete() {
+    this.incomplete = true;
+  }
   beginCapture() {
     this.captureBase[0] = this.nextSequence[0];
     this.captureBase[1] = this.nextSequence[1];
@@ -162,7 +170,16 @@ export class AudioStreamingClient {
     if (data.byteLength !== frameBytes + headerBytes) {
       return;
     }
-    this.replay.push({ data, ts });
+    const packet = decodeAudio(data);
+    if (!packet) {
+      return;
+    }
+    this.replay.push({
+      data,
+      ts,
+      channel: packet.channel,
+      sequence: packet.sequence,
+    });
     if (this.replay.length > this.maxPendingFrames) {
       this.incomplete = true;
       this.replay.shift();
@@ -186,8 +203,7 @@ export class AudioStreamingClient {
       if (!entry) {
         continue;
       }
-      const packet = decodeAudio(entry.data);
-      if (packet?.channel === channel && packet.sequence < next) {
+      if (entry.channel === channel && entry.sequence < next) {
         this.replay.splice(i, 1);
       }
     }
@@ -292,7 +308,14 @@ export class AudioStreamingClient {
       this.log.info("WebSocket connected");
       if (this.socket === ws) {
         this.warning = "";
-        this.reconnectAttempts = 0;
+        const stable = setTimeout(() => {
+          if (this.socket === ws) {
+            this.reconnectAttempts = 0;
+          }
+        }, 10_000);
+        ws.addEventListener?.("close", () => clearTimeout(stable), {
+          once: true,
+        });
         if (this.currentSessionId) {
           this.flushPending(this.currentSessionId);
           this.ensureFlushTimer();
@@ -308,7 +331,9 @@ export class AudioStreamingClient {
         return;
       }
 
-      if (event.code !== 1000 && !this.isExplicitlyDisconnected) {
+      if (this.isExplicitlyDisconnected) {
+        this.socket = null;
+      } else {
         this.warning =
           "Realtime socket closed unexpectedly. Attempting to reconnect...";
         this.socket = null;
@@ -318,8 +343,6 @@ export class AudioStreamingClient {
           this.incomplete = true;
         }
         this.scheduleReconnect();
-      } else {
-        this.socket = null;
       }
     };
 
@@ -444,7 +467,7 @@ export class AudioStreamingClient {
         JSON.stringify({
           type: "audio_end",
           nextSequence: this.nextSequence,
-          complete,
+          complete: complete && !this.incomplete,
         })
       );
     }

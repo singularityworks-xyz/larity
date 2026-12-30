@@ -58,9 +58,11 @@ export function useMeetingConnection({
       return;
     }
     let mounted = true;
+    let started = false;
     // Avoid opening recording devices for a transient StrictMode mount.
     queueMicrotask(() => {
       if (mounted) {
+        started = true;
         begin();
       }
     });
@@ -81,6 +83,9 @@ export function useMeetingConnection({
     return () => {
       mounted = false;
       clearInterval(metricsSyncInterval);
+      if (!started) {
+        return;
+      }
       closeOverlayWindow().catch(() => undefined);
       stopCapture()
         .catch(() => undefined)

@@ -135,7 +135,7 @@ fn run_capture_worker(
             if is_mic {
                 if let Some(vad_state) = app.try_state::<VadState>()
                     && let Ok(guard) = vad_state.vad_tx.try_lock()
-                    && let Some(vad_tx) = &*guard
+                    && let Some((_, vad_tx)) = &*guard
                 {
                     vad_tx.send(chunk.clone());
                 }

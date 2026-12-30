@@ -144,6 +144,7 @@ export function useAudioCapture({
           throw new Error("Audio delivery incomplete");
         }
       } catch (error) {
+        streamingClient.markIncomplete();
         setWarning(`Failed to finish capture: ${String(error)}`);
         throw error;
       } finally {
@@ -156,7 +157,7 @@ export function useAudioCapture({
     };
     stopping.current = finish();
     return stopping.current;
-  }, [refreshStatus, setWarning]);
+  }, [refreshStatus, setWarning, streamingClient]);
 
   useEffect(() => {
     if (role === "host") {
