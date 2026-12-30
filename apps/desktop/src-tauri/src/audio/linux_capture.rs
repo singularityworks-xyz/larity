@@ -113,4 +113,61 @@ mod tests {
         let frame = read_frame(&mut data.as_slice()).await.unwrap();
         assert_eq!(frame.samples, vec![0x1234; 512]);
     }
+
+    #[tokio::test]
+    #[ignore = "requires the isolated null sink in scripts/test-desktop-pulse.sh"]
+    async fn pulse_null_sink_receives_pcm() {
+        use tokio::io::AsyncWriteExt;
+        assert!(
+            std::env::var("PULSE_SERVER")
+                .unwrap()
+                .starts_with("unix:/tmp/larity-pulse.")
+        );
+        let sink = Command::new("pactl")
+            .arg("get-default-sink")
+            .output()
+            .await
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&sink.stdout).trim(),
+            "larity_fixture"
+        );
+        let (_monitor, mut reader, _) = open_monitor("parec", PULSE).await.unwrap();
+        let mut playback = Command::new("pacat")
+            .args([
+                "--playback",
+                "--device=larity_fixture",
+                "--format=s16le",
+                "--channels=1",
+                "--rate=16000",
+                "--latency-msec=30",
+                "--raw",
+            ])
+            .stdin(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut writer = playback.stdin.take().unwrap();
+        // A known bipolar pulse train, played exclusively into the virtual sink.
+        let bytes = [10000i16; 16]
+            .into_iter()
+            .chain([-10000i16; 16])
+            .flat_map(i16::to_le_bytes)
+            .collect::<Vec<_>>()
+            .repeat(500);
+        writer.write_all(&bytes).await.unwrap();
+        drop(writer);
+        timeout(Duration::from_secs(5), async {
+            loop {
+                let frame = read_frame(&mut reader).await.unwrap();
+                if frame.samples.iter().any(|&x| x > 5000)
+                    && frame.samples.iter().any(|&x| x < -5000)
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("The virtual output did not reach the monitor");
+    }
 }

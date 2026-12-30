@@ -110,6 +110,12 @@ jobs:
       - name: Run Rust Tests
         run: cargo test --locked --manifest-path apps/${{ matrix.app }}/src-tauri/Cargo.toml
 
+      - name: Test native Linux monitor against an isolated virtual output
+        if: matrix.app == 'desktop'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          bash scripts/test-desktop-pulse.sh
+
       - name: Build Linux desktop app
         if: matrix.app == 'desktop'
         uses: ./.github/actions/desktop-build
