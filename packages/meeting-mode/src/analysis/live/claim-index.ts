@@ -66,9 +66,9 @@ function owner(turn: Utterance, speaker = turn.speaker) {
   return JSON.stringify([turn.sessionId, turn.channel, type, id]);
 }
 
-function tokens(text: string) {
+function tokens(text: string, lexical = text) {
   const keys = new Set<string>();
-  for (const word of text.toLowerCase().match(words) ?? []) {
+  for (const word of lexical.toLowerCase().match(words) ?? []) {
     if (!stop.has(word)) {
       keys.add(word);
     }
@@ -79,6 +79,42 @@ function tokens(text: string) {
     }
   }
   return keys;
+}
+
+// A speaker may introduce and immediately repair a new term in one
+// final. A unit match alone cannot move that edit to an older project.
+// Only a restatement of the same addressed clause can nominate history.
+const inlineRepair = /(?:^|[\s,;.!])(?:sorry[,\s]+)?i (?:mean|meant)\s+/iu;
+// A number supplied as the replacement is not an address for the
+// original. Preserve unit markers, project identifiers and cited old values.
+const replacementValue =
+  /\bi (?:mean|meant)\s+(?:an?\s+)?(?:[$₹£€]\s*)?(\d+(?:[.,]\d+)*)/iu;
+const trailingSeparator = /[\s,;.!]+$/u;
+const normalizeAnchor = (text: string) =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(trailingSeparator, "")
+    .replace(/\s+/gu, " ");
+function repairAnchor(text: string) {
+  const cue = inlineRepair.exec(text);
+  if (!cue || cue.index === 0) {
+    return;
+  }
+  const prior = text.slice(0, cue.index).replace(trailingSeparator, "");
+  const anchor = claimSpans(prior).at(-1)?.text;
+  const replacement = text.slice(cue.index + cue[0].length);
+  if (
+    !(
+      anchor &&
+      dimensions.some(
+        ([, pattern]) => pattern.test(anchor) && pattern.test(replacement)
+      )
+    )
+  ) {
+    return;
+  }
+  return normalizeAnchor(anchor);
 }
 
 function uniqueBest(scores: Map<RecordEntry, number>) {
@@ -164,11 +200,16 @@ export class ClaimIndex {
     if (!(identity && explicitRevision(turn.text))) {
       return [];
     }
+    const anchor = repairAnchor(turn.text);
     const result = new Set<RecordEntry>();
     for (const span of claimSpans(turn.text)) {
       const scores = this.scores(span.text, identity, turn.timestamp);
       const best = uniqueBest(scores);
-      if (best && this.assigned(best, turn)) {
+      if (
+        best &&
+        (!anchor || normalizeAnchor(best.text) === anchor) &&
+        this.assigned(best, turn)
+      ) {
         result.add(best);
       }
       if (result.size >= 4) {
@@ -183,7 +224,11 @@ export class ClaimIndex {
   }
   private scores(text: string, identity: string, at: number) {
     const scores = new Map<RecordEntry, number>();
-    for (const key of tokens(text)) {
+    const lexical = text.replace(
+      replacementValue,
+      (phrase: string, value: string) => phrase.slice(0, -value.length)
+    );
+    for (const key of tokens(text, lexical)) {
       const index = this.terms.get(key);
       if (!index) {
         continue;
@@ -232,8 +277,10 @@ export class ClaimIndex {
     turn: Utterance
   ): ClaimReference | undefined {
     const entry = this.turns.get(utteranceId)?.[claimIndex];
+    const anchor = repairAnchor(turn.text);
     if (
       !entry ||
+      (anchor && normalizeAnchor(entry.text) !== anchor) ||
       entry.owner !== owner(turn) ||
       !this.assigned(entry, turn) ||
       !explicitRevision(turn.text) ||

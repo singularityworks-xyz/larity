@@ -84,3 +84,37 @@ test("supports explicit changes to dates, amounts, quantities, scope and verbal 
     ]);
   }
 });
+
+test("an in-turn amount repair cannot nominate another subject through the shared unit", () => {
+  for (const [prior, other, tail] of [
+    [
+      "We can offer the hotel 15%.",
+      "We can offer the library 15%.",
+      "Sorry, I meant 5%.",
+    ],
+    ["Atlas costs $500.", "Nova costs $500.", "I meant $400."],
+    [
+      "Ship 75 units to Boston.",
+      "Ship 75 units to Austin.",
+      "Sorry, I meant 50 units.",
+    ],
+  ] as const) {
+    const index = new ClaimIndex();
+    index.remember(turn(1, prior));
+    const different = turn(2, [other, tail].join(" "));
+    expect(index.candidates(different)).toEqual([]);
+    expect(index.restoreTarget("1", 0, different)).toBeUndefined();
+    const same = turn(3, [prior, tail].join(" "));
+    expect(index.candidates(same).map((c) => c.text)).toEqual([prior]);
+    expect(index.restoreTarget("1", 0, same)?.text).toBe(prior);
+  }
+});
+
+test("a replacement value already used elsewhere must not outrank the named subject", () => {
+  const index = new ClaimIndex();
+  index.remember(turn(1, "We can offer the hotel 15%."));
+  index.remember(turn(2, "We can offer the library 15%. Sorry, I meant 5%."));
+  const named = turn(3, "Correction, I meant 5% for the hotel.");
+  expect(index.candidates(named).map((c) => c.utteranceId)).toEqual(["1"]);
+  expect(index.candidates(turn(4, "Correction, I meant 5%."))).toEqual([]);
+});
