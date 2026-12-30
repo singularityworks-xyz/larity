@@ -1,0 +1,170 @@
+// Only the native UI preview resolves the HTTP plugin to this module.
+import type { Client } from "./features/clients/types";
+import type { HomeData } from "./features/home/types";
+
+const time = (minutes: number) =>
+  new Date(Date.now() + minutes * 60_000).toISOString();
+const org = { id: "studio", name: "Studio North" };
+const user = {
+  id: "demo",
+  name: "Alex Morgan",
+  email: "alex@example.invalid",
+  orgId: org.id,
+  role: "OWNER",
+};
+const client: Client = {
+  id: "atlas",
+  name: "Atlas Labs",
+  slug: "atlas",
+  industry: "Technology",
+  status: "ACTIVE",
+  description: "Product strategy and design",
+  orgId: org.id,
+  createdAt: time(-14_400),
+  updatedAt: time(-60),
+};
+const meeting = {
+  id: "roadmap",
+  title: "Product roadmap review",
+  client,
+  clientId: client.id,
+  createdAt: time(-1440),
+  scheduledAt: time(30),
+  status: "SCHEDULED",
+  attendeeCount: 4,
+  briefStatus: "prepped",
+  participants: [],
+} as const;
+const home: HomeData = {
+  nextMeeting: { ...meeting, startsInMinutes: 30 },
+  todayMeetings: [meeting],
+  recentActivity: [
+    {
+      id: "kickoff",
+      title: "Design kickoff",
+      client,
+      endedAt: time(-120),
+      durationMs: 1_800_000,
+      decisionsExtracted: 2,
+      commitmentsCaptured: 3,
+      tasksCreated: 4,
+    },
+  ],
+  openCommitments: [
+    {
+      id: "draft",
+      client,
+      content: "Share the revised launch timeline",
+      createdAt: time(-120),
+      meetingId: "kickoff",
+      meetingTitle: "Design kickoff",
+    },
+  ],
+};
+const fixtures = new Map<string, unknown>([
+  ["/api/home", home],
+  [
+    "/api/policy-guardrails/",
+    [
+      {
+        id: "privacy",
+        name: "Protect client data",
+        description: "Keep customer information private.",
+        isActive: true,
+        ruleType: "NDA",
+        severity: "WARNING",
+      },
+    ],
+  ],
+  [
+    "/api/meetings/kickoff/processing-status",
+    {
+      sessionId: "demo-session",
+      steps: { transcribe: "done", summary: "done" },
+    },
+  ],
+  [
+    "/api/meetings/kickoff/insights",
+    {
+      analysis: null,
+      decisions: [],
+      importantPoints: [],
+      openQuestions: [],
+      tasks: [],
+    },
+  ],
+  ["/api/clients", [client]],
+  ["/api/clients/atlas", client],
+  ["/api/clients/atlas/members", []],
+  ["/api/meeting-session/active", []],
+  ["/api/orgs/studio", org],
+  ["/api/orgs/studio/invites", []],
+  ["/api/meetings", [meeting]],
+  [
+    "/api/meetings/roadmap/brief",
+    {
+      meetingId: meeting.id,
+      commitments: { mine: [], theirs: [] },
+      landmines: [],
+      sentiment: "Positive",
+      suggestedAgenda: ["Review the prototype", "Agree on launch milestones"],
+      tldr: "Align the team on launch priorities.",
+    },
+  ],
+]);
+
+let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
+const browserFetch = window.fetch.bind(window);
+const browser: Window = window;
+browser.fetch = (input, init) => {
+  const url = new URL(
+    input instanceof Request ? input.url : input,
+    location.href
+  );
+  if (url.origin !== "https://ui.invalid") {
+    return browserFetch(input, init);
+  }
+  const reply = (value: unknown, status = 200) =>
+    Promise.resolve(Response.json(value, { status }));
+  const path = url.pathname;
+  switch (path) {
+    case "/health":
+      return reply({ ok: true });
+    case "/auth/get-session":
+      return reply(
+        signedIn
+          ? {
+              user,
+              session: {
+                id: "preview",
+                userId: user.id,
+                expiresAt: time(1440),
+              },
+            }
+          : null
+      );
+    case "/auth/sign-out":
+      signedIn = false;
+      return reply({ success: true });
+    case "/auth/sign-in/email":
+    case "/auth/sign-up/email":
+      signedIn = true;
+      return reply({ user });
+    default: {
+      const method =
+        init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method === "GET" && fixtures.has(path)) {
+        return reply({ success: true, data: fixtures.get(path) });
+      }
+      return reply(
+        {
+          success: false,
+          message: "This action is unavailable in UI preview.",
+        },
+        404
+      );
+    }
+  }
+};
+
+export const fetch = browser.fetch;

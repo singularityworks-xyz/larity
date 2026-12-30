@@ -1,0 +1,10 @@
+{
+  "identifier": "com.itssingularity.larity.uipreview",
+  "build": {
+    "beforeDevCommand": "vite --mode ui --host 127.0.0.1 --port 1422",
+    "devUrl": "http://127.0.0.1:1422"
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": [] } }
+  }
+}

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
+    "dev:ui": "tauri dev --config src-tauri/tauri.ui.conf.json",
     "build": "tsc && vite build",
     "check-types": "tsc --noEmit",
     "preview": "vite preview",
