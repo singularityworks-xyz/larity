@@ -1,17 +1,20 @@
 # Desktop modernization verification
 
-The [audit](DESKTOP_AUDIT.md) records the starting point. This report covers the changes through `25b11e3` on `desktop/tauri-modernization`. The app is ready for native acceptance testing. Signed distribution and three-platform usability remain unverified.
+The [audit](DESKTOP_AUDIT.md) records the starting point. This report covers the changes through `3de87e1` on `desktop/tauri-modernization`. The app is ready for native acceptance testing. Signed distribution and three-platform usability remain unverified.
 
 ## Results on 30 December 2026
 
 | Target | Observed result | Limits |
 |---|---|---|
 | Apple Silicon | 28 native tests, locked Clippy with warnings denied, formatting and unsigned Tauri app build passed. The 84.02 MiB debug bundle contains an arm64 executable, the original identifier, larity URL scheme, all three audio and screen permission strings and minimum macOS 13.0. | The Swift bridge targets macOS 13. Test that minimum on hardware. Debug size includes build metadata. |
+| macOS WebView | A disposable app with a separate identifier recovered from an HTTP 503 via Try again, reached the login form, opened and closed two overlays with different titles and rejected device enumeration from the overlay. | The runner injects its probe into a temporary build with a loopback session fixture. It uses no accounts or recording permissions. CI is configured for a stalled session on macOS and HTTP 503 on Linux and Windows. |
 | Linux ARM64 | Debian 12 container with Rust 1.93.1 passed locked Clippy, 29 native tests and a separate isolated PulseAudio test. The embedded frontend build launched a 1200×750 X11 window under Xvfb as a non-root user. The registered handler resolved to larity-handler.desktop. | The GUI check establishes window creation and scheme registration. It does not verify an authenticated workflow or Wayland behavior. |
 | Linux audio | A known pulse train sent through a private null sink reached the native parec reader. A separate PipeWire and WirePlumber null-sink run produced raw, bipolar PCM using the fallback command. Neither test accessed the host microphone. | The PulseAudio fixture runs in CI. The PipeWire command was checked manually in the container. Test physical routing, permission changes and helper failure on installed systems. |
 | Windows x64 | Rust 1.93.1 Clippy checked all targets for x86_64-pc-windows-msvc from Linux. The resource build emitted a GNU compiler warning. | No MSVC executable was linked or run. The native Windows CI job must pass before release. |
-| Frontend | Clean frozen install with scripts disabled, 31 desktop tests, type checking, production build and release configuration test passed on the repository's Bun 1.3.14. The same desktop tests and type check passed with Bun 1.5.0. Desktop lint passed for 125 files. Both CI and release workflows passed actionlint. | The shared toolchain remains on its repository pin. Bun is used for tooling. Tauri 2.13.1 and Rust are the native runtime. |
+| Frontend | Clean frozen install with scripts disabled, 34 desktop tests, type checking, production build and release configuration test passed on the repository's Bun 1.3.14. The same desktop tests and type check passed with Bun 1.4.5 and 1.5.0. Desktop lint passed for 127 files. Both CI and release workflows passed actionlint. | The shared toolchain remains on its repository pin. Bun is used for tooling. Tauri 2.13.1 and Rust are the native runtime. |
 | Streaming | 900,000 synthetic packets with batched confirmations produced zero drops. A ten-second dual-source outage recovered. A 45-second outage exceeded the bounded queue and correctly failed completion. Rust loopback and frontend fixtures agreed on replay, sequence offsets and final counts after restart. | These are accelerated simulations. A wall-clock four-hour call, CPU load, wake and network drift still need measurement. |
+
+On macOS 27.2.1, the hidden main WebView failed twice to recover from an unanswered session request within the 60-second test window. With background throttling disabled for the main window, the client closed the request after 20.17 seconds and completed the same recovery flow. The installed Wry backend applies this setting on macOS 14 and later. Test macOS 13 separately. Measure background energy costs and sustained minimized recording before release.
 
 The original main JS bundle was 882 kB. The new HTML entry and its directly preloaded scripts total 527 kB for the main window and 253 kB for the overlay, before route chunks. The banner shrank from 2.5 MB to 271 KB. These are artifact measurements. Startup time, energy, memory and real call latency need profiling on each OS.
 
@@ -19,8 +22,8 @@ The original main JS bundle was 882 kB. The new HTML entry and its directly prel
 
 | Audit IDs | Changes in the branch | Acceptance still needed |
 |---|---|---|
-| 01, 04, 16, 18, 24 | Local native probes, organization setup recovery, session and ticket consistency checks, explicit capture and VAD owners, Windows output selection, macOS application filter and join routing | Test permission denial and regrant, host rejoin, stale invitations, selected-app exit, Bluetooth changes and VAD startup on installed apps. Device recovery is manual. |
-| 02, 03, 17, 19–21 | Atomic ring storage, channel alignment, sample clocks, resampler tail, worker shutdown, final IPC count, sticky loss reporting and guarded exit | Compare real tail pulses, sleep, forced WebView termination, long outages and server confirmation. The Rust uploader is test-only. Production meeting audio still uses the current WebSocket client. No audio is persisted locally for crash recovery. |
+| 01, 04, 16, 18, 24 | Local native probes, organization setup recovery, session and ticket consistency checks, explicit capture and VAD owners, Windows output selection, macOS application filter and join routing | Test permission denial and regrant, host rejoin, stale invitations, selected-app exit, Bluetooth changes and VAD startup on installed apps. Hosts can rescan devices and explicitly replace an unavailable selection. Test with physical devices. |
+| 02, 03, 17, 19–21 | Per-channel acknowledgement limits, queue and reconnect diagnostics, atomic ring storage, channel alignment, sample clocks, resampler tail, worker shutdown, final IPC count, sticky loss reporting and guarded exit | Compare real tail pulses, sleep, forced WebView termination, long outages and server confirmation. The Rust uploader is test-only. Production meeting audio still uses the current WebSocket client. No audio is persisted locally for crash recovery. |
 | 05, 06, 26–29 | Bound OAuth attempts, bundled callback, release scopes, OS credential vault, header-based native notifications, API error handling, cache invalidation, removal of process inspection and narrower overlay grants | Check both providers, cold and warm callbacks, real vault prompts, unavailable Secret Service, logout, revocation and a second account. The current OAuth server still returns a callback credential. A single-use exchange needs coordinated server work. |
 | 07–10 | ScreenCaptureKit format checks, interruption reporting, app-specific filtering, macOS controls, quit routing, explicit OS floor and DMG copy/launch checks | Test full-screen Spaces, external displays, app isolation, signed install, notarization and upgrades. Only Apple Silicon was built locally. |
 | 11–15 | PCM format expansion, render device selection, monitor startup and fallback, Linux package helpers, pinned Arch images and build tools, CI checks for all three OSes | Exercise native WebView2, WASAPI, MSI and NSIS, Linux packages, Wayland, Fedora, Arch and Nix. Release automation substitutes the actual deb version and checksum. Confirm license metadata with the project owner. The Nix recipe conservatively marks the binary unfree. |
@@ -35,6 +38,10 @@ Run from the repository root after installing the system prerequisites. Use a di
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun test scripts/release-config.test.ts
+# Node 24+ with a graphical session. On Linux prefix with xvfb-run -a.
+node scripts/desktop-smoke/run.mjs
+# macOS stalled request variant, using the actual authentication deadline
+LARITY_SMOKE_STALL=1 node scripts/desktop-smoke/run.mjs
 cd apps/desktop
 bun test ./src
 bun run check-types
