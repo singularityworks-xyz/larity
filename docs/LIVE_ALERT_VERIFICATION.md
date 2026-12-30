@@ -978,7 +978,7 @@ The replay also exposed a labeling ambiguity. The second clip repeated the exact
 
 ### Named discounts and cross-project corrections
 
-The three-case subject fixture freezes one critical hotel warning for both viewers. A separate library offer is immediately repaired from 15% to 5%. It must leave the hotel warning alone. A later explicit hotel edit to 5% must withdraw that warning for each viewer. The scorer requires the original displayed ID, authorized recipient, correct claim index and a durable correction link from the final hotel edit. Early, duplicate and missing removals fail independently. Withdrawal observations are socket receipts. They do not establish when a card disappeared.
+The three-case subject fixture freezes one critical hotel warning for both viewers. A separate library offer is immediately repaired from 15% to 5%. It must leave the hotel warning alone. A later explicit hotel edit to 5% must withdraw that warning for each viewer. The scorer requires the original displayed ID, authorized recipient, correct claim index and a durable correction link from the final hotel edit. Early, duplicate and missing removals fail independently. The first two pairs recorded withdrawal receipts at the socket. They cannot establish when a card disappeared.
 
 In the [first run](../.audit/alerts/subject-desktop-8f78e00.json) the commercial arm withdrew both hotel cards 3583 ms before the hotel edit ended, during the library correction. The provider had split the apology into its own sentence. The candidate search lost the subject of the immediately preceding clause. The control retained the warning. Both received the same words.
 
@@ -987,3 +987,16 @@ Candidate retrieval and recovery now check the material clause before a local am
 In the [clean reverse-order repeat](../.audit/alerts/subject-desktop-1648ca5.json) both viewers saw the hotel warning and received its withdrawal only after the named edit in both arms. No unexpected or missing withdrawals were observed. The speech provider rendered the first article as “a” instead of “the” in both arms. The transcript match remains false. Full display took 4092 ms in control and 3565 ms with silence counted. Decision time alone was 2065 and 1808 ms. Both failed the latency requirement. These diagnostic pairs establish neither a speed difference nor a population error rate.
 
 To reproduce in the isolated commercial desktop harness use `--commercial-subjects` as the speech input. Use `REPLAY_EXPERIMENTS=paired,commercial,dual,hold-amount` for control and omit only `hold-amount` for candidate. Retain the same embedding outage, English audio settings and two viewer roles. Recompute using `bun scripts/verification/alerts/commercial-desktop-report.js control.log commercial.log`. Use `--commercial-amounts` only to reconstruct the earlier ambiguous case.
+
+### Visible removal after a named correction
+
+The [desktop replay at e56c79b](../.audit/alerts/subject-desktop-e56c79b.json) measured each recipient from the end of the named hotel edit until the card was absent after two animation frames. Both arms kept the hotel warning through the library correction. Each had zero wrong or missing withdrawal receipts.
+
+| Arm | Initial warning to both viewers | Speaker removal | Teammate removal |
+| --- | ---: | ---: | ---: |
+| Commercial with silence credit | 3402 ms | 2568 ms | 2584 ms |
+| Control with full hold | 3839 ms | 2356 ms | 2373 ms |
+
+The initial warning clock starts at the end of the original offer. Both arms missed the display gate. Confirmation plus decision alone took 2243 ms and 2398 ms respectively. The removal clock starts at the end of the later correction. The measurements come from one synthetic Chromium pair with embeddings offline. They support no comparative speed claim or native release decision.
+
+The subject report checks the authorized original display and durable edit link before attributing a removal. The renderer checks the full reason immediately before withdrawal, matches each observation by viewer, alert and event sequence, and checks final panel and history state. An expired or dismissed card earns no removal time. Missing evidence, clipped reasons, duplicates and retained cards leave the result unverified. The socket counts remain separate.
