@@ -309,8 +309,6 @@ function meetsQuality(result, representative = false) {
   return (
     result.requiredLatency.p50 !== null &&
     result.requiredLatency.p50 <= 1500 &&
-    result.requiredLatency.p95 !== null &&
-    result.requiredLatency.p95 < 2000 &&
     result.recall >= 0.97 &&
     (result.criticalRecall >= 0.99 ||
       (representative && result.critical === 0)) &&

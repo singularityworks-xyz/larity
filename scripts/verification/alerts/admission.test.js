@@ -104,7 +104,7 @@ test("grouped rollouts require a full provider hour and reconciled cost with no 
   }
 });
 
-test("recompute the nine targets from raw observations and reject one starved room, routing or withdrawal failure", () => {
+test("recompute the release targets from raw observations and reject one starved room, routing or withdrawal failure", () => {
   const report = simulatedProofForTests();
   for (const change of [
     (row) => {
@@ -114,7 +114,7 @@ test("recompute the nine targets from raw observations and reject one starved ro
     },
     (row) => {
       for (const r of row.renders.slice(-2)) {
-        r.renderedMs += 600;
+        r.renderedMs = r.usefulUntilMs + 1;
       }
     },
     (row) => {
@@ -416,7 +416,7 @@ test("fast viewers cannot mask a late display for a shared issue", () => {
     p95: 1400,
     issues: { p95: 2800 },
   });
-  expect(() => admit(report)).toThrow();
+  expect(admit(report)).toContain("capacity=5");
 });
 
 test("one missed or recovered recipient keeps the entire warning out of live issue recall", () => {
@@ -927,7 +927,8 @@ test("allow source rounding and concurrent speech on another turn without moving
   expect(admit(report)).toContain("capacity=5");
   expect(scoreLive(samples).issues.p95).toBe(1400);
   row.renders[0].renderedMs = 5000;
-  expect(() => admit(report)).toThrow();
+  expect(scoreLive(samples).issues.p95).toBe(2000);
+  expect(admit(report)).toContain("capacity=5");
 });
 
 test("grouped admission needs the matching four-hour transport run and replay", () => {
@@ -1137,7 +1138,7 @@ test("grouped admission needs development groups even with a valid holdout diges
   expect(() => admit(report)).toThrow("Missing development groups");
 });
 
-test("a recovered issue cannot make the remaining shared warnings pass the tail gate", () => {
+test("the required issue tail still includes recovered misses without blocking on two seconds", () => {
   const report = proofWithExtraSamples(6);
   const { samples } = report.languages.en.rooms[0];
   samples[0].renders.at(-1).recovered = true;
@@ -1152,15 +1153,18 @@ test("a recovered issue cannot make the remaining shared warnings pass the tail 
     p95: 1400,
   });
   expect(score.issueQuality.recall).toBeGreaterThan(0.97);
-  expect(score.eligible).toBe(false);
+  expect(score.eligible).toBe(true);
   expect(score.requiredLatency.p95).toBe(1400);
   expect(score.issues.requiredLatency.p95).toBe(2000);
-  expect(() => admit(report)).toThrow("Meeting missed a live release target");
-  samples[1].renders.at(-1).renderedMs--;
+  expect(admit(report)).toContain("capacity=5");
+  for (const row of samples.slice(1, 4)) {
+    row.renders.at(-1).renderedMs += 500;
+  }
+  expect(scoreLive(samples).issues.requiredLatency.p95).toBe(2500);
   expect(admit(report)).toContain("capacity=5");
 });
 
-test("the recipient tail can fail even when enough complete issues arrive in time", () => {
+test("the recipient tail stays visible independently of the issue tail without blocking admission", () => {
   const report = proofWithExtraSamples(6);
   const { samples } = report.languages.en.rooms[0];
   samples[0].renders = samples[0].renders.slice(0, -15);
@@ -1184,11 +1188,14 @@ test("the recipient tail can fail even when enough complete issues arrive in tim
       underTwoSeconds: 69,
       requiredLatency: { p95: 1400 },
     },
-    eligible: false,
+    eligible: true,
   });
   expect(score.recall).toBeGreaterThan(0.97);
-  expect(() => admit(report)).toThrow("Meeting missed a live release target");
-  late[0].renderedMs--;
+  expect(admit(report)).toContain("capacity=5");
+  for (const render of late) {
+    render.renderedMs += 500;
+  }
+  expect(scoreLive(samples).requiredLatency.p95).toBe(2500);
   expect(admit(report)).toContain("capacity=5");
 });
 

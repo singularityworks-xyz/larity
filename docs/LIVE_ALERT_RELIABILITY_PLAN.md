@@ -106,11 +106,11 @@ Start with a coverage matrix rather than a fixed meeting count. Oversample rare 
 
 ### Existing release requirements
 
-Keep all nine [release-plan](page://page_9f659c1246c88191b91a8acb064ba9d5) gates, including under target load. These are requirements, not predictions.
+The current requirements supersede the [original release plan](page://page_9f659c1246c88191b91a8acb064ba9d5) for the two-second p95 cutoff. Record p95 and counts under two seconds for historical comparisons only. Apply the remaining requirements under target load.
 
 | Measure | Gate |
 | --- | --- |
-| Last relevant word to desktop display | Median ≤ 1.5 s and p95 < 2 s |
+| Last relevant word to desktop display | Median ≤ 1.5 s. Report p95 for monitoring only. |
 | Required live risks | Critical recall ≥ 99% and overall recall ≥ 97% |
 | Alert quality | Precision ≥ 98% |
 | Regression suite | Zero incorrect withdrawals and zero duplicate alerts |

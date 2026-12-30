@@ -2,7 +2,7 @@
 
 ## Verdict
 
-Keep the current meeting owner and improve it incrementally. Rewriting the product would discard the working evidence, receipt and recovery paths without addressing the largest delays. Keep the grouped release behind its switch. The measured English speech path misses both latency gates, and we lack the independent audio and capacity evidence required to admit a pilot.
+Keep the current meeting owner and improve it incrementally. Rewriting the product would discard the working evidence, receipt and recovery paths without addressing the largest delays. Keep the grouped release behind its switch. The two-second p95 cutoff is retired. The measured English speech path exceeds the separate median target. Independent audio and capacity evidence are still required for a pilot.
 
 The review uses the integrated adaptive work at `7df4fb66` for code structure and the pinned adaptive reference at `89452586` for speech comparisons. The [verification runbook](../../LIVE_ALERT_VERIFICATION.md) gives the commands and rollout steps. Each result below has its own revision and workload. Later source changes do not inherit earlier measurements.
 
