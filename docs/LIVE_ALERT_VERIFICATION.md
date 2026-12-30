@@ -813,3 +813,16 @@ The summary worker checks its decision analyzer's pause before reserving the sin
 An actual provider refusal still spends the affected turn's attempt. The next turn retains its own attempt until the pause ends. Cancellation before reservation or insufficient time leaves the original checkpoint intact and the review visibly incomplete. A later run can claim such work only while the same summary stage remains open. Finishing the summary does not schedule more inference. A crash after reservation still leaves a terminal interruption marker. The reservation now stores the original retry clause, category and recipient when present. Provider pauses apply within this review's analyzer. They do not synchronize separate workers.
 
 Run `bun test packages/meeting-mode/src/analysis/live/sealed.test.ts` for the injected 429, cancellation boundaries, authorization and exhausted budget cases. Run `bash scripts/verification/services.sh` to inspect a scoped reservation during the simulated model call in disposable PostgreSQL and verify that a second review cannot spend the same attempt. These are recovery checks. They do not add live display credit.
+
+### Isolating the refusal from earlier guarantees
+
+In the historical desktop stream the speaker guarantees delivery by Friday before refusing to guarantee that same deadline. The isolated refusal script has no such history. That makes the earlier desktop contradiction an ambiguous control. Preserve its original score and avoid using it to justify suppressing reversals.
+
+Use `--commercial-refusal-first` for the quiet control. It moves the refusal before all guarantees, retains all seven scripts and uses a distinct audio digest. Reports reject pooled or paired comparisons across the two orders. The [first replay pair](../.audit/alerts/commercial-desktop-c6d196c9.json) matched all seven scripts in each pass. Neither produced an alert on the initial refusal. This does not adjudicate the original contradiction.
+
+| Urgent slots | Required displays | Issues under 2 s | Required issue median / p95 | Estimated subtotal |
+| --- | --- | --- | --- | --- |
+| One | 4/5 | 3/4 | 1847 ms / unreached | $0.01199 |
+| Two | 5/5 | 1/4 | 2401 / 2966 ms | $0.01176 |
+
+The first pass rejected an exclusive assurance span and recovered the turn on a second evaluation. No live warning occupied that slot when the range arrived. The second pass completed all seven decisions on the first attempt. The three late warnings took 1996–2288 ms in the decision stage alone. These two observations cannot isolate a layout effect. Both used synthetic English speech, commercial cues and a simulated embedding outage. Billed cost and infrastructure spend remain unknown.
