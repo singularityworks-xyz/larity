@@ -176,6 +176,13 @@ describe("automatic guardrail categories", () => {
     };
     const generic = { ...custom, confidence: 0.99 };
     const privateRisk = { ...builtIn, ref: 1 };
+    const overflow = await evaluate(
+      [generic, ...new Array(7).fill(discount), privateRisk],
+      false,
+      terms
+    );
+    expect(overflow.incomplete).toBe(true);
+    expect(overflow.responses?.map((r) => r.guardrail?.id)).toEqual(["price"]);
     const genericPage = await evaluate(
       [generic, { ...privateRisk, confidence: 0.1 }],
       false,
@@ -282,6 +289,18 @@ describe("bounded background checks", () => {
     expect(result.responses?.[0]?.guardrail?.id).toBe("r0");
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).not.toContain("approval 9");
+  });
+  test("an oversized list still schedules continuation from only the eight evaluated addresses", async () => {
+    const { ctx, input, signal } = setup();
+    const prompts: string[] = [];
+    const result = await fake([[...first, violation(9)]], prompts).analyze(
+      ctx,
+      input,
+      signal
+    );
+    expect(result.incomplete).toBe(true);
+    expect(result.more).toHaveLength(8);
+    expect(result.responses).toHaveLength(8);
   });
   test("a full risk list continues by evidence address then checks the next rules, measuring each request", async () => {
     const { ctx, input, signal } = setup();

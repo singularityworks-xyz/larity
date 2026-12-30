@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
-import { decisionInstructions, singleSchemaFor } from "./decision-provider";
+import {
+  decisionInstructions,
+  geminiBatchSchema,
+  singleSchemaFor,
+} from "./decision-provider";
 import {
   batchSchemaFor,
   clarityInstructions,
@@ -153,5 +157,28 @@ test("category-first replay only reorders paired risk fields on plain decisions"
     expect(
       JSON.stringify(batchSchemaFor(revision, clarity, paired, true))
     ).toBe(JSON.stringify(batchSchemaFor(revision, clarity, paired)));
+  }
+});
+
+test("the paired Gemini grammar omits just the repeated risk count constraint", () => {
+  for (const revision of [true, false]) {
+    for (const clarity of [true, false]) {
+      const normal = batchSchemaFor(revision, clarity, true);
+      const paired = geminiBatchSchema(revision, clarity, true);
+      expect(paired.properties.risks).not.toHaveProperty("maxItems");
+      expect({
+        ...paired,
+        properties: {
+          ...paired.properties,
+          risks: { ...paired.properties.risks, maxItems: 8 },
+        },
+      }).toEqual(normal);
+      expect(geminiBatchSchema(revision, clarity, false)).toEqual(
+        batchSchemaFor(revision, clarity, false)
+      );
+      expect(
+        batchSchemaFor(revision, clarity, true).properties.risks.maxItems
+      ).toBe(8);
+    }
   }
 });

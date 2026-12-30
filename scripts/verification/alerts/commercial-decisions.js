@@ -58,6 +58,15 @@ export function riskOrder(text) {
   }
 }
 
+export function failureClass(error, aborted) {
+  if (aborted) {
+    return "aborted";
+  }
+  const status = error?.status;
+  return Number.isSafeInteger(status) && status >= 400 && status <= 599
+    ? `http_${status}`
+    : "unknown";
+}
 function providerCall(replay) {
   if (replay === "gemini") {
     return geminiDecision(true, true);
@@ -99,6 +108,9 @@ export function runner(replay) {
         stats.output += result.completionTokens;
         stats.completed++;
         return result;
+      } catch (error) {
+        stats.failure = failureClass(error, signal.aborted);
+        throw error;
       } finally {
         stats.providerMs += Math.round(performance.now() - start);
       }

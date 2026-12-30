@@ -197,6 +197,22 @@ export function emberDecision(
   };
 }
 
+// Unrolling eight copies of the paired comparison exceeds Gemini's
+// grammar budget. Keep the same item schema and enforce the existing
+// count and continuation rules in the shared batch reader.
+export function geminiBatchSchema(
+  revision: boolean,
+  clarity = false,
+  paired = false
+) {
+  const schema = batchSchemaFor(revision, clarity, paired);
+  if (!paired) {
+    return schema;
+  }
+  const { maxItems: _bound, ...risks } = schema.properties.risks;
+  return { ...schema, properties: { ...schema.properties, risks } };
+}
+
 export function geminiDecision(
   grouped: boolean,
   paired = false
@@ -213,12 +229,13 @@ export function geminiDecision(
       contents: prompt,
       config: {
         abortSignal: signal,
+        ...(grouped && paired ? { maxOutputTokens: 1536 } : {}),
         ...(GEMINI_TIER4_MODEL.includes("flash-lite")
           ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
           : {}),
         responseMimeType: "application/json",
         responseJsonSchema: grouped
-          ? batchSchemaFor(revision, clarity, paired)
+          ? geminiBatchSchema(revision, clarity, paired)
           : singleSchemaFor("gemini", revision),
       },
     });

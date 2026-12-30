@@ -189,11 +189,18 @@ export function distinctRisks(valid: Tier4Response[]) {
   );
 }
 
-function privateRuleCitations(
-  decisions: ReturnType<typeof riskSchema.safeParse>[]
-) {
+const routingFields = z.object({
+  kind: riskSchema.shape.kind,
+  ref: riskSchema.shape.ref,
+  claim: riskSchema.shape.claim,
+  confidence: riskSchema.shape.confidence,
+});
+function privateRuleCitations(risks: unknown[]) {
   const citations = new Set<string>();
-  for (const item of decisions) {
+  // An overflow or invalid proof can veto broader routing, never
+  // authorize a warning. Only the current page is evaluated below.
+  for (const risk of risks) {
+    const item = routingFields.safeParse(risk);
     if (!item.success) {
       continue;
     }
@@ -237,7 +244,7 @@ function evaluateCandidates(
   const decisions = risks
     .slice(0, MAX_LIVE_RISKS)
     .map((candidate) => schema.safeParse(candidate));
-  const privateRefs = privateRuleCitations(decisions);
+  const privateRefs = privateRuleCitations(risks);
   for (const decision of decisions) {
     const response = decision.success ? build(decision.data) : null;
     if (!(decision.success && response)) {
@@ -300,8 +307,8 @@ export function readBatch(
   const more =
     targets &&
     !uncertain &&
-    risks.length === MAX_LIVE_RISKS &&
-    reviewed.length === risks.length
+    risks.length >= MAX_LIVE_RISKS &&
+    reviewed.length === MAX_LIVE_RISKS
       ? reviewed
       : undefined;
   return {

@@ -309,3 +309,17 @@ test("a model comparison requires matching evidence and separates unknown pricin
   });
   expect(summarize(rows).matched).toBe(39);
 });
+
+test("provider errors retain a status class without exposing response bodies", async () => {
+  const { failureClass } = await import("./commercial-decisions.js");
+  expect(failureClass({ status: 429, message: "private" }, false)).toBe(
+    "http_429"
+  );
+  expect(failureClass({ status: 400, message: "private" }, false)).toBe(
+    "http_400"
+  );
+  expect(failureClass({ status: 400, message: "private" }, true)).toBe(
+    "aborted"
+  );
+  expect(failureClass({ status: "private" }, false)).toBe("unknown");
+});
