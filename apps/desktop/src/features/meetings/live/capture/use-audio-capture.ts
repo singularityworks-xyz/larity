@@ -23,7 +23,7 @@ export function useAudioCapture({
   setWarning: (warning: string) => void;
   streamingClient: AudioStreamingClient;
 }) {
-  const [isStreamActive, setIsStreamActive] = useState(true);
+  const [isStreamActive, setIsStreamActive] = useState(false);
 
   const [status, setStatus] = useState<AudioStatusSnapshot | null>(null);
   const [framesReceived, setFramesReceived] = useState(0);
@@ -32,7 +32,12 @@ export function useAudioCapture({
   const [lastTs, setLastTs] = useState<number>(0);
   // Active raw-audio Channel (P4.1). Created per startCapture; cleared on
   // stop/unmount so a stale channel can never feed a new session.
-  const audioChannelRef = useRef<Channel<ArrayBuffer> | null>(null);
+  const audioChannelRef = useRef<{
+    owner: string;
+    received: number;
+    started: Promise<void>;
+  } | null>(null);
+  const stopping = useRef<Promise<void> | null>(null);
   const audioFrameCountsRef = useRef({
     dropped: 0,
     lastTs: 0,
@@ -41,10 +46,6 @@ export function useAudioCapture({
   });
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
-
-  const clearAudioChannel = useCallback(() => {
-    audioChannelRef.current = null;
-  }, []);
 
   const refreshStatus = useCallback(async (): Promise<void> => {
     try {
@@ -63,43 +64,51 @@ export function useAudioCapture({
   }, [setWarning]);
 
   const startCapture = useCallback(async (): Promise<void> => {
+    if (stopping.current) {
+      await stopping.current;
+    }
     if (!sessionId || audioChannelRef.current) {
       return;
     }
 
     const audioChannel = new Channel<ArrayBuffer>();
+    const current = {
+      owner: crypto.randomUUID(),
+      received: 0,
+      started: Promise.resolve(),
+    };
     try {
       streamingClient.connect(sessionId);
       audioChannel.onmessage = (buffer) => {
-        if (audioChannelRef.current !== audioChannel) {
+        if (audioChannelRef.current !== current) {
           return;
         }
         const frame = parseRawAudioFrame(buffer);
         if (!frame) {
           return;
         }
+        current.received += 1;
         const counts = audioFrameCountsRef.current;
         counts.received += 1;
         counts.lastTs = frame.ts;
         streamingClient.handleRawAudioFrame(frame, sessionId);
       };
       streamingClient.beginCapture();
-      audioChannelRef.current = audioChannel;
-      await invoke("audio_capture_start", {
-        sessionId,
+      audioChannelRef.current = current;
+      current.started = invoke<void>("audio_capture_start", {
+        owner: current.owner,
         micDeviceId: micDeviceId || null,
         role,
         onAudio: audioChannel,
       });
+      await current.started;
       await refreshStatus();
     } catch (error) {
-      if (audioChannelRef.current === audioChannel) {
+      if (audioChannelRef.current === current) {
         audioChannelRef.current = null;
       }
       const message = String(error);
-      if (!message.includes("already running")) {
-        setWarning(`Failed to start capture: ${message}`);
-      }
+      setWarning(`Failed to start capture: ${message}`);
     }
   }, [
     refreshStatus,
@@ -110,19 +119,42 @@ export function useAudioCapture({
     setWarning,
   ]);
 
-  const stopCapture = useCallback(async (): Promise<void> => {
-    try {
-      await invoke("audio_capture_stop");
-      await refreshStatus();
-    } catch (error) {
-      const message = String(error);
-      if (!message.includes("not running")) {
-        setWarning(`Failed to stop capture: ${message}`);
-      }
-    } finally {
-      clearAudioChannel();
+  const stopCapture = useCallback((): Promise<void> => {
+    if (stopping.current) {
+      return stopping.current;
     }
-  }, [clearAudioChannel, refreshStatus, setWarning]);
+    const current = audioChannelRef.current;
+    if (!current) {
+      return Promise.resolve();
+    }
+    const finish = async () => {
+      try {
+        await current.started;
+        const sent = await invoke<number>("audio_capture_stop", {
+          owner: current.owner,
+        });
+        // The stop response and IPC channel can arrive in either order.
+        const deadline = performance.now() + 3000;
+        while (current.received < sent && performance.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        if (current.received !== sent) {
+          throw new Error("Audio delivery incomplete");
+        }
+      } catch (error) {
+        setWarning(`Failed to finish capture: ${String(error)}`);
+        throw error;
+      } finally {
+        if (audioChannelRef.current === current) {
+          audioChannelRef.current = null;
+        }
+        await refreshStatus();
+        stopping.current = null;
+      }
+    };
+    stopping.current = finish();
+    return stopping.current;
+  }, [refreshStatus, setWarning]);
 
   useEffect(() => {
     if (role === "host") {
@@ -144,7 +176,6 @@ export function useAudioCapture({
   }, [streamingClient]);
 
   return {
-    clearAudioChannel,
     devices,
     framesDropped,
     framesReceived,

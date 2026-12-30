@@ -219,6 +219,7 @@ export function SettingsPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>("guardrails");
 
+  const testOwner = useRef<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
   const [lastSpeechStartTs, setLastSpeechStartTs] = useState<number | null>(
@@ -271,15 +272,18 @@ export function SettingsPage() {
     fetchGuardrails();
   }, [fetchGuardrails]);
 
-  useEffect(
-    () => () => {
-      invoke("audio_capture_stop").catch((e) => {
-        console.warn("audio_capture_stop cleanup failed", e);
-      });
-      vadManager.destroy();
-    },
-    [vadManager]
-  );
+  const releaseTest = useCallback(() => {
+    const owner = testOwner.current;
+    if (!owner) {
+      return;
+    }
+    testOwner.current = null;
+    vadManager.destroy();
+    invoke("audio_capture_stop", { owner }).catch(() =>
+      setWarning("Could not release microphone test")
+    );
+  }, [vadManager]);
+  useEffect(() => releaseTest, [releaseTest]);
 
   useEffect(() => {
     invoke<string>("linux_media_permission_get_decision")
@@ -292,33 +296,30 @@ export function SettingsPage() {
     : EXTERNAL_STATE;
 
   async function startVADTest() {
+    if (testOwner.current) {
+      return;
+    }
+    const owner = crypto.randomUUID();
+    testOwner.current = owner;
     setWarning("");
     setLastPreflightError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      for (const track of stream.getTracks()) {
-        track.stop();
+      const devices = await invoke<unknown[]>("audio_capture_list_devices");
+      if (testOwner.current !== owner) {
+        return;
       }
-
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const audioInputs = devices.filter((d) => d.kind === "audioinput");
-      setAudioDeviceCount(audioInputs.length);
-
-      try {
-        const audioChannel = new Channel<ArrayBuffer>();
-        audioChannel.onmessage = () => undefined;
-        await invoke("audio_capture_start", {
-          sessionId: "vad-test",
-          micDeviceId: null,
-          role: "participant",
-          onAudio: audioChannel,
-        });
-      } catch (captureError) {
-        if (!String(captureError).includes("already running")) {
-          throw captureError;
-        }
+      setAudioDeviceCount(devices.length);
+      const audioChannel = new Channel<ArrayBuffer>();
+      await invoke("audio_capture_start", {
+        owner,
+        micDeviceId: null,
+        role: "participant",
+        onAudio: audioChannel,
+      });
+      if (testOwner.current !== owner) {
+        await invoke("audio_capture_stop", { owner });
+        return;
       }
-
       await vadManager.start({
         onSpeechStart: () => {
           const now = Date.now();
@@ -352,8 +353,14 @@ export function SettingsPage() {
           amplitudeControllerRef.current?.push(rms);
         },
       });
-      setIsRunning(true);
+      if (testOwner.current === owner) {
+        setIsRunning(true);
+      }
     } catch (error) {
+      if (testOwner.current !== owner) {
+        return;
+      }
+      releaseTest();
       const message = String(error);
       setWarning(`Unable to start VAD test: ${message}`);
       setLastPreflightError(message);
@@ -362,10 +369,7 @@ export function SettingsPage() {
   }
 
   function stopVADTest() {
-    vadManager.destroy();
-    invoke("audio_capture_stop").catch((e) => {
-      console.warn("Failed to stop audio capture", e);
-    });
+    releaseTest();
     setIsRunning(false);
     setSpeechDetected(false);
     amplitudeControllerRef.current?.reset();

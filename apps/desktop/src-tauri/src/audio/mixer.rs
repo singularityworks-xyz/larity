@@ -54,6 +54,7 @@ fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]
 
 pub struct AudioMixer {
     queue: BoundedMixerQueue,
+    completion: Mutex<Option<tauri::async_runtime::JoinHandle<Result<usize, String>>>>,
 }
 
 /// Bounded mixer queue with drop-oldest backpressure (P4.3). Cloneable so
@@ -145,11 +146,17 @@ impl AudioMixer {
         let queue = BoundedMixerQueue::new();
         let shared = queue.shared.clone();
 
-        tauri::async_runtime::spawn(async move {
-            run_forward_loop(shared, on_audio_frame).await;
-        });
+        let task = tauri::async_runtime::spawn(run_forward_loop(shared, on_audio_frame));
+        Self {
+            queue,
+            completion: Mutex::new(Some(task)),
+        }
+    }
 
-        Self { queue }
+    pub fn take_completion(
+        &self,
+    ) -> Option<tauri::async_runtime::JoinHandle<Result<usize, String>>> {
+        self.completion.lock().expect("mixer completion").take()
     }
 
     pub fn send(&self, msg: MixerMessage) {
@@ -175,12 +182,23 @@ impl Drop for AudioMixer {
     }
 }
 
-async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Response>) {
+async fn run_forward_loop(
+    shared: Arc<SharedQueue>,
+    on_audio_frame: Channel<Response>,
+) -> Result<usize, String> {
+    let mut sent = 0;
+    let mut failed = false;
     loop {
+        // Read close before draining so a last enqueue between drain and
+        // close cannot be mistaken for an already empty, closed queue.
+        let closed = shared.closed.load(Ordering::Acquire);
         let batch = shared.drain_frames();
         if batch.is_empty() {
-            if shared.closed.load(Ordering::Acquire) {
-                return;
+            if closed {
+                if failed {
+                    return Err("Audio channel delivery failed".into());
+                }
+                return Ok(sent);
             }
             shared.notify.notified().await;
             continue;
@@ -192,7 +210,11 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
                 sequence,
                 &msg.samples,
             );
-            let _ = on_audio_frame.send(Response::new(payload));
+            if on_audio_frame.send(Response::new(payload)).is_ok() {
+                sent += 1;
+            } else {
+                failed = true;
+            }
         }
     }
 }
@@ -200,6 +222,18 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn closing_drains_queued_frames_before_reporting_delivery() {
+        let queue = BoundedMixerQueue::new();
+        queue.send_drop_oldest(test_message(SourceType::Mic));
+        queue.send_drop_oldest(test_message(SourceType::Sys));
+        queue.close();
+        let count = run_forward_loop(queue.shared, Channel::new(|_| Ok(())))
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+    }
 
     fn test_message(source: SourceType) -> MixerMessage {
         MixerMessage {

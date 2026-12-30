@@ -231,8 +231,8 @@ async fn audio_preflight(
     if window.label() != audio::MAIN_WINDOW_LABEL {
         return Err("Main window required".into());
     }
-    let busy = state.is_capturing.try_lock().map_err(|_| "Audio is busy")?;
-    if *busy {
+    let busy = state.capture.try_lock().map_err(|_| "Audio is busy")?;
+    if busy.is_some() {
         return Err("Capture is already running".into());
     }
     let app = window.app_handle().clone();
@@ -304,101 +304,91 @@ fn audio_capture_list_devices() -> Result<Vec<AudioDevice>, String> {
 
 #[tauri::command]
 async fn audio_capture_start(
-    app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, audio::AudioState>,
-    session_id: String,
+    owner: String,
     mic_device_id: Option<String>,
     role: String,
     on_audio: Channel<Response>,
 ) -> Result<(), String> {
-    let mut is_capturing = state.is_capturing.lock().await;
-    if *is_capturing {
-        return Err("Capture is already running".to_string());
+    if window.label() != audio::MAIN_WINDOW_LABEL || owner.is_empty() {
+        return Err("Main window capture owner required".into());
     }
-
-    let handles = audio::engine::start_capture(
-        app.clone(),
-        mic_device_id,
-        match role.as_str() {
-            "host" => CaptureMode::Host,
-            "participant" => CaptureMode::Participant,
-            _ => return Err("Invalid capture role".into()),
-        },
-        on_audio,
-    )?;
-
-    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
-
-    *state.stop_tx.lock().await = Some(tx);
-    *state.current_session.lock().await = Some(session_id);
-    let active = handles._sys_stream.is_some() || handles.sys_task.is_some();
-    #[cfg(target_os = "macos")]
-    let active = active || handles.mac_capture.is_some();
-    *state.sys_active.lock().await = active;
-    *state.sys_error.lock().await = handles.sys_error.clone();
-    *state.mixer_drops.lock().await = handles._mixer.as_ref().map(|m| m.dropped_handle());
-    *is_capturing = true;
-
-    // Stream must not drop before we stop
-    tauri::async_runtime::spawn(async move {
-        let _ = rx.recv().await;
-        drop(handles);
-    });
-
+    let mut active = state.capture.lock().await;
+    if active.is_some() {
+        return Err("Capture is already running".into());
+    }
+    let app = window.app_handle().clone();
+    let mode = match role.as_str() {
+        "host" => CaptureMode::Host,
+        "participant" => CaptureMode::Participant,
+        _ => return Err("Invalid capture role".into()),
+    };
+    let handles = tauri::async_runtime::spawn_blocking(move || {
+        audio::engine::start_capture(app, mic_device_id, mode, on_audio)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    *active = Some(audio::Capture { owner, handles });
     Ok(())
 }
 
 #[tauri::command]
-async fn audio_capture_stop(state: State<'_, audio::AudioState>) -> Result<(), String> {
-    let mut is_capturing = state.is_capturing.lock().await;
-    if !*is_capturing {
-        return Err("Capture is not running".to_string());
+async fn audio_capture_stop(
+    state: State<'_, audio::AudioState>,
+    owner: String,
+) -> Result<usize, String> {
+    let mut active = state.capture.lock().await;
+    let Some(capture) = active.as_ref() else {
+        return Ok(0);
+    };
+    if capture.owner != owner {
+        return Err("Another session owns capture".into());
     }
-
-    if let Some(tx) = state.stop_tx.lock().await.take() {
-        let _ = tx.try_send(());
+    // Serialize restarts until both device workers and the ordered IPC forwarder finish.
+    let mut handles = active.take().expect("checked capture").handles;
+    let completion = handles._mixer.as_ref().and_then(|m| m.take_completion());
+    if let Some(task) = handles.sys_task.take() {
+        task.abort();
+        let _ = task.await;
     }
-
-    *state.current_session.lock().await = None;
-    *state.sys_active.lock().await = false;
-    *state.sys_error.lock().await = None;
-    *is_capturing = false;
-
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || drop(handles))
+        .await
+        .map_err(|e| e.to_string())?;
+    match completion {
+        Some(task) => task.await.map_err(|e| e.to_string())?,
+        None => Ok(0),
+    }
 }
 
 #[tauri::command]
 async fn audio_capture_status(
     state: State<'_, audio::AudioState>,
 ) -> Result<AudioCaptureStatus, String> {
-    let is_capturing = *state.is_capturing.lock().await;
-    let sys_active = *state.sys_active.lock().await;
-    let sys_error = state.sys_error.lock().await.clone();
-
-    let base_backend = if cfg!(target_os = "windows") {
+    let active = state.capture.lock().await;
+    let Some(capture) = active.as_ref() else {
+        return Ok(AudioCaptureStatus {
+            active: false,
+            backend: "idle".into(),
+            error: None,
+            mixer_drops: 0,
+        });
+    };
+    let handles = &capture.handles;
+    let backend = if handles._mixer.is_none() || handles.sys_error.is_some() {
+        "microphone-only"
+    } else if cfg!(target_os = "windows") {
         "wasapi"
     } else if cfg!(target_os = "macos") {
         "screencapturekit"
     } else {
-        "alsa-monitor"
+        "monitor"
     };
-    let backend = if sys_active || sys_error.is_none() {
-        base_backend.to_string()
-    } else {
-        format!("{base_backend}-mic-only")
-    };
-
     Ok(AudioCaptureStatus {
-        active: is_capturing,
-        backend,
-        error: sys_error,
-        mixer_drops: state
-            .mixer_drops
-            .lock()
-            .await
-            .as_ref()
-            .map(|drops| drops.load(std::sync::atomic::Ordering::Relaxed))
-            .unwrap_or(0),
+        active: true,
+        backend: backend.into(),
+        error: handles.sys_error.clone(),
+        mixer_drops: handles._mixer.as_ref().map_or(0, |m| m.dropped_count()),
     })
 }
 

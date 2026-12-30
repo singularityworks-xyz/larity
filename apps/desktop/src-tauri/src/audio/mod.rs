@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
 use tokio::sync::Mutex;
 
 pub mod amplitude;
@@ -33,27 +32,14 @@ pub struct AudioCaptureStatus {
     pub mixer_drops: u64,
 }
 
-#[derive(Clone)]
-pub struct AudioState {
-    pub is_capturing: Arc<Mutex<bool>>,
-    pub current_session: Arc<Mutex<Option<String>>>,
-    pub stop_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<()>>>>,
-    pub sys_active: Arc<Mutex<bool>>,
-    pub mixer_drops: Arc<Mutex<Option<Arc<AtomicU64>>>>,
-    pub sys_error: Arc<Mutex<Option<String>>>,
+pub struct Capture {
+    pub owner: String,
+    pub handles: engine::CaptureHandles,
 }
 
-impl Default for AudioState {
-    fn default() -> Self {
-        Self {
-            is_capturing: Arc::new(Mutex::new(false)),
-            current_session: Arc::new(Mutex::new(None)),
-            stop_tx: Arc::new(Mutex::new(None)),
-            sys_active: Arc::new(Mutex::new(false)),
-            mixer_drops: Arc::new(Mutex::new(None)),
-            sys_error: Arc::new(Mutex::new(None)),
-        }
-    }
+#[derive(Default)]
+pub struct AudioState {
+    pub capture: Mutex<Option<Capture>>,
 }
 
 #[derive(Clone)]

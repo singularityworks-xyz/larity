@@ -1,16 +1,19 @@
-import { type Dispatch, type SetStateAction, useEffect } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useEffectEvent,
+} from "react";
 import { closeOverlayWindow, createOverlayWindow } from "../../overlay/window";
 import type { AudioStreamingClient } from "../capture/audio-streaming";
 
 interface UseMeetingConnectionOptions {
   allowNameCustomization: boolean;
-  clearAudioChannel: () => void;
   clientDisplayName: string;
   configuredName: string | null;
   meetingDisplayTitle: string;
   meetingStartedAtMs: number;
   onMetricsSync: () => void;
-  refreshStatus: () => Promise<void>;
   role: "host" | "participant";
   sessionId: string;
   setWarning: Dispatch<SetStateAction<string>>;
@@ -23,13 +26,11 @@ interface UseMeetingConnectionOptions {
 
 export function useMeetingConnection({
   allowNameCustomization,
-  clearAudioChannel,
   clientDisplayName,
   configuredName,
   meetingDisplayTitle,
   meetingStartedAtMs,
   onMetricsSync,
-  refreshStatus,
   role,
   sessionId,
   setWarning,
@@ -39,19 +40,10 @@ export function useMeetingConnection({
   syncFrameMetrics,
   userId,
 }: UseMeetingConnectionOptions): void {
-  useEffect(() => {
-    if (!sessionId) {
-      return;
-    }
-
-    if (allowNameCustomization && configuredName === null) {
-      return;
-    }
-
-    streamingClient.connect(sessionId);
-    refreshStatus().catch(() => undefined);
-    startCapture().catch(() => undefined);
-
+  const ready =
+    !allowNameCustomization || configuredName !== null ? sessionId : null;
+  const begin = useEffectEvent(() => {
+    startCapture().catch((error) => setWarning(String(error)));
     createOverlayWindow({
       sessionId,
       role,
@@ -59,9 +51,19 @@ export function useMeetingConnection({
       meetingTitle: meetingDisplayTitle,
       startedAt: meetingStartedAtMs,
       userId,
-    }).catch(() => undefined);
-
+    }).catch(() => setWarning("Could not open the meeting overlay."));
+  });
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
     let mounted = true;
+    // Avoid opening recording devices for a transient StrictMode mount.
+    queueMicrotask(() => {
+      if (mounted) {
+        begin();
+      }
+    });
     let lastSyncedWarning = streamingClient.getWarning();
     const metricsSyncInterval = setInterval(() => {
       if (!mounted) {
@@ -79,27 +81,17 @@ export function useMeetingConnection({
     return () => {
       mounted = false;
       clearInterval(metricsSyncInterval);
-      clearAudioChannel();
       closeOverlayWindow().catch(() => undefined);
-      stopCapture().catch(() => undefined);
-      streamingClient.disconnect();
+      stopCapture()
+        .catch(() => undefined)
+        .finally(() => streamingClient.disconnect());
     };
   }, [
-    allowNameCustomization,
-    clearAudioChannel,
-    clientDisplayName,
-    configuredName,
-    meetingDisplayTitle,
-    meetingStartedAtMs,
-    onMetricsSync,
-    refreshStatus,
-    role,
-    sessionId,
-    setWarning,
-    startCapture,
-    stopCapture,
+    ready,
     streamingClient,
+    stopCapture,
     syncFrameMetrics,
-    userId,
+    onMetricsSync,
+    setWarning,
   ]);
 }

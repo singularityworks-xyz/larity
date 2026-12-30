@@ -112,8 +112,9 @@ export function MeetingPage() {
 
   const clientDisplayName = state.clientName ?? "Client";
   const meetingDisplayTitle = state.meetingTitle ?? "Live meeting";
+  const [fallbackStart] = useState(Date.now);
   const meetingStartedAtMs =
-    typeof state.startedAt === "number" ? state.startedAt : Date.now();
+    state.startedAt ?? sessionStatus?.startedAt ?? fallbackStart;
 
   const [configuredName, setConfiguredName] = useState<string | null>(
     initialAllowNameCustomization ? null : accountName
@@ -147,7 +148,6 @@ export function MeetingPage() {
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [warning, setWarning] = useState("");
   const {
-    clearAudioChannel,
     devices,
     framesDropped,
     framesReceived,
@@ -155,7 +155,6 @@ export function MeetingPage() {
     isStreamActive,
     lastTs,
     micDeviceId,
-    refreshStatus,
     setMicDeviceId,
     startCapture,
     status,
@@ -383,13 +382,11 @@ export function MeetingPage() {
 
   useMeetingConnection({
     allowNameCustomization,
-    clearAudioChannel,
     clientDisplayName,
     configuredName,
     meetingDisplayTitle,
     meetingStartedAtMs,
     onMetricsSync: syncLatencyMetrics,
-    refreshStatus,
     role,
     sessionId,
     setWarning,
