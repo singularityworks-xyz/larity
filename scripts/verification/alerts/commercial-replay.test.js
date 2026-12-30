@@ -67,3 +67,16 @@ test("a turn cannot mask missing words in provider evidence or count a shutdown 
     score([label], [turn], [{ ...turn, drained: true }]).cases[0].usable
   ).toBe(false);
 });
+
+test("attribute the actual early flush and the resumed voice hint to their own provider segments", () => {
+  const observed = score(
+    [label],
+    [{ ...turn, cueFlush: true, resumed: true }],
+    [turn]
+  );
+  expect(observed.cases[0]).toMatchObject({ cueFlushes: 1, resumed: 1 });
+  expect(score([label], [turn], [turn]).cases[0]).toMatchObject({
+    cueFlushes: 0,
+    resumed: 0,
+  });
+});

@@ -8,7 +8,12 @@ type ReplayMark =
       timerMs: number;
       queueMs: number;
     }
-  | { stage: "confirmed" | "flush"; ch: number; endSample: number }
+  | {
+      stage: "confirmed" | "flush";
+      ch: number;
+      endSample: number;
+      cueFlush?: true;
+    }
   | { stage: "start" | "finish"; uid: string; revision?: number };
 export interface ReplayProfile {
   readonly commercialCues: boolean;

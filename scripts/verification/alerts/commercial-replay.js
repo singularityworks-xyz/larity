@@ -124,6 +124,8 @@ export function score(labels, finals, turns) {
       id: label.id,
       continued: label.continued,
       finals: parts.length,
+      cueFlushes: parts.filter((t) => t.cueFlush).length,
+      resumed: parts.filter((t) => t.resumed).length,
       turns: rows.length,
       words,
       providerWords,

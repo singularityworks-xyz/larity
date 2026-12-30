@@ -71,7 +71,13 @@ async function run(arm) {
   assert.equal(options.diarize, "true");
   assert(process.env.DEEPGRAM_API_KEY, "missing speech credentials");
   const commercialCues = arm === "commercial";
+  const cues = new Set();
   pinReplay(session, {
+    mark(point) {
+      if (point.stage === "flush" && point.cueFlush && point.ch === 0) {
+        cues.add(point.endSample);
+      }
+    },
     commercialCues,
     paired: false,
     evidence: false,
@@ -92,6 +98,8 @@ async function run(arm) {
     if (t.isFinal) {
       finals.push({
         at: now(),
+        cueFlush: cues.delete(Math.round((t.start + t.duration) * 16_000)),
+        resumed: evidence?.resumedPromise === true,
         start: t.start * 1000,
         end: (t.start + t.duration) * 1000,
         text: t.transcript,
@@ -122,6 +130,15 @@ async function run(arm) {
     await f.closeSession(session);
   }
   const { counters } = getMetricsSnapshot();
+  assert.equal(cues.size, 0);
+  assert.equal(
+    finals.filter((t) => t.cueFlush).length,
+    counters["stt.cue_buffered_final_total"] ?? 0
+  );
+  assert.equal(
+    finals.filter((t) => t.resumed).length,
+    counters["stt.commercial_resumed_total"] ?? 0
+  );
   const seconds = pcm.length / 32_000;
   const estimatedUsd =
     costEstimate({ seconds, language: "en", counters: {} }).transcriptionUsd /

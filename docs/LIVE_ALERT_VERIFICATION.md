@@ -534,3 +534,20 @@ I checked the local English caption track for [the source conversation](https://
 The paired English validator now distinguishes loss notices from explicit first-person comparisons. The synthetic [boundary test](../scripts/verification/alerts/boundary-replay.test.js) injects two nominations on separate turns. The loss nomination stays incomplete, the independently supported promise reaches the speaker queue and the teammate queue stays empty. This tests validation and routing only. It does not establish the original model's recall or the latency of an earlier endpoint.
 
 The isolated commercial cue and paired validator share a bounded English matcher for an exclusive guarantee. The timing path additionally requires terminal punctuation, an eligible outcome, fresh audio and quiet. A competitor comparison ending before the speaker accepts responsibility cannot arm it. The ten-clip sensitivity results were reproduced unchanged after adding this path. End-to-end timing on a spoken exclusive guarantee remains unmeasured.
+
+### Synthetic commercial transcription diagnostic
+
+Measure from the last active 10 ms of each scripted case, anchored to its sent frame, to the first complete assembled turn. Check whether the commercial path preserves the whole corrected statement and whether an actually triggered cue shortens confirmation for an eligible promise. A single stream tests transcription and local assembly only. This excludes decision latency, viewer display, native speaker separation, real accents and production load.
+
+The [initial pair](../.audit/alerts/commercial-4a69346.json) ran control then commercial. Both split the correction following a 320 ms pause and published its prefix too soon. After adding a bounded hold for a promise with observed subsequent voice, the [second pair](../.audit/alerts/commercial-218442a.json) ran in reverse order. The control again split the correction. The experimental arm combined both provider finals into one turn. The hold uses an in-process timing hint. Identity and channel checks still govern merging. Continued audio alone cannot confirm words or prove the speaker's identity. A separate test injects an incorrect nomination for the rescinded promise and checks both queues. The external tests used no decision provider.
+
+Generate the fixed 34.816 s single-channel fixture with eSpeak NG 1.52.0 and FFmpeg n9.1. Each invocation synthesizes seven cases locally and verifies the PCM digest before streaming. Use one process per arm with a privately supplied Deepgram credential. Both use the harness settings of 180 ms endpointing and no delay. Repeat with `commercial` replacing `control`. Each invocation is billable.
+
+```sh
+NODE_ENV=test LOG_LEVEL=error LARITY_RELEASE=fixture LIVE_ALERT_MODE=grouped \
+  DEEPGRAM_STREAM_LANGUAGE=en DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true \
+  DEEPGRAM_DIARIZE_MIC=true SPECULATIVE_ENABLED=false \
+  bun scripts/verification/alerts/commercial-live.js --live control
+```
+
+A case earns timing credit only when provider finals and the assembled turn both reproduce the expected words after removing punctuation and folding case, the turn is unique, arrives after speech and final confirmation, and did not require shutdown. Missing and early cases stay in the denominator. The first two pairs lack per-case cue attribution and used different revisions. Use a fresh five-pair alternating series for repeatability. Compare each eligible case separately. Treat a split correction, extra or missing speech, a failed request, or a timing difference within run variation as insufficient evidence for promotion.

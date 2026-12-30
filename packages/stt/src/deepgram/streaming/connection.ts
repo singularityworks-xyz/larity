@@ -686,10 +686,10 @@ export class DeepgramConnection {
 
   private flushConfirmedCue() {
     incrementCounter("stt.cue_buffered_final_total");
-    return this.flushAccumulatedFinal();
+    return this.flushAccumulatedFinal(true);
   }
 
-  private async flushAccumulatedFinal(): Promise<void> {
+  private async flushAccumulatedFinal(cueFlush = false): Promise<void> {
     this.cue?.takeRequest();
     this.cue?.cancel();
     const segment = this.transcript.flush();
@@ -707,6 +707,7 @@ export class DeepgramConnection {
     const range = this.samples.range(start, flushDuration);
     replayFor(this.sessionId)?.mark?.({
       stage: "flush",
+      ...(cueFlush ? { cueFlush: true as const } : {}),
       ch: this.logicalChannel,
       endSample: Math.round((range.start + range.duration) * 16_000),
     });
