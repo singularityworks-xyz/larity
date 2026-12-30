@@ -448,7 +448,10 @@ pub fn start_capture(
             if cfg!(target_os = "linux") {
                 #[cfg(target_os = "linux")]
                 {
-                    let task = crate::audio::linux_capture::start_linux_sys_capture(m.queue())?;
+                    let task = crate::audio::linux_capture::start_linux_sys_capture(
+                        m.queue(),
+                        sys_failed.clone(),
+                    )?;
                     sys_task = Some(task);
                 }
             } else if cfg!(target_os = "macos") {
