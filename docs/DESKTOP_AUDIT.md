@@ -1,5 +1,7 @@
 # Larity Desktop audit · 30 December 2026
 
+See the [implementation and verification report](DESKTOP_VALIDATION.md) for current results and pending release checks. This audit preserves the original findings.
+
 **Decision** Keep Tauri 2.13.x and Rust 2024 as the only native app stack. Keep React and Vite in the WebView. Use Bun for development and builds. Prioritize macOS while making Windows and Linux release gates. No second runtime or UI rewrite is justified by the evidence.
 
 **Release assessment** The current code passes local checks but three-platform usability is unverified. Resolve the P0 findings before treating meeting capture as dependable. P1 denotes user-visible correctness or operational risks to fix before broad distribution. P2 requires profiling or routine cleanup. These are priorities for this product, not vulnerability scores.
