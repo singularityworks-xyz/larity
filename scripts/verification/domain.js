@@ -199,6 +199,23 @@ try {
     }),
     true
   );
+  // Preserve the reservations seen when shutdown interrupted live inference.
+  for (const attempt of [2, 3]) {
+    const turnId = `interrupted-${attempt}`;
+    await recordTurn(
+      second,
+      { ...turn, turnId, text: "Interrupted synthetic disclosure" },
+      true
+    );
+    strictEqual(
+      await saveTurnAnalysis(second, sessionId, turnId, {
+        state: "deferred",
+        attempt,
+        reason: "recovering",
+      }),
+      true
+    );
+  }
   const signal = {
     key: `${sessionId}:undiscussed_agenda:meeting_end`,
     category: "undiscussed_agenda",

@@ -77,7 +77,12 @@ export async function verifySealed(scope) {
         grouped: true,
         analyze: (ctx) => {
           assert(
-            ["pending-review", "retry-review"].includes(ctx.triggerUtteranceId)
+            [
+              "pending-review",
+              "retry-review",
+              "interrupted-2",
+              "interrupted-3",
+            ].includes(ctx.triggerUtteranceId)
           );
           calls++;
           return Promise.resolve({
@@ -106,10 +111,20 @@ export async function verifySealed(scope) {
     where: { meetingId },
   });
   const result = await verify();
-  assert.equal(result.recovered, 2);
+  assert.equal(result.recovered, 4);
   assert.equal(result.unresolved, 1);
   assert.equal((await verify()).recovered, 0);
-  assert.equal(calls, 2);
+  assert.equal(calls, 4);
+  for (const attempt of [2, 3]) {
+    const row = await prisma.canonicalTurn.findFirstOrThrow({
+      where: { meetingId, turnId: `interrupted-${attempt}` },
+    });
+    assert.equal(row.analysis.state, "recovered");
+    assert.equal(row.analysis.attempt, attempt + 1);
+    assert.equal(row.analysis.outcome.findings.length, 1);
+    assert.equal(row.analysis.outcome.findings[0].category, "information_risk");
+    assert.equal(row.analysis.outcome.delivered?.length ?? 0, 0);
+  }
   const retried = await prisma.canonicalTurn.findFirstOrThrow({
     where: { meetingId, turnId: "retry-review" },
   });
