@@ -20,13 +20,7 @@ import { isEcho } from "../echo";
 import { ContactNames } from "../speakers/contact-names";
 import type { SpeakerIdentifier } from "../speakers/identifier";
 import { withoutRevokedIdentity } from "../speakers/mappings";
-import {
-  amountSilence,
-  amountWindowMs,
-  continuesPending,
-  endpointWindow,
-  maxWindowMs,
-} from "./endpoint";
+import { continuesPending, endpointWindow, maxWindowMs } from "./endpoint";
 import { UtteranceMerger } from "./merger";
 import { RingBuffer } from "./ring-buffer";
 import { attachSource, sourceFor, speechSource } from "./source";
@@ -342,17 +336,7 @@ export class UtteranceFinalizer {
         });
         attachSource(echo, result, evidence);
         if (this.mergers.get(sessionId)?.peekPending() === echo) {
-          this.scheduleMergerGapFlush(
-            sessionId,
-            this.adaptive
-              ? endpointWindow(
-                  result.transcript,
-                  wordCount,
-                  evidence?.resumedPromise,
-                  this.mergers.get(sessionId)?.commercial
-                )
-              : 0
-          );
+          this.scheduleFinal(result, wordCount, evidence, true);
         } else {
           await this.publishUtterance(echo, { republish: "echo" });
         }
@@ -397,18 +381,7 @@ export class UtteranceFinalizer {
       this.publishTrack.delete(utterance.utteranceId);
     }
 
-    this.scheduleMergerGapFlush(
-      sessionId,
-      this.adaptive
-        ? endpointWindow(
-            result.transcript,
-            wordCount,
-            evidence?.resumedPromise,
-            merger.commercial
-          )
-        : 0,
-      amountSilence(result.transcript, merger.commercial, evidence)
-    );
+    this.scheduleFinal(result, wordCount, evidence);
 
     let ringBuffer = this.ringBuffers.get(sessionId);
     if (!ringBuffer) {
@@ -658,6 +631,27 @@ export class UtteranceFinalizer {
     return merger;
   }
 
+  private scheduleFinal(
+    result: SttResult,
+    words: number,
+    evidence?: SpeechEvidence,
+    echo = false
+  ) {
+    const merger = this.mergers.get(result.sessionId);
+    if (!merger) {
+      return;
+    }
+    const hold = this.adaptive
+      ? endpointWindow(result.transcript, words, evidence, merger.commercial)
+      : { ms: 0 };
+    merger.correctionOnly = !!hold.correctionOnly;
+    this.scheduleMergerGapFlush(
+      result.sessionId,
+      hold.ms,
+      echo ? undefined : hold.silence
+    );
+  }
+
   private clearMergerFlushTimer(sessionId: string): void {
     const handle = this.mergerFlushTimers.get(sessionId);
     if (handle !== undefined) {
@@ -697,7 +691,7 @@ export class UtteranceFinalizer {
 
     // Never count the provider's wait twice when we have continuous PCM
     // for a closed amount. Recheck the same token inside the session queue.
-    const credit = silence && windowMs === amountWindowMs ? silence.ms : 0;
+    const credit = silence?.ms ?? 0;
     const earlyMs = Math.ceil(
       Math.max(
         0,

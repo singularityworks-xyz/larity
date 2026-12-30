@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import type { SttResult } from "@larity/stt";
 import { getMetricsSnapshot, resetMetrics } from "../../analysis/metrics";
 import { SpeakerIdentifier } from "../speakers/identifier";
@@ -189,9 +189,9 @@ test("only a contiguous same-channel speaker can extend a price correction", () 
   ]) {
     expect(continuesPending(turn, { ...partial, ...change })).toBe(false);
   }
-  expect(endpointWindow("This is complete.", 3)).toBe(0);
-  expect(endpointWindow("This is complete, but", 4)).toBeGreaterThan(0);
-  expect(endpointWindow(turn.text, 3)).toBeGreaterThan(0);
+  expect(endpointWindow("This is complete.", 3).ms).toBe(0);
+  expect(endpointWindow("This is complete, but", 4).ms).toBeGreaterThan(0);
+  expect(endpointWindow(turn.text, 3).ms).toBeGreaterThan(0);
 });
 
 test("a standalone repair cue waits for its corrected value across provider finals", async () => {
@@ -244,11 +244,11 @@ test("a repair without its value can continue only on the same voice and channel
     false
   );
   expect(continuesPending(turn, { ...partial, start: 4 })).toBe(false);
-  expect(endpointWindow(turn.text, 6)).toBeGreaterThan(0);
-  expect(endpointWindow("Correction.", 1)).toBeGreaterThan(0);
-  expect(endpointWindow("I meant Friday.", 3)).toBe(0);
-  expect(endpointWindow("Sorry, I meant 8%.", 4)).toBe(0);
-  expect(endpointWindow("I'm sorry.", 2)).toBe(0);
+  expect(endpointWindow(turn.text, 6).ms).toBeGreaterThan(0);
+  expect(endpointWindow("Correction.", 1).ms).toBeGreaterThan(0);
+  expect(endpointWindow("I meant Friday.", 3).ms).toBe(0);
+  expect(endpointWindow("Sorry, I meant 8%.", 4).ms).toBe(0);
+  expect(endpointWindow("I'm sorry.", 2).ms).toBe(0);
 });
 
 test("an unassigned system voice cannot extend another unknown speaker's repair window", () => {
@@ -462,7 +462,7 @@ test("a qualifier can keep a pending commitment open only for a contiguous voice
     expect(
       continuesPending({ ...turn, text: "Good morning." }, partial, true)
     ).toBe(false);
-    expect(endpointWindow(`${cue}.`, 2, false, true)).toBeGreaterThan(0);
+    expect(endpointWindow(`${cue}.`, 2, undefined, true).ms).toBeGreaterThan(0);
     expect(
       continuesPending(
         { ...turn, text: `${turn.text} ${cue}.` },
@@ -471,8 +471,8 @@ test("a qualifier can keep a pending commitment open only for a contiguous voice
       )
     ).toBe(true);
   }
-  expect(endpointWindow("Unless the order changes.", 4)).toBe(0);
-  expect(endpointWindow("We agreed to.", 3)).toBe(0);
+  expect(endpointWindow("Unless the order changes.", 4).ms).toBe(0);
+  expect(endpointWindow("We agreed to.", 3).ms).toBe(0);
 });
 
 test.each([
@@ -567,4 +567,103 @@ test("a confirmed amount can reuse observed silence only while uninterrupted and
   for (const id of sessions) {
     await f.closeSession(id);
   }
+});
+
+// Commercial desktop trace, PCM 28b79df4. The range final arrived at
+// 26,449 ms and the next offer at 27,780 ms, 19 ms before the timer.
+const range = "We promise delivery in three to five days.";
+const support = "We promise free support.";
+const hotel = "We can offer the hotel 15%.";
+const library = "We can offer the library 15%.";
+
+async function replayBoundary(
+  first: string,
+  second: string,
+  delay: number,
+  interim?: string
+) {
+  jest.useFakeTimers();
+  const emitted: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        profile: () => ({ commercialCues: true }),
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  f.onUtterancePublished((turn) => {
+    emitted.push(turn.text);
+    return Promise.resolve();
+  });
+  const base = Date.now() - 26_449;
+  const next = {
+    ...makeFinal(0, second, base + 23_150),
+    start: 23.15,
+    duration: 3.44,
+  };
+  const resumed = { complete: false, parts: [], resumedPromise: true } as const;
+  try {
+    await f.process(
+      { ...makeFinal(0, first, base + 18_580), start: 18.58, duration: 4.57 },
+      first === range ? resumed : undefined
+    );
+    if (interim) {
+      await f.process({ ...next, transcript: interim, isFinal: false });
+    }
+    jest.advanceTimersByTime(delay);
+    await f.process(next, second === support ? resumed : undefined);
+    const atSecondFinal = [...emitted];
+    if (second === support || second === library) {
+      await f.process({
+        ...makeFinal(
+          0,
+          second === support
+            ? "Actually, we cannot promise that."
+            : "Sorry, I meant 5%.",
+          base + 26_590
+        ),
+        start: 26.59,
+      });
+    }
+    await f.closeSession("test-session");
+    return { atSecondFinal, emitted };
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
+test.each([
+  1331, 1349, 1350, 1351,
+])("independent offer releases the range at or before its final (%d ms)", async (delay) => {
+  expect(await replayBoundary(range, support, delay)).toEqual({
+    atSecondFinal: [range],
+    emitted: [range, `${support} Actually, we cannot promise that.`],
+  });
+});
+
+test("a revised partial cannot bind a new promise to the previous range", async () => {
+  expect(
+    (await replayBoundary(range, support, 1600, "Unless payment")).atSecondFinal
+  ).toEqual([range]);
+});
+
+test("the next project owns its immediate amount repair", async () => {
+  expect((await replayBoundary(hotel, library, 300)).emitted).toEqual([
+    hotel,
+    `${library} Sorry, I meant 5%.`,
+  ]);
+});
+
+test.each([
+  "Unless the order changes.",
+  "Provided that customs clears it.",
+  "As long as the parts arrive.",
+])("keeps a genuine range exception %s", async (tail) => {
+  expect((await replayBoundary(range, tail, 1331)).emitted).toEqual([
+    `${range} ${tail}`,
+  ]);
 });

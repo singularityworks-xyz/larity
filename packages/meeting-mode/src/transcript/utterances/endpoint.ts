@@ -6,9 +6,10 @@ const openClause =
 const promiseFragment =
   /\b(?:commit|promise|deliver|delivering|guarantee|ship|shipping)\b/iu;
 const commercialVerb = /\bwill (?:provide|charge|include)\b/iu;
-const qualification = /^(?:unless|except|only if|subject to|provided that)\b/iu;
+const qualification =
+  /^(?:unless|except|if|only if|subject to|provided that|as long as)\b/iu;
 const unfinishedQualification =
-  /(?:^|[.!?]\s+)(?:unless|except|only if|subject to|provided that)[,.!]?$/iu;
+  /(?:^|[.!?]\s+)(?:unless|except|if|only if|subject to|provided that|as long as)[,.!]?$/iu;
 const amount = /(?:%|\bper\s*cent\b|[$₹€£]\s*\d)/iu;
 export const repair =
   /^(?:sorry\b|actually\b|correction\b|i mean(?:t)?\b|no[, ]+wait\b|mera matlab\b|मेरा मतलब)/iu;
@@ -17,7 +18,7 @@ const unfinishedRepair =
   /(?:^|[.,;:!।]\s+)(?:sorry(?:,? i mean(?:t)?)?|actually|correction|i mean(?:t)?|no[, ]+wait|mera matlab|मेरा मतलब)[.!।]?$/iu;
 const terminal = /[.!?।]$/u;
 export const maxWindowMs = 8000;
-export const amountWindowMs = 1350;
+const amountWindowMs = 1350;
 function closedAmount(text: string) {
   const raw = text.trim();
   return (
@@ -30,27 +31,40 @@ function closedAmount(text: string) {
 export function endpointWindow(
   text: string,
   words: number,
-  resumedPromise = false,
+  evidence?: SpeechEvidence,
   commercial = false
-) {
+): {
+  ms: number;
+  correctionOnly?: boolean;
+  silence?: SpeechEvidence["silence"];
+} {
   const raw = text.trim();
   if (
     unfinishedRepair.test(raw) ||
     (commercial && unfinishedQualification.test(raw)) ||
     openClause.test(raw)
   ) {
-    return 1600;
+    return { ms: 1600 };
   }
   if (repair.test(raw) && terminal.test(raw)) {
-    return 0;
+    return { ms: 0 };
   }
-  if (resumedPromise || (words <= 12 && amount.test(raw))) {
-    return amountWindowMs;
+  if (evidence?.resumedPromise || (words <= 12 && amount.test(raw))) {
+    const correctionOnly =
+      commercial && (!!evidence?.resumedPromise || closedAmount(raw));
+    return {
+      ms: amountWindowMs,
+      correctionOnly,
+      silence:
+        correctionOnly && !evidence?.resumedPromise
+          ? evidence?.silence
+          : undefined,
+    };
   }
   if (terminal.test(raw)) {
-    return 0;
+    return { ms: 0 };
   }
-  return promiseFragment.test(raw) ? 1650 : 650;
+  return { ms: promiseFragment.test(raw) ? 1650 : 650 };
 }
 
 // All unassigned system voices share one fallback. Unlike an authenticated
@@ -137,19 +151,4 @@ export function continuousVoice(previous: Utterance, current: Utterance) {
   return a.diarizationIndices.some(
     (i) => i !== 999 && b.diarizationIndices.includes(i)
   );
-}
-
-export function amountSilence(
-  text: string,
-  commercial: boolean,
-  evidence?: SpeechEvidence
-) {
-  if (
-    commercial &&
-    evidence?.silence &&
-    !evidence.resumedPromise &&
-    closedAmount(text)
-  ) {
-    return evidence.silence;
-  }
 }

@@ -15,6 +15,8 @@ export class UtteranceMerger {
   private readonly gapThreshold: number;
   private pending: Utterance | null = null;
 
+  // Resuming speech can justify a wait without establishing a continuation.
+  correctionOnly = false;
   readonly commercial: boolean;
   constructor(gapThreshold: number = MERGE_GROUPING_MS, commercial = false) {
     this.commercial = commercial;
@@ -41,6 +43,7 @@ export class UtteranceMerger {
   flush(): Utterance | null {
     const output = this.pending;
     this.pending = null;
+    this.correctionOnly = false;
     return output;
   }
 
@@ -62,12 +65,15 @@ export class UtteranceMerger {
     }
     // A partial may have kept the previous turn open. Recheck the
     // provider's final timing before attaching a repair or exception.
-    if (
-      this.commercial &&
-      continuationText(prev, next.text, true) &&
-      !adjacentContinuation(prev, next.startOffset)
-    ) {
-      return false;
+    if (this.commercial) {
+      const continuation = continuationText(prev, next.text, true);
+      if (
+        continuation
+          ? !adjacentContinuation(prev, next.startOffset)
+          : this.correctionOnly
+      ) {
+        return false;
+      }
     }
     // Preserve the point where a name was asserted or disputed, even
     // if the host confirms the contact after these two turns arrived.
