@@ -384,3 +384,42 @@ test("private source offsets follow final punctuation and merges without leaking
     ],
   });
 });
+
+test("a resumed promise waits for its same-voice correction without adopting interim words", async () => {
+  const texts: string[] = [];
+  const f = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      adaptive: true,
+      dependencies: {
+        ...finalizerDependencies,
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  f.onUtterancePublished((turn) => {
+    texts.push(turn.text);
+    return Promise.resolve();
+  });
+  const now = Date.now() - 5000;
+  await f.process(makeFinal(0, "We promise free support.", now), {
+    complete: false,
+    parts: [],
+    resumedPromise: true,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(texts).toEqual([]);
+  await f.process({
+    ...makeFinal(0, "Actually we cannot offer extra orders.", now + 1320),
+    start: 1.32,
+    isFinal: false,
+  });
+  await f.process({
+    ...makeFinal(0, "Actually, we cannot promise that.", now + 1320),
+    start: 1.32,
+  });
+  await f.closeSession("test-session");
+  expect(texts).toEqual([
+    "We promise free support. Actually, we cannot promise that.",
+  ]);
+});

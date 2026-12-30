@@ -86,7 +86,7 @@ async function run(arm) {
   const now = () => Math.round(performance.now() - origin);
   let drained = false;
   const f = merger(turns, now, () => drained);
-  const off = subscribeLocalEvents(async (_channel, msg) => {
+  const off = subscribeLocalEvents(async (_channel, msg, evidence) => {
     const t = JSON.parse(msg);
     assert.equal(t.sessionId, session);
     if (t.isFinal) {
@@ -100,7 +100,7 @@ async function run(arm) {
       partials++;
     }
     try {
-      await f.process(t);
+      await f.process(t, evidence);
     } catch {
       errors++;
     }

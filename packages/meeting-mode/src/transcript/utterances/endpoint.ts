@@ -14,7 +14,11 @@ const unfinishedRepair =
 const terminal = /[.!?।]$/u;
 export const maxWindowMs = 8000;
 
-export function endpointWindow(text: string, words: number) {
+export function endpointWindow(
+  text: string,
+  words: number,
+  resumedPromise = false
+) {
   const raw = text.trim();
   if (unfinishedRepair.test(raw) || openClause.test(raw)) {
     return 1600;
@@ -22,7 +26,7 @@ export function endpointWindow(text: string, words: number) {
   if (repair.test(raw) && terminal.test(raw)) {
     return 0;
   }
-  if (words <= 12 && amount.test(raw)) {
+  if (resumedPromise || (words <= 12 && amount.test(raw))) {
     return 1350;
   }
   if (terminal.test(raw)) {

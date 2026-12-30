@@ -51,4 +51,6 @@ export interface SpeechPart {
 export interface SpeechEvidence {
   readonly complete: boolean;
   readonly parts: readonly SpeechPart[];
+  // A timing hint only. Never evidence of who spoke or what was said.
+  readonly resumedPromise?: true;
 }

@@ -273,3 +273,21 @@ test("an exclusive promise waits for the speaker's own undertaking", () => {
     ).toBe(true);
   }
 });
+
+test("a normal provider final arriving behind resumed audio carries a bounded continuation hint only for complete commercial promises", () => {
+  const c = commercialStream();
+  const plain = stream().detector;
+  for (const detector of [c, plain]) {
+    for (let i = 0; i < 10; i++) {
+      detector.sent(silence);
+    }
+    for (let i = 0; i < 4; i++) {
+      detector.sent(voice);
+    }
+  }
+  expect(c.resumedPromise(guarantee, 2.048)).toBe(true);
+  expect(c.resumedPromise(guarantee, 2.496)).toBe(false);
+  expect(c.resumedPromise("We cannot guarantee delivery.", 2.048)).toBe(false);
+  expect(plain.resumedPromise(guarantee, 2.048)).toBe(false);
+  expect(c.fresh().resumedPromise(guarantee, 2.048)).toBe(false);
+});

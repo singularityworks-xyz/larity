@@ -330,7 +330,13 @@ export class UtteranceFinalizer {
         if (this.mergers.get(sessionId)?.peekPending() === echo) {
           this.scheduleMergerGapFlush(
             sessionId,
-            this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+            this.adaptive
+              ? endpointWindow(
+                  result.transcript,
+                  wordCount,
+                  evidence?.resumedPromise
+                )
+              : 0
           );
         } else {
           await this.publishUtterance(echo, { republish: "echo" });
@@ -378,7 +384,9 @@ export class UtteranceFinalizer {
 
     this.scheduleMergerGapFlush(
       sessionId,
-      this.adaptive ? endpointWindow(result.transcript, wordCount) : 0
+      this.adaptive
+        ? endpointWindow(result.transcript, wordCount, evidence?.resumedPromise)
+        : 0
     );
 
     let ringBuffer = this.ringBuffers.get(sessionId);

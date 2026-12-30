@@ -118,6 +118,14 @@ export class CueEndpoint {
     return this.ready() && action;
   }
 
+  resumedPromise(text: string, endSeconds: number) {
+    return (
+      this.options.commercial &&
+      this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs &&
+      commercialCue(text)
+    );
+  }
+
   confirmedFinal(text: string, endSeconds: number): boolean {
     // Allow one analysis frame of rounding at the end of the last word.
     if (this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs) {

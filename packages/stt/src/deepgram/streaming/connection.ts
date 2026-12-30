@@ -735,6 +735,14 @@ export class DeepgramConnection {
     if (evidence) {
       this.evidence = new SpeechEvidenceBuffer();
     }
+    if (this.cue?.resumedPromise(text, start + flushDuration)) {
+      incrementCounter("stt.commercial_resumed_total");
+      await this.publishTranscript(sttResult, {
+        ...(evidence ?? { complete: false, parts: [] }),
+        resumedPromise: true,
+      });
+      return;
+    }
     await this.publishTranscript(sttResult, evidence);
   }
 
