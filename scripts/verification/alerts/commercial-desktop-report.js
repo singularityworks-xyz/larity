@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { commercialOrder, commercialProfile } from "./commercial-profile.js";
-import { scripts } from "./commercial-replay.js";
+import { amountDigest, amountScripts, scripts } from "./commercial-replay.js";
 import { displayBoundary } from "./display.js";
 import { sourceClip } from "./speech-fixture.js";
 import { readAudioReport, speechReport } from "./speech-report.js";
@@ -31,7 +31,7 @@ const counters = [
   ].map((k) => `pipeline.live_assurance_${k}_total`),
 ];
 const terminal = ["complete", "filtered", "recovered", "unresolved"];
-const words = /[a-z0-9]+/g;
+const words = /[a-z0-9%]+/g;
 const revisionPattern = /^[0-9a-f]{40}$/;
 function normalize(s) {
   return s.toLowerCase().match(words)?.join(" ");
@@ -66,8 +66,21 @@ function arm(r) {
     "Unexpected packet layout"
   );
   const metrics = { ...r.transcriptionCounters, ...r.counters };
+  const amounts = r.digest === amountDigest;
+  const lines = amounts ? amountScripts : scripts;
+  const credit = (r.marks ?? []).filter(
+    (m) => m.stage === "merger_release" && m.silenceCredit
+  );
+  if (amounts) {
+    assert.equal(r.experiments.commercialCues, true);
+    assert.equal(typeof r.experiments.holdAmount, "boolean");
+    assert(
+      !(r.experiments.holdAmount && credit.length),
+      "Unexpected control credit"
+    );
+  }
   const cases = commercialOrder(r.digest).map(({ id }) => {
-    const phrases = scripts.find(([key]) => key === id).slice(1);
+    const phrases = lines.find(([key]) => key === id).slice(1);
     const turns = r.turns
       .filter(
         (t) =>
@@ -76,6 +89,9 @@ function arm(r) {
       .sort((a, b) => a.startMs - b.startMs);
     return {
       id,
+      ...(amounts
+        ? { credited: turns.some((t) => credit.some((m) => m.uid === t.uid)) }
+        : {}),
       matchedWords:
         normalize(turns.map((t) => t.text).join(" ")) ===
         normalize(phrases.join(" ")),
@@ -97,6 +113,7 @@ function arm(r) {
     unresolved,
   } = live;
   return {
+    ...(amounts ? { holdAmount: r.experiments.holdAmount } : {}),
     commercialCues: r.experiments.commercialCues,
     dualUrgent: r.experiments.dualUrgent,
     layoutPackets: packets.length,
@@ -133,9 +150,11 @@ export function compareDesktop(a, b) {
   assert.equal(a.revision, b.revision);
   assert.equal(a.reference, b.reference);
   assert.equal(a.digest, b.digest, "Mixed audio streams");
-  const changes = ["commercialCues", "dualUrgent"].filter(
-    (k) => a.experiments[k] !== b.experiments[k]
-  );
+  const changes = (
+    a.digest === amountDigest
+      ? ["holdAmount"]
+      : ["commercialCues", "dualUrgent"]
+  ).filter((k) => a.experiments[k] !== b.experiments[k]);
   assert.equal(changes.length, 1);
   const [change] = changes;
   assert.deepEqual(

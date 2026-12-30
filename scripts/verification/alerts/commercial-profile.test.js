@@ -205,3 +205,65 @@ test("a standalone refusal must precede all promises and cannot be pooled with t
   expect(speechReport([row]).live.correct).toBe(5);
   expect(() => speechReport([row, sample()])).toThrow("Mixed replay");
 });
+
+test("amount desktop replay requires both recipients and excludes a corrected discount and a qualified range", async () => {
+  const { amountDigest, amountScripts } = await import("./commercial-replay");
+  const { compareDesktop } = await import("./commercial-desktop-report");
+  const r = {
+    ...sample(),
+    digest: amountDigest,
+    frames: 552,
+    revision: "d".repeat(40),
+    reference: "test",
+    cueEndpoints: false,
+    embeddingMode: "outage",
+    integrity: {
+      speakerSignals: true,
+      receipts: true,
+      durable: true,
+      recorded: true,
+      isolated: true,
+    },
+    experiments: {
+      paired: true,
+      evidence: true,
+      commercialCues: true,
+      dualUrgent: true,
+      holdAmount: true,
+    },
+    marks: [],
+  };
+  r.cases.length = 3;
+  r.turns.length = 3;
+  for (const [i, [id, ...parts]] of amountScripts.entries()) {
+    r.cases[i].id = id;
+    r.turns[i].uid = id;
+    r.turns[i].text = parts.join(" ");
+  }
+  r.events = r.events.slice(-2).map((e) => ({
+    ...e,
+    uid: "amount",
+    id: "amount",
+    dualUrgent: true,
+    ruleId: "discount",
+    rule: "Discount limit",
+    at: 3800,
+    renderMs: 4000,
+  }));
+  const b = structuredClone(r);
+  b.experiments.holdAmount = false;
+  b.marks.push({ stage: "merger_release", uid: "amount", silenceCredit: true });
+  const report = compareDesktop(r, b);
+  expect(report.change).toBe("holdAmount");
+  expect(report.arms[1].cases[0]).toMatchObject({
+    matchedWords: true,
+    credited: true,
+  });
+  expect(report.arms[1].correct).toBe(2);
+  b.turns[0].text = "We can offer 15.";
+  expect(compareDesktop(r, b).arms[1].cases[0].matchedWords).toBe(false);
+  b.events.pop();
+  expect(speechReport([b]).issues.delivered).toBe(0);
+  r.marks = b.marks;
+  expect(() => compareDesktop(r, b)).toThrow("control");
+});

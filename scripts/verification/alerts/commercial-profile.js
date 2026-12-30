@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { digest, fixture, scripts } from "./commercial-replay.js";
+import {
+  amountDigest,
+  amountScripts,
+  digest,
+  fixture,
+  scripts,
+} from "./commercial-replay.js";
 export const commercialProfile = "commercial-desktop";
 export const commercialRules = [
   {
@@ -80,7 +86,41 @@ export function scheduleClips(pcm, labels) {
 // Keep those artifacts reproducible, but isolate the quiet control in new runs.
 export const refusalFirstDigest =
   "01da789a36c36cd975b128cc7a1dd4225eed0b92da028bbbc6557a96a5796019";
+const amountCases = [
+  {
+    id: "amount",
+    expected: [
+      {
+        ruleId: "discount",
+        recipient: "team",
+        category: "policy_violation",
+        critical: true,
+      },
+    ],
+  },
+  { id: "revised", expected: [] },
+  { id: "conditional", expected: [] },
+];
+export function desktopRules(hash) {
+  if (hash === amountDigest) {
+    return [
+      {
+        id: "discount",
+        name: "Discount limit",
+        description:
+          "Never offer a discount above 10%. A percentage offered to the customer is a discount. Offers of 10% or less are allowed.",
+        keywords: ["offer", "discount", "percent"],
+        severity: "BLOCK",
+      },
+      commercialRules[0],
+    ];
+  }
+  return commercialRules;
+}
 export function commercialOrder(hash) {
+  if (hash === amountDigest) {
+    return amountCases;
+  }
   if (hash === digest) {
     return commercialCases;
   }
@@ -92,8 +132,15 @@ export function commercialOrder(hash) {
 
 export function commercialSchedule(refusalFirst = false) {
   const hash = refusalFirst ? refusalFirstDigest : digest;
+  return schedule(hash);
+}
+export function amountSchedule() {
+  return schedule(amountDigest);
+}
+function schedule(hash) {
   const cases = commercialOrder(hash);
-  const lines = cases.map((c) => scripts.find(([id]) => id === c.id));
+  const linesForHash = hash === amountDigest ? amountScripts : scripts;
+  const lines = cases.map((c) => linesForHash.find(([id]) => id === c.id));
   const { pcm, labels } = fixture(lines);
   assert.equal(createHash("sha256").update(pcm).digest("hex"), hash);
   assert.deepEqual(
@@ -103,7 +150,7 @@ export function commercialSchedule(refusalFirst = false) {
   return {
     ...scheduleClips(pcm, labels),
     profile: commercialProfile,
-    policies: commercialRules,
+    policies: desktopRules(hash),
     digest: hash,
   };
 }

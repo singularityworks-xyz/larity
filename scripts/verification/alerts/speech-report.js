@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import {
   commercialOrder,
   commercialProfile,
-  commercialRules,
+  desktopRules,
 } from "./commercial-profile.js";
+import { amountDigest } from "./commercial-replay";
 import { speechDisplayReference, validReasonBox } from "./display.js";
 import { cases, rules } from "./english.js";
 import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
@@ -24,7 +25,7 @@ function verifiedRule(event, report) {
     return;
   }
   const rule = (
-    report.profile === commercialProfile ? commercialRules : rules
+    report.profile === commercialProfile ? desktopRules(report.digest) : rules
   ).find((r) => r.id === event.ruleId);
   if (
     rule &&
@@ -136,7 +137,7 @@ function triggerClip(report, turn) {
 function observation(report, session, strict) {
   const commercial = report.profile === commercialProfile;
   if (commercial) {
-    assert.equal(report.frames, 1088);
+    assert.equal(report.frames, report.digest === amountDigest ? 552 : 1088);
     assert.equal(report.channel, 0);
   }
   const fixtures = commercial

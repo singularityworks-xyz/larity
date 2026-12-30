@@ -755,7 +755,9 @@ export class DeepgramConnection {
       return;
     }
     const silence =
-      this.isConnected && !this.isClosed
+      this.isConnected &&
+      !this.isClosed &&
+      !replayFor(this.sessionId)?.holdAmount
         ? this.cue?.silenceAfter(start + flushDuration, diarizationIndex)
         : undefined;
     await this.publishTranscript(

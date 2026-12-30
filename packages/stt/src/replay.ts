@@ -22,6 +22,7 @@ export interface ReplayProfile {
   readonly commercialCues: boolean;
   readonly dualUrgent: boolean;
   readonly evidence: boolean;
+  readonly holdAmount?: boolean;
   readonly mark?: (point: ReplayMark) => void;
   readonly paired: boolean;
 }

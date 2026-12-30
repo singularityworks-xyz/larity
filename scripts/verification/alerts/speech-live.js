@@ -40,15 +40,19 @@ for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   assert.equal(new URL(env[key]).hostname, "127.0.0.1");
 }
 assert.equal(new URL(env.DATABASE_URL).password, "fixture");
+const amounts = process.argv[2] === "--commercial-amounts";
 const experiments = (env.REPLAY_EXPERIMENTS ?? "").split(",").filter(Boolean);
 assert(
-  experiments.every((x) =>
-    ["evidence", "paired", "dual", "commercial"].includes(x)
+  experiments.every(
+    (x) =>
+      ["evidence", "paired", "dual", "commercial"].includes(x) ||
+      (amounts && x === "hold-amount")
   ),
   "Unknown replay experiment"
 );
 const profile = experiments.length
   ? {
+      ...(amounts ? { holdAmount: experiments.includes("hold-amount") } : {}),
       paired: experiments.includes("paired"),
       evidence:
         experiments.includes("paired") || experiments.includes("evidence"),
@@ -77,14 +81,20 @@ if (frozen !== undefined) {
 }
 async function speechInput() {
   const refusalFirst = process.argv[2] === "--commercial-refusal-first";
-  if (refusalFirst || process.argv[2] === "--commercial-desktop") {
+  if (amounts || refusalFirst || process.argv[2] === "--commercial-desktop") {
     assert(
       !meeting &&
         profile?.paired &&
         env.DEEPGRAM_STREAM_LANGUAGE === "en" &&
         env.LIVE_ALERT_MODE === "grouped"
     );
-    const { commercialSchedule } = await import("./commercial-profile.js");
+    const { commercialSchedule, amountSchedule } = await import(
+      "./commercial-profile.js"
+    );
+    if (amounts) {
+      assert(profile.commercialCues);
+      return amountSchedule();
+    }
     return commercialSchedule(refusalFirst);
   }
   if (meeting) {
