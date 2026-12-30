@@ -88,3 +88,16 @@ test("compact replay keeps the paired evidence contract and falls back for speci
     );
   }
 });
+
+test("paired prompts check refusals against existing obligations without creating new promises", () => {
+  for (const revision of [true, false]) {
+    const prompt = decisionInstructions(true, revision, false, false, true);
+    expect(prompt).toContain("Before dismissing a refusal");
+    expect(prompt).toContain("same speaker");
+    expect(prompt).toContain("self_contradiction");
+    expect(prompt).toContain("earlier proposal");
+    expect(decisionInstructions(true, revision)).not.toContain(
+      "Before dismissing a refusal"
+    );
+  }
+});

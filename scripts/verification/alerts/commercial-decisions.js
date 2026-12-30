@@ -39,7 +39,7 @@ export function scoreDecision(item, result) {
   );
 }
 
-function runner(compact) {
+export function runner(compact) {
   const call = emberDecision(true, true, compact);
   let active;
   const analyzer = new LiveDecisionAnalyzer({
