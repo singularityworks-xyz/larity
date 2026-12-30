@@ -1267,14 +1267,14 @@ test("republished echo reopens a completed turn once without rerunning the live 
   });
 });
 
-function rateLimitedMeeting(pauseMs: number) {
+function rateLimitedMeeting(pauseMs: number, timeoutMs = 600) {
   const { store, records } = recoveryFixtureStore();
   const calls: number[] = [];
   const analyzer = new LiveDecisionAnalyzer({
     grouped: true,
     provider: "meta",
-    timeoutMs: 600,
-    invoke: () => {
+    timeoutMs,
+    invoke: (prompt) => {
       calls.push(performance.now());
       if (calls.length === 1) {
         return Promise.reject(
@@ -1285,7 +1285,19 @@ function rateLimitedMeeting(pauseMs: number) {
         );
       }
       return Promise.resolve({
-        text: '{"risks":[]}',
+        text: JSON.stringify({
+          risks: prompt.includes("I guarantee support for free")
+            ? [
+                {
+                  kind: "risky_commitment",
+                  claim: 0,
+                  ref: 0,
+                  severity: "high",
+                  confidence: 1,
+                },
+              ]
+            : [],
+        }),
         promptTokens: 41,
         completionTokens: 5,
       });
@@ -1298,7 +1310,7 @@ function rateLimitedMeeting(pauseMs: number) {
     ...f,
     turn,
     calls,
-    checkpoint: () => records.get(turn.utteranceId)?.checkpoint,
+    checkpoint: (id = turn.utteranceId) => records.get(id)?.checkpoint,
   };
 }
 
@@ -1328,3 +1340,32 @@ test("drain hands paused recovery to sealed review without waiting for a long co
     f.engine.closeAll();
   }
 }, 1500);
+
+test("a new urgent turn keeps its first live attempt only when the provider pause fits", async () => {
+  for (const timeout of [600, 3500]) {
+    const f = rateLimitedMeeting(150, timeout);
+    try {
+      await until(() => !!f.checkpoint());
+      const next = utterance(2, "I guarantee support for free.");
+      f.engine.evaluateUtteranceQueued(next);
+      await f.engine.waitForIdle(next.sessionId);
+      expect(f.alerts.map((a) => [a.category, a.targetUserId])).toEqual(
+        timeout === 600 ? [] : [["risky_commitment", "ada"]]
+      );
+      if (timeout === 600) {
+        expect(f.checkpoint(next.utteranceId)?.outcome?.findings).toHaveLength(
+          1
+        );
+      }
+      expect(f.checkpoint(next.utteranceId)).toMatchObject(
+        timeout === 600
+          ? { state: "recovered", attempt: 2 }
+          : { state: "complete", attempt: 1 }
+      );
+      expect(f.checkpoint()).toMatchObject({ state: "recovered", attempt: 2 });
+      expect(f.calls).toHaveLength(3);
+    } finally {
+      f.engine.closeAll();
+    }
+  }
+});

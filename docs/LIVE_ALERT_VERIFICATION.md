@@ -769,3 +769,20 @@ Run `SOAK_SECONDS=12 SOAK_COUNT=100 bun scripts/verification/alerts/soak.js --si
 | Repeat after harness refactor | 950/950 | 0 | 0 | 50 / 50 |
 
 The initial failure exhausted two recovery attempts during the provider pause. The two runs with waiting recorded 75 recovery waits each and no duplicate or crossing violations. Both missed the live recall gate. The 50 recovered warnings earn no live credit. No speed comparison follows from this drill. The engine tests separately inject a short pause, a long pause during drain and an authorized withdrawal. Counters `pipeline.recovery_cooldown_wait_total` and `pipeline.recovery_cooldown_handoff_total` count scheduled waits and queued jobs handed off during drain respectively.
+
+### Urgent speech near the end of a provider pause
+
+Grouped urgent turns can wait once before the first provider request. The wait, including up to 100 ms of jitter, must fit within 500 ms of live enqueue and leave at least one second of the existing decision timeout. Preparation and queue time consume that allowance. Cancellation, an extended pause or an expired budget prevents dispatch. Ordinary jobs still defer immediately. The engine regression checks a high-severity personal promise. With enough time it reaches the intended speaker live. With a 600 ms decision timeout the recovered finding stays in review.
+
+In the [matched simulation](../.audit/alerts/urgent-cooldown-8c577b54.json), each of 100 rooms submitted one critical risk during a 12-second stage. A single provider refusal requested 2,150 ms of silence about 120 ms into the stage. Fifty rooms submitted their warning at second two while the provider was still paused. Each of five rounds alternated which arm ran first. Publication times below cover all 500 warnings per arm including recoveries, from final submission. Chrome observed the first two rooms per run.
+
+| Five runs | Live / recovered | All publications median / p95 (ms) | Range (ms) | Live Chrome displays under 2 s | Simulated decision calls per run |
+| --- | --- | --- | --- | --- | --- |
+| Immediate deferral (a) | 250 / 250 | 1330 / 1814 | 793–1959 | 5/10 | 900 |
+| Bounded wait (b) | 500 / 0 | 1304 / 1780 | 794–1867 | 10/10 | 950 |
+
+The gain is first-attempt coverage. Both arms published every scripted warning inside two seconds including recovered alerts. Among the 250 affected pairs, waiting was faster in 95. The median paired difference was +24.5 ms with a range of −803 to +169 ms. The pooled medians alone would suggest a speedup. The extra calls reflect less recovery batching. Modeled cost per run rose from about $0.1230 to $0.1245. No provider was billed. The separate three-second pause exceeded the allowance and produced 50 live and 50 recovered warnings.
+
+Each run accounted for all 950 turns with one injected rate limit, zero calls inside the pause, zero unresolved jobs, duplicates or observed room crossings, and peak backlog six. On Bun 1.4.5 with 16 cores, starting one-minute load ranged from 0.71 to 2.71, scheduler drift reached 2 ms, peak RSS stayed below 123 MB and process CPU including the browser harness ranged from 3.60 to 4.06 seconds. This short simulation excludes transcription and real provider quotas. It cannot establish production latency, independent recall or capacity.
+
+Reproduce with `LIVE_ALERT_MODE=grouped SOAK_COUNT=100 SOAK_SECONDS=12 SOAK_RETRY_AFTER_MS=2150 bun scripts/verification/alerts/soak.js --single --cooldown --render`. Append `--immediate-deferral` for arm a. Omit the retry override for the three-second control. The archived room timings are rounded to whole milliseconds and indexed by the synthetic room number.
