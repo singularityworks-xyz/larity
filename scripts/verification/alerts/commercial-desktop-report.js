@@ -5,6 +5,7 @@ import {
   desktopLines,
   isAmountStream,
 } from "./commercial-profile.js";
+import { desktopBudgets } from "./desktop-budget.js";
 import { displayBoundary } from "./display.js";
 import { sourceClip } from "./speech-fixture.js";
 import { readAudioReport, speechReport } from "./speech-report.js";
@@ -144,6 +145,7 @@ function arm(r) {
     events: run.events,
     removals: run.removals,
     recipients: timing.recipients,
+    budgets: desktopBudgets(timing.recipients),
     cost: run.cost,
     counters: Object.fromEntries(
       counters

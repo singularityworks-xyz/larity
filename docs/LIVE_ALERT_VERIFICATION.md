@@ -1000,3 +1000,21 @@ The [desktop replay at e56c79b](../.audit/alerts/subject-desktop-e56c79b.json) m
 The initial warning clock starts at the end of the original offer. Both arms missed the display gate. Confirmation plus decision alone took 2243 ms and 2398 ms respectively. The removal clock starts at the end of the later correction. The measurements come from one synthetic Chromium pair with embeddings offline. They support no comparative speed claim or native release decision.
 
 The subject report checks the authorized original display and durable edit link before attributing a removal. The renderer checks the full reason immediately before withdrawal, matches each observation by viewer, alert and event sequence, and checks final panel and history state. An expired or dismissed card earns no removal time. Missing evidence, clipped reasons, duplicates and retained cards leave the result unverified. The socket counts remain separate.
+
+### Decision time left on the observed desktop path
+
+The commercial desktop report now includes a `budgets` row per required issue. It uses the last required display, holds all other observed durations constant and subtracts their sum from 1500 and 1999 ms. The latter is the largest whole millisecond under two seconds. A null budget on a measured row means even a zero-duration decision cannot reach that target. Missing displays, recovery and inconsistent shared timings leave the whole issue unmeasured. These are sensitivity calculations for individual cases. The release gates apply to distributions.
+
+In the [named offer pair](../.audit/alerts/subject-desktop-e56c79b.json) the candidate had 275 ms available for a decision under the two-second target. The control had already exceeded that target outside the decision. Removing all preparation instead, including the correction wait, would still leave 2289 and 2450 ms respectively. Shortening either step alone cannot rescue both arms.
+
+In the [refusal-first pair](../.audit/alerts/commercial-desktop-99f7a30.json) the seven fully displayed issues allowed 761–1036 ms for a decision at 1500 ms and 1260–1535 ms under two seconds. The eighth issue was recovered. All six late issues would still be late without preparation. Prioritize decision latency for ordinary speech. Amounts also need a separate way to preserve corrections within the time available. Keep the correction wait and confirmed-evidence requirement until paired tests establish a safe alternative.
+
+Recompute from the retained redacted reports without contacting providers.
+
+```sh
+bun -e 'import {desktopBudgets} from "./scripts/verification/alerts/desktop-budget.js";
+for (const name of ["subject-desktop-e56c79b", "commercial-desktop-99f7a30"]) {
+  const report = await Bun.file(".audit/alerts/" + name + ".json").json();
+  for (const arm of report.arms) console.log(name, arm.holdAmount, arm.dualUrgent, desktopBudgets(arm.recipients));
+}'
+```
