@@ -271,6 +271,50 @@ export class RecoverySession {
     return outcome;
   }
 
+  async resumeRevisedTurn(turn: Utterance) {
+    const row = await this.options.store.reload?.(turn.utteranceId);
+    if (
+      !row ||
+      this.options.signal.aborted ||
+      row.utterance.sessionId !== this.options.sessionId ||
+      row.utterance.utteranceId !== turn.utteranceId ||
+      (row.utterance.revision ?? 1) < (turn.revision ?? 1) ||
+      row.checkpoint.state !== "deferred" ||
+      row.checkpoint.reason !== "revised_source"
+    ) {
+      return;
+    }
+    this.lane.defer({
+      utterance: row.utterance,
+      attempt: row.checkpoint.attempt,
+      retryClaims: row.checkpoint.retryClaims,
+      sourceTextChanged: row.sourceTextChanged,
+    });
+  }
+
+  private async refresh(item: DeferredTurn) {
+    const { utterance } = item;
+    const row = await this.options.store.reload?.(utterance.utteranceId);
+    if (
+      !row ||
+      this.options.signal.aborted ||
+      row.utterance.sessionId !== this.options.sessionId ||
+      row.utterance.utteranceId !== utterance.utteranceId ||
+      (row.utterance.revision ?? 1) <= (utterance.revision ?? 1) ||
+      (row.checkpoint.state !== "pending" &&
+        row.checkpoint.state !== "deferred")
+    ) {
+      return;
+    }
+    this.lane.refresh({
+      utterance: row.utterance,
+      attempt: Math.max(1, row.checkpoint.attempt),
+      retryClaims: row.checkpoint.retryClaims ?? item.retryClaims,
+      sourceTextChanged:
+        row.sourceTextChanged || row.utterance.text !== utterance.text,
+    });
+  }
+
   private async save(
     { utterance, attempt, retryClaims }: DeferredTurn,
     state: Checkpoint["state"],
@@ -310,6 +354,7 @@ export class RecoverySession {
           return true;
         }
         incrementCounter("pipeline.analysis_write_rejected_total");
+        await this.refresh({ utterance, attempt, retryClaims });
         return false;
       } catch (error) {
         incrementCounter("pipeline.analysis_write_failed_total");

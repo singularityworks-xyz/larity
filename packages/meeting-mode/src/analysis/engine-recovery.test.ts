@@ -1162,3 +1162,102 @@ test("restored recovery cannot silently rebind a scoped retry to changed words",
   expect(f.contexts).toHaveLength(0);
   expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("unresolved");
 });
+
+for (const reject of ["complete", "recovering", "recovered", "unchanged"]) {
+  test(`live recovery reloads only newer pending speech on rejected ${reject} write`, async () => {
+    const { store, records } = recoveryFixtureStore();
+    const original = {
+      ...utterance(1, "We can offer five percent."),
+      revision: 1,
+    };
+    const revised = {
+      ...original,
+      revision: 2,
+      text: "We can offer twenty percent.",
+    };
+    const history = [original];
+    const save = store.save;
+    store.reload = async (id) => records.get(id);
+    store.save = (turn, checkpoint) => {
+      if (
+        turn.revision === 1 &&
+        (reject === "unchanged" ||
+          (checkpoint.reason ?? checkpoint.state) === reject)
+      ) {
+        history[0] = reject === "unchanged" ? original : revised;
+        records.set(turn.utteranceId, {
+          utterance: history[0],
+          sourceTextChanged: reject !== "unchanged",
+          checkpoint: records.get(turn.utteranceId)?.checkpoint ?? {
+            state: "pending",
+            version: 1,
+            attempt: 0,
+          },
+        });
+        return Promise.resolve(false);
+      }
+      return save(turn, checkpoint);
+    };
+    const f = fixture(
+      {
+        grouped: true,
+        analyze: async (context) => ({
+          ...emptyDecision(),
+          incomplete:
+            (reject === "recovering" || reject === "recovered") &&
+            f.contexts.length === 1,
+          responses: context.utterance === revised.text ? [groupedRisk(0)] : [],
+        }),
+      },
+      { analysisStore: store, history }
+    );
+    f.engine.evaluateUtteranceQueued(original);
+    await f.engine.waitForIdle(original.sessionId);
+    f.engine.closeAll();
+    expect(f.contexts.map((c) => c.utterance)).toEqual([
+      original.text,
+      ...(reject === "recovered" ? [original.text] : []),
+      ...(reject === "unchanged" ? [] : [revised.text]),
+    ]);
+    expect(f.alerts).toHaveLength(reject === "unchanged" ? 0 : 1);
+    expect(records.get(original.utteranceId)?.checkpoint).toMatchObject(
+      reject === "unchanged"
+        ? { state: "pending" }
+        : { state: "recovered", attempt: reject === "recovered" ? 3 : 2 }
+    );
+  });
+}
+
+test("republished echo reopens a completed turn once without rerunning the live pipeline", async () => {
+  const { store, records } = recoveryFixtureStore();
+  const turn = { ...utterance(1), revision: 1 };
+  const echo = { ...turn, revision: 2, channel: 1 };
+  const history = [turn];
+  store.reload = async (id) => records.get(id);
+  const f = fixture(
+    { grouped: true, analyze: async () => emptyDecision() },
+    { analysisStore: store, history }
+  );
+  f.engine.evaluateUtteranceQueued(turn);
+  await f.engine.waitForIdle(turn.sessionId);
+  history[0] = echo;
+  records.set(turn.utteranceId, {
+    utterance: echo,
+    checkpoint: {
+      state: "deferred",
+      reason: "revised_source",
+      attempt: 1,
+      version: 1,
+    },
+  });
+  await f.engine.resumeRevisedTurn(echo);
+  await f.engine.waitForIdle(turn.sessionId);
+  await f.engine.resumeRevisedTurn(echo);
+  await f.engine.waitForIdle(turn.sessionId);
+  f.engine.closeAll();
+  expect(f.contexts).toHaveLength(2);
+  expect(records.get(turn.utteranceId)?.checkpoint).toMatchObject({
+    state: "recovered",
+    attempt: 2,
+  });
+});

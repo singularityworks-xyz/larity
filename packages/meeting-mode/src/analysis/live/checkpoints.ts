@@ -92,6 +92,7 @@ export interface StoredAnalysis {
 export type SignalSource = Pick<Utterance, "sessionId" | "utteranceId">;
 export interface AnalysisStore {
   load: (pendingOnly?: boolean) => Promise<StoredAnalysis[]>;
+  reload?: (turnId: string) => Promise<StoredAnalysis | undefined>;
   save: (turn: Utterance, checkpoint: Checkpoint) => Promise<boolean>;
   saveSignal?: (
     turn: SignalSource,
@@ -211,6 +212,18 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
         },
         turn.revision
       );
+    },
+    reload: async (turnId) => {
+      const [row] = await readTurnAnalysis(
+        lease,
+        sessionId,
+        undefined,
+        true,
+        turnId
+      );
+      if (row) {
+        return storedAnalysis(row, sessionId, await currentMappings(sessionId));
+      }
     },
     load: async (pendingOnly) => {
       const restored: StoredAnalysis[] = [];

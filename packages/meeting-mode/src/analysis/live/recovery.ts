@@ -95,6 +95,7 @@ export class LiveRecovery {
   private readonly options: RecoveryOptions;
   private readonly pending = new Map<string, DeferredTurn>();
   private readonly running = new Set<string>();
+  private readonly refreshed = new Map<string, DeferredTurn>();
   private readonly waiters = new Set<() => void>();
   private timer?: ReturnType<typeof setTimeout>;
   private active = 0;
@@ -127,6 +128,15 @@ export class LiveRecovery {
         this.schedule();
       }
     };
+  }
+
+  refresh(item: DeferredTurn) {
+    const id = item.utterance.utteranceId;
+    if (!this.closed && this.running.has(id)) {
+      this.refreshed.set(id, item);
+      return;
+    }
+    this.defer(item);
   }
 
   defer(item: DeferredTurn) {
@@ -245,7 +255,13 @@ export class LiveRecovery {
       await this.retry(failed);
     } finally {
       for (const turn of group.turns) {
-        this.running.delete(turn.utterance.utteranceId);
+        const id = turn.utterance.utteranceId;
+        this.running.delete(id);
+        const next = this.refreshed.get(id);
+        if (next) {
+          this.refreshed.delete(id);
+          this.defer(next);
+        }
       }
       if (correction) {
         this.correcting = false;
@@ -256,6 +272,9 @@ export class LiveRecovery {
   private async retry(failed: DeferredTurn[]) {
     for (const item of failed) {
       const attempt = item.attempt + 1;
+      if (this.refreshed.has(item.utterance.utteranceId)) {
+        continue;
+      }
       this.running.delete(item.utterance.utteranceId);
       if (attempt >= LAST_ATTEMPT) {
         await this.options.exhaust({ ...item, attempt });
@@ -287,6 +306,7 @@ export class LiveRecovery {
     this.closed = true;
     clearTimeout(this.timer);
     this.pending.clear();
+    this.refreshed.clear();
     this.notify();
   }
 }

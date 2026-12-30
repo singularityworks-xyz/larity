@@ -655,7 +655,9 @@ export async function saveTurnAnalysis(
       t.analysis->>'state' IN ('pending','deferred')
       AND ((t.analysis->>'attempt')::integer < ${checkpoint.attempt}
         OR (${settleReservation} AND t.analysis->>'state'='deferred'
-          AND t.analysis->>'reason'='recovering'
+          AND (t.analysis->>'reason'='recovering'
+            OR (t.analysis->>'reason'='revised_source'
+              AND ${checkpoint.state === "unresolved" && checkpoint.reason === "retry_limit"}))
           AND (t.analysis->>'attempt')::integer = ${checkpoint.attempt}))
     ))`;
   return changed === 1;
@@ -665,7 +667,8 @@ export function readTurnAnalysis(
   lease: Lease,
   sessionId: string,
   after?: string,
-  pendingOnly = false
+  pendingOnly = false,
+  turnId?: string
 ) {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<
@@ -679,9 +682,13 @@ export function readTurnAnalysis(
     const pending = pendingOnly
       ? Prisma.sql`AND t.analysis->>'state' IN ('pending','deferred')`
       : Prisma.empty;
+    const target =
+      turnId === undefined
+        ? Prisma.empty
+        : Prisma.sql`AND t."turnId"=${turnId}`;
     return analysisPage(
       tx,
-      Prisma.sql`t."meetingId"=${lease.meetingId} ${pending}`,
+      Prisma.sql`t."meetingId"=${lease.meetingId} ${pending} ${target}`,
       after
     );
   });

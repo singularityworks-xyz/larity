@@ -323,6 +323,9 @@ export function startMeetingModeService(
   });
 
   finalizer.onUtterancePublished((utterance, options) => {
+    if (pipelineEngine && options?.republish === "echo") {
+      return pipelineEngine.resumeRevisedTurn(utterance);
+    }
     if (!pipelineEngine || options?.republish) {
       return Promise.resolve();
     }

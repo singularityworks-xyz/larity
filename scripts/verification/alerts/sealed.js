@@ -145,7 +145,7 @@ export async function verifySealed(scope) {
     assert.equal(row.analysis.outcome.delivered?.length ?? 0, 0);
   }
   const retried = await prisma.canonicalTurn.findFirstOrThrow({
-    where: { meetingId, turnId: "retry-review" },
+    where: { meetingId, turnId: "retry-review", revision: 1 },
   });
   assert.equal(retried.analysis.attempt, 4);
   assert.equal(retried.analysis.state, "recovered");

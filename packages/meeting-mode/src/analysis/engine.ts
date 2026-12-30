@@ -354,6 +354,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         );
   }
 
+  async resumeRevisedTurn(turn: Utterance) {
+    await this.recoveryFor(turn.sessionId)?.resumeRevisedTurn(turn);
+  }
+
   async resumeAnalysis(sessionId: string) {
     await this.recoveryFor(sessionId)?.resume();
   }

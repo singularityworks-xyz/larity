@@ -260,6 +260,11 @@ try {
   const revisedTurn = (await journal.load(true)).find(
     (r) => r.utterance.utteranceId === "pending-review"
   ).utterance;
+  deepStrictEqual(
+    (await journal.reload("pending-review")).utterance,
+    revisedTurn
+  );
+  strictEqual(await journal.reload("absent-turn"), undefined);
   strictEqual(revisedTurn.text, "Revised synthetic disclosure");
   strictEqual(revisedTurn.timestamp, 1242);
   strictEqual(revisedTurn.channel, 0);
@@ -276,12 +281,34 @@ try {
     { ...turn, turnId: "retry-review", text: "Delayed synthetic disclosure" },
     true
   );
+  const recovered = { state: "recovered", attempt: 3 };
   strictEqual(
-    await saveTurnAnalysis(second, sessionId, "retry-review", {
-      state: "unresolved",
-      attempt: 3,
-      reason: "retry_limit",
-    }),
+    await saveTurnAnalysis(second, sessionId, "retry-review", recovered),
+    true
+  );
+  await recordTurn(second, {
+    ...turn,
+    turnId: "retry-review",
+    text: "Delayed synthetic disclosure",
+    revision: 2,
+    lengthSamples: turn.lengthSamples + 1,
+  });
+  strictEqual(
+    await saveTurnAnalysis(second, sessionId, "retry-review", recovered, 2),
+    false
+  );
+  strictEqual(
+    await saveTurnAnalysis(
+      second,
+      sessionId,
+      "retry-review",
+      {
+        state: "unresolved",
+        attempt: 3,
+        reason: "retry_limit",
+      },
+      2
+    ),
     true
   );
   // Preserve the reservations seen when shutdown interrupted live inference.
