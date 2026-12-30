@@ -135,6 +135,12 @@ test("desktop diagnostics isolate one switch and discard private fields", async 
   b.events[0].dualUrgent = true;
   expect(() => compareDesktop(a, b)).toThrow("layout");
   b.events[0].dualUrgent = false;
+  expect(report.displayBoundary).toBe("unverified");
+  a.reference =
+    "last active 10 ms audio window at -40 dBFS to full warning reason after double animation frame";
+  expect(() => compareDesktop(a, b)).toThrow();
+  b.reference = a.reference;
+  expect(compareDesktop(a, b).displayBoundary).toBe("full_reason");
   expect(report.change).toBe("commercialCues");
   expect(report.arms[1].pending).toBe(1);
   expect(JSON.stringify(report)).not.toContain("sensitive");

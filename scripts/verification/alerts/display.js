@@ -1,4 +1,7 @@
-function visibleInScrollArea(card, root) {
+export const speechDisplayReference =
+  "last active 10 ms audio window at -40 dBFS to full warning reason after double animation frame";
+
+function visibleInScrollArea(card, root, whole = false) {
   const bounds = card.getBoundingClientRect();
   let top = Math.max(0, bounds.top);
   let bottom = Math.min(innerHeight, bounds.bottom);
@@ -19,9 +22,30 @@ function visibleInScrollArea(card, root) {
       break;
     }
   }
+  if (whole) {
+    return (
+      bounds.height > 0 &&
+      bounds.width > 0 &&
+      bottom - top >= bounds.height - 1 &&
+      right - left >= bounds.width - 1
+    );
+  }
   return (
     bottom - top >= Math.min(bounds.height, 48) &&
     right - left >= Math.min(bounds.width, 80)
+  );
+}
+
+function reasonVisible(card, root) {
+  const reason = card.querySelector("[data-alert-reason]");
+  return (
+    !!reason?.textContent?.trim() &&
+    reason.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    }) &&
+    visibleInScrollArea(card, root) &&
+    visibleInScrollArea(reason, root, true)
   );
 }
 
@@ -50,22 +74,7 @@ export function observeDisplay(root, report) {
               ) {
                 return;
               }
-              const rect = card.getBoundingClientRect();
-              if (
-                !(
-                  rect.width &&
-                  rect.height &&
-                  visibleInScrollArea(card, root)
-                ) ||
-                rect.bottom <= 0 ||
-                rect.right <= 0 ||
-                rect.top >= innerHeight ||
-                rect.left >= innerWidth ||
-                !card.checkVisibility({
-                  opacityProperty: true,
-                  visibilityProperty: true,
-                })
-              ) {
+              if (!reasonVisible(card, root)) {
                 return;
               }
               seen.add(id);
@@ -81,7 +90,14 @@ export function observeDisplay(root, report) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["data-live-alert-id"],
+    characterData: true,
+    attributeFilter: [
+      "data-live-alert-id",
+      "data-alert-reason",
+      "hidden",
+      "class",
+      "style",
+    ],
   });
   root.addEventListener("scroll", inspect, true);
   window.addEventListener("resize", inspect);

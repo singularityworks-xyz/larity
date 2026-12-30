@@ -148,6 +148,7 @@ try {
     await checkIssueVersions(browser);
   }
   await checkUrgentPair(browser);
+  await checkClippedReason(browser);
   await checkSpokenNames(browser);
   console.log(
     JSON.stringify({
@@ -324,4 +325,34 @@ async function checkIssueVersions(renderer) {
   const [closed] = await renderer.snapshot();
   assert.deepEqual(closed.ids, []);
   assert.deepEqual(closed.history, []);
+}
+
+async function checkClippedReason(renderer) {
+  const viewer = "ada";
+  const id = "obscured";
+  renderer.send({ type: "mute", viewer, value: false });
+  renderer.send({ type: "clear", viewer });
+  const longRule = {
+    ...discount.guardrail,
+    name: "Approval for international deliveries and shipments ".repeat(18),
+  };
+  renderer.event(viewer, { ...discount, id, guardrail: longRule });
+  const [first] = await renderer.snapshot();
+  assert.deepEqual(first.ids, [id]);
+  assert.deepEqual(first.visibleReasons, []);
+  await renderer.snapshot();
+  const receipts = () =>
+    renderer.events.filter((e) => e.viewer === viewer && e.id === id);
+  assert.equal(
+    receipts().length,
+    0,
+    "Header alone cannot establish reason visibility"
+  );
+  renderer.send({ type: "showReason", viewer, id });
+  const [after] = await renderer.snapshot();
+  assert.deepEqual(after.visibleReasons, [id]);
+  await renderer.snapshot();
+  assert.equal(receipts().length, 1);
+  renderer.send({ type: "clear", viewer });
+  renderer.send({ type: "mute", viewer, value: true });
 }

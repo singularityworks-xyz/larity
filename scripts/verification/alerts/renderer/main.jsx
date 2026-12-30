@@ -175,6 +175,15 @@ channel.onmessage = async ({ data }) => {
       }
       break;
     }
+    case "showReason": {
+      const card = [...root.querySelectorAll("[data-live-alert-id]")].find(
+        (el) => el.dataset.liveAlertId === packet.id
+      );
+      card
+        ?.querySelector("[data-alert-reason]")
+        ?.scrollIntoView({ block: "center" });
+      break;
+    }
     case "dismiss": {
       const card = [...root.querySelectorAll("[data-live-alert-id]")].find(
         (el) => el.dataset.liveAlertId === packet.id

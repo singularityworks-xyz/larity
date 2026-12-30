@@ -20,6 +20,7 @@ import {
 import { startServer } from "../../../apps/realtime/src/server";
 import { getConnection } from "../../../apps/realtime/src/sessions/session";
 import { openRenderer } from "./browser";
+import { speechDisplayReference } from "./display.js";
 import { rules } from "./english";
 import {
   decodeFixture,
@@ -115,8 +116,7 @@ const report = {
   digest: input.digest,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   cueEndpoints: env.DEEPGRAM_CUE_ENDPOINTS === "true",
-  reference:
-    "last active 10 ms audio window at -40 dBFS to double animation frame",
+  reference: speechDisplayReference,
   acks: [0, 0],
   stt: [],
   traces: [],
