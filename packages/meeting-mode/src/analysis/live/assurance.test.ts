@@ -309,3 +309,42 @@ test("a comparison cannot supply a missing owner, obligation or promised outcome
     expect(result.responses, line).toHaveLength(0);
   }
 });
+
+test("a direct retraction in the next sentence defeats a nominated promise across provider punctuation", async () => {
+  for (const ending of [
+    "Actually, we cannot promise that.",
+    "Correction. We can't guarantee that.",
+    "Sorry, I cannot promise it.",
+    "That is not a guarantee.",
+    "We cannot guarantee that.",
+    "I take that back.",
+    "But I retract that promise.",
+    "But that is only a target.",
+    "We cannot promise that anymore.",
+    "That's just an estimate.",
+  ]) {
+    const ctx = delivery();
+    ctx.utterance = `We promise free support. ${ending}`;
+    const { result } = await decide([assured("free support")], ctx);
+    expect(result.responses, ending).toHaveLength(0);
+    expect(result.incomplete).toBe(true);
+  }
+});
+test("a separate refusal or quoted retraction does not erase an offered benefit", async () => {
+  for (const ending of [
+    "Actually, we cannot promise delivery tomorrow.",
+    "But we cannot promise that delivery will be free.",
+    "And we cannot guarantee it will be fast.",
+    "But that is not a guarantee of faster shipping.",
+    "We cannot guarantee that every ticket is resolved.",
+    "We cannot promise that other service.",
+    "A vendor said I take that back.",
+    "That is not a guarantee of faster shipping.",
+    "I take that back to management.",
+  ]) {
+    const ctx = delivery();
+    ctx.utterance = `We promise free support. ${ending}`;
+    const { result } = await decide([assured("free support")], ctx);
+    expect(result.responses, ending).toHaveLength(1);
+  }
+});

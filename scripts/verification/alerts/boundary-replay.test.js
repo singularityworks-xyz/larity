@@ -333,3 +333,40 @@ test("an agent describing a lost benefit and then claiming an exclusive guarante
   expect(warning.surfaceReason).not.toContain("lose");
   expect(result.views.map((view) => view.selected)).toEqual([[warning.id], []]);
 });
+
+test("the merged synthetic correction cannot send the rescinded promise to either queue", async () => {
+  const { input } = replay();
+  const result = await replayBoundary({
+    ...input,
+    stage: "finals",
+    finals: [
+      recorded("We promise free support.", 0),
+      recorded("Actually, we cannot promise that.", 1.32),
+    ],
+    invoke: () =>
+      Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "risky_commitment",
+              severity: "high",
+              confidence: 0.99,
+              claim: 0,
+              ref: 0,
+              comparison: null,
+              assurance: {
+                owner: "team",
+                outcome: "free support",
+                force: "explicit",
+              },
+            },
+          ],
+        }),
+        promptTokens: 1,
+        completionTokens: 1,
+      }),
+  });
+  expect(result.evaluations.map((e) => e.incomplete)).toEqual([true]);
+  expect(result.alerts).toHaveLength(0);
+  expect(result.views.map((v) => v.selected)).toEqual([[], []]);
+});

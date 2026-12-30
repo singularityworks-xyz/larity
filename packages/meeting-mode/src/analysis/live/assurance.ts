@@ -61,8 +61,22 @@ const commitment =
   /\b(?:i|we|our team|our company)\s+(?:(?:can|do|will|hereby|personally|absolutely|definitely)\s+){0,2}(?:guarantees?|promises?|commits?|pledges?|assures?|undertake|stand behind)\b/iu;
 const certainty =
   /\b(?:i|we|you|our|your)\b[^.!?;]*?(?:\b(?:will|shall|definitely|certainly|guaranteed|assured|without fail|no doubt|count on|take responsibility|going to|certain to)\b|['’]ll\b)|\bon us\b/iu;
-const withdrawn =
-  /^\s*[,;]?\s*(?:but|and)\s+(?:(?:that(?: is|['’]s)|this is|it(?: is|['’]s)) (?:not|only|just)\b|(?:we|i) (?:can(?:not|['’]t)|do not) (?:actually )?(?:guarantee|promise) (?:that|it)\b)/iu;
+// A pronoun may also introduce a different obligation, as in "we cannot
+// promise that shipping is free". Require a complete backward reference.
+const correctionLead =
+  /^\s*[,;]?\s*(?:(?:and|but|actually|correction|sorry|i mean)[,.!:]?\s+){0,3}/iu;
+const denialOfPromise =
+  /^(?:we|i) (?:can(?:not|['’]t)|do not|don['’]t) (?:actually )?(?:guarantee|promise) (?:that|it)(?: anymore| now| any longer)?(?:[.!;,]|$)/iu;
+const disclaimer =
+  /^(?:this|that|it)(?: is|['’]s) (?:not (?:a )?(?:guarantee|promise|commitment)(?:[.!;,]|$)|(?:only|just)\b)/iu;
+const retraction =
+  /^(?:i|we) (?:take (?:that|it) back|(?:withdraw|retract) (?:that|this|the) (?:promise|guarantee|commitment))(?:[.!;,]|$)/iu;
+function disavowsPrior(tail: string) {
+  const next = tail.replace(correctionLead, "");
+  return (
+    denialOfPromise.test(next) || disclaimer.test(next) || retraction.test(next)
+  );
+}
 const hypothetical =
   /^(?:if|suppose|imagine|what if) (?:we|i) (?:were to )?(?:promise|guarantee|commit)\b/iu;
 
@@ -132,7 +146,7 @@ export function supportedAssurance(
     denial.test(text) ||
     reported.test(text) ||
     indirect.test(utterance.slice(0, span.start)) ||
-    withdrawn.test(utterance.slice(span.end))
+    disavowsPrior(utterance.slice(span.end))
   ) {
     return false;
   }
