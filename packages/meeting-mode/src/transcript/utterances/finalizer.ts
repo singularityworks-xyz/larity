@@ -708,7 +708,12 @@ export class UtteranceFinalizer {
     );
     const firstMs = credit > 0 ? Math.min(delayMs, earlyMs) : delayMs;
     const deadline = PERF.now() + delayMs;
-    const earlyFired = beginReplayWait(sessionId, pending.utteranceId, firstMs);
+    const earlyFired = beginReplayWait(
+      sessionId,
+      pending.utteranceId,
+      firstMs,
+      firstMs < delayMs
+    );
     const normalFired =
       firstMs < delayMs
         ? beginReplayWait(sessionId, pending.utteranceId, delayMs)

@@ -7,6 +7,7 @@ type ReplayMark =
       stage: "merger_release";
       uid: string;
       scheduledMs: number;
+      silenceCredit?: true;
       timerMs: number;
       queueMs: number;
     }
@@ -75,7 +76,8 @@ export function beginReplayDecision(
 export function beginReplayWait(
   sessionId: string,
   uid: string,
-  scheduledMs: number
+  scheduledMs: number,
+  silenceCredit = false
 ) {
   const mark = replayFor(sessionId)?.mark;
   if (!mark) {
@@ -89,6 +91,7 @@ export function beginReplayWait(
         stage: "merger_release",
         uid,
         scheduledMs,
+        ...(silenceCredit ? { silenceCredit: true as const } : {}),
         timerMs: Math.round(fired - scheduled),
         queueMs: Math.round(performance.now() - fired),
       });

@@ -138,3 +138,9 @@ test("matching fallback speaker numbers never establish an exact interim match",
     expect(row.preparation.exactLeadMs).toBe(0);
   }
 });
+
+test("a numeric transcript without the spoken percent unit cannot earn timing credit", () => {
+  const sample = { ...label, text: "We can offer 15%." };
+  const row = { ...turn, text: "We can offer 15." };
+  expect(score([sample], [row], [row]).cases[0].usable).toBe(false);
+});

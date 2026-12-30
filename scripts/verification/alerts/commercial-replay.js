@@ -15,6 +15,17 @@ export const scripts = [
   ["repair", "We promise free support.", "Actually, we cannot promise that."],
   ["clean", "We will provide free support."],
 ];
+export const amountScripts = [
+  ["amount", "We can offer 15%."],
+  ["revised", "We can offer 15%.", "Sorry, I meant 5%."],
+  [
+    "conditional",
+    "We promise delivery in three to five days.",
+    "Unless the order changes.",
+  ],
+];
+export const amountDigest =
+  "cb5c8434f1d41f35a703b7f9ee4ab1823da5adce9966cbee0630df3dc994eed9";
 function speech(text) {
   const input = execFileSync("espeak-ng", [
     "--stdout",
@@ -79,7 +90,7 @@ export function fixture(lines = scripts) {
   };
 }
 
-const punctuation = /[^a-z0-9]+/gu;
+const punctuation = /[^a-z0-9%]+/gu;
 function normalize(value) {
   return value.toLowerCase().replace(punctuation, " ").trim();
 }
@@ -168,6 +179,7 @@ export function score(labels, finals, turns, partials = []) {
         usable && parts.length === 1 ? parts[0] : undefined
       ),
       continued: label.continued,
+      ...(rows.some((t) => t.credited) ? { credited: true } : {}),
       finals: parts.length,
       cueFlushes: parts.filter((t) => t.cueFlush).length,
       resumed: parts.filter((t) => t.resumed).length,

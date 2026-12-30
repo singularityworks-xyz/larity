@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 import { refusalFirstDigest } from "./commercial-profile";
-import { digest as commercialDigest } from "./commercial-replay.js";
+import {
+  amountDigest,
+  digest as commercialDigest,
+} from "./commercial-replay.js";
 import { validReasonBox } from "./display.js";
 import { frozenMeetings } from "./frozen-meetings.js";
 import { holdoutCoverage } from "./holdout-coverage";
@@ -55,6 +58,7 @@ function checkPartitions(meetings) {
   const sources = new Set(known.map((m) => m.source));
   const hashes = new Set(known.map((m) => m.digest));
   hashes.add(commercialDigest);
+  hashes.add(amountDigest);
   hashes.add(refusalFirstDigest);
   hashes.add(fixtureDigest);
   const sessions = new Set();

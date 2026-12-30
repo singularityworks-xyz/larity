@@ -7,11 +7,17 @@ import { sleep } from "bun";
 import { UtteranceFinalizer } from "../../../packages/meeting-mode/src/transcript/utterances/finalizer";
 import { streamingOptions } from "../../../packages/stt/src/deepgram/streaming/connect-policy";
 import { DeepgramConnection } from "../../../packages/stt/src/deepgram/streaming/connection";
-import { digest, fixture, score } from "./commercial-replay.js";
+import {
+  amountDigest,
+  amountScripts,
+  digest,
+  fixture,
+  score,
+} from "./commercial-replay.js";
 import { costEstimate } from "./usage.js";
 
 const session = "synthetic-commercial";
-function merger(turns, now, draining) {
+function merger(turns, now, draining, credited) {
   const f = new UtteranceFinalizer(
     { publish: async () => 1, hset: async () => 0 },
     {
@@ -31,6 +37,7 @@ function merger(turns, now, draining) {
   f.onUtterancePublished((t) => {
     turns.push({
       at: now(),
+      credited: credited.delete(t.utteranceId),
       text: t.text,
       drained: draining(),
       start: t.startOffset * 1000,
@@ -61,19 +68,27 @@ async function stream(conn, pcm, labels, now) {
   return maxLagMs;
 }
 
-async function run(arm) {
-  const { pcm, labels, digest: actual } = fixture();
-  assert.equal(actual, digest);
+async function run(arm, amounts) {
+  const {
+    pcm,
+    labels,
+    digest: actual,
+  } = fixture(amounts ? amountScripts : undefined);
+  assert.equal(actual, amounts ? amountDigest : digest);
   const options = streamingOptions(0);
   assert.equal(options.language, "en");
   assert.equal(options.endpointing, "180");
   assert.equal(options.no_delay, "true");
   assert.equal(options.diarize, "true");
   assert(process.env.DEEPGRAM_API_KEY, "missing speech credentials");
-  const commercialCues = arm === "commercial";
+  const commercialCues = amounts || arm === "commercial";
+  const credited = new Set();
   const cues = new Set();
   pinReplay(session, {
     mark(point) {
+      if (point.stage === "merger_release" && point.silenceCredit) {
+        credited.add(point.uid);
+      }
       if (point.stage === "flush" && point.cueFlush && point.ch === 0) {
         cues.add(point.endSample);
       }
@@ -91,7 +106,7 @@ async function run(arm) {
     errors = 0;
   const now = () => Math.round(performance.now() - origin);
   let drained = false;
-  const f = merger(turns, now, () => drained);
+  const f = merger(turns, now, () => drained, credited);
   const off = subscribeLocalEvents(async (_channel, msg, evidence) => {
     const t = JSON.parse(msg);
     assert.equal(t.sessionId, session);
@@ -113,7 +128,14 @@ async function run(arm) {
       partials.push(observation);
     }
     try {
-      await f.process(t, evidence);
+      // Both amount arms have identical endpointing. Withhold only
+      // the revocable timer hint in the control arm.
+      if (amounts && arm === "control" && evidence?.silence) {
+        const { silence: _silence, ...rest } = evidence;
+        await f.process(t, rest.parts.length ? rest : undefined);
+      } else {
+        await f.process(t, evidence);
+      }
     } catch {
       errors++;
     }
@@ -136,6 +158,7 @@ async function run(arm) {
   }
   const { counters } = getMetricsSnapshot();
   assert.equal(cues.size, 0);
+  assert.equal(credited.size, 0);
   assert.equal(
     finals.filter((t) => t.cueFlush).length,
     counters["stt.cue_buffered_final_total"] ?? 0
@@ -151,7 +174,7 @@ async function run(arm) {
   return {
     releaseEvidence: false,
     arm,
-    digest,
+    digest: actual,
     revision: execFileSync("git", ["rev-parse", "HEAD"], {
       encoding: "utf8",
     }).trim(),
@@ -167,7 +190,13 @@ async function run(arm) {
 }
 
 if (import.meta.main) {
-  const [flag, arm] = process.argv.slice(2);
+  const [flag, arm, profile] = process.argv.slice(2);
+  assert(
+    process.argv.length === 4 ||
+      (process.argv.length === 5 && profile === "--amounts")
+  );
   assert(flag === "--live" && ["control", "commercial"].includes(arm));
-  console.log(`COMMERCIAL_REPORT ${JSON.stringify(await run(arm))}`);
+  console.log(
+    `COMMERCIAL_REPORT ${JSON.stringify(await run(arm, profile === "--amounts"))}`
+  );
 }
