@@ -20,6 +20,12 @@ const desktop = resolve(here, "../../apps/desktop");
 const target = resolve(
   process.env.CARGO_TARGET_DIR ?? join(desktop, "src-tauri/target")
 );
+const runs = Number(process.env.LARITY_SMOKE_RUNS ?? 1);
+if (!Number.isSafeInteger(runs) || runs < 1) {
+  throw new Error("LARITY_SMOKE_RUNS must be a positive integer");
+}
+const release = process.env.LARITY_SMOKE_RELEASE === "1";
+const profile = release ? "release" : "debug";
 const temp = mkdtempSync(join(here, "..", ".smoke-"));
 const read = (file) => readFileSync(join(temp, file), "utf8");
 const write = (file, data) => writeFileSync(join(temp, file), data);
@@ -30,7 +36,7 @@ const run = (command, args, cwd, env = {}) =>
     env: { ...process.env, ...env },
   });
 const probeId = randomUUID();
-const observations = new Set();
+const observations = new Map();
 let sessionRequests = 0;
 let signedIn = false;
 let registrations = 0;
@@ -40,7 +46,7 @@ const user = {
   name: "Test User",
   email: "fixture@example.invalid",
 };
-const result = Promise.withResolvers();
+let result;
 function respondWithSession(res) {
   sessionRequests++;
   res.setHeader("Content-Type", "application/json");
@@ -54,7 +60,7 @@ function respondWithSession(res) {
         if (elapsed < 19_000 || elapsed > 30_000) {
           result.reject(new Error("Unexpected session timeout"));
         }
-        observations.add("aborted");
+        observations.set("aborted", performance.now());
       });
       return;
     }
@@ -119,7 +125,7 @@ const server = createServer(async (req, res) => {
     if (message.startsWith("failed")) {
       result.reject(new Error(message));
     }
-    observations.add(message);
+    observations.set(message, performance.now());
     if (message === "passed") {
       result.resolve();
     }
@@ -129,8 +135,6 @@ const server = createServer(async (req, res) => {
   res.end();
 });
 
-let app;
-let deadline;
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -192,6 +196,7 @@ try {
     "cargo",
     [
       "build",
+      ...(release ? ["--release"] : []),
       "--example",
       "webview_smoke",
       "--features",
@@ -203,7 +208,7 @@ try {
   );
   const exe = join(
     target,
-    "debug",
+    profile,
     "examples",
     process.platform === "win32" ? "webview_smoke.exe" : "webview_smoke"
   );
@@ -216,42 +221,97 @@ try {
   }
   if (process.platform === "win32") {
     env.WEBVIEW2_USER_DATA_FOLDER = join(temp, "profile");
-    // Cargo copies native dependencies (including ONNX Runtime) to debug/.
-    env.PATH = `${join(target, "debug")};${process.env.PATH}`;
+    // Cargo copies native dependencies (including ONNX Runtime) beside the binary.
+    env.PATH = `${join(target, profile)};${process.env.PATH}`;
   }
-  app = spawn(exe, [], { cwd: temp, stdio: "inherit", env });
-  app.once("error", result.reject);
-  app.once("exit", (code) => result.reject(new Error(`Early exit ${code}`)));
-  deadline = setTimeout(
-    () => result.reject(new Error("No WebView completion within 60s")),
-    60_000
-  );
-  await result.promise;
-  if (
-    !(
-      sessionRequests &&
-      (process.env.LARITY_SMOKE_STALL !== "1" || observations.has("aborted")) &&
-      signedIn &&
-      user.orgId &&
-      (register ? registrations === 1 : observations.has("retry-login")) &&
-      ["offline", "login", "devices", "onboarding", "alpha", "bravo"].every(
-        (id) => observations.has(id)
-      )
-    )
-  ) {
-    throw new Error("Missing smoke check");
+  const samples = [];
+  for (let index = 0; index < runs; index++) {
+    // Each new process must finish and release its single-instance lock.
+    samples.push(await launch(exe, env));
   }
   console.log(
     "Verified session recovery, authentication, organization setup, overlay isolation and reopen"
   );
-} finally {
-  clearTimeout(deadline);
-  if (app?.pid && app.exitCode === null && app.signalCode === null) {
-    const exit = once(app, "exit");
-    app.kill();
-    await exit;
+  if (runs > 1) {
+    console.log(
+      "WebView timings in ms",
+      JSON.stringify({ profile, samples, summary: summarize(samples) })
+    );
   }
+} finally {
   server.close();
   server.closeAllConnections();
   rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
+}
+
+function summarize(samples) {
+  return Object.fromEntries(
+    Object.keys(samples[0]).map((key) => {
+      const sorted = samples.map((sample) => sample[key]).sort((a, b) => a - b);
+      const half = sorted.length / 2;
+      return [
+        key,
+        {
+          median: (sorted[Math.floor(half)] + sorted[Math.ceil(half) - 1]) / 2,
+          p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+        },
+      ];
+    })
+  );
+}
+
+function elapsed(start, end) {
+  const ms = observations.get(end) - observations.get(start);
+  if (!Number.isFinite(ms) || ms < 0) {
+    throw new Error(`Missing timing for ${end}`);
+  }
+  return Math.round(ms);
+}
+
+async function launch(exe, env) {
+  user.orgId = undefined;
+  signedIn = false;
+  registrations = 0;
+  sessionRequests = 0;
+  result = Promise.withResolvers();
+  observations.clear();
+  observations.set("spawn", performance.now());
+  const app = spawn(exe, [], { cwd: temp, stdio: "inherit", env });
+  app.once("error", result.reject);
+  app.once("exit", (code) => result.reject(new Error(`Early exit ${code}`)));
+  const deadline = setTimeout(
+    () => result.reject(new Error("No WebView completion within 60s")),
+    60_000
+  );
+  try {
+    await result.promise;
+    if (
+      !(
+        sessionRequests &&
+        (process.env.LARITY_SMOKE_STALL !== "1" ||
+          observations.has("aborted")) &&
+        signedIn &&
+        user.orgId &&
+        (register ? registrations === 1 : observations.has("retry-login")) &&
+        ["offline", "login", "devices", "onboarding", "alpha", "bravo"].every(
+          (id) => observations.has(id)
+        )
+      )
+    ) {
+      throw new Error("Missing smoke check");
+    }
+    return {
+      firstScript: elapsed("spawn", "started"),
+      retryReady: elapsed("spawn", "offline"),
+      firstOverlay: elapsed("open-alpha", "alpha"),
+      reopenedOverlay: elapsed("open-bravo", "bravo"),
+    };
+  } finally {
+    clearTimeout(deadline);
+    if (app.pid && app.exitCode === null && app.signalCode === null) {
+      const exit = once(app, "exit");
+      app.kill();
+      await exit;
+    }
+  }
 }

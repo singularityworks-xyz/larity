@@ -10,8 +10,33 @@ const control = import.meta.env.VITE_CONTROL_URL;
 const report = (result) =>
   fetch(`${control}/probe`, { method: "POST", body: result });
 const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
-async function until(check, label, attempts = 150) {
-  for (let i = 0; i < attempts; i++) {
+// DOM mutations avoid adding a polling interval to measured response times.
+function whenRendered(check, label) {
+  return new Promise((resolve, reject) => {
+    function inspect() {
+      const value = check();
+      if (value) {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(value);
+      }
+    }
+    const observer = new MutationObserver(inspect);
+    const timer = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${label}`));
+    }, 30_000);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    inspect();
+  });
+}
+async function until(check, label) {
+  for (let i = 0; i < 150; i++) {
     const value = await check();
     if (value) {
       return value;
@@ -93,14 +118,13 @@ async function setup() {
   await report("devices");
 }
 async function main() {
-  await report(`starting ${document.visibilityState}`);
-  const retry = await until(
+  await report("started");
+  const retry = await whenRendered(
     () =>
       Array.from(document.querySelectorAll('[role="alert"] button')).find(
         (item) => item.textContent === "Try again"
       ),
-    "offline recovery",
-    300
+    "offline recovery"
   );
   await report("offline");
   retry.click();
@@ -115,6 +139,7 @@ async function main() {
   await report("login");
   await setup();
   for (const id of ["alpha", "bravo"]) {
+    await report(`open-${id}`);
     await createOverlayWindow({
       sessionId: id,
       userId: "synthetic",
@@ -141,7 +166,7 @@ async function overlay() {
     throw new Error("Unexpected overlay URL data");
   }
   const { sessionId } = await invoke("overlay_snapshot");
-  await until(
+  await whenRendered(
     () =>
       document.body.innerText.includes(`Test meeting ${sessionId}`) &&
       document.querySelector('[aria-label="Expand to panel"]'),
