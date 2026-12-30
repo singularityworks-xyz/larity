@@ -154,7 +154,9 @@ try {
   }
   const config = JSON.parse(read("src-tauri/tauri.conf.json"));
   config.identifier = `com.larity.smoke.x${probeId}`;
-  config.app.windows[0].incognito = true;
+  // On WebKitGTK a private main window and a normal overlay can end up
+  // with different URI scheme registrations. Isolate the whole app instead.
+  config.app.windows[0].incognito = process.platform === "darwin";
   config.plugins["deep-link"].desktop.schemes = [];
   config.app.security.csp = config.app.security.csp.replace(
     "connect-src ",
@@ -206,7 +208,14 @@ try {
     process.platform === "win32" ? "webview_smoke.exe" : "webview_smoke"
   );
   const env = { ...process.env };
+  if (process.platform === "linux") {
+    env.XDG_CONFIG_HOME = join(temp, "profile/config");
+    env.XDG_CACHE_HOME = join(temp, "profile/cache");
+    env.XDG_DATA_HOME = join(temp, "profile/data");
+    env.XDG_STATE_HOME = join(temp, "profile/state");
+  }
   if (process.platform === "win32") {
+    env.WEBVIEW2_USER_DATA_FOLDER = join(temp, "profile");
     // Cargo copies native dependencies (including ONNX Runtime) to debug/.
     env.PATH = `${join(target, "debug")};${process.env.PATH}`;
   }
