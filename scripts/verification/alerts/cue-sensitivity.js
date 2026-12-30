@@ -9,7 +9,7 @@ const bytesPerMs = 32;
 
 // Simulate receipt of a single complete interim result at a known offset.
 // A successful request only measures endpoint eligibility, never ASR latency.
-export function measure(Detector, pcm, fixture, delay) {
+export function measure(Detector, pcm, fixture, delay, onRequest) {
   const times = [];
   for (let phase = 0; phase < frameMs; phase++) {
     const detector = new Detector();
@@ -22,12 +22,14 @@ export function measure(Detector, pcm, fixture, delay) {
       );
       if (sent) {
         times.push(next - fixture.end);
+        onRequest?.(detector, next);
         break;
       }
       if (!injected && next >= fixture.end + delay) {
         injected = true;
         if (detector.partial(fixture.text, (fixture.end - start) / 1000)) {
           times.push(next - fixture.end);
+          onRequest?.(detector, next);
           break;
         }
       }

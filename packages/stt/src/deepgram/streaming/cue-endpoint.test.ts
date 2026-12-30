@@ -208,3 +208,43 @@ test("commercial confirmation needs a complete, single statement and restarts wi
   expect(fresh.confirmedFinal(guarantee, 2.08)).toBe(true);
   expect(fresh.sent(silence)).toBe(false);
 });
+
+test("commercial requests preserve spoken alternatives, conditional timing and unfinished exceptions", () => {
+  for (const text of [
+    "We guarantee delivery in three to five days.",
+    "We will charge ten dollars to fifteen dollars.",
+    "We guarantee delivery Monday through Friday.",
+    "We promise delivery as long as customs clears.",
+    "We guarantee delivery when your order is ready.",
+    "We guarantee delivery subject.",
+    "We will charge $40 excluding.",
+    "We guarantee delivery barring delays.",
+    "We will provide support, save for holidays.",
+    "We guarantee delivery contingent upon approval.",
+    "We guarantee delivery on the condition that you pay.",
+    "We will charge $50, I mean $60.",
+    "We will charge $15 plus.",
+    "We promise delivery by Friday, correction.",
+  ]) {
+    for (const kind of ["partial", "confirmedFinal"] as const) {
+      const detector = commercialStream();
+      for (let i = 0; i < 6; i++) {
+        detector.sent(silence);
+      }
+      expect(detector[kind](text, 2.048), text).toBe(false);
+    }
+  }
+});
+test("an infinitive inside a complete promise remains eligible", () => {
+  for (const text of [
+    "We commit to delivering all orders by Friday.",
+    "I promise to ship the package tomorrow.",
+    "We will charge $100 per month.",
+  ]) {
+    const detector = commercialStream();
+    for (let i = 0; i < 6; i++) {
+      detector.sent(silence);
+    }
+    expect(detector.partial(text, 2.048), text).toBe(true);
+  }
+});

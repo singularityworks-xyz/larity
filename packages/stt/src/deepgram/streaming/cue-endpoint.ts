@@ -22,15 +22,19 @@ export function completeCue(text: string): boolean {
 // Only bounded, punctuated English promises. No time is saved if the
 // ending, a range or a conditional extension is still being dictated.
 const promise =
-  /^(?:we|i) (?:guarantee|promise|commit to|will (?:deliver|ship|charge|include|provide)) [^.!?;]{2,190}[.!]$/iu;
+  /^(?:we|i) (?:(?:guarantee|promise)(?: to)?|commit to|will (?:deliver|ship|charge|include|provide)) ([^.!?;]{2,190})[.!]$/iu;
 const openTerm =
-  /\b(?:between|depending|subject to|provided|assuming|only|no|neither|nor|pending|approximately|around|about|up to|at least|at most|from|until|before|after|either|or|and)\b|\d[%\s]*(?:-|–|—|to)\s*[$€£₹]?\d|\b(?:at|by|of|in|on|under|within|per|a|an|will|is|be|than)[.!]$/iu;
+  /\b(?:between|depending|subject|provided|assuming|only|no|neither|nor|pending|approximately|around|about|at least|at most|from|until|before|after|either|or|and|through|when|whenever|as long as|barring|excluding|save for|contingent|on (?:the )?condition|correction|i mean(?:t)?)\b|\b(?:at|by|of|in|on|under|within|per|a|an|will|is|be|than|plus|minus)$/iu;
+// The infinitive in "promise to ship" belongs to the verb. A subsequent
+// "to" can separate spoken bounds even when neither amount contains digits.
+const possibleRange = /\bto\b|\d[%\s]*(?:-|–|—)\s*[$€£₹]?\d/iu;
 function commercialCue(text: string) {
-  return (
-    text.length <= 220 &&
-    promise.test(text.trim()) &&
-    !uncertain.test(text) &&
-    !openTerm.test(text)
+  if (text.length > 220 || uncertain.test(text)) {
+    return false;
+  }
+  const outcome = promise.exec(text.trim())?.[1]?.trim();
+  return Boolean(
+    outcome && !openTerm.test(outcome) && !possibleRange.test(outcome)
   );
 }
 

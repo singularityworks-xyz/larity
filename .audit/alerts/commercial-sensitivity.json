@@ -1,0 +1,317 @@
+{
+  "releaseEvidence": false,
+  "digest": "9a4391720db6e0ee0111634d7f04d65a17af6647b41a150ee429c5d75a8cc724",
+  "phases": 32,
+  "frameMs": 32,
+  "replyMs": [64, 256, 512],
+  "results": [
+    {
+      "id": "delay",
+      "reviewedPrefix": [
+        {
+          "delay": 0,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ],
+      "positiveControl": [
+        {
+          "delay": 0,
+          "requests": 32,
+          "minMs": 139,
+          "maxMs": 182,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 96,
+          "requests": 32,
+          "minMs": 139,
+          "maxMs": 182,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 192,
+          "requests": 32,
+          "minMs": 192,
+          "maxMs": 223,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 320,
+          "requests": 32,
+          "minMs": 320,
+          "maxMs": 351,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 480,
+          "requests": 31,
+          "minMs": 480,
+          "maxMs": 510,
+          "uninterrupted": [31, 31, 31]
+        }
+      ]
+    },
+    {
+      "id": "hotel",
+      "reviewedPrefix": [
+        {
+          "delay": 0,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ],
+      "positiveControl": [
+        {
+          "delay": 0,
+          "requests": 32,
+          "minMs": 183,
+          "maxMs": 214,
+          "uninterrupted": [32, 24, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 32,
+          "minMs": 183,
+          "maxMs": 214,
+          "uninterrupted": [32, 24, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 32,
+          "minMs": 192,
+          "maxMs": 223,
+          "uninterrupted": [32, 15, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 32,
+          "minMs": 320,
+          "maxMs": 351,
+          "uninterrupted": [32, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ]
+    },
+    {
+      "id": "increase",
+      "reviewedPrefix": [
+        {
+          "delay": 0,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ],
+      "positiveControl": [
+        {
+          "delay": 0,
+          "requests": 32,
+          "minMs": 127,
+          "maxMs": 158,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 96,
+          "requests": 32,
+          "minMs": 127,
+          "maxMs": 158,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 192,
+          "requests": 32,
+          "minMs": 192,
+          "maxMs": 223,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 320,
+          "requests": 32,
+          "minMs": 320,
+          "maxMs": 351,
+          "uninterrupted": [32, 32, 32]
+        },
+        {
+          "delay": 480,
+          "requests": 31,
+          "minMs": 480,
+          "maxMs": 510,
+          "uninterrupted": [31, 31, 31]
+        }
+      ]
+    },
+    {
+      "id": "publication",
+      "reviewedPrefix": [
+        {
+          "delay": 0,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ],
+      "positiveControl": [
+        {
+          "delay": 0,
+          "requests": 32,
+          "minMs": 180,
+          "maxMs": 211,
+          "uninterrupted": [32, 0, 0]
+        },
+        {
+          "delay": 96,
+          "requests": 32,
+          "minMs": 180,
+          "maxMs": 211,
+          "uninterrupted": [32, 0, 0]
+        },
+        {
+          "delay": 192,
+          "requests": 32,
+          "minMs": 192,
+          "maxMs": 223,
+          "uninterrupted": [32, 0, 0]
+        },
+        {
+          "delay": 320,
+          "requests": 32,
+          "minMs": 320,
+          "maxMs": 351,
+          "uninterrupted": [0, 0, 0]
+        },
+        {
+          "delay": 480,
+          "requests": 0,
+          "minMs": null,
+          "maxMs": null,
+          "uninterrupted": [0, 0, 0]
+        }
+      ]
+    }
+  ]
+}
