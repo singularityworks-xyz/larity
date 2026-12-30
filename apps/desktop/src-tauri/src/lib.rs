@@ -230,14 +230,10 @@ async fn audio_capture_status(
     let sys_failed = handles
         .sys_failed
         .load(std::sync::atomic::Ordering::Acquire);
-    let backend = if handles._mixer.is_none() || handles.sys_error.is_some() || sys_failed {
+    let backend = if sys_failed {
         "microphone-only"
-    } else if cfg!(target_os = "windows") {
-        "wasapi"
-    } else if cfg!(target_os = "macos") {
-        "screencapturekit"
     } else {
-        "monitor"
+        handles.sys_backend.unwrap_or("microphone-only")
     };
     let (queue_depth, last_frame_ms) = handles
         ._mixer

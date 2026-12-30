@@ -228,6 +228,7 @@ pub struct CaptureHandles {
     pub _mic_worker: Option<StreamWorker>,
     pub _sys_worker: Option<StreamWorker>,
     pub sys_task: Option<tauri::async_runtime::JoinHandle<()>>,
+    pub sys_backend: Option<&'static str>,
     pub sys_error: Option<String>,
     pub mic_failed: Arc<AtomicBool>,
     pub sys_failed: Arc<AtomicBool>,
@@ -486,6 +487,7 @@ pub fn start_capture(
     let sys_task = None;
     #[cfg(target_os = "linux")]
     let mut sys_task = None;
+    let mut sys_backend = None;
     let mut sys_error: Option<String> = None;
 
     // 2. Setup System Audio (only if host / mixer initialized).
@@ -498,10 +500,11 @@ pub fn start_capture(
             if cfg!(target_os = "linux") {
                 #[cfg(target_os = "linux")]
                 {
-                    let task = crate::audio::linux_capture::start_linux_sys_capture(
+                    let (backend, task) = crate::audio::linux_capture::start_linux_sys_capture(
                         m.queue(),
                         sys_failed.clone(),
                     )?;
+                    sys_backend = Some(backend);
                     sys_task = Some(task);
                 }
             } else if cfg!(target_os = "macos") {
@@ -525,6 +528,7 @@ pub fn start_capture(
                         worker.thread_handle(),
                         sys_failed.clone(),
                     )?);
+                    sys_backend = Some("screencapturekit");
                     sys_worker = Some(worker);
                 }
             } else {
@@ -584,6 +588,7 @@ pub fn start_capture(
                 )?;
 
                 stream.play().map_err(|e| e.to_string())?;
+                sys_backend = Some("wasapi");
                 sys_stream = Some(stream);
             }
             Ok(())
@@ -608,6 +613,7 @@ pub fn start_capture(
         _mic_worker: mic_worker,
         _sys_worker: sys_worker,
         sys_task,
+        sys_backend,
         sys_error,
         sys_failed,
         mic_failed,

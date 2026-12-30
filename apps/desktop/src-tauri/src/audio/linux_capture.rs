@@ -69,23 +69,29 @@ async fn open_monitor(
     Ok((child, reader, first))
 }
 
+async fn select_monitor() -> Result<(&'static str, (Child, ChildStdout, MixerMessage)), String> {
+    match open_monitor("parec", PULSE).await {
+        Ok(monitor) => Ok(("parec", monitor)),
+        Err(pulse) => open_monitor("pw-record", PIPEWIRE)
+            .await
+            .map(|monitor| ("pw-record", monitor))
+            .map_err(|pipe| {
+                format!("Check your output and recording tools (parec: {pulse}, pw-record: {pipe})")
+            }),
+    }
+}
+
 // Called on a blocking capture worker. Validate a complete frame before reporting success.
 pub fn start_linux_sys_capture(
     tx: BoundedMixerQueue,
     failed: Arc<AtomicBool>,
-) -> Result<tauri::async_runtime::JoinHandle<()>, String> {
-    let (child, mut reader, first) = tokio::runtime::Handle::current().block_on(async {
-        match open_monitor("parec", PULSE).await {
-            Ok(monitor) => Ok(monitor),
-            Err(pulse) => open_monitor("pw-record", PIPEWIRE).await.map_err(|pipe| {
-                format!("Check your output and recording tools (parec: {pulse}, pw-record: {pipe})")
-            }),
-        }
-    })?;
+) -> Result<(&'static str, tauri::async_runtime::JoinHandle<()>), String> {
+    let (backend, (child, mut reader, first)) =
+        tokio::runtime::Handle::current().block_on(select_monitor())?;
     let mut clock = super::engine::FrameClock::default();
     clock.next(first.timestamp_ms);
     tx.send_drop_oldest(first);
-    Ok(tauri::async_runtime::spawn(async move {
+    let task = tauri::async_runtime::spawn(async move {
         let _child = child;
         while !tx.is_closed() {
             match read_frame(&mut reader).await {
@@ -99,7 +105,8 @@ pub fn start_linux_sys_capture(
                 }
             }
         }
-    }))
+    });
+    Ok((backend, task))
 }
 
 #[cfg(test)]
@@ -132,7 +139,8 @@ mod tests {
             String::from_utf8_lossy(&sink.stdout).trim(),
             "larity_fixture"
         );
-        let (_monitor, mut reader, _) = open_monitor("parec", PULSE).await.unwrap();
+        let (backend, (_monitor, mut reader, _)) = select_monitor().await.unwrap();
+        assert_eq!(backend, "parec");
         let mut playback = Command::new("pacat")
             .args([
                 "--playback",
