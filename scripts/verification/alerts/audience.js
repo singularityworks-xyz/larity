@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { prisma } from "@larity/db";
+import { SQL } from "bun";
 import { handleAlertChannel } from "../../../apps/realtime/src/events/redis/meeting-forwarding";
 import { createMembershipSweep } from "../../../apps/realtime/src/events/redis/membership-sweep";
 import {
   addConnection,
   removeConnection,
 } from "../../../apps/realtime/src/sessions/session";
+import { admissionSql, stopAlertSql } from "../../../infra/admission";
 
 // Keep both connections open throughout. A stale socket cannot make a prior
 // invitation count as a current grant. Check the actual SQL used for delivery.
@@ -92,6 +94,34 @@ export async function verifyAudience(sessionId, { meetingId, orgId }, host) {
     // No message was sent for the direct SQL removal. Check bulk recovery.
     await revalidate();
     assert.deepEqual(closed, [[user.id, 1008]]);
+    const url = new URL(process.env.DATABASE_URL);
+    assert.equal(url.hostname, "127.0.0.1");
+    assert.equal(url.password, "fixture");
+    const where = { id: 1 };
+    const { capacity } = await prisma.meetingAdmission.findUniqueOrThrow({
+      where,
+    });
+    const db = new SQL(url.href, { max: 1 });
+    try {
+      await db.unsafe(admissionSql(null, {})).simple();
+      await send("ordinary-pause");
+      assert.equal(owner.at(-1), "ordinary-pause");
+      await db.unsafe(stopAlertSql()).simple();
+      await db.unsafe(stopAlertSql()).simple();
+      assert.equal(
+        (await prisma.meetingAdmission.findUniqueOrThrow({ where })).capacity,
+        0
+      );
+      await send("incident");
+      await revalidate();
+      assert.deepEqual(closed, [[user.id, 1008]]);
+    } finally {
+      await db.close();
+      await prisma.meetingAdmission.update({ where, data: { capacity } });
+    }
+    await send("after-reopen");
+    assert.equal(owner.length, 6);
+    assert.equal(owner.at(-1), "ordinary-pause");
     console.log(
       "Verified live voice revocation, SQL role changes, removed viewers, withdrawals and missed removal recovery"
     );

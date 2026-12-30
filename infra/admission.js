@@ -134,8 +134,17 @@ function validate(report, release, env) {
   assert.equal(report.realConcurrentUsers, proofCapacity * 15);
 }
 
+const lock = "BEGIN; SELECT pg_advisory_xact_lock(731013,1);";
+
+export function stopAlertSql() {
+  return `${lock}
+ UPDATE meeting_admission SET capacity=0 WHERE id=1;
+ UPDATE meeting_runtimes SET "alertsStopped"=true
+ WHERE state IN ('LIVE','DRAINING') AND NOT "alertsStopped";
+ COMMIT;`;
+}
+
 export function admissionSql(raw, env) {
-  const lock = "BEGIN; SELECT pg_advisory_xact_lock(731013,1);";
   if (raw === null) {
     return `${lock} UPDATE meeting_admission SET capacity=0 WHERE id=1; COMMIT;`;
   }
@@ -167,6 +176,8 @@ if (import.meta.main) {
   const path = process.argv[2];
   if (path === "id") {
     console.log(releaseId(process.env));
+  } else if (path === "stop-alerts") {
+    console.log(stopAlertSql());
   } else if (path === "pause") {
     console.log(admissionSql(null, process.env));
   } else {

@@ -468,3 +468,31 @@ test("a fresh alert grant cannot hide a concurrent revocation from the next swee
   await expect(send()).rejects.toThrow();
   expect(viewer.events).toHaveLength(1);
 });
+
+test("an incident stop prevents retries, recovery sends and forwarded withdrawals without closing membership", async () => {
+  const own = connect("host");
+  const other = connect("peer", false);
+  let reads = 0;
+  const load: ReadAudience = () => {
+    reads++;
+    return Promise.resolve(
+      [host, peer].map((viewer) => ({
+        ...viewer,
+        alertsStopped: reads > 1,
+      }))
+    );
+  };
+  await expect(send(load)).rejects.toThrow();
+  expect(reads).toBe(2);
+  expect(other.events).toHaveLength(1);
+  await expect(send(load)).rejects.toThrow();
+  await expect(
+    publishGroupedAlert(channel, removal, load, 10)
+  ).rejects.toThrow();
+  await handleAlertChannel(channel, message, load);
+  await handleAlertChannel(channel, removal, load);
+  expect(other.events).toHaveLength(1);
+  expect(own.events).toHaveLength(1);
+  expect(own.ws.data.membershipCheck).toBeUndefined();
+  expect(other.ws.data.membershipCheck).toBeUndefined();
+});

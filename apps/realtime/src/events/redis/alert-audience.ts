@@ -12,6 +12,7 @@ import { batchRosters } from "./read-rosters";
 
 const log = createRealtimeLogger("alert-audience");
 export interface Viewer {
+  alertsStopped?: boolean;
   orgId: string;
   role: "HOST" | "PARTICIPANT";
   speakerMappings?: Record<string, unknown> | null;
@@ -160,6 +161,12 @@ async function eligible(
   const grants = await audience(session, sessionId, load);
   const allowed: SessionConnection[] = [];
   const dropped: SessionConnection[] = [];
+  // An incident stop blocks output only. Retain every outstanding receipt
+  // obligation and keep the roster valid for membership checks.
+  if (grants && [...grants.values()].some((grant) => grant.alertsStopped)) {
+    incrementCounter("realtime.alert_incident_withheld_total", targets.length);
+    return { allowed, dropped: targets, grants };
+  }
   if (!grants) {
     incrementCounter("realtime.alert_displays_withheld_total", targets.length);
     return { allowed, dropped: targets, grants };

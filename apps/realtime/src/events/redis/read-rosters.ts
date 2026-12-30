@@ -3,6 +3,7 @@ import { incrementCounter, recordHistogram } from "@larity/stt/metrics";
 import type { ReadAudience, Viewer } from "./alert-audience";
 
 export interface Roster {
+  alertsStopped?: boolean;
   orgId: string;
   roles: Partial<Record<string, Viewer["role"]>>;
   sessionId: string;
@@ -17,6 +18,7 @@ export const readRosters: ReadRosters = (
   liveOnly
 ) => prisma.$queryRaw<Roster[]>`
   SELECT r."sessionId", c."orgId", jsonb_object_agg(u.id, p.role::text) AS roles,
+    bool_or(r."alertsStopped") AS "alertsStopped",
     CASE WHEN ${liveOnly} THEN m."speakerMappings" END AS "speakerMappings"
   FROM meeting_runtimes r
   JOIN meetings m ON m.id=r."meetingId"
@@ -86,6 +88,7 @@ export function batchRosters(load: ReadRosters = readRosters): ReadAudience {
       role
         ? [
             {
+              alertsStopped: row.alertsStopped,
               orgId: row.orgId,
               role,
               userId,

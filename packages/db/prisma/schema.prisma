@@ -620,6 +620,7 @@ model MeetingRuntime {
   revision     Int          @default(1)
   manifest     Json?
   alertContract String?
+  alertsStopped Boolean @default(false)
   segments     RecordingSegment[]
   turns        CanonicalTurn[]
   stages       MeetingStage[]

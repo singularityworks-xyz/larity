@@ -173,6 +173,11 @@ strictEqual(
 );
 const item = getRecording(id);
 strictEqual(item.lease.generation, 2);
+strictEqual(
+  (await prisma.meetingRuntime.findUniqueOrThrow({ where: { meetingId } }))
+    .alertsStopped,
+  true
+);
 strictEqual(await claimMeeting(scope, "competing"), null);
 item.recording.append(0, 0, Buffer.alloc(1024, 12));
 item.recording.append(1, 0, Buffer.alloc(1024, 23));
@@ -208,6 +213,14 @@ await dispatchDue();
 strictEqual(await transcribeQueue.getWaitingCount(), 1);
 strictEqual(await audioCleanupQueue.getWaitingCount(), 1);
 const abandoned = await create();
+strictEqual(
+  (
+    await prisma.meetingRuntime.findUniqueOrThrow({
+      where: { meetingId: abandoned.scope.meetingId },
+    })
+  ).alertsStopped,
+  false
+);
 const { meetingSessionService } = await import(
   "../../apps/control/src/features/meetings/sessions/meeting-session.service"
 );
