@@ -113,7 +113,7 @@ jobs:
       - name: Test PulseAudio and PipeWire fallback against private virtual outputs
         if: matrix.app == 'desktop'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils pipewire pipewire-bin wireplumber dbus-daemon xdg-utils desktop-file-utils xvfb xauth x11-utils
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils pipewire pipewire-bin wireplumber dbus-daemon xdg-utils desktop-file-utils xvfb xauth x11-utils weston
           bash scripts/test-desktop-pulse.sh
           dbus-run-session -- bash scripts/test-desktop-pipewire.sh
 
@@ -124,6 +124,10 @@ jobs:
       - name: Check the X11 window and desktop URL registration
         if: matrix.app == 'desktop'
         run: xvfb-run -a bash scripts/test-desktop-x11.sh apps/desktop/src-tauri/target/debug/larity
+
+      - name: Test native Wayland WebViews in a nested compositor
+        if: matrix.app == 'desktop'
+        run: dbus-run-session -- xvfb-run -a bash scripts/test-desktop-wayland.sh
 
   native-audio:
     strategy:
