@@ -1,4 +1,7 @@
+import type { LoaderFunctionArgs } from "react-router-dom";
 import { redirect } from "react-router-dom";
+import type { SessionStatus } from "../features/meetings/use-meeting-session-status";
+import { ApiError, api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import {
   clearStoredSessionToken,
@@ -39,4 +42,27 @@ export async function onboardingLoader() {
     throw redirect("/welcome");
   }
   return { hasOrg: Boolean((user as { orgId?: string }).orgId) };
+}
+
+export async function liveSessionLoader({
+  params,
+  request,
+}: LoaderFunctionArgs) {
+  const user = await validatedUser();
+  if (!user) {
+    throw redirect("/welcome");
+  }
+  const id = encodeURIComponent(params.sessionId ?? "");
+  try {
+    const status = await api.get<SessionStatus>(
+      `/meeting-session/${id}/status`,
+      { signal: request.signal }
+    );
+    return { userId: user.id, status };
+  } catch (error) {
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      throw redirect("/meetings/join");
+    }
+    throw error;
+  }
 }

@@ -67,6 +67,7 @@ import { queryClient } from "./lib/query";
 import {
   authGateLoader,
   guestOnlyLoader,
+  liveSessionLoader,
   onboardingLoader,
   rootIndexLoader,
 } from "./routes/_guard";
@@ -194,7 +195,7 @@ async function start() {
         },
         {
           path: "meeting/:sessionId",
-          loader: authGateLoader,
+          loader: liveSessionLoader,
           element: (
             <AuthGuardSkeleton>
               <MeetingPage />

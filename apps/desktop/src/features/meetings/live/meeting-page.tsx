@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
   useBlocker,
+  useLoaderData,
   useLocation,
   useNavigate,
   useParams,
@@ -55,26 +56,11 @@ interface MeetingLocationState {
   websocketUrl?: string;
 }
 
-const DEFAULT_WS_URL = WS_URL;
-const FALLBACK_USER_ID = import.meta.env.VITE_WS_USER_ID ?? "desktop-host";
-
+import type { liveSessionLoader } from "../../../routes/_guard";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { useMeeting } from "../use-meeting";
-import { useMeetingSessionStatus } from "../use-meeting-session-status";
-
-function getWsBaseUrl(websocketUrl: string | undefined): string {
-  if (!websocketUrl) {
-    return DEFAULT_WS_URL;
-  }
-
-  try {
-    const parsed = new URL(websocketUrl);
-    return parsed.toString();
-  } catch {
-    return DEFAULT_WS_URL;
-  }
-}
+import { matchesAdmission } from "./session/admission";
 
 function getSystemEventBannerClass(
   severity: "info" | "warning" | "error"
@@ -103,12 +89,11 @@ function getSystemEventSourceLabel(
 export function MeetingPage() {
   const { sessionId } = useParams();
   const { state } = useLocation();
+  const { userId, status } = useLoaderData<typeof liveSessionLoader>();
   if (
-    !(
-      sessionId &&
-      ["host", "participant"].includes(state?.role) &&
-      state?.meetingId
-    )
+    !sessionId ||
+    sessionId !== status.sessionId ||
+    !matchesAdmission(state, status, userId, WS_URL)
   ) {
     return (
       <Navigate
@@ -117,18 +102,31 @@ export function MeetingPage() {
       />
     );
   }
-  return <LiveSession key={sessionId} />;
+  return (
+    <LiveSession
+      key={sessionId}
+      role={state.role}
+      wsBaseUrl={state.websocketUrl}
+    />
+  );
 }
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pre-existing, refactor deferred
-function LiveSession() {
+function LiveSession({
+  role,
+  wsBaseUrl,
+}: {
+  role: "host" | "participant";
+  wsBaseUrl: string;
+}) {
   const navigate = useNavigate();
   const { sessionId = "" } = useParams();
   const location = useLocation();
   const session = useAuthSession();
 
   const state = (location.state ?? {}) as MeetingLocationState;
-  const { data: sessionStatus } = useMeetingSessionStatus(sessionId);
-  const meetingId = state.meetingId ?? sessionStatus?.meetingId;
+  const { status: sessionStatus, userId } =
+    useLoaderData<typeof liveSessionLoader>();
+  const meetingId = sessionStatus.meetingId;
   const { data: meetingData } = useMeeting(meetingId);
   const { data: members = [] } = useClientMembers(meetingData?.clientId ?? "");
   const confirmSpeakerMapping = useConfirmSpeakerMapping();
@@ -162,9 +160,6 @@ function LiveSession() {
       release.then((fn) => fn()).catch(() => undefined);
     };
   }, [sessionId, meetingId, mapSpeaker]);
-  const role = state.role ?? "participant";
-  const wsBaseUrl = getWsBaseUrl(state.websocketUrl);
-  const userId = session.user?.id ?? FALLBACK_USER_ID;
   const accountName = session.user?.name ?? "";
   const initialAllowNameCustomization = state.allowNameCustomization ?? true;
 
@@ -172,7 +167,7 @@ function LiveSession() {
   const meetingDisplayTitle = state.meetingTitle ?? "Live meeting";
   const [fallbackStart] = useState(Date.now);
   const meetingStartedAtMs =
-    state.startedAt ?? sessionStatus?.startedAt ?? fallbackStart;
+    sessionStatus.startedAt ?? state.startedAt ?? fallbackStart;
 
   const [configuredName, setConfiguredName] = useState<string | null>(
     initialAllowNameCustomization ? null : accountName
