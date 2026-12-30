@@ -36,9 +36,22 @@
   },
   "bundle": {
     "linux": {
-      "deb": { "depends": ["xdg-utils", "pulseaudio-utils | pipewire-bin"] },
+      "deb": {
+        "depends": [
+          "xdg-utils",
+          "desktop-file-utils",
+          "libasound2t64 | libasound2",
+          "libdbus-1-3",
+          "pulseaudio-utils | pipewire-bin"
+        ]
+      },
       "rpm": {
-        "depends": ["xdg-utils"],
+        "depends": [
+          "xdg-utils",
+          "desktop-file-utils",
+          "libasound.so.2()(64bit)",
+          "libdbus-1.so.3()(64bit)"
+        ],
         "recommends": ["pulseaudio-utils", "pipewire-utils"]
       }
     },
