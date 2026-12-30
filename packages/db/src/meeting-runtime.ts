@@ -1,4 +1,5 @@
 import { Prisma } from "../prisma/generated/prisma/client";
+import { alertDeployment } from "./alert-deployment";
 import { prisma } from "./client";
 
 interface Scope {
@@ -53,14 +54,8 @@ function hostSeat(meetingId: string, hostId: string) {
  FOR UPDATE OF p FOR SHARE OF m,c,u`;
 }
 
-// Server configuration alone selects the contract. Legacy and imported
-// recordings have no recorded choice and retain the old behavior.
 export function currentAlertContract() {
-  const mode = process.env.LIVE_ALERT_MODE || "baseline";
-  if (mode !== "baseline" && mode !== "shadow" && mode !== "grouped") {
-    throw new Error("Unknown alert contract");
-  }
-  return `${mode}-v1`;
+  return alertDeployment.version;
 }
 
 export function reserveMeeting(
@@ -103,7 +98,8 @@ async function acquire(
     "leaseUntil"=clock_timestamp()+CASE WHEN ${sessionId !== undefined} THEN interval '0 seconds' ELSE interval '15 seconds' END,
     "alertContract"=CASE WHEN state='CREATED' THEN ${contract} ELSE "alertContract" END,
     state=CASE WHEN state='CREATED' THEN 'LIVE' ELSE state END
-   WHERE ${scoped(scope)} AND (r."alertContract" IS NULL OR r."alertContract"=${contract})
+   WHERE ${scoped(scope)} AND (r."alertContract"=${contract}
+     OR (r."alertContract" IS NULL AND (state='CREATED' OR ${!contract.startsWith("grouped-v2:")})))
      AND (${sessionId === undefined} OR (state='CREATED' AND "sessionId"=${sessionId ?? null})) AND (state='CREATED' OR
     (state IN ('LIVE','DRAINING') AND "leaseUntil"<=clock_timestamp()))
    RETURNING generation`;

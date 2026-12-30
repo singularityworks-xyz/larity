@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { prisma } from "@larity/db";
 import {
   checkAdmission,
@@ -6,9 +7,9 @@ import {
   MeetingCapacityError,
   reserveMeeting,
 } from "@larity/db/meeting-runtime";
-
 import { SQL } from "bun";
 import { admissionSql } from "../../infra/admission";
+import { alertSettings } from "../../infra/alert-settings";
 import { releaseId } from "../../infra/platform";
 import {
   groupedFixtureEnv,
@@ -133,6 +134,62 @@ await verifyMembership(
 );
 const { redis } = await import("@larity/db/redis");
 redis.disconnect();
+const candidate = {
+  ...groupedFixtureEnv,
+  LIVE_ALERT_EVIDENCE: "true",
+  LIVE_ALERT_PAIRED: "true",
+  LIVE_ALERT_DUAL_URGENT: "true",
+  DEEPGRAM_COMMERCIAL_CUES: "true",
+};
+const release = releaseId(candidate);
+await policy(100, release);
+const { id: meetingId } = await prisma.meeting.create({
+  data: {
+    title: "Release profile",
+    clientId: client.id,
+    participants: { create: { userId: host.id, role: "HOST" } },
+  },
+});
+const sessionId = crypto.randomUUID();
+function server(step, patch = {}) {
+  execFileSync(
+    process.execPath,
+    [
+      "scripts/verification/alerts/alert-contract.js",
+      step,
+      org.id,
+      meetingId,
+      host.id,
+      sessionId,
+    ],
+    {
+      env: {
+        PATH: process.env.PATH,
+        DATABASE_URL: process.env.DATABASE_URL,
+        REDIS_URL: process.env.REDIS_URL,
+        NODE_ENV: "test",
+        META_API_KEY: "unused",
+        LARITY_RELEASE: release,
+        ...alertSettings(candidate),
+        ...patch,
+      },
+      timeout: 15_000,
+    }
+  );
+}
+server("reserve");
+const pinned = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+assert.equal(pinned.alertContract, `grouped-v2:11110:${release}`);
+server("mismatch", { LARITY_RELEASE: releaseId(groupedFixtureEnv) });
+server("mismatch", { LIVE_ALERT_PAIRED: "false" });
+server("mismatch", { LIVE_ALERT_DUAL_URGENT: "false" });
+server("mismatch", { DEEPGRAM_COMMERCIAL_CUES: "false" });
+server("resume");
+console.log(
+  "Verified grouped release pin across five server restarts, including matching speech, decisions, delivery and review"
+);
 await policy(100);
 console.log(
   "Verified shared capacity, stale release rejection, pause and owner recovery"

@@ -122,9 +122,7 @@ export function render(action, env) {
     const spec = pod(service, env[`${service.toUpperCase()}_DIGEST`]);
     if (service !== "edge") {
       const settings = alertSettings(env);
-      if (service === "control") {
-        settings.LARITY_RELEASE = releaseId(env);
-      }
+      settings.LARITY_RELEASE = releaseId(env);
       spec.containers[0].env = Object.entries(settings).map(([key, value]) => ({
         name: key,
         value,

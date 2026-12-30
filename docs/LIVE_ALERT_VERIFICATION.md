@@ -4,11 +4,25 @@ The [architecture and release review](reviews/live-alerts/README.md) compares th
 
 ## Changing alert mode safely
 
-Apply migration `20261230060000_alert_contract` first. Upgrade control, realtime and summary workers in the current mode before changing settings. Older binaries ignore the guard. The first lease stores the server's versioned mode in `meeting_runtimes.alertContract`. Imported recordings and sessions already live at migration keep a null value and use the service default. Drain those sessions before switching.
+Pause admission and drain live and post-meeting work on the existing build first. Apply the migrations through `20261230064500_grouped_release_profile` before changing any service. Older binaries ignore the guard. The first lease stores the server's contract in `meeting_runtimes.alertContract`. A grouped v2 server refuses to take over unpinned live sessions. Imported recordings without a contract use their existing manifest on that server.
 
 A different mode cannot take over a pinned recording. Recovery filters by contract before selecting the oldest 20 records. A mismatched summary worker fails the job before reviewing claims and can exhaust its retries. Keep matching workers available until their recordings and summary jobs finish. With a shared queue, pause new starts and drain before changing modes. Check failed summaries and retry them under the original contract. Switching the default alone cannot reconcile outstanding work.
 
-The version identifies baseline, shadow or grouped behavior. It does not pin the binary, provider settings or isolated speech replay flags. Keep the corresponding build and settings available for rollback. The disposable service test exercises conflicting ownership and summary reads, matching recovery and database restore. A mixed-version production rollback remains unverified.
+Baseline and shadow retain v1 behavior. Grouped deployments bind the five switches and release ID to the recording. The release ID covers application images and the deployment settings used for approval. Even a build change with identical switch values requires draining. Keep the corresponding build, secrets and settings available for retries and rollback. The disposable service test exercises conflicting ownership and summary reads, matching recovery and database restore. A mixed-version production rollback remains unverified.
+
+### Grouped candidate configuration
+
+All switches default to false. Keep them disabled pending release evidence. For a candidate, record each boolean under `languages.en.alertProfile` in the signed report and set the matching environment variables to `true` or `false`. Control, realtime and workers receive the same settings and release ID. Changing any value requires fresh evidence. A matching ID alone cannot establish that the observations came from the selected profile.
+
+| Deployment variable | Evidence field | Effect |
+| --- | --- | --- |
+| `LIVE_ALERT_EVIDENCE` | `evidence` | Capture bounded source words in memory |
+| `LIVE_ALERT_PAIRED` | `paired` | Validate comparison and assurance evidence during live decisions and recovery. Requires word capture |
+| `LIVE_ALERT_DUAL_URGENT` | `dualUrgent` | Select two urgent positions on receipt-capable desktops |
+| `DEEPGRAM_COMMERCIAL_CUES` | `commercialCues` | Request earlier confirmation of complete commercial clauses |
+| `DEEPGRAM_CUE_ENDPOINTS` | `transitions` | Request earlier confirmation of deferrals and transitions |
+
+Only the isolated test process can attach replay hooks. Source words stay in memory and may be unavailable after recovery. Never invent an amount when support is lost. The [local deployment probe](../scripts/verification/alerts/alert-contract.js) exercises the selection of the analyzer, capture buffer, cue detector, publisher and summary path. It replaces inference and transport and provides no provider quality or latency evidence.
 
 ## Reference
 
@@ -674,7 +688,7 @@ The 80 prompt comparisons, five nomination probes, 80 refusal evaluations and tw
 
 ### Layout selection through the delivery path
 
-The publisher derives the optional `dualUrgent` flag from the isolated grouped English replay profile pinned to its own session. It discards any value supplied on the original alert. The overlay and meeting page share a queue that pins the first authorized grouped packet’s boolean selection until reset. Later packets, dismissals and withdrawals cannot switch the layout. A missing flag or any value except boolean true gives the existing single-card group. Ordinary sessions have no opt-in. Browser viewers no longer receive a separate layout override. The speech harness rejects a mismatch on any alert packet.
+The publisher derives the optional `dualUrgent` flag from the grouped English deployment or the isolated replay pinned to its own session. It discards any value supplied on the original alert. The overlay and meeting page share a queue that pins the first authorized grouped packet’s boolean selection until reset. Later packets, dismissals and withdrawals cannot switch the layout. A missing flag or any value except boolean true gives the existing single-card group. Ordinary sessions have no opt-in. Browser viewers no longer receive a separate layout override. The speech harness rejects a mismatch on any alert packet.
 
 Run `bun scripts/verification/alerts/desktop.js` and repeat with `--dual-urgent`. On a narrow panel a long policy name can push the reason below the scroll area. The old observer credited the header alone in this test. The new observer requires a nonempty fully visible reason, then reports the card once even across repeated observations. The test scrolls to the reason and verifies exactly one receipt for display, independently of acceptance into the queue. This checks geometry in Chrome. Native window occlusion and human comprehension remain unmeasured.
 

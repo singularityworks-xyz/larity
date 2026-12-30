@@ -1,3 +1,5 @@
+import { alertDeployment } from "@larity/db/alert-deployment";
+
 // An isolated speech replay owns one meeting for the lifetime of its
 // process. No signal from a client may select a decision contract.
 type ReplayMark =
@@ -46,6 +48,11 @@ export function pinReplay(sessionId: string, profile: ReplayProfile) {
 
 export function replayFor(sessionId: string) {
   return pinned?.sessionId === sessionId ? pinned.profile : undefined;
+}
+
+// Only isolated fixtures may override server settings or attach trace hooks.
+export function sessionAlertProfile(sessionId: string) {
+  return replayFor(sessionId) ?? alertDeployment.profile;
 }
 
 // Capture the revision before asynchronous analysis can overlap a correction.

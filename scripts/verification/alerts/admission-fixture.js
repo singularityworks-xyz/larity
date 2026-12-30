@@ -163,6 +163,13 @@ export function simulatedProofForTests(capacity = 5) {
   report.languages = {
     en: {
       holdout: { meetings, labelsSha256: labelsDigest(meetings) },
+      alertProfile: {
+        evidence: false,
+        paired: false,
+        dualUrgent: false,
+        commercialCues: false,
+        transitions: false,
+      },
       model: reference.model,
       stt: reference.stt,
       reference: reference.commit,

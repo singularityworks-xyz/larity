@@ -112,10 +112,18 @@ const create = async () => {
 };
 const { scope, id } = await create();
 const { meetingId } = scope;
-const originalMode = process.env.LIVE_ALERT_MODE;
-const mode = originalMode || "baseline";
+const mode = process.env.LIVE_ALERT_MODE || "baseline";
+const pin = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+strictEqual(pin.alertContract, `${mode}-v1`);
+const simulateContract = (alertContract) =>
+  prisma.meetingRuntime.update({
+    where: { meetingId },
+    data: { alertContract },
+  });
 try {
-  process.env.LIVE_ALERT_MODE = mode === "grouped" ? "baseline" : "grouped";
+  await simulateContract(mode === "grouped" ? "baseline-v1" : "grouped-v1");
   strictEqual(
     await claimMeeting(scope, "incompatible-owner"),
     null,
@@ -126,11 +134,7 @@ try {
   );
   await rejects(getSessionLedger(org.id, id, 1), /alert contract/i);
 } finally {
-  if (originalMode === undefined) {
-    delete process.env.LIVE_ALERT_MODE;
-  } else {
-    process.env.LIVE_ALERT_MODE = originalMode;
-  }
+  await simulateContract(pin.alertContract);
 }
 const pinned = await prisma.meetingRuntime.findUniqueOrThrow({
   where: { meetingId },

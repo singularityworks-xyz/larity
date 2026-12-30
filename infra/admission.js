@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { alertProfile } from "../packages/db/src/alert-profile";
 import { validateGroupedTransport } from "../scripts/verification/transport-evidence.js";
 import { validateLiveAlerts } from "./alert-evidence";
 import { releaseId } from "./platform";
@@ -87,6 +88,11 @@ function validate(report, release, env) {
     assert.equal(report.verified[key], true, key);
   }
   if (grouped) {
+    assert.deepEqual(
+      report.languages.en.alertProfile,
+      alertProfile(env),
+      "Unverified alert profile"
+    );
     validateLiveAlerts(report);
   } else {
     for (const key of ["en", "hi", "hinglish"]) {

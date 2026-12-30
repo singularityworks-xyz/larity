@@ -1,3 +1,5 @@
+import { alertSwitches } from "../packages/db/src/alert-profile";
+
 // Pin non-secret settings on every service. These take precedence over stale
 // secret bundles from another rollout. Use the same values for admission.
 const grouped = {
@@ -21,7 +23,7 @@ const grouped = {
 export function alertSettings(env) {
   const mode = env.LIVE_ALERT_MODE || "baseline";
   if (mode === "baseline") {
-    return { LIVE_ALERT_MODE: mode };
+    return { LIVE_ALERT_MODE: mode, ...alertSwitches(env) };
   }
   if (mode !== "grouped") {
     throw new Error("Only baseline and grouped can serve production alerts");
@@ -34,7 +36,7 @@ export function alertSettings(env) {
       "Explicitly select Meta and English for the grouped release"
     );
   }
-  const settings = { ...grouped };
+  const settings = { ...grouped, ...alertSwitches(env) };
   if (env.DEEPGRAM_CUE_ENDPOINTS === "true") {
     settings.DEEPGRAM_CUE_ENDPOINTS = "true";
   }

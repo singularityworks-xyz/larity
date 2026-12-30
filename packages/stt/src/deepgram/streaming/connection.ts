@@ -4,7 +4,7 @@ import { DEEPGRAM_CUE_ENDPOINTS } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
-import { replayFor } from "../../replay";
+import { replayFor, sessionAlertProfile } from "../../replay";
 import type { SpeechEvidence, SttResult } from "../../types";
 import { getDeepgramClient } from "../client";
 import type {
@@ -146,14 +146,14 @@ export class DeepgramConnection {
     sessionId: string,
     logicalChannel = 0,
     useCues = DEEPGRAM_CUE_ENDPOINTS,
-    captureEvidence = replayFor(sessionId)?.evidence ?? false
+    captureEvidence = sessionAlertProfile(sessionId).evidence
   ) {
     this.sessionId = sessionId;
     this.logicalChannel = logicalChannel;
     if (captureEvidence) {
       this.evidence = new SpeechEvidenceBuffer();
     }
-    const commercial = replayFor(sessionId)?.commercialCues ?? false;
+    const commercial = sessionAlertProfile(sessionId).commercialCues;
     if (useCues || commercial) {
       this.cue = new CueEndpoint({ transitions: useCues, commercial });
     }

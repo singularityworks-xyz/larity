@@ -1,6 +1,6 @@
 import { personalCategory } from "@larity/contracts/alerts";
 import { redisKeys } from "@larity/db/redis/keys";
-import { replayFor } from "@larity/stt/replay";
+import { sessionAlertProfile } from "@larity/stt/replay";
 import { LIVE_ALERT_MODE } from "../env";
 
 import type { Alert } from "./types";
@@ -28,7 +28,9 @@ export class AlertPublisher {
         ...alert,
         grouped,
         dualUrgent:
-          grouped && replayFor(this.sessionId)?.dualUrgent ? true : undefined,
+          grouped && sessionAlertProfile(this.sessionId).dualUrgent
+            ? true
+            : undefined,
         sessionId: this.sessionId,
         type: "alert",
       })

@@ -201,6 +201,10 @@ mock.module(`${summary}/extraction-llm.ts`, () => ({
 mock.module(`${summary}/final-analysis-llm.ts`, () => ({
   generateMeetingAnalysis: async () => ({}),
 }));
+mock.module("@larity/db/meeting-runtime", () => ({
+  currentAlertContract: () =>
+    process.env.LIVE_ALERT_MODE === "grouped" ? "grouped-v1" : "baseline-v1",
+}));
 const { SummaryWorker } = await import(`${summary}/summary.worker.ts`);
 const { AudioCleanupWorker } = await import(
   `${worker}/jobs/audio-cleanup/audio-cleanup.worker.ts`

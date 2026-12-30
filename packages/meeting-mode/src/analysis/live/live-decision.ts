@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { personalCategory } from "@larity/contracts/alerts";
-import { replayFor } from "@larity/stt/replay";
+import { sessionAlertProfile } from "@larity/stt/replay";
 import { z } from "zod";
 import type { Constraint } from "../../constraint/types";
 import {
@@ -1191,7 +1191,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   }
 }
 
-// The fixture is pinned after the isolated meeting obtains its ID.
+// Use the same server-selected profile for live and recovered decisions.
 // Recovery uses the same contract, even when no private words survive.
 export function sessionAnalyzer(grouped?: boolean) {
   const baseline = new LiveDecisionAnalyzer({ grouped });
@@ -1200,12 +1200,12 @@ export function sessionAnalyzer(grouped?: boolean) {
     grouped: baseline.grouped,
     requiresClassification: baseline.requiresClassification,
     cooldownMs(sessionId: string) {
-      return replayFor(sessionId)?.paired
+      return sessionAlertProfile(sessionId).paired
         ? (paired?.cooldownMs() ?? 0)
         : baseline.cooldownMs();
     },
     analyze(...args: Parameters<LiveDecisionAnalyzer["analyze"]>) {
-      if (!replayFor(args[0].sessionId)?.paired) {
+      if (!sessionAlertProfile(args[0].sessionId).paired) {
         return baseline.analyze(...args);
       }
       paired ??= new LiveDecisionAnalyzer({

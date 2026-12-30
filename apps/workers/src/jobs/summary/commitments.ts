@@ -90,7 +90,7 @@ export async function getSessionLedger(
   if (alertContract !== null && alertContract !== contract) {
     throw new Error("Summary worker alert contract mismatch");
   }
-  if (contract !== "grouped-v1") {
+  if (contract !== "grouped-v1" && !alertContract?.startsWith("grouped-v2:")) {
     return { commitments, revisions };
   }
   const sources: NonNullable<SessionLedger["sources"]> = [];

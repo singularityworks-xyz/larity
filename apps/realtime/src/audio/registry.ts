@@ -417,17 +417,15 @@ async function seal(id: string, item: Active) {
 }
 
 export async function recover() {
+  const contract = currentAlertContract();
   const abandoned = await prisma.meetingRuntime.findMany({
     where: {
       sessionId: { not: null },
       // Filter before LIMIT so another rollout cannot monopolize recovery.
       AND: [
-        {
-          OR: [
-            { alertContract: null },
-            { alertContract: currentAlertContract() },
-          ],
-        },
+        contract.startsWith("grouped-v2:")
+          ? { alertContract: contract }
+          : { OR: [{ alertContract: null }, { alertContract: contract }] },
       ],
       OR: [
         { state: "DRAINING", leaseUntil: { lte: new Date() } },

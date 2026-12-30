@@ -375,6 +375,10 @@ test("sign-off only permits the measured speech endpoint mode", () => {
   const report = simulatedProofForTests();
   expect(() => admissionSql(JSON.stringify(report), enabled)).toThrow();
   report.release = releaseId(enabled);
+  expect(() => admissionSql(JSON.stringify(report), enabled)).toThrow(
+    "alert profile"
+  );
+  report.languages.en.alertProfile.transitions = true;
   expect(admissionSql(JSON.stringify(report), enabled)).toContain("capacity=5");
   for (const slot of ["shared", "realtime-a"]) {
     for (const app of render(slot, enabled).items.filter(
@@ -1183,4 +1187,68 @@ test("a withdrawal needs its own observed session even when all local warning la
   expect(() => admit(report)).toThrow("withdrawal session");
   row.withdrawals[0].session = report.languages.en.rooms[1].session;
   expect(() => admit(report)).toThrow("withdrawal session");
+});
+
+const candidateEnv = {
+  ...env,
+  LIVE_ALERT_EVIDENCE: "true",
+  LIVE_ALERT_PAIRED: "true",
+  LIVE_ALERT_DUAL_URGENT: "true",
+  DEEPGRAM_COMMERCIAL_CUES: "true",
+};
+test("all grouped switches are explicit on every service and bound to release evidence", () => {
+  const signed = releaseId(candidateEnv);
+  const switches = [
+    "LIVE_ALERT_EVIDENCE",
+    "LIVE_ALERT_PAIRED",
+    "LIVE_ALERT_DUAL_URGENT",
+    "DEEPGRAM_COMMERCIAL_CUES",
+  ];
+  for (const key of switches) {
+    expect(() => releaseId({ ...env, [key]: "yes" })).toThrow();
+    expect(() => releaseId({ ...fixtureEnv, [key]: "true" })).toThrow();
+    if (key !== "LIVE_ALERT_EVIDENCE") {
+      expect(releaseId({ ...candidateEnv, [key]: "false" })).not.toBe(signed);
+    }
+  }
+  expect(releaseId({ ...env, LIVE_ALERT_EVIDENCE: "true" })).not.toBe(
+    releaseId(env)
+  );
+  expect(() => releaseId({ ...env, LIVE_ALERT_PAIRED: "true" })).toThrow(
+    "word evidence"
+  );
+  for (const profile of [fixtureEnv, env, candidateEnv]) {
+    for (const slot of ["shared", "realtime-a", "realtime-b", "realtime-c"]) {
+      for (const item of render(slot, profile).items.filter(
+        (i) => i.kind === "Deployment" && i.metadata.name !== "edge"
+      )) {
+        const settings = Object.fromEntries(
+          item.spec.template.spec.containers[0].env.map((e) => [
+            e.name,
+            e.value,
+          ])
+        );
+        expect(settings.LARITY_RELEASE).toBe(releaseId(profile));
+        for (const key of switches) {
+          expect(settings[key]).toBe(
+            profile === candidateEnv ? "true" : "false"
+          );
+        }
+      }
+    }
+  }
+  const report = simulatedProofForTests();
+  report.release = signed;
+  const approve = () => admissionSql(JSON.stringify(report), candidateEnv);
+  expect(approve).toThrow("alert profile");
+  report.languages.en.alertProfile = {
+    evidence: true,
+    paired: true,
+    dualUrgent: true,
+    commercialCues: true,
+    transitions: false,
+  };
+  expect(approve()).toContain("capacity=5");
+  report.languages.en.alertProfile.dualUrgent = false;
+  expect(approve).toThrow("alert profile");
 });
