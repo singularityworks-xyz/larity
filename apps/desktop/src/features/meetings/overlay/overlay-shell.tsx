@@ -44,16 +44,13 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
   }, [data.startedAtMs]);
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    listen("meeting:ended", () => {
+    const unlisten = listen("meeting:ended", () => {
       closeSelf().catch(() => {
         // window may already be closing
       });
-    }).then((fn) => {
-      unlisten = fn;
     });
     return () => {
-      unlisten?.();
+      unlisten.then((fn) => fn()).catch(() => undefined);
     };
   }, []);
 

@@ -1,6 +1,7 @@
 import {
   type Dispatch,
   type SetStateAction,
+  useCallback,
   useEffect,
   useEffectEvent,
 } from "react";
@@ -39,11 +40,10 @@ export function useMeetingConnection({
   streamingClient,
   syncFrameMetrics,
   userId,
-}: UseMeetingConnectionOptions): void {
+}: UseMeetingConnectionOptions) {
   const ready =
     !allowNameCustomization || configuredName !== null ? sessionId : null;
-  const begin = useEffectEvent(() => {
-    startCapture().catch((error) => setWarning(String(error)));
+  const openOverlay = useCallback(() => {
     createOverlayWindow({
       sessionId,
       role,
@@ -52,6 +52,18 @@ export function useMeetingConnection({
       startedAt: meetingStartedAtMs,
       userId,
     }).catch(() => setWarning("Could not open the meeting overlay."));
+  }, [
+    clientDisplayName,
+    meetingDisplayTitle,
+    meetingStartedAtMs,
+    role,
+    sessionId,
+    setWarning,
+    userId,
+  ]);
+  const begin = useEffectEvent(() => {
+    startCapture().catch((error) => setWarning(String(error)));
+    openOverlay();
   });
   useEffect(() => {
     if (!ready) {
@@ -99,4 +111,5 @@ export function useMeetingConnection({
     onMetricsSync,
     setWarning,
   ]);
+  return openOverlay;
 }

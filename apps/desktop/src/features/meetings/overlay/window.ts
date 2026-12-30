@@ -18,6 +18,12 @@ export async function createOverlayWindow(
   params: OverlayWindowParams
 ): Promise<void> {
   try {
+    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    const existing = await WebviewWindow.getByLabel(OVERLAY_LABEL);
+    if (existing) {
+      await existing.setFocus();
+      return;
+    }
     await invoke("create_overlay_window", { params });
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);

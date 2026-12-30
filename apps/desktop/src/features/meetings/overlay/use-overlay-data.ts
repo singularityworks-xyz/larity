@@ -1,9 +1,10 @@
-import { listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mapBackendAlertToMeetingAlert } from "../alerts/mapper";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { mapSpeakerToParticipant } from "../live/mappers";
 import type { LiveParticipant } from "../live/types";
+import type { OverlaySnapshot } from "./snapshot";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
 import type { OverlayWindowParams } from "./window";
 
@@ -210,10 +211,39 @@ export function useOverlayData(params: OverlayWindowParams) {
       }
     });
 
+    let mounted = true;
+    const snapshot = listen<OverlaySnapshot>(
+      "overlay:snapshot",
+      ({ payload }) => {
+        if (!mounted || payload.sessionId !== params.sessionId) {
+          return;
+        }
+        setParticipants(payload.participants);
+        setConstraintCount(payload.constraintCount);
+        setCurrentTopic(payload.topic);
+        for (const id of payload.commitmentIds) {
+          seenCommitmentIdsRef.current.add(id);
+        }
+        setCommitmentCount(seenCommitmentIdsRef.current.size);
+        for (const alert of payload.alerts) {
+          addAlertRef.current(alert);
+        }
+      }
+    );
+    Promise.all([unlisten, snapshot])
+      .then(() => {
+        if (mounted) {
+          return emitTo("main", "overlay:ready", params.sessionId);
+        }
+      })
+      .catch(() => undefined);
     return () => {
-      unlisten.then((f) => f());
+      mounted = false;
+      for (const pending of [unlisten, snapshot]) {
+        pending.then((f) => f()).catch(() => undefined);
+      }
     };
-  }, [params.userId]);
+  }, [params.userId, params.sessionId]);
 
   useEffect(() => {
     let cancelled = false;

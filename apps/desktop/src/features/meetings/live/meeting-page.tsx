@@ -11,6 +11,7 @@ import {
 import { useAuthSession } from "../../auth/use-session";
 import { AlertCard } from "../alerts/alert-card";
 import { useAlertQueue } from "../alerts/use-alert-queue";
+import { useOverlaySnapshot } from "../overlay/snapshot";
 import { AmbientStatusBar } from "./ambient-status-bar";
 
 const UNIDENTIFIED_SPEAKER_REGEX = /^Speaker \d+$/i;
@@ -488,7 +489,15 @@ function LiveSession() {
     alertQueue.addAlert,
   ]);
 
-  useMeetingConnection({
+  useOverlaySnapshot(sessionId, () => ({
+    sessionId,
+    participants,
+    topic: ambientTopic,
+    commitmentIds: commitments.map((c) => c.id),
+    constraintCount,
+    alerts: alertQueue.visibleAlerts,
+  }));
+  const openOverlay = useMeetingConnection({
     allowNameCustomization,
     clientDisplayName,
     configuredName,
@@ -608,6 +617,15 @@ function LiveSession() {
         </div>
       ) : null}
 
+      <div className="flex justify-end px-3">
+        <button
+          className="text-fg-muted text-xs underline"
+          onClick={openOverlay}
+          type="button"
+        >
+          Show meeting overlay
+        </button>
+      </div>
       {status?.error ? (
         <div className={warningBannerClass} role="alert">
           {status.error}
