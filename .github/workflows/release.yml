@@ -52,7 +52,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev rpm libarchive-tools desktop-file-utils xdg-utils xvfb xauth x11-utils
 
       - name: Setup Rust
         run: rustup default 1.93.1
@@ -75,6 +75,9 @@ jobs:
           projectPath: "./apps/desktop"
           args: --bundles deb,rpm
           includeRelease: true
+
+      - name: Check Debian and RPM metadata, launchers and URL handlers
+        run: bash scripts/test-desktop-packages.sh
 
       - name: Upload Linux desktop artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
