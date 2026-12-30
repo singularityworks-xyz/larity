@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { requireWithdrawalTargets } from "./holdout-withdrawals.js";
 import { checkCanaries } from "./load-integrity";
 
 const digest = /^[0-9a-f]{64}$/u;
@@ -33,6 +34,7 @@ function reviewedSample({
       r.evidenceId,
       r.usefulUntilMs,
       r.replacesId,
+      r.alertId,
     ]),
     withdrawals: (expectedWithdrawals ?? []).map((w) => [
       w.turnId,
@@ -47,7 +49,10 @@ function reviewedSample({
 // runtime state, receipt clocks and costs without changing the review.
 export function workloadDigest(rooms) {
   checkCanaries(rooms);
-  const hash = createHash("sha256").update("larity/grouped-workload/v2\n");
+  for (const room of rooms) {
+    requireWithdrawalTargets(room);
+  }
+  const hash = createHash("sha256").update("larity/grouped-workload/v3\n");
   for (const {
     session,
     sourceSha256,

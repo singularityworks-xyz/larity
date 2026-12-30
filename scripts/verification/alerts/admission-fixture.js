@@ -76,6 +76,7 @@ function syntheticRoom(n, billing) {
           recipient,
           turnId,
           claim: `c${index}`,
+          alertId: index === 0 ? `${session}-c0` : undefined,
           speechEndMs,
           critical: index === 0,
           severity: index === 0 ? "critical" : "high",

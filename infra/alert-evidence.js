@@ -144,12 +144,18 @@ function verifyAudience(row, turns, viewers, interval) {
     const turn = cue(expected, turns, interval);
     const key = identity(expected, turn, viewers);
     const audience = audiences.get(key) ?? {
+      alertId: expected.alertId,
       personal: personalCategory(expected.category),
       replacesId: expected.replacesId,
       speechEndMs: expected.speechEndMs,
       critical: expected.critical,
       recipients: new Set(),
     };
+    assert.equal(
+      audience.alertId,
+      expected.alertId,
+      "Inconsistent withdrawal target"
+    );
     assert.equal(audience.speechEndMs, expected.speechEndMs);
     assert.equal(audience.replacesId, expected.replacesId);
     assert.equal(audience.critical, expected.critical);
@@ -220,6 +226,7 @@ function displays(row, turns, viewers, warnings, duration, audiences) {
       turn,
       category: render.category,
       active: new Map(),
+      alertId: audience?.alertId,
       triggerTime: audience?.speechEndMs ?? turn.startMs,
       withdrawn: new Set(),
     };
@@ -253,6 +260,7 @@ function corrections(row, turns, warnings, interval) {
       warning?.active.has(edit.recipient),
       "Missing or already withdrawn display"
     );
+    assert.equal(warning.alertId, edit.id, "Incorrect withdrawal target");
     assert.notEqual(
       warning.category,
       "information_risk",

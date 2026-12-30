@@ -14,9 +14,37 @@ function nonblank(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+// A runtime ID can be reassigned to a different claim while leaving all
+// display counts intact. Freeze its original meaning for each viewer.
+export function requireWithdrawalTargets(room) {
+  const targets = new Map();
+  const viewers = new Set();
+  for (const sample of room.samples) {
+    for (const risk of sample.expected) {
+      if (risk.alertId === undefined) {
+        continue;
+      }
+      const key = issueKey(risk);
+      const prior = targets.get(risk.alertId);
+      assert(
+        nonblank(risk.alertId) && (!prior || prior === key),
+        "Ambiguous withdrawal target"
+      );
+      targets.set(risk.alertId, key);
+      viewers.add(address({ id: risk.alertId, recipient: risk.recipient }));
+    }
+  }
+  for (const sample of room.samples) {
+    for (const edit of sample.expectedWithdrawals ?? []) {
+      assert(viewers.has(address(edit)), "Missing reviewed withdrawal target");
+    }
+  }
+}
+
 // The correcting turn can be in a later sample. One correction and speech
 // timestamp must account for every viewer of the original display.
 export function freezeCorrections(room, viewers) {
+  requireWithdrawalTargets(room);
   const edits = new Map();
   const labels = new Set();
   for (const sample of room.samples) {
@@ -76,6 +104,7 @@ function validSource(prior, edit, room) {
   }
   const { label, render } = prior;
   return (
+    label.alertId === render.id &&
     render.session === room.session &&
     render.category !== "information_risk" &&
     render.turnId !== edit.turnId &&

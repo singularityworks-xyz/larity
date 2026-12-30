@@ -10,6 +10,7 @@ import {
 } from "./admission-fixture.js";
 import { labelsDigest } from "./holdout.js";
 import { scoreLive } from "./score.js";
+import { workloadDigest } from "./workload.js";
 
 const admit = (report) => admissionSql(JSON.stringify(report), env);
 
@@ -212,6 +213,11 @@ function proofWithExtraSamples(copies = 4) {
       ...copy.withdrawals,
     ]) {
       event.id += `-${n}`;
+    }
+    for (const risk of copy.expected) {
+      if (risk.alertId) {
+        risk.alertId += `-${n}`;
+      }
     }
     for (const turn of copy.turns) {
       turn.id += `-${n}`;
@@ -688,6 +694,8 @@ function privateRevision() {
   const { samples, session, authorizedViewers } = report.languages.en.rooms[0];
   const row = samples[0];
   const original = row.renders.find((r) => r.category === "self_contradiction");
+  row.expected.find((r) => r.category === "self_contradiction").alertId =
+    original.id;
   const edit = row.turns.pop();
   Object.assign(edit, { startMs: 607_000, endMs: 609_200 });
   row.evaluations--;
@@ -1277,4 +1285,53 @@ test("a clean target hour alone cannot replace the provider ramp and overload re
   const report = simulatedProofForTests();
   report.languages.en.loadStages = undefined;
   expect(() => admit(report)).toThrow("provider load stages");
+});
+
+test("load corrections cannot follow a display ID reassigned to a sibling claim", () => {
+  const report = simulatedProofForTests();
+  const [row] = report.languages.en.rooms[0].samples;
+  const first = row.expected.filter((r) => r.claim === "c0");
+  const originals = row.renders.filter((r) => r.claim === "c0");
+  for (const risk of first) {
+    risk.alertId = originals[0].id;
+    row.expected.push({ ...risk, claim: "other", alertId: undefined });
+  }
+  for (const render of originals) {
+    row.renders.push({ ...render, claim: "other", id: "second" });
+  }
+  freezeSyntheticWorkload(report);
+  expect(admit(report)).toContain("capacity=5");
+  for (const render of row.renders) {
+    if (render.claim === "other") {
+      render.id = first[0].alertId;
+    }
+    if (render.claim === "c0") {
+      render.id = "second";
+    }
+  }
+  simulateArtifacts(report.languages.en.rooms[0]);
+  expect(() => admit(report)).toThrow("withdrawal target");
+});
+
+test("load review freezes the original target independently of runtime alert IDs", () => {
+  const { rooms } = simulatedProofForTests().languages.en;
+  const row = rooms[0].samples[0];
+  const hash = workloadDigest(rooms);
+  const targets = row.expected.filter((r) => r.alertId);
+  row.renders[0].id = "reassigned";
+  expect(workloadDigest(rooms)).toBe(hash);
+  for (const r of targets) {
+    row.expected.push({ ...r, claim: "other" });
+  }
+  expect(() => workloadDigest(rooms)).toThrow("Ambiguous withdrawal target");
+  for (const r of targets) {
+    r.alertId = undefined;
+  }
+  expect(workloadDigest(rooms)).not.toBe(hash);
+  const moved = workloadDigest(rooms);
+  for (const risk of row.expected) {
+    risk.alertId =
+      risk.claim === "c0" ? row.expectedWithdrawals[0].id : undefined;
+  }
+  expect(workloadDigest(rooms)).not.toBe(moved);
 });

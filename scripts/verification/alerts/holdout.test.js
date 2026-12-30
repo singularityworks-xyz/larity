@@ -204,6 +204,7 @@ test("one unauthorized interruption blocks otherwise passing holdout scores", ()
 
 function correctedMeeting() {
   const m = meeting(1);
+  m.samples[0].expected[0].alertId = "a";
   const edit = {
     turnId: "t2",
     id: "a",
@@ -301,6 +302,7 @@ function replacementMeeting() {
   const [original, fix] = m.samples;
   const risk = {
     ...original.expected[0],
+    alertId: undefined,
     turnId: "t2",
     speechEndMs: 5000,
     usefulUntilMs: 6800,
@@ -547,4 +549,23 @@ test("unverified speech cannot contribute to coverage even with perfect labels",
     expect(result.missing).toContain("verified English conversations");
     expect(result.missing).toContain("separateTracks");
   }
+});
+
+test("swapping two correct display IDs cannot retarget a frozen correction", () => {
+  const m = correctedMeeting();
+  const [s] = m.samples;
+  s.expected[0].alertId = "a";
+  s.expected.push({ ...s.expected[0], claim: "other", alertId: undefined });
+  s.renders.push({ ...s.renders[0], claim: "other", id: "b" });
+  const digest = labelsDigest([m]);
+  expect(
+    evaluateHoldout([m], digest).representative.eligibleOnPointEstimates
+  ).toBe(true);
+  s.renders[0].id = "b";
+  s.renders[1].id = "a";
+  expect(evaluateHoldout([m], digest).representative.invalidWithdrawals).toBe(
+    1
+  );
+  s.expected[0].alertId = undefined;
+  expect(() => labelsDigest([m])).toThrow("withdrawal target");
 });

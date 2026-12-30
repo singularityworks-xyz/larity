@@ -96,6 +96,7 @@ export function syntheticMeetings() {
     recipient: "speaker",
     speechEndMs: 68_000,
   };
+  correction.expected[0].alertId = edit.id;
   correction.evaluations++;
   correction.accounted++;
   correction.expectedWithdrawals = [edit];
