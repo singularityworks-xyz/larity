@@ -27,7 +27,7 @@ export function measure(Detector, pcm, fixture, delay, onRequest) {
       }
       if (!injected && next >= fixture.end + delay) {
         injected = true;
-        if (detector.partial(fixture.text, (fixture.end - start) / 1000)) {
+        if (detector.partial(fixture.text, (fixture.end - start) / 1000, 0)) {
           times.push(next - fixture.end);
           onRequest?.(detector, next);
           break;

@@ -123,3 +123,18 @@ test("punctuation, unknown voice, late observations and split evidence cannot ea
     score([label], [final], [], [partial]).cases[0].preparation.quietLeadMs
   ).toBe(0);
 });
+
+test("matching fallback speaker numbers never establish an exact interim match", () => {
+  for (const [channel, voice] of [
+    [0, 999],
+    [1, 1999],
+    [1, 0],
+    [0, 1000],
+  ]) {
+    const final = { ...turn, channel, voice };
+    const row = score([label], [final], [turn], [{ ...final, at: 4600 }])
+      .cases[0];
+    expect(row.preparation.wordLeadMs).toBe(530);
+    expect(row.preparation.exactLeadMs).toBe(0);
+  }
+});

@@ -647,7 +647,13 @@ export class DeepgramConnection {
       }
       if (endpoint || i < turns.length - 1) {
         deliveries.push(this.flushAccumulatedFinal());
-      } else if (this.cue?.confirmedFinal(accumulated, start + duration)) {
+      } else if (
+        this.cue?.confirmedFinal(
+          accumulated,
+          start + duration,
+          diarizationIndex
+        )
+      ) {
         // The text is already provider-final. Do not wait for speech_final
         // when a fresh complete cue coincides with observed silence.
         deliveries.push(this.flushConfirmedCue());

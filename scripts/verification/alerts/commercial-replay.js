@@ -118,7 +118,9 @@ function preparation(label, partials, final) {
         p.voice < 0 ||
         p.voice !== final.voice ||
         !Number.isSafeInteger(p.channel) ||
-        p.channel < 0 ||
+        ![0, 1].includes(p.channel) ||
+        Math.floor(p.voice / 1000) !== p.channel ||
+        p.voice % 1000 === 999 ||
         p.channel !== final.channel
       ) {
         exactLeadMs = 0;

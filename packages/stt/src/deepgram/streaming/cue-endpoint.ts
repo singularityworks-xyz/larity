@@ -126,13 +126,13 @@ export class CueEndpoint {
     );
   }
 
-  confirmedFinal(text: string, endSeconds: number): boolean {
+  confirmedFinal(text: string, endSeconds: number, voice = -1): boolean {
     // Allow one analysis frame of rounding at the end of the last word.
     if (this.lastVoiced > Math.round(endSeconds * 16_000) + 32 * samplesPerMs) {
       this.cancel();
       return false;
     }
-    return this.arm(text, endSeconds, true);
+    return this.arm(text, endSeconds, true, voice);
   }
 
   partial(text: string, endSeconds: number, voice = -1): boolean {
@@ -148,7 +148,14 @@ export class CueEndpoint {
   ): boolean {
     const lag = this.sentSamples - Math.round(endSeconds * 16_000);
     this.cancel();
-    const commercial = this.options.commercial && commercialCue(text);
+    // Each channel reserves index 999 for every unassigned speaker.
+    const identified =
+      Number.isSafeInteger(voice) &&
+      voice >= 0 &&
+      voice < 2000 &&
+      voice % 1000 !== 999;
+    const commercial =
+      this.options.commercial && identified && commercialCue(text);
     if (!(commercial || (this.options.transitions && completeCue(text)))) {
       return false;
     }

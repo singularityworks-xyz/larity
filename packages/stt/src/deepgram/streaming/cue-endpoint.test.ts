@@ -143,16 +143,16 @@ function commercialStream() {
 const guarantee = "We guarantee installation will be complete by Friday.";
 test("the independent commercial cue requests confirmation once and cannot flush a partial", () => {
   const detector = commercialStream();
-  expect(detector.partial(guarantee, 2.048)).toBe(false);
+  expect(detector.partial(guarantee, 2.048, 0)).toBe(false);
   for (let i = 0; i < 5; i++) {
     expect(detector.sent(silence)).toBe(false);
   }
   expect(detector.sent(silence)).toBe("request");
-  expect(detector.partial(guarantee, 2.048)).toBe(false);
+  expect(detector.partial(guarantee, 2.048, 0)).toBe(false);
   expect(detector.sent(silence)).toBe(false);
   const normal = stream();
   normal.feed(silence, 6);
-  expect(normal.detector.partial(guarantee, 2.048)).toBe(false);
+  expect(normal.detector.partial(guarantee, 2.048, 0)).toBe(false);
 });
 test("commercial timing ignores ranges, exceptions, unfinished conditions and voice restarts", () => {
   for (const text of [
@@ -167,20 +167,20 @@ test("commercial timing ignores ranges, exceptions, unfinished conditions and vo
     "We guarantee delivery by Friday?",
   ]) {
     const detector = commercialStream();
-    detector.partial(text, 2.048);
+    detector.partial(text, 2.048, 0);
     for (let i = 0; i < 8; i++) {
       expect(detector.sent(silence)).toBe(false);
     }
   }
   for (const revision of ["voice", "partial", "endpoint"]) {
     const detector = commercialStream();
-    detector.partial(guarantee, 2.048);
+    detector.partial(guarantee, 2.048, 0);
     detector.sent(silence);
     if (revision === "voice") {
       detector.sent(voice);
     }
     if (revision === "partial") {
-      detector.partial("Unless the customer changes the order.", 2.08);
+      detector.partial("Unless the customer changes the order.", 2.08, 0);
     }
     if (revision === "endpoint") {
       detector.cancel();
@@ -193,7 +193,7 @@ test("commercial timing ignores ranges, exceptions, unfinished conditions and vo
 
 test("commercial confirmation needs a complete, single statement and restarts with fresh clock state", () => {
   const detector = commercialStream();
-  detector.partial(guarantee, 2.048);
+  detector.partial(guarantee, 2.048, 0);
   const fresh = detector.fresh();
   expect(fresh.sent(silence)).toBe(false);
   for (let i = 0; i < 64; i++) {
@@ -203,9 +203,13 @@ test("commercial confirmation needs a complete, single statement and restarts wi
     fresh.sent(silence);
   }
   expect(
-    fresh.confirmedFinal("We guarantee delivery. The new range is $100.", 2.08)
+    fresh.confirmedFinal(
+      "We guarantee delivery. The new range is $100.",
+      2.08,
+      0
+    )
   ).toBe(false);
-  expect(fresh.confirmedFinal(guarantee, 2.08)).toBe(true);
+  expect(fresh.confirmedFinal(guarantee, 2.08, 0)).toBe(true);
   expect(fresh.sent(silence)).toBe(false);
 });
 
@@ -231,7 +235,7 @@ test("commercial requests preserve spoken alternatives, conditional timing and u
       for (let i = 0; i < 6; i++) {
         detector.sent(silence);
       }
-      expect(detector[kind](text, 2.048), text).toBe(false);
+      expect(detector[kind](text, 2.048, 0), text).toBe(false);
     }
   }
 });
@@ -245,7 +249,7 @@ test("an infinitive inside a complete promise remains eligible", () => {
     for (let i = 0; i < 6; i++) {
       detector.sent(silence);
     }
-    expect(detector.partial(text, 2.048), text).toBe(true);
+    expect(detector.partial(text, 2.048, 0), text).toBe(true);
   }
 });
 
@@ -266,10 +270,14 @@ test("an exclusive promise waits for the speaker's own undertaking", () => {
       "We said no one else can guarantee uptime like we can.",
       "Nobody else can promise support as we do. Unless.",
     ]) {
-      expect(detector[kind](fragment, 2.048), fragment).toBe(false);
+      expect(detector[kind](fragment, 2.048, 0), fragment).toBe(false);
     }
     expect(
-      detector[kind]("No other vendor can guarantee uptime like we can.", 2.048)
+      detector[kind](
+        "No other vendor can guarantee uptime like we can.",
+        2.048,
+        0
+      )
     ).toBe(true);
   }
 });
@@ -290,4 +298,15 @@ test("a normal provider final arriving behind resumed audio carries a bounded co
   expect(c.resumedPromise("We cannot guarantee delivery.", 2.048)).toBe(false);
   expect(plain.resumedPromise(guarantee, 2.048)).toBe(false);
   expect(c.fresh().resumedPromise(guarantee, 2.048)).toBe(false);
+});
+
+test("a shared fallback voice cannot request or accelerate confirmation of a commercial clause", () => {
+  for (const voice of [-1, 999, 1999, 2000]) {
+    for (const kind of ["partial", "confirmedFinal"] as const) {
+      const detector = commercialStream();
+      detector[kind](guarantee, 2.048, voice);
+      expect(detector.sent(Buffer.alloc(32 * 192))).toBe(false);
+      expect(detector.takeRequest()).toBeUndefined();
+    }
+  }
 });
