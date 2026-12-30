@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import {
+  commercialCases,
+  commercialProfile,
+  commercialRules,
+} from "./commercial-profile.js";
+import { digest as commercialDigest } from "./commercial-replay.js";
 import { cases, rules } from "./english.js";
 import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
 import { timedScore } from "./speech-timing.js";
@@ -13,11 +19,13 @@ export function readAudioReport(path) {
   return JSON.parse(lines[0].slice(13));
 }
 
-function verifiedRule(event) {
+function verifiedRule(event, report) {
   if (!(event.rule || event.ruleId)) {
     return;
   }
-  const rule = rules.find((r) => r.id === event.ruleId);
+  const rule = (
+    report.profile === commercialProfile ? commercialRules : rules
+  ).find((r) => r.id === event.ruleId);
   if (
     rule &&
     rule.name === event.rule &&
@@ -52,7 +60,7 @@ function collectEvents(report, row, sources, strict) {
     row.receipts.push({
       eventIndex,
       valid: hasDisplayTiming(e),
-      ruleId: strict ? verifiedRule(e) : undefined,
+      ruleId: strict ? verifiedRule(e, report) : undefined,
     });
     if (!hasDisplayTiming(e)) {
       row.missingRenderTimes++;
@@ -69,7 +77,7 @@ function collectEvents(report, row, sources, strict) {
       recipient: e.wrongRecipient ? "unauthorized" : e.viewer,
       renderedMs: e.renderMs,
       id: e.id,
-      ruleId: strict ? verifiedRule(e) : undefined,
+      ruleId: strict ? verifiedRule(e, report) : undefined,
       recovered: recovered || e.recovered,
     });
   }
@@ -116,10 +124,16 @@ function triggerClip(report, turn) {
   return sourceClip(report.cases, turn);
 }
 
-// In the ten-clip fixture exactly one claim at most is labeled per clip.
+// In each speech fixture exactly one claim at most is labeled per clip.
 // No match by wall-clock proximity. A slow result belongs to its source turn.
 function observation(report, session, strict) {
-  const fixtures = cases.slice(0, 10);
+  const commercial = report.profile === commercialProfile;
+  if (commercial) {
+    assert.equal(report.digest, commercialDigest);
+    assert.equal(report.frames, 1088);
+    assert.equal(report.channel, 0);
+  }
+  const fixtures = commercial ? commercialCases : cases.slice(0, 10);
   assert.deepEqual(
     report.cases.map((c) => c.id),
     fixtures.map((c) => c.id)
@@ -149,7 +163,7 @@ function observation(report, session, strict) {
     }
   }
   const row = {
-    id: "ten-clips",
+    id: commercial ? commercialProfile : "ten-clips",
     sources,
     receipts: [],
     session,
@@ -285,7 +299,7 @@ export function speechReport(reports) {
           source: clip?.id ?? null,
           recipient: e.viewer,
           category: e.category,
-          ruleId: verifiedRule(e),
+          ruleId: verifiedRule(e, report),
           recovered: turn?.state === "recovered" || e.recovered,
           websocketMs: clip && Number.isFinite(e.at) ? e.at - clip.endMs : null,
           displayMs:

@@ -74,20 +74,45 @@ if (frozen !== undefined) {
   const { frozenMeeting } = await import("./frozen-meetings.js");
   map = frozenMeeting(frozen);
 }
-const clips = meeting
-  ? [reviewedPcm(readFileSync(process.argv[2]), process.argv[4], map)]
-  : decodeFixture(readFileSync(process.argv[2], "utf8"));
+async function speechInput() {
+  if (process.argv[2] === "--commercial-desktop") {
+    assert(
+      !meeting &&
+        profile?.paired &&
+        env.DEEPGRAM_STREAM_LANGUAGE === "en" &&
+        env.LIVE_ALERT_MODE === "grouped"
+    );
+    const { commercialSchedule } = await import("./commercial-profile.js");
+    return commercialSchedule();
+  }
+  if (meeting) {
+    return {
+      clips: [reviewedPcm(readFileSync(process.argv[2]), process.argv[4], map)],
+      profile: "reviewed-meeting",
+      digest: process.argv[4],
+      policies: [],
+    };
+  }
+  return {
+    clips: decodeFixture(readFileSync(process.argv[2], "utf8")),
+    profile: "deepgram-ember",
+    digest: fixtureDigest,
+    policies: rules,
+  };
+}
+const input = await speechInput();
+const { clips, policies } = input;
 const report = {
   mode: env.LIVE_ALERT_MODE,
   experiments: profile,
   wordEvidence: profile?.evidence ? [] : undefined,
   revision: env.REPLAY_REFERENCE,
-  profile: meeting ? "reviewed-meeting" : "deepgram-ember",
+  profile: input.profile,
   embeddingMode: outage ? "outage" : "provider",
   failedEmbeddings: 0,
   channel: map ? undefined : channel,
   frozenMeeting: frozen,
-  digest: meeting ? process.argv[4] : fixtureDigest,
+  digest: input.digest,
   language: env.DEEPGRAM_STREAM_LANGUAGE || "multi",
   cueEndpoints: env.DEEPGRAM_CUE_ENDPOINTS === "true",
   reference:
@@ -213,12 +238,20 @@ async function setup() {
   if (env.REPLAY_NAMES) {
     names = await setupNames(client.id);
   }
-  for (const { name, description, severity, id } of meeting ? [] : rules) {
-    const keywords = {
-      discount: ["discount", "percent", "finance"],
-      legal: ["public", "legal", "catalogue", "draft"],
-      support: ["guarantee", "support", "implementation"],
-    }[id];
+  for (const {
+    name,
+    description,
+    severity,
+    id,
+    keywords: explicit,
+  } of policies) {
+    const keywords =
+      explicit ??
+      {
+        discount: ["discount", "percent", "finance"],
+        legal: ["public", "legal", "catalogue", "draft"],
+        support: ["guarantee", "support", "implementation"],
+      }[id];
     const guardrail = await prisma.policyGuardrail.create({
       data: {
         orgId: org.id,
@@ -388,12 +421,12 @@ function receive(d, viewer, sessionId) {
 function schedule() {
   let count = 47;
   for (const clip of clips) {
-    const first = count;
+    const first = clip.first ?? count;
     const last = first + Math.ceil(clip.pcm.length / 1024);
     report.cases.push({ id: clip.id, first, last });
     count = last + (meeting ? 320 : 140);
   }
-  return count;
+  return input.frames ?? count;
 }
 
 function sendFrame(socket, seq, frameTs, signal, blank) {
