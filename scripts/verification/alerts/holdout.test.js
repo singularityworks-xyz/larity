@@ -454,3 +454,20 @@ test("a timestamp alone cannot establish a visible reason on an unseen meeting",
   render.reasonBox.visibleHeight = 48;
   expect(evaluateHoldout([row], digest).representative.metrics.recall).toBe(1);
 });
+
+test("known development speech cannot become independent evidence under a fresh source ID", async () => {
+  const { digest } = await import("./commercial-replay.js");
+  const { fixtureDigest } = await import("./speech-fixture.js");
+  for (const known of [digest, fixtureDigest]) {
+    const row = { ...meeting(3), digest: known };
+    expect(() => labelsDigest([row])).toThrow("development recording");
+  }
+});
+
+test("holdout renders cannot earn credit after the room closes even inside the labeled useful interval", () => {
+  const row = meeting(1);
+  row.durationMs = 3799;
+  expect(() => run([row])).toThrow("outside meeting");
+  row.durationMs = 3800;
+  expect(run([row]).representative.metrics.recall).toBe(1);
+});

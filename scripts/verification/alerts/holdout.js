@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { digest as commercialDigest } from "./commercial-replay.js";
 import { validReasonBox } from "./display.js";
 import { frozenMeetings } from "./frozen-meetings.js";
 import {
@@ -15,6 +16,7 @@ import {
   scoreLive,
   validateExpected,
 } from "./score.js";
+import { fixtureDigest } from "./speech-fixture.js";
 
 const known = [
   ...Object.values(frozenMeetings),
@@ -49,6 +51,8 @@ function dimensions(row) {
 function checkPartitions(meetings) {
   const sources = new Set(known.map((m) => m.source));
   const hashes = new Set(known.map((m) => m.digest));
+  hashes.add(commercialDigest);
+  hashes.add(fixtureDigest);
   const sessions = new Set();
   const groups = new Map();
   for (const row of meetings.toSorted(
@@ -224,6 +228,10 @@ function checkMeeting(row) {
       assert(
         validReasonBox(render.reasonBox),
         "Missing or clipped reason visibility"
+      );
+      assert(
+        render.renderedMs <= row.durationMs,
+        "Holdout display outside meeting"
       );
       assert(!deliveries.has(render.id), "Repeated delivery across samples");
       ids.add(render.id);

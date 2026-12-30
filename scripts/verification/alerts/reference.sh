@@ -19,7 +19,7 @@ for pkg in "$tmp"/packages/*; do
     ln -s "$pkg" "$tmp/node_modules/@larity/${pkg##*/}"
   fi
 done
-for file in browser.js english.js speech-fixture.js; do
+for file in browser.js display.js english.js speech-fixture.js; do
   ln -s "$PWD/scripts/verification/alerts/$file" "$tmp/scripts/verification/alerts/$file"
 done
 # The reference schema predates analysis checkpoints. Only add telemetry,
