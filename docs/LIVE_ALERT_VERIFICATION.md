@@ -557,3 +557,24 @@ NODE_ENV=test LOG_LEVEL=error LARITY_RELEASE=fixture LIVE_ALERT_MODE=grouped \
 ```
 
 A case earns timing credit only when provider finals and the assembled turn both reproduce the expected words after removing punctuation and folding case, the turn is unique, arrives after speech and final confirmation, and did not require shutdown. Missing and early cases stay in the denominator. The first two pairs lack per-case cue attribution and used different revisions. Use a fresh five-pair alternating series for repeatability. Compare each eligible case separately. Treat a split correction, extra or missing speech, a failed request, or a timing difference within run variation as insufficient evidence for promotion.
+
+#### Five alternating pairs at `833b638`
+
+**Earlier assembly on the exclusive promise, production latency inconclusive.** In five control-first pairs the experimental detector released an already confirmed segment on the exclusive guarantee in every run. The [observations](../.audit/alerts/commercial-833b638.jsonl) and [summary](../.audit/alerts/commercial-833b638.json) show no early release on the other six cases. The normal speech endpoint and a buffered commercial release are distinct. These passes exercised the buffered path and made no extra provider finalization requests.
+
+| Observation | Control | Commercial |
+| --- | ---: | ---: |
+| Exact words after punctuation and case normalization | 35/35 | 35/35 |
+| Complete timely ordering, one turn per script | 30/35 | 35/35 |
+| Corrections split and published early | 5/5 | 0/5 |
+| Exclusive guarantee, median last word to assembled turn | 1364 ms | 376 ms |
+| Exclusive guarantee, range over five turns | 1354–1388 ms | 361–447 ms |
+| Exclusive guarantee, p95 | 1388 ms | 447 ms |
+| Partial events / provider final deliveries / turns | 100 / 40 / 40 | 100 / 40 / 35 |
+| Processing errors / unmatched events | 0 / 0 | 0 / 0 |
+
+Median paired saving on the exclusive phrase was 988 ms (941–1021 ms). Median final delivery fell from 1363 ms to 375 ms. The matching shift places the difference before assembly, where the detector releases buffered confirmed text. The correction hold activated five times. Assembled corrections arrived 584–638 ms after the corrected phrase (median 602 ms). No complete control correction qualified for comparison. The table counts repeated playback of seven scripts. The p95 of five observations is their maximum.
+
+The generator ran on a 16-core host with initial one-minute load 1.62. Maximum frame lag was 4 ms for a 32 ms frame. Each process used 1.27–1.39 CPU seconds over 36.96–37.27 wall seconds, including synthesis and connection setup. Both arms used fresh processes, one 16 kHz English channel and identical replay settings. Estimated transcription cost was $0.03946 for the ten passes, or $0.05524 including both earlier pairs. Billed costs are unknown. Repeating one voice cannot establish accuracy for overlapping speakers, variable pauses or spontaneous speech. Attribution for the buffered path does not establish a benefit from requesting new provider finals. No inference, end-to-end desktop latency or capacity claim follows from this test.
+
+Recompute offline with `bun scripts/verification/alerts/commercial-report.js .audit/alerts/commercial-833b638.jsonl`. To run a new billable series from a clean checkout, use `bash scripts/verification/alerts/commercial-series.sh --live "$NEW_PRIVATE_DIRECTORY"`. The wrapper writes ten captures and timings and collects their observations in execution order. Keep the raw directory private. The report checks matching settings, work counts, costs and timing order. It withholds a paired delta whenever either arm loses a case, a run fails the instrumentation checks or the cue did not release that case in every experimental pass.
