@@ -883,3 +883,16 @@ For the 25 required streamed decisions, the SDK returned its stream handle after
 The replay alternated first position across five adjacent pairs per case with identical evidence hashes, schema, instructions, model and deadline. Each of the 80 decisions completed in one request with metered usage. Provider calls occupied 97,365 of 97,419 ms summed decision time. The sequential Bun 1.4.5 process took 97.58 s wall time and 0.67 CPU seconds on 16 cores with an initial one-minute load of 0.93. A separate streaming capability check cost an estimated $0.00019. Billing and quota headroom are unknown.
 
 Recompute with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-stream-a46d50b7.jsonl`. The billable synthetic command is `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --streamed`. Only completed responses reach the existing validator. Interrupted streams, refusals and truncation fail the trial. The timing output excludes generated text.
+
+### Commercial conditions and the refusal-first recheck
+
+A resumed range can now hold a confirmed promise open for an exception without requesting an early range final. In the commercial profile, a contiguous same-voice qualification can extend the pending wait within the original eight-second cap. The merger checks the confirmed timing again. The ordering regression replaces an interim payment exception with confirmed customs wording at a 320 ms gap and keeps a three-second gap separate. It establishes assembly behavior only.
+
+The [synthetic desktop replay](../.audit/alerts/commercial-desktop-99f7a30.json) ran single then dual with English commercial cues, paired decisions and simulated embedding outage. All seven cases in each pass assembled once with matching words. Both passes kept the refusal, exception and correction quiet. The later direct guarantee produced one warning in each pass.
+
+| Layout | Issues displayed | Under two seconds | Required issue median / p95 |
+| --- | --- | --- | --- |
+| Single | 4/4 | 1/4 | 2472 / 2984 ms |
+| Dual | 3/4 | 0/4 | 2138 ms / unavailable |
+
+The dual pass recovered the exclusive assurance after a 3501 ms first decision and earned no live credit for it. For the seven delivered issues, confirmation took 428–691 ms and decisions took 1259–2264 ms. Receipt to display took 10–35 ms across recipients. Both passes missed the latency gates. One pair cannot establish a layout effect. This fixture exercises a standalone range and a separate exception. The combined range and exception regression remains local.
