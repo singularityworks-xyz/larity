@@ -4,6 +4,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   mock,
   test,
 } from "bun:test";
@@ -110,6 +111,74 @@ describe("DeepgramConnection speech-timestamp anchor", () => {
   });
 
   afterEach(() => unsubscribe());
+
+  test.each([
+    "Metadata",
+    "close",
+  ])("shutdown delivers trailing results before %s exactly once", async (terminal) => {
+    const conn = new DeepgramConnection("last-words", 0);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(1);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    const end = mock(() => undefined);
+    Object.assign(socket, { sendCloseStream: end });
+    socket.emit("open");
+    const first = conn.close();
+    const second = conn.close();
+    conn.sendAudio(Buffer.alloc(1024));
+    expect(socket.sent).toBe(1);
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledWith({ type: "CloseStream" });
+    socket.emit("message", { ...finalResult(0), speech_final: false });
+    if (terminal === "Metadata") {
+      socket.emit("message", { type: "Metadata" });
+    } else {
+      socket.emit("close", { code: 1000 });
+    }
+    await Promise.all([first, second]);
+    socket.emit("message", finalResult(2));
+    expect(published.map((x) => x.result.transcript)).toEqual([
+      "hello world today",
+    ]);
+    expect(socket.closed).toBe(true);
+    expect(createdSockets).toHaveLength(1);
+  });
+
+  test("a final during handshake drains queued frames before requesting shutdown", async () => {
+    const conn = new DeepgramConnection("handshake", 0);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(1);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    const end = mock(() => socket.sent);
+    Object.assign(socket, { sendCloseStream: end });
+    const done = conn.close();
+    socket.emit("open");
+    socket.emit("message", finalResult(0));
+    socket.emit("message", { type: "Metadata" });
+    await done;
+    expect(end.mock.results[0]?.value).toBe(1);
+    expect(published).toHaveLength(1);
+  });
+
+  test("a silent peer cannot block shutdown or publish after the deadline", async () => {
+    const conn = new DeepgramConnection("deadline", 0);
+    conn.sendAudio(Buffer.alloc(1024));
+    await tick(1);
+    const socket = createdSockets[0] as ManualLiveSocket;
+    Object.assign(socket, { sendCloseStream: mock(() => undefined) });
+    socket.emit("open");
+    jest.useFakeTimers();
+    try {
+      const done = conn.close();
+      jest.advanceTimersByTime(3000);
+      await done;
+      expect(socket.closed).toBe(true);
+      socket.emit("message", finalResult(0));
+      expect(published).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   test("a buffered correction stays with its speaker across another person's interim speech", async () => {
     const conn = new DeepgramConnection("test-session", 1);

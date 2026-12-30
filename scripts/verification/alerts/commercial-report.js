@@ -220,7 +220,7 @@ export function summarizeSeries(rows) {
   assert.equal(options.diarize, "true");
   assert.equal(options.sample_rate, "16000");
   assert.equal(options.model, "nova-3");
-  assert.equal(options.endpointing, "180");
+  assert(["180", "200"].includes(options.endpointing));
   assert.equal(options.no_delay, "true");
   for (const [i, r] of rows.entries()) {
     validate(r, i, rows[0]);

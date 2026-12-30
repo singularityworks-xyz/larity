@@ -12,7 +12,7 @@ export const LOG_LEVEL = process.env.LOG_LEVEL || "info";
 export const DEEPGRAM_STREAM_LANGUAGE =
   process.env.DEEPGRAM_STREAM_LANGUAGE === "en" ? "en" : "multi";
 export const DEEPGRAM_ENDPOINTING_MS =
-  process.env.DEEPGRAM_ENDPOINTING_MS || "450";
+  process.env.DEEPGRAM_ENDPOINTING_MS || "200";
 export const DEEPGRAM_UTTERANCE_END_MS =
   process.env.DEEPGRAM_UTTERANCE_END_MS || "1000";
 export const DEEPGRAM_NO_DELAY = process.env.DEEPGRAM_NO_DELAY === "true";

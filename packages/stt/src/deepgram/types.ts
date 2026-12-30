@@ -4,7 +4,7 @@ export const DEFAULT_DG_CONFIG = {
   punctuate: "true",
   interim_results: "true",
   smart_format: "true",
-  endpointing: "450",
+  endpointing: "200",
   vad_events: "true",
   utterance_end_ms: "1000",
   encoding: "linear16",

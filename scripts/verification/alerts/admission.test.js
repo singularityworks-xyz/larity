@@ -40,7 +40,7 @@ test("a signed release must bind alert mode and all deployed services must agree
         DEEPGRAM_STREAM_LANGUAGE: "en",
         SPECULATIVE_ENABLED: "false",
         TIER2_REASONING_EFFORT: "low",
-        DEEPGRAM_ENDPOINTING_MS: "180",
+        DEEPGRAM_ENDPOINTING_MS: "200",
       });
     }
   }

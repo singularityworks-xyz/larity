@@ -77,7 +77,7 @@ async function run(arm, amounts) {
   assert.equal(actual, amounts ? amountDigest : digest);
   const options = streamingOptions(0);
   assert.equal(options.language, "en");
-  assert.equal(options.endpointing, "180");
+  assert.equal(options.endpointing, "200");
   assert.equal(options.no_delay, "true");
   assert.equal(options.diarize, "true");
   assert(process.env.DEEPGRAM_API_KEY, "missing speech credentials");

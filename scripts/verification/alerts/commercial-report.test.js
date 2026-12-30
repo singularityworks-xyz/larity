@@ -30,6 +30,15 @@ test("pair like cases and retain dropped and early observations in every denomin
   expect(result.cases.exclusive.savedMs.median).toBe(1766);
   expect(result.cases.clean.savedMs).toBeNull();
 });
+test("keep historical 180 ms runs separate from the 200 ms series", () => {
+  const rows = sample();
+  for (const row of rows) {
+    row.options.endpointing = "200";
+  }
+  expect(summarizeSeries(rows).releaseEvidence).toBe(false);
+  rows[1].options.endpointing = "180";
+  expect(() => summarizeSeries(rows)).toThrow();
+});
 test("reject config drift, missing arms, impossible timings and counterfeit work", () => {
   for (const change of [
     (rows) => rows.pop(),

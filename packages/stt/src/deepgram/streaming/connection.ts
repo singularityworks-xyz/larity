@@ -27,6 +27,7 @@ interface LiveConnection {
   close(): void;
   connect(): void;
   on(event: string, callback: (...args: unknown[]) => void): void;
+  sendCloseStream?(message: { type: "CloseStream" }): void;
   sendFinalize?(message: { type: "Finalize" }): void;
   sendKeepAlive(message: { type: string }): void;
   sendMedia(message: ArrayBuffer | Blob | ArrayBufferView): void;
@@ -63,6 +64,8 @@ export class DeepgramConnection {
   private isConnecting = false;
   private readonly deliveries = new Set<Promise<void>>();
   private isClosed = false;
+  private closePromise?: Promise<void>;
+  private finishDrain?: () => void;
   private connectionStartTime = 0;
   private connectStartMs = 0;
   private streamStartServerTs = 0;
@@ -185,11 +188,16 @@ export class DeepgramConnection {
 
     try {
       const client = getDeepgramClient();
-      this.connection = await client.listen.v1.connect(
+      const socket = await client.listen.v1.connect(
         streamingOptions(this.logicalChannel) as Parameters<
           typeof client.listen.v1.connect
         >[0]
       );
+      if (this.isClosed && !this.finishDrain) {
+        socket.close();
+        return;
+      }
+      this.connection = socket;
       this.setupEventHandlers();
       this.connection.connect();
       await this.connection.waitForOpen();
@@ -199,6 +207,7 @@ export class DeepgramConnection {
         `Failed to create connection for ${this.sessionId}`
       );
       this.isConnecting = false;
+      this.finishDrain?.();
       await this.reconnect();
     }
   }
@@ -232,7 +241,7 @@ export class DeepgramConnection {
     };
 
     socket.on("open", () => {
-      if (ignoreStale("open")) {
+      if (ignoreStale("open") || (this.isClosed && !this.finishDrain)) {
         try {
           socket.close();
         } catch {
@@ -271,6 +280,9 @@ export class DeepgramConnection {
         this.cue = this.cue.fresh();
       }
       this.flushPendingFrames();
+      if (this.finishDrain) {
+        this.requestCloseStream();
+      }
     });
 
     socket.on("close", (event: unknown) => {
@@ -301,6 +313,7 @@ export class DeepgramConnection {
         );
       });
 
+      this.finishDrain?.();
       if (closeEvent?.code === 1011) {
         this.connection = null;
         this.connectionGeneration += 1;
@@ -319,12 +332,16 @@ export class DeepgramConnection {
     });
 
     socket.on("message", (data: unknown) => {
-      if (this.isClosed || ignoreStale("message")) {
+      if ((this.isClosed && !this.finishDrain) || ignoreStale("message")) {
         return;
       }
-      const result = data as TranscriptResult | { type: "UtteranceEnd" };
+      const result = data as
+        | TranscriptResult
+        | { type: "UtteranceEnd" | "Metadata" };
       if (result.type === "Results") {
         this.handleTranscript(result as TranscriptResult);
+      } else if (result.type === "Metadata") {
+        this.finishDrain?.();
       } else if (result.type === "UtteranceEnd") {
         log.info(`UtteranceEnd received for ${this.sessionId}`);
         this.flushAccumulatedFinal();
@@ -868,10 +885,51 @@ export class DeepgramConnection {
     await this.connect();
   }
 
-  async close(): Promise<void> {
+  private requestCloseStream(): void {
+    const socket = this.connection;
+    if (!socket?.sendCloseStream) {
+      this.finishDrain?.();
+      return;
+    }
+    try {
+      socket.sendCloseStream({ type: "CloseStream" });
+    } catch (error) {
+      log.warn(
+        { err: error, sessionId: this.sessionId },
+        "Deepgram CloseStream failed"
+      );
+      this.finishDrain?.();
+    }
+  }
+
+  close(): Promise<void> {
+    this.closePromise ??= this.drainAndClose();
+    return this.closePromise;
+  }
+
+  private async drainAndClose(): Promise<void> {
+    // Stop accepting audio and reconnecting, but keep the current socket's
+    // results until Deepgram acknowledges the tail with Metadata or close.
     this.isClosed = true;
     this.cue?.revokeSilence();
     this.stopKeepAlive();
+    if (this.isConnected || (this.isConnecting && this.pendingFrames.length)) {
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(() => {
+          incrementCounter("stt.close_stream_timeout_total");
+          this.finishDrain?.();
+        }, 3000);
+        this.finishDrain = () => {
+          clearTimeout(timeout);
+          this.finishDrain = undefined;
+          resolve();
+        };
+        if (this.isConnected) {
+          this.flushPendingFrames();
+          this.requestCloseStream();
+        }
+      });
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([

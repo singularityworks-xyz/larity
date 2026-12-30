@@ -2,7 +2,7 @@
 export const reference = {
   commit: "89452586d010fca06e693352868a8dd515c7f5df",
   stt: "nova-3",
-  endpointMs: 180,
+  endpointMs: 200,
   channels: 2,
   model: "muse-ember-1.1",
   decisionEffort: "minimal",

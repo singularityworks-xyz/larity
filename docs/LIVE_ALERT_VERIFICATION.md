@@ -634,7 +634,7 @@ Generate the fixed 34.816 s single-channel fixture with eSpeak NG 1.52.0 and FFm
 
 ```sh
 NODE_ENV=test LOG_LEVEL=error LARITY_RELEASE=fixture LIVE_ALERT_MODE=grouped \
-  DEEPGRAM_STREAM_LANGUAGE=en DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true \
+  DEEPGRAM_STREAM_LANGUAGE=en DEEPGRAM_ENDPOINTING_MS=200 DEEPGRAM_NO_DELAY=true \
   DEEPGRAM_DIARIZE_MIC=true SPECULATIVE_ENABLED=false \
   bun scripts/verification/alerts/commercial-live.js --live control
 ```

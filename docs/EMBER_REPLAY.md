@@ -12,6 +12,6 @@ This opt-in check makes billable calls. Use a local checkout with dependencies i
 bash scripts/verification/services.sh ember /path/to/OSR_us_000_0010_8k.wav
 ```
 
-The runner creates disposable services, seeds three artificial policies and streams six English clips through the real audio WebSocket. It enables early context loading and uses Deepgram endpointing at 180 ms with no delay. Speech goes to the microphone channel. The second channel carries silence. Clips are separated by about 4.5 seconds.
+The runner creates disposable services, seeds three artificial policies and streams six English clips through the real audio WebSocket. It enables early context loading and uses Deepgram endpointing at 200 ms with no delay. Speech goes to the microphone channel. The second channel carries silence. Clips are separated by about 4.5 seconds.
 
 Latency runs from sending the last 32 ms clip frame to receipt of the alert on the local WebSocket. The clips include a small silence margin. This excludes device capture and overlay rendering. Review the scored JSON and pipeline traces. A missing decision, wrong citation, false alarm, provider fault, failed recording check or warning at or above 2 seconds fails the run. A successful run alone cannot establish accuracy on meeting speech, multilingual conversation or overlapping speakers.

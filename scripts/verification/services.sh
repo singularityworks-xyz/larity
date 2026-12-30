@@ -35,7 +35,7 @@ export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-eas
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
 if [[ ${1:-} == alert-audio || ${1:-} == alert-reference || ${1:-} == alert-meeting || ${1:-} == alert-reference-meeting ]]; then
   export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=false REALTIME_PORT=0 LOG_LEVEL=error NODE_ENV=test
-  export DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true
+  export DEEPGRAM_ENDPOINTING_MS=200 DEEPGRAM_NO_DELAY=true
   export LIVE_ALERT_MODE="${LIVE_ALERT_MODE:-grouped}" TIER2_REASONING_EFFORT=low
   if [[ $1 == alert-reference-meeting ]]; then
     bash scripts/verification/alerts/reference.sh "${2:?Pass approved 16 kHz mono s16le audio}" --meeting "${3:?Pass approved SHA-256}"
@@ -54,7 +54,7 @@ if [[ ${1:-} == alert-audio || ${1:-} == alert-reference || ${1:-} == alert-meet
 fi
 if [[ ${1:-} == ember ]]; then
   export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=true REALTIME_PORT=0 LOG_LEVEL=warn NODE_ENV=test
-  export DEEPGRAM_ENDPOINTING_MS=180 DEEPGRAM_NO_DELAY=true
+  export DEEPGRAM_ENDPOINTING_MS=200 DEEPGRAM_NO_DELAY=true
   timeout -k 5 105 bun scripts/verification/ember.js "${2:?Pass the Open Speech Repository WAV path}"
   exit
 fi
