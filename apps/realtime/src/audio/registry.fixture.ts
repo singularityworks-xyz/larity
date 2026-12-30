@@ -75,6 +75,7 @@ mock.module("@larity/db/client", () => ({
   },
 }));
 mock.module("@larity/db/meeting-runtime", () => ({
+  currentAlertContract: () => "baseline-v1",
   claimMeeting: async (candidate: typeof scope, owner: string) => {
     claims++;
     if (scenario === "abandoned meeting") {

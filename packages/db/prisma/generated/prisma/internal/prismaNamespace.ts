@@ -2714,7 +2714,8 @@ export const MeetingRuntimeScalarFieldEnum = {
   endedAt: 'endedAt',
   deleteBy: 'deleteBy',
   revision: 'revision',
-  manifest: 'manifest'
+  manifest: 'manifest',
+  alertContract: 'alertContract'
 } as const
 
 export type MeetingRuntimeScalarFieldEnum = (typeof MeetingRuntimeScalarFieldEnum)[keyof typeof MeetingRuntimeScalarFieldEnum]

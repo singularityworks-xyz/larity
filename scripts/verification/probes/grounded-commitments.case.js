@@ -104,6 +104,7 @@ const readReviewAnalysis = (actual) => {
   return profile;
 };
 mock.module("@larity/db/meeting-runtime", () => ({
+  currentAlertContract: () => "grouped-v1",
   readTurnAnalysis: () => [],
   saveTurnAnalysis: () => false,
   saveSpeakerSignal: () => false,
@@ -151,6 +152,7 @@ mock.module("@larity/db/client", () => ({
     },
     meetingRuntime: {
       findFirstOrThrow: () => ({
+        alertContract: "grouped-v1",
         manifest: ledger,
         meetingId: "m",
         meeting: { clientId: "client" },

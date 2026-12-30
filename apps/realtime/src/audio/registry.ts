@@ -1,6 +1,7 @@
 import { prisma } from "@larity/db/client";
 import {
   claimMeeting,
+  currentAlertContract,
   drainMeeting,
   type Lease,
   renewOwnership,
@@ -419,6 +420,15 @@ export async function recover() {
   const abandoned = await prisma.meetingRuntime.findMany({
     where: {
       sessionId: { not: null },
+      // Filter before LIMIT so another rollout cannot monopolize recovery.
+      AND: [
+        {
+          OR: [
+            { alertContract: null },
+            { alertContract: currentAlertContract() },
+          ],
+        },
+      ],
       OR: [
         { state: "DRAINING", leaseUntil: { lte: new Date() } },
         {

@@ -40,6 +40,7 @@ mock.module("@larity/stt", () => ({
   },
 }));
 mock.module("@larity/db/meeting-runtime", () => ({
+  currentAlertContract: () => "baseline-v1",
   claimMeeting: (scope) => ({ ...scope, generation: 1 + ++claims }),
   reservedRemoteSpeakers: (lease, id) => {
     restored.push(["read", lease.meetingId, lease.generation, id]);
@@ -66,12 +67,27 @@ mock.module("@larity/infra/s3", () => ({
     destroy: () => true,
   }),
 }));
+let selection;
+mock.module("@larity/db/client", () => ({
+  prisma: {
+    meetingRuntime: {
+      findMany: ({ where }) => {
+        selection = where;
+        return [];
+      },
+    },
+  },
+}));
 const { onOpen } = await import(`${src}/transport/on-open.ts`);
 const { onMessage } = await import(`${src}/transport/on-message.ts`);
 const { onClose } = await import(`${src}/transport/on-close.ts`);
-const { admitHost, getRecording, closeRecording } = await import(
+const { recover, admitHost, getRecording, closeRecording } = await import(
   `${src}/audio/registry.ts`
 );
+await recover();
+deepStrictEqual(selection.AND, [
+  { OR: [{ alertContract: null }, { alertContract: "baseline-v1" }] },
+]);
 const scope = { orgId: "o", meetingId: "m" };
 const host = () => ({
   data: {

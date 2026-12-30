@@ -2,6 +2,14 @@
 
 The [architecture and release review](reviews/live-alerts/README.md) compares the engine, real speech and capacity measurements. Keep grouped mode gated. The current measurements do not meet production admission criteria.
 
+## Changing alert mode safely
+
+Apply migration `20261230060000_alert_contract` first. Upgrade control, realtime and summary workers in the current mode before changing settings. Older binaries ignore the guard. The first lease stores the server's versioned mode in `meeting_runtimes.alertContract`. Imported recordings and sessions already live at migration keep a null value and use the service default. Drain those sessions before switching.
+
+A different mode cannot take over a pinned recording. Recovery filters by contract before selecting the oldest 20 records. A mismatched summary worker fails the job before reviewing claims and can exhaust its retries. Keep matching workers available until their recordings and summary jobs finish. With a shared queue, pause new starts and drain before changing modes. Check failed summaries and retry them under the original contract. Switching the default alone cannot reconcile outstanding work.
+
+The version identifies baseline, shadow or grouped behavior. It does not pin the binary, provider settings or isolated speech replay flags. Keep the corresponding build and settings available for rollback. The disposable service test exercises conflicting ownership and summary reads, matching recovery and database restore. A mixed-version production rollback remains unverified.
+
 ## Reference
 
 The English decision path at `89452586` is preserved in the integration commit. The first diagnostic ran on `97944659` with Muse Ember 1.1, minimal decision effort and no speculative reasoning. The first ten transcripts match the earlier complex speech clips. The remaining cases include two claims in one turn, two rules of the same category, changes of speaker, benign controls and the four stateful detectors. The production path also uses low effort for parallel classification. The [case list](../scripts/verification/alerts/english.js) maps each category to its detector, audience and evidence.

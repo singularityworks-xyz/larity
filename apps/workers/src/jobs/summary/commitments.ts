@@ -1,4 +1,5 @@
 import { prisma } from "@larity/db/client";
+import { currentAlertContract } from "@larity/db/meeting-runtime";
 import {
   type ClaimRevision,
   settleSealedMeeting,
@@ -66,10 +67,11 @@ export async function getSessionLedger(
   sessionId: string,
   revision: number
 ): Promise<SessionLedger> {
-  const { manifest, meetingId, meeting } =
+  const { manifest, meetingId, meeting, alertContract } =
     await prisma.meetingRuntime.findFirstOrThrow({
       where: { sessionId, meeting: { client: { orgId } } },
       select: {
+        alertContract: true,
         manifest: true,
         meetingId: true,
         meeting: { select: { clientId: true } },
@@ -84,7 +86,11 @@ export async function getSessionLedger(
     "revisions" in ledger && Array.isArray(ledger.revisions)
       ? (ledger.revisions as unknown as ClaimRevision[])
       : [];
-  if (process.env.LIVE_ALERT_MODE !== "grouped") {
+  const contract = currentAlertContract();
+  if (alertContract !== null && alertContract !== contract) {
+    throw new Error("Summary worker alert contract mismatch");
+  }
+  if (contract !== "grouped-v1") {
     return { commitments, revisions };
   }
   const sources: NonNullable<SessionLedger["sources"]> = [];

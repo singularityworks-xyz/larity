@@ -68,6 +68,7 @@ const fakeDb = {
       meetingId: "m",
       meeting: { clientId: "c" },
       revision: 1,
+      alertContract: null,
       manifest: { commitments },
     }),
   },

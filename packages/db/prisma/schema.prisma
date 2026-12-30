@@ -619,6 +619,7 @@ model MeetingRuntime {
   deleteBy     DateTime?    @db.Timestamptz(3)
   revision     Int          @default(1)
   manifest     Json?
+  alertContract String?
   segments     RecordingSegment[]
   turns        CanonicalTurn[]
   stages       MeetingStage[]

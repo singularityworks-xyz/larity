@@ -112,6 +112,32 @@ const create = async () => {
 };
 const { scope, id } = await create();
 const { meetingId } = scope;
+const originalMode = process.env.LIVE_ALERT_MODE;
+const mode = originalMode || "baseline";
+try {
+  process.env.LIVE_ALERT_MODE = mode === "grouped" ? "baseline" : "grouped";
+  strictEqual(
+    await claimMeeting(scope, "incompatible-owner"),
+    null,
+    "A different mode cannot take over the recording"
+  );
+  const { getSessionLedger } = await import(
+    "../../apps/workers/src/jobs/summary/commitments.ts"
+  );
+  await rejects(getSessionLedger(org.id, id, 1), /alert contract/i);
+} finally {
+  if (originalMode === undefined) {
+    delete process.env.LIVE_ALERT_MODE;
+  } else {
+    process.env.LIVE_ALERT_MODE = originalMode;
+  }
+}
+const pinned = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+strictEqual(pinned.alertContract, `${mode}-v1`);
+strictEqual(pinned.generation, 1);
+strictEqual(pinned.owner, "awaiting-host");
 await prisma.meetingRuntime.update({
   where: { meetingId },
   data: { leaseUntil: new Date(Date.now() - 60_000) },

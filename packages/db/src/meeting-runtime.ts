@@ -53,6 +53,16 @@ function hostSeat(meetingId: string, hostId: string) {
  FOR UPDATE OF p FOR SHARE OF m,c,u`;
 }
 
+// Server configuration alone selects the contract. Legacy and imported
+// recordings have no recorded choice and retain the old behavior.
+export function currentAlertContract() {
+  const mode = process.env.LIVE_ALERT_MODE || "baseline";
+  if (mode !== "baseline" && mode !== "shadow" && mode !== "grouped") {
+    throw new Error("Unknown alert contract");
+  }
+  return `${mode}-v1`;
+}
+
 export function reserveMeeting(
   scope: Scope,
   hostId: string,
@@ -69,6 +79,7 @@ async function acquire(
   reservation?: { hostId: string; sessionId: string }
 ): Promise<Lease | null> {
   const sessionId = reservation?.sessionId;
+  const contract = currentAlertContract();
   return await prisma.$transaction(async (tx) => {
     let seat: string | undefined;
     if (reservation) {
@@ -90,8 +101,10 @@ async function acquire(
     const [row] = await tx.$queryRaw<{ generation: number }[]>`
    UPDATE meeting_runtimes r SET owner=${owner},generation=generation+1,
     "leaseUntil"=clock_timestamp()+CASE WHEN ${sessionId !== undefined} THEN interval '0 seconds' ELSE interval '15 seconds' END,
+    "alertContract"=CASE WHEN state='CREATED' THEN ${contract} ELSE "alertContract" END,
     state=CASE WHEN state='CREATED' THEN 'LIVE' ELSE state END
-   WHERE ${scoped(scope)} AND (${sessionId === undefined} OR (state='CREATED' AND "sessionId"=${sessionId ?? null})) AND (state='CREATED' OR
+   WHERE ${scoped(scope)} AND (r."alertContract" IS NULL OR r."alertContract"=${contract})
+     AND (${sessionId === undefined} OR (state='CREATED' AND "sessionId"=${sessionId ?? null})) AND (state='CREATED' OR
     (state IN ('LIVE','DRAINING') AND "leaseUntil"<=clock_timestamp()))
    RETURNING generation`;
     if (!row) {
