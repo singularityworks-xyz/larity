@@ -8,6 +8,7 @@ use tauri::{
 
 pub mod audio;
 mod credentials;
+mod notifications;
 
 #[cfg(target_os = "linux")]
 mod linux_media_permission {
@@ -630,6 +631,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
+            app.manage(notifications::Notifications::default());
             app.manage(OverlayState::default());
             app.manage(audio::AudioState::default());
             app.manage(audio::VadState::default());
@@ -673,6 +675,8 @@ pub fn run() {
             create_overlay_window,
             focus_meeting_panel,
             credentials::session_credential,
+            notifications::notifications_start,
+            notifications::notifications_stop,
             audio_capture_list_devices,
             audio_capture_start,
             audio_capture_stop,
