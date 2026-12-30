@@ -113,6 +113,7 @@ const fixtures = new Map<string, unknown>([
   ],
 ]);
 
+let hasOrg = true;
 let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
 const browserFetch = window.fetch.bind(window);
 const browser: Window = window;
@@ -134,7 +135,7 @@ browser.fetch = (input, init) => {
       return reply(
         signedIn
           ? {
-              user,
+              user: hasOrg ? user : { ...user, orgId: null },
               session: {
                 id: "preview",
                 userId: user.id,
@@ -148,8 +149,13 @@ browser.fetch = (input, init) => {
       return reply({ success: true });
     case "/auth/sign-in/email":
     case "/auth/sign-up/email":
+      hasOrg = path === "/auth/sign-in/email";
       signedIn = true;
-      return reply({ user });
+      return reply({ user: hasOrg ? user : { ...user, orgId: null } });
+    case "/api/orgs":
+    case "/api/orgs/join":
+      hasOrg = true;
+      return reply({ success: true, data: org });
     default: {
       const method =
         init?.method ?? (input instanceof Request ? input.method : "GET");
