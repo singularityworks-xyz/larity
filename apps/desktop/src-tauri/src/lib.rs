@@ -457,20 +457,24 @@ fn linux_media_permission_ensure_prompt() -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_http::init())
         .setup(|app| {
             app.manage(audio::AudioState::default());
             app.manage(audio::VadState::default());
-            #[cfg(desktop)]
+            #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
-                let _ = app.deep_link().register("larity");
+                if let Err(error) = app.deep_link().register_all() {
+                    eprintln!("Cannot register desktop links: {error}");
+                }
             }
             #[cfg(target_os = "linux")]
             {

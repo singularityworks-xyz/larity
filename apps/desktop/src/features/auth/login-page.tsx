@@ -6,7 +6,7 @@ import { z } from "zod";
 import { GitHubIcon, GoogleIcon } from "../../components/icons";
 import { TitleBar } from "../../components/title-bar";
 import { signIn } from "../../lib/auth-client";
-import { prepareOAuthDeepLink } from "../../lib/auth-deeplink";
+import { startOAuth } from "../../lib/auth-deeplink";
 import { storeSessionToken } from "../../lib/session-token";
 import {
   authBackClass,
@@ -100,35 +100,15 @@ export function LoginPage() {
     navigate("/");
   }
 
-  async function handleGoogleSignIn() {
+  async function handleSocial(provider: "google" | "github") {
     setIsSubmitting(true);
     setError(null);
-
-    prepareOAuthDeepLink();
-    const result = await signIn.social({
-      provider: "google",
-      callbackURL: "larity://auth/callback",
-    });
-
-    if (result.error) {
+    try {
+      await startOAuth(provider);
+    } catch {
+      setError("Could not open browser sign-in. Please try again.");
+    } finally {
       setIsSubmitting(false);
-      setError(result.error.message ?? "Google sign in failed");
-    }
-  }
-
-  async function handleGitHubSignIn() {
-    setIsSubmitting(true);
-    setError(null);
-
-    prepareOAuthDeepLink();
-    const result = await signIn.social({
-      provider: "github",
-      callbackURL: "larity://auth/callback",
-    });
-
-    if (result.error) {
-      setIsSubmitting(false);
-      setError(result.error.message ?? "GitHub sign in failed");
     }
   }
 
@@ -175,7 +155,7 @@ export function LoginPage() {
             <button
               className={ssoButtonClass}
               disabled={isSubmitting}
-              onClick={handleGoogleSignIn}
+              onClick={() => handleSocial("google")}
               type="button"
             >
               <GoogleIcon />
@@ -184,7 +164,7 @@ export function LoginPage() {
             <button
               className={ssoButtonClass}
               disabled={isSubmitting}
-              onClick={handleGitHubSignIn}
+              onClick={() => handleSocial("github")}
               type="button"
             >
               <GitHubIcon />

@@ -6,8 +6,8 @@ import { z } from "zod";
 import { GitHubIcon, GoogleIcon } from "../../components/icons";
 import { TitleBar } from "../../components/title-bar";
 import { api } from "../../lib/api";
-import { signIn, signUp } from "../../lib/auth-client";
-import { prepareOAuthDeepLink } from "../../lib/auth-deeplink";
+import { signUp } from "../../lib/auth-client";
+import { startOAuth } from "../../lib/auth-deeplink";
 import { storeSessionToken } from "../../lib/session-token";
 import {
   authBackClass,
@@ -198,49 +198,13 @@ export function RegisterPage() {
     }
   }
 
-  async function handleGoogleSignUp() {
+  async function handleSocial(provider: "google" | "github") {
     setIsSubmitting(true);
     setError(null);
-
-    prepareOAuthDeepLink();
     try {
-      const result = await signIn.social({
-        provider: "google",
-        callbackURL: "larity://auth/callback",
-      });
-      if (result.error) {
-        throw new Error(result.error.message ?? "Google sign up failed");
-      }
-    } catch (signUpError) {
-      setError(
-        signUpError instanceof Error
-          ? signUpError.message
-          : "Google sign up failed"
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleGitHubSignUp() {
-    setIsSubmitting(true);
-    setError(null);
-
-    prepareOAuthDeepLink();
-    try {
-      const result = await signIn.social({
-        provider: "github",
-        callbackURL: "larity://auth/callback",
-      });
-      if (result.error) {
-        throw new Error(result.error.message ?? "GitHub sign up failed");
-      }
-    } catch (signUpError) {
-      setError(
-        signUpError instanceof Error
-          ? signUpError.message
-          : "GitHub sign up failed"
-      );
+      await startOAuth(provider);
+    } catch {
+      setError("Could not open browser sign-in. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -289,7 +253,7 @@ export function RegisterPage() {
             <button
               className={ssoButtonClass}
               disabled={isSubmitting}
-              onClick={handleGoogleSignUp}
+              onClick={() => handleSocial("google")}
               type="button"
             >
               <GoogleIcon />
@@ -298,7 +262,7 @@ export function RegisterPage() {
             <button
               className={ssoButtonClass}
               disabled={isSubmitting}
-              onClick={handleGitHubSignUp}
+              onClick={() => handleSocial("github")}
               type="button"
             >
               <GitHubIcon />

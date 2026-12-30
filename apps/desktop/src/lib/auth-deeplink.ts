@@ -1,97 +1,62 @@
-import { onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { authClient, signIn } from "./auth-client";
+import { beginIntent, consumeIntent } from "./oauth-intent";
+import { storeSessionToken } from "./session-token";
 
-import {
-  clearStoredSessionToken,
-  isValidCallbackUrl,
-  parseCallbackToken,
-  storeSessionToken,
-} from "./session-token";
+export async function startOAuth(provider: "google" | "github") {
+  const result = await signIn.social({
+    provider,
+    callbackURL: beginIntent(localStorage),
+    disableRedirect: true,
+  });
+  if (!result.data?.url) {
+    throw new Error("Missing provider URL");
+  }
+  const url = new URL(result.data.url);
+  const origin =
+    provider === "google"
+      ? "https://accounts.google.com"
+      : "https://github.com";
+  if (url.origin !== origin) {
+    throw new Error("Unexpected provider URL");
+  }
+  await openUrl(url.href);
+}
 
-const OAUTH_PENDING_KEY = "larity.oauth-pending";
-const OAUTH_PENDING_TTL_MS = 10 * 60 * 1000;
-
-let initialized = false;
-
-export function markOAuthPending(): void {
+async function verifyCallback(token: string) {
   try {
-    sessionStorage.setItem(
-      OAUTH_PENDING_KEY,
-      String(Date.now() + OAUTH_PENDING_TTL_MS)
-    );
+    const res = await authClient.getSession({
+      fetchOptions: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    if (res.data?.user && storeSessionToken(token)) {
+      window.location.replace("/home");
+      return;
+    }
   } catch {
-    // ignore
+    // Do not log credentials or callback URLs.
+  }
+  window.location.replace("/login?error=oauth_verification_failed");
+}
+
+function receive(urls: string[]) {
+  for (const url of urls) {
+    const token = consumeIntent(localStorage, url);
+    if (token) {
+      verifyCallback(token).catch(() => undefined);
+      return;
+    }
   }
 }
 
-function consumeOAuthPending(): boolean {
-  try {
-    const raw = sessionStorage.getItem(OAUTH_PENDING_KEY);
-    if (!raw) {
-      return false;
-    }
-    sessionStorage.removeItem(OAUTH_PENDING_KEY);
-    const expiry = Number(raw);
-    if (Number.isNaN(expiry) || Date.now() > expiry) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function prepareOAuthDeepLink(): void {
-  markOAuthPending();
-}
-
-export function initAuthDeepLink(): void {
-  if (initialized || typeof window === "undefined") {
+export function initAuthDeepLink() {
+  if (!isTauri() || window.location.pathname === "/overlay") {
     return;
   }
-  initialized = true;
-
-  onOpenUrl((urls) => {
-    const callbackUrl = urls.find((u) => isValidCallbackUrl(u));
-    if (!callbackUrl) {
-      return;
-    }
-
-    if (!consumeOAuthPending()) {
-      return;
-    }
-
-    const token = parseCallbackToken(callbackUrl);
-    if (!token) {
-      return;
-    }
-
-    if (!storeSessionToken(token)) {
-      return;
-    }
-
-    import("./auth-client")
-      .then(({ authClient }) =>
-        authClient.getSession({
-          fetchOptions: {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
-        })
-      )
-      .then((res) => {
-        if (res.data) {
-          window.location.assign("/home");
-        } else {
-          clearStoredSessionToken();
-          window.location.assign("/login?error=oauth_verification_failed");
-        }
-      })
-      .catch(() => {
-        clearStoredSessionToken();
-        window.location.assign("/login?error=oauth_verification_failed");
-      });
-  }).catch(() => {
-    // deep-link handling is best-effort; ignore registration failures
-  });
+  // Subscribe first so a callback arriving during startup cannot be missed.
+  onOpenUrl(receive)
+    .then(() => getCurrent())
+    .then((urls) => receive(urls ?? []))
+    .catch(() => console.warn("Desktop sign-in callbacks unavailable"));
 }
