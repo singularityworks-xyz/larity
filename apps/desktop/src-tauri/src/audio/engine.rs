@@ -31,7 +31,27 @@ pub(crate) fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+// 512 samples per frame at 16 kHz. Anchor once so backlog and wall clock
+// adjustments cannot compress or reverse the per-source timeline.
+#[derive(Default)]
+pub(super) struct FrameClock(Option<u64>);
+impl FrameClock {
+    pub(super) fn next(&mut self, received_ms: u64) -> u64 {
+        let ts = self.0.unwrap_or(received_ms);
+        self.0 = Some(ts + 32);
+        ts
+    }
+}
+#[test]
+fn frame_clock_ignores_backlog_and_clock_changes_for_four_hours() {
+    let mut clock = FrameClock::default();
+    for i in 0..450_000 {
+        assert_eq!(clock.next(if i % 2 == 0 { 1000 } else { 0 }), 1000 + i * 32);
+    }
+}
+
 pub struct StreamWorker {
+    pub ring: Arc<SpscRing>,
     join: Option<std::thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
 }
@@ -70,6 +90,7 @@ impl StreamWorker {
             source,
         } = params;
         let running_clone = running.clone();
+        let metrics = ring.clone();
         let join = std::thread::Builder::new()
             .name(name.to_string())
             .spawn(move || {
@@ -86,6 +107,7 @@ impl StreamWorker {
             })
             .expect("capture worker thread");
         Self {
+            ring: metrics,
             join: Some(join),
             running,
         }
@@ -115,6 +137,7 @@ fn run_capture_worker(
 ) {
     let mut work = vec![0.0f32; WORK_QUANTUM];
     let mut frames: Vec<Vec<i16>> = Vec::new();
+    let mut clock = FrameClock::default();
     let mut last_display_amp: f32 = 0.0;
     let mut last_amp_emit_ms: u64 = 0;
 
@@ -130,7 +153,7 @@ fn run_capture_worker(
 
         processor.process_into(&work[..n], &mut frames);
         for chunk in frames.drain(..) {
-            let ts = now_ms();
+            let ts = clock.next(now_ms());
 
             if is_mic {
                 if let Some(vad_state) = app.try_state::<VadState>()
@@ -186,7 +209,7 @@ fn run_capture_worker(
         for samples in frames {
             mixer.send(MixerMessage {
                 source,
-                timestamp_ms: now_ms(),
+                timestamp_ms: clock.next(now_ms()),
                 samples,
             });
         }

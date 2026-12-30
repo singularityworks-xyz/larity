@@ -82,12 +82,17 @@ pub fn start_linux_sys_capture(
             }),
         }
     })?;
+    let mut clock = super::engine::FrameClock::default();
+    clock.next(first.timestamp_ms);
     tx.send_drop_oldest(first);
     Ok(tauri::async_runtime::spawn(async move {
         let _child = child;
         while !tx.is_closed() {
             match read_frame(&mut reader).await {
-                Ok(frame) => tx.send_drop_oldest(frame),
+                Ok(mut frame) => {
+                    frame.timestamp_ms = clock.next(frame.timestamp_ms);
+                    tx.send_drop_oldest(frame)
+                }
                 Err(_) => {
                     failed.store(true, Ordering::Release);
                     return;

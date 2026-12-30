@@ -334,20 +334,35 @@ async fn audio_capture_start(
     Ok(())
 }
 
+#[derive(Default, serde::Serialize)]
+struct CaptureEnd {
+    sent: usize,
+    incomplete: bool,
+}
+
 #[tauri::command]
 async fn audio_capture_stop(
     state: State<'_, audio::AudioState>,
     owner: String,
-) -> Result<usize, String> {
+) -> Result<CaptureEnd, String> {
     let mut active = state.capture.lock().await;
     let Some(capture) = active.as_ref() else {
-        return Ok(0);
+        return Ok(CaptureEnd::default());
     };
     if capture.owner != owner {
         return Err("Another session owns capture".into());
     }
     // Serialize restarts until both device workers and the ordered IPC forwarder finish.
     let mut handles = active.take().expect("checked capture").handles;
+    let rings = [&handles._mic_worker, &handles._sys_worker]
+        .map(|worker| worker.as_ref().map(|w| w.ring.clone()));
+    let drops = handles._mixer.as_ref().map(|m| m.dropped_handle());
+    let interrupted = handles
+        .mic_failed
+        .load(std::sync::atomic::Ordering::Acquire)
+        || handles
+            .sys_failed
+            .load(std::sync::atomic::Ordering::Acquire);
     let completion = handles._mixer.as_ref().and_then(|m| m.take_completion());
     if let Some(task) = handles.sys_task.take() {
         task.abort();
@@ -356,10 +371,14 @@ async fn audio_capture_stop(
     tauri::async_runtime::spawn_blocking(move || drop(handles))
         .await
         .map_err(|e| e.to_string())?;
-    match completion {
-        Some(task) => task.await.map_err(|e| e.to_string())?,
-        None => Ok(0),
-    }
+    let sent = match completion {
+        Some(task) => task.await.map_err(|e| e.to_string())??,
+        None => 0,
+    };
+    let incomplete = interrupted
+        || rings.iter().flatten().any(|r| r.dropped() > 0)
+        || drops.is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    Ok(CaptureEnd { sent, incomplete })
 }
 
 #[tauri::command]
@@ -373,6 +392,9 @@ async fn audio_capture_status(
             backend: "idle".into(),
             error: None,
             mixer_drops: 0,
+            queue_depth: 0,
+            last_frame_ms: [None; 2],
+            lost_samples: [0; 2],
         });
     };
     let handles = &capture.handles;
@@ -391,10 +413,22 @@ async fn audio_capture_status(
     } else {
         "monitor"
     };
+    let (queue_depth, last_frame_ms) = handles
+        ._mixer
+        .as_ref()
+        .map(|m| m.metrics())
+        .unwrap_or_default();
+    let lost_samples = [&handles._mic_worker, &handles._sys_worker]
+        .map(|worker| worker.as_ref().map_or(0, |w| w.ring.dropped()));
     Ok(AudioCaptureStatus {
+        queue_depth,
+        last_frame_ms,
+        lost_samples,
         active: true,
         backend: backend.into(),
-        error: if mic_failed {
+        error: if lost_samples.iter().any(|&n| n > 0) {
+            Some("Audio samples lost. Recording may contain gaps.".into())
+        } else if mic_failed {
             Some("Microphone interrupted. Stop capture, select an input and restart.".into())
         } else if sys_failed {
             Some("System audio interrupted. Check your output device and restart capture.".into())

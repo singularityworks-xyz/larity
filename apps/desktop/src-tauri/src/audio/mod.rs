@@ -30,6 +30,9 @@ pub struct AudioCaptureStatus {
     pub error: Option<String>,
     /// Mixer frames shed by the bounded drop-oldest queue (P4.3).
     pub mixer_drops: u64,
+    pub queue_depth: usize,
+    pub last_frame_ms: [Option<u64>; 2],
+    pub lost_samples: [u64; 2],
 }
 
 pub struct Capture {

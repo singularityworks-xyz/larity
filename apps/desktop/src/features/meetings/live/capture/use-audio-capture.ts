@@ -132,9 +132,16 @@ export function useAudioCapture({
     const finish = async () => {
       try {
         await current.started;
-        const sent = await invoke<number>("audio_capture_stop", {
+        const { sent, incomplete } = await invoke<{
+          sent: number;
+          incomplete: boolean;
+        }>("audio_capture_stop", {
           owner: current.owner,
         });
+        if (incomplete) {
+          streamingClient.markIncomplete();
+          setWarning("Audio was interrupted. Recording may contain gaps.");
+        }
         // The stop response and IPC channel can arrive in either order.
         const deadline = performance.now() + 3000;
         while (current.received < sent && performance.now() < deadline) {

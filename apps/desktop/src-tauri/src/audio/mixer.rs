@@ -80,6 +80,7 @@ struct SharedQueue {
 struct QueueState {
     frames: VecDeque<(u32, MixerMessage)>,
     next_sequence: [u32; 2],
+    last_frame_ms: [Option<u64>; 2],
 }
 
 pub const MIXER_CHANNEL_CAPACITY: usize = 16;
@@ -91,6 +92,7 @@ impl BoundedMixerQueue {
                 state: Mutex::new(QueueState {
                     frames: VecDeque::with_capacity(MIXER_CHANNEL_CAPACITY),
                     next_sequence: [0; 2],
+                    last_frame_ms: [None; 2],
                 }),
                 notify: Notify::new(),
                 dropped: Arc::new(AtomicU64::new(0)),
@@ -101,6 +103,7 @@ impl BoundedMixerQueue {
 
     pub fn send_drop_oldest(&self, msg: MixerMessage) {
         let mut state = self.shared.state.lock().expect("mixer queue lock");
+        state.last_frame_ms[usize::from(msg.source.wire_tag())] = Some(msg.timestamp_ms);
         let next = &mut state.next_sequence[usize::from(msg.source.wire_tag())];
         let sequence = *next;
         *next = sequence.wrapping_add(1);
@@ -163,6 +166,10 @@ impl AudioMixer {
         self.queue.send_drop_oldest(msg);
     }
 
+    pub fn metrics(&self) -> (usize, [Option<u64>; 2]) {
+        let state = self.queue.shared.state.lock().expect("mixer queue lock");
+        (state.frames.len(), state.last_frame_ms)
+    }
     pub fn queue(&self) -> BoundedMixerQueue {
         self.queue.clone()
     }

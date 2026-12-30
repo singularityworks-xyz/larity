@@ -12,7 +12,10 @@ export interface AudioStatusSnapshot {
   active: boolean;
   backend: string;
   error?: string | null;
+  last_frame_ms?: [number | null, number | null];
+  lost_samples?: [number, number];
   mixer_drops?: number;
+  queue_depth?: number;
 }
 
 export interface RawAudioFrame {
