@@ -181,6 +181,16 @@ fn run_capture_worker(
         }
     }
 
+    if let Some(mixer) = mixer {
+        processor.finish(&mut frames);
+        for samples in frames {
+            mixer.send(MixerMessage {
+                source,
+                timestamp_ms: now_ms(),
+                samples,
+            });
+        }
+    }
     let dropped = ring.dropped();
     if dropped > 0 {
         eprintln!("capture worker exit: ring dropped {dropped} samples (worker behind)");
@@ -276,7 +286,8 @@ fn build_i16_input_stream(
     err_fn: fn(cpal::StreamError),
 ) -> Result<Stream, String> {
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
-        let mut conv = vec![0.0f32; WORK_QUANTUM];
+        let channels = cfg.channels as usize;
+        let mut conv = vec![0.0f32; WORK_QUANTUM - WORK_QUANTUM % channels];
         device.build_input_stream(
             cfg,
             move |data: &[i16], _: &cpal::InputCallbackInfo| {
@@ -373,7 +384,10 @@ pub fn start_capture(
             mic_config.channels as usize,
         );
 
-        let mic_ring = Arc::new(SpscRing::new(RING_CAPACITY));
+        let mic_ring = Arc::new(SpscRing::interleaved(
+            RING_CAPACITY,
+            mic_config.channels as usize,
+        ));
         let mic_running = Arc::new(AtomicBool::new(true));
         let mic_worker = StreamWorker::spawn(WorkerParams {
             amplitude: amplitude.clone(),
@@ -467,7 +481,10 @@ pub fn start_capture(
                     sys_config.channels as usize,
                 );
 
-                let sys_ring = Arc::new(SpscRing::new(RING_CAPACITY));
+                let sys_ring = Arc::new(SpscRing::interleaved(
+                    RING_CAPACITY,
+                    sys_config.channels as usize,
+                ));
                 let sys_running = Arc::new(AtomicBool::new(true));
                 let worker = StreamWorker::spawn(WorkerParams {
                     amplitude: amplitude.clone(),

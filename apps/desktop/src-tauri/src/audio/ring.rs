@@ -1,20 +1,15 @@
-use std::cell::UnsafeCell;
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Single-producer / single-consumer ring of `f32` samples (P4.2).
 ///
-/// The cpal audio callback is the sole producer, the capture worker thread
-/// the sole consumer. The callback path performs only `memcpy` + atomics:
-/// no allocation, no locks, no syscalls, no clock reads.
-///
-/// On overflow the **newest** samples are dropped (and counted) — the worker
-/// keeps draining, so a transient stall costs a dropout, never growing
-/// latency. `UnsafeCell` sharing is sound because the producer range
-/// `[write, write+n)` and the consumer range `[read, read+m)` are disjoint
-/// by the `write - read <= capacity` invariant, synchronized with
-/// Release/Acquire ordering.
+/// A single callback publishes samples with a release store to write_pos.
+/// The worker consumes them before publishing read_pos. Atomic sample bits
+/// avoid aliasing the entire backing slice across threads. One producer and
+/// one consumer are still required for ordering. Neither path allocates.
 pub struct SpscRing {
-    buf: UnsafeCell<Box<[f32]>>,
+    buf: Box<[AtomicU32]>,
+    channels: usize,
     mask: usize,
     capacity: usize,
     write_pos: AtomicUsize,
@@ -22,14 +17,17 @@ pub struct SpscRing {
     dropped: AtomicU64,
 }
 
-// SAFETY: see struct docs — producer and consumer touch disjoint slots.
-unsafe impl Sync for SpscRing {}
-
 impl SpscRing {
     pub fn new(capacity: usize) -> Self {
+        Self::interleaved(capacity, 1)
+    }
+
+    pub fn interleaved(capacity: usize, channels: usize) -> Self {
+        assert!(channels > 0);
         let capacity = capacity.next_power_of_two().max(1024);
         Self {
-            buf: UnsafeCell::new(vec![0.0; capacity].into_boxed_slice()),
+            buf: (0..capacity).map(|_| AtomicU32::default()).collect(),
+            channels,
             mask: capacity - 1,
             capacity,
             write_pos: AtomicUsize::new(0),
@@ -41,7 +39,7 @@ impl SpscRing {
     pub fn len(&self) -> usize {
         let w = self.write_pos.load(Ordering::Acquire);
         let r = self.read_pos.load(Ordering::Acquire);
-        w.saturating_sub(r).min(self.capacity)
+        w.wrapping_sub(r).min(self.capacity)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -58,8 +56,9 @@ impl SpscRing {
         }
         let w = self.write_pos.load(Ordering::Relaxed);
         let r = self.read_pos.load(Ordering::Acquire);
-        let free = self.capacity.saturating_sub(w.saturating_sub(r));
+        let free = self.capacity.saturating_sub(w.wrapping_sub(r));
         let n = data.len().min(free);
+        let n = n - n % self.channels;
         if n < data.len() {
             self.dropped
                 .fetch_add((data.len() - n) as u64, Ordering::Relaxed);
@@ -67,14 +66,8 @@ impl SpscRing {
         if n == 0 {
             return 0;
         }
-        // SAFETY: producer-exclusive range; consumer cannot be inside it.
-        let buf = unsafe { &mut *self.buf.get() };
-        let start = w & self.mask;
-        let first = (self.capacity - start).min(n);
-        buf[start..start + first].copy_from_slice(&data[..first]);
-        if first < n {
-            let rest = n - first;
-            buf[..rest].copy_from_slice(&data[first..first + rest]);
+        for (i, sample) in data[..n].iter().enumerate() {
+            self.buf[w.wrapping_add(i) & self.mask].store(sample.to_bits(), Ordering::Relaxed);
         }
         self.write_pos.store(w.wrapping_add(n), Ordering::Release);
         n
@@ -86,19 +79,14 @@ impl SpscRing {
         }
         let r = self.read_pos.load(Ordering::Relaxed);
         let w = self.write_pos.load(Ordering::Acquire);
-        let available = w.saturating_sub(r).min(self.capacity);
+        let available = w.wrapping_sub(r).min(self.capacity);
         let n = out.len().min(available);
         if n == 0 {
             return 0;
         }
-        // SAFETY: consumer-exclusive range; producer cannot be inside it.
-        let buf = unsafe { &*self.buf.get() };
-        let start = r & self.mask;
-        let first = (self.capacity - start).min(n);
-        out[..first].copy_from_slice(&buf[start..start + first]);
-        if first < n {
-            let rest = n - first;
-            out[first..first + rest].copy_from_slice(&buf[..rest]);
+        for (i, sample) in out[..n].iter_mut().enumerate() {
+            *sample =
+                f32::from_bits(self.buf[r.wrapping_add(i) & self.mask].load(Ordering::Relaxed));
         }
         self.read_pos.store(r.wrapping_add(n), Ordering::Release);
         n
@@ -108,6 +96,13 @@ impl SpscRing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overflow_drops_whole_surround_frames() {
+        let ring = SpscRing::interleaved(1024, 6);
+        assert_eq!(ring.push(&[0.; 1026]), 1020);
+        assert_eq!(ring.dropped(), 6);
+    }
 
     #[test]
     fn push_pop_round_trip() {
