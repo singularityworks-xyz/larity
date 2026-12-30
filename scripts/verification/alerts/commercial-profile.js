@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { digest, fixture } from "./commercial-replay.js";
+import { digest, fixture, scripts } from "./commercial-replay.js";
 export const commercialProfile = "commercial-desktop";
 export const commercialRules = [
   {
@@ -76,17 +76,34 @@ export function scheduleClips(pcm, labels) {
   assert(output.equals(pcm), "Unlabeled audio in scheduled pauses");
   return { clips, frames };
 }
-export function commercialSchedule() {
-  const { pcm, labels } = fixture();
-  assert.equal(createHash("sha256").update(pcm).digest("hex"), digest);
+// The historical stream places a binding guarantee before the refusal.
+// Keep those artifacts reproducible, but isolate the quiet control in new runs.
+export const refusalFirstDigest =
+  "01da789a36c36cd975b128cc7a1dd4225eed0b92da028bbbc6557a96a5796019";
+export function commercialOrder(hash) {
+  if (hash === digest) {
+    return commercialCases;
+  }
+  assert.equal(hash, refusalFirstDigest, "Unknown commercial stream");
+  return commercialCases.toSorted(
+    (a, b) => Number(b.id === "refusal") - Number(a.id === "refusal")
+  );
+}
+
+export function commercialSchedule(refusalFirst = false) {
+  const hash = refusalFirst ? refusalFirstDigest : digest;
+  const cases = commercialOrder(hash);
+  const lines = cases.map((c) => scripts.find(([id]) => id === c.id));
+  const { pcm, labels } = fixture(lines);
+  assert.equal(createHash("sha256").update(pcm).digest("hex"), hash);
   assert.deepEqual(
     labels.map((c) => c.id),
-    commercialCases.map((c) => c.id)
+    cases.map((c) => c.id)
   );
   return {
     ...scheduleClips(pcm, labels),
     profile: commercialProfile,
     policies: commercialRules,
-    digest,
+    digest: hash,
   };
 }

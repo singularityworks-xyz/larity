@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { commercialProfile } from "./commercial-profile.js";
+import { commercialOrder, commercialProfile } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
 import { displayBoundary } from "./display.js";
 import { sourceClip } from "./speech-fixture.js";
@@ -65,7 +65,8 @@ function arm(r) {
     "Unexpected packet layout"
   );
   const metrics = { ...r.transcriptionCounters, ...r.counters };
-  const cases = scripts.map(([id, ...phrases]) => {
+  const cases = commercialOrder(r.digest).map(({ id }) => {
+    const phrases = scripts.find(([key]) => key === id).slice(1);
     const turns = r.turns
       .filter(
         (t) =>
@@ -130,6 +131,7 @@ export function compareDesktop(a, b) {
   assert.match(a.revision, revisionPattern);
   assert.equal(a.revision, b.revision);
   assert.equal(a.reference, b.reference);
+  assert.equal(a.digest, b.digest, "Mixed audio streams");
   const changes = ["commercialCues", "dualUrgent"].filter(
     (k) => a.experiments[k] !== b.experiments[k]
   );
@@ -141,6 +143,7 @@ export function compareDesktop(a, b) {
   );
   return {
     releaseEvidence: false,
+    digest: a.digest,
     displayBoundary: displayBoundary(a.reference),
     revision: a.revision,
     profile: commercialProfile,

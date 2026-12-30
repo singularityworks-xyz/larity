@@ -43,7 +43,7 @@ function speech(text) {
   );
   return pcm.subarray(0, lastSpeechMs(pcm) * 32);
 }
-export function fixture() {
+export function fixture(lines = scripts) {
   const labels = [];
   const chunks = [];
   let offset = 0;
@@ -52,7 +52,7 @@ export function fixture() {
     offset += buffer.length / 32;
   }
   append(Buffer.alloc(32 * 960));
-  for (const [id, line, tail] of scripts) {
+  for (const [id, line, tail] of lines) {
     const start = offset;
     append(speech(line));
     const prefixEnd = offset;

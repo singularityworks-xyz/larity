@@ -179,3 +179,29 @@ test("measured desktop replays retain the reason geometry and reject clipped tim
   row.events.at(-1).reasonBox = undefined;
   expect(speechReport([row]).issues.delivered).toBe(3);
 });
+
+test("a standalone refusal must precede all promises and cannot be pooled with the prior script", async () => {
+  const { refusalFirstDigest } = await import("./commercial-profile.js");
+  const row = sample();
+  row.digest = refusalFirstDigest;
+  expect(() => speechReport([row])).toThrow();
+  const ids = [
+    "refusal",
+    "direct",
+    "exception",
+    "exclusive",
+    "range",
+    "repair",
+    "clean",
+  ];
+  for (const [i, id] of ids.entries()) {
+    row.cases[i].id = id;
+    row.turns[i].uid = id;
+    for (const event of row.events.filter((e) => e.uid === id)) {
+      event.at = row.cases[i].endMs + 900;
+      event.renderMs = event.at + 100;
+    }
+  }
+  expect(speechReport([row]).live.correct).toBe(5);
+  expect(() => speechReport([row, sample()])).toThrow("Mixed replay");
+});

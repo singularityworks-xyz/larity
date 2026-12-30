@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  commercialCases,
+  commercialOrder,
   commercialProfile,
   commercialRules,
 } from "./commercial-profile.js";
-import { digest as commercialDigest } from "./commercial-replay.js";
 import { speechDisplayReference, validReasonBox } from "./display.js";
 import { cases, rules } from "./english.js";
 import { fixtureDigest, phraseTimes, sourceClip } from "./speech-fixture.js";
@@ -133,11 +132,12 @@ function triggerClip(report, turn) {
 function observation(report, session, strict) {
   const commercial = report.profile === commercialProfile;
   if (commercial) {
-    assert.equal(report.digest, commercialDigest);
     assert.equal(report.frames, 1088);
     assert.equal(report.channel, 0);
   }
-  const fixtures = commercial ? commercialCases : cases.slice(0, 10);
+  const fixtures = commercial
+    ? commercialOrder(report.digest)
+    : cases.slice(0, 10);
   assert.deepEqual(
     report.cases.map((c) => c.id),
     fixtures.map((c) => c.id)
@@ -278,6 +278,13 @@ export function speechReport(reports) {
   const runs = [];
   let routingErrors = 0;
   for (const report of reports) {
+    if (profile === commercialProfile) {
+      assert.equal(
+        report.digest,
+        reports[0].digest,
+        "Mixed replay configurations"
+      );
+    }
     checkDisplayMeasurements(report);
     assert.deepEqual(
       [

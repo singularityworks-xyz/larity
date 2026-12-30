@@ -76,7 +76,8 @@ if (frozen !== undefined) {
   map = frozenMeeting(frozen);
 }
 async function speechInput() {
-  if (process.argv[2] === "--commercial-desktop") {
+  const refusalFirst = process.argv[2] === "--commercial-refusal-first";
+  if (refusalFirst || process.argv[2] === "--commercial-desktop") {
     assert(
       !meeting &&
         profile?.paired &&
@@ -84,7 +85,7 @@ async function speechInput() {
         env.LIVE_ALERT_MODE === "grouped"
     );
     const { commercialSchedule } = await import("./commercial-profile.js");
-    return commercialSchedule();
+    return commercialSchedule(refusalFirst);
   }
   if (meeting) {
     return {
