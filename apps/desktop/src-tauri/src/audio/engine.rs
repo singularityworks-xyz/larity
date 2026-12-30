@@ -4,8 +4,8 @@ use crate::audio::amplitude::{AmplitudeListeners, should_emit_amplitude};
 use crate::audio::mixer::{AudioMixer, MixerMessage, SourceType};
 use crate::audio::processor::AudioProcessor;
 use crate::audio::ring::SpscRing;
+use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Sample, Stream};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -312,23 +312,26 @@ fn build_f32_input_stream(
     })
 }
 
-/// Same as `build_f32_input_stream` for i16 devices, converting to f32 in a
+/// Same as `build_f32_input_stream` for integer and Float64 devices, converting to f32 in a
 /// callback-local scratch buffer (allocated once per attempt, outside the
 /// RT path).
-fn build_i16_input_stream(
+fn build_converted_input_stream<T: cpal::SizedSample>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     ring: &Arc<SpscRing>,
     unpark: &std::thread::Thread,
     failed: &Arc<AtomicBool>,
-) -> Result<Stream, String> {
+) -> Result<Stream, String>
+where
+    f32: cpal::FromSample<T>,
+{
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
         let channels = cfg.channels as usize;
         let mut conv = vec![0.0f32; WORK_QUANTUM - WORK_QUANTUM % channels];
         let failed = failed.clone();
         device.build_input_stream(
             cfg,
-            move |data: &[i16], _: &cpal::InputCallbackInfo| {
+            move |data: &[T], _: &cpal::InputCallbackInfo| {
                 for piece in data.chunks(conv.len()) {
                     for (d, s) in conv[..piece.len()].iter_mut().zip(piece.iter()) {
                         *d = s.to_sample::<f32>();
@@ -349,6 +352,27 @@ fn build_i16_input_stream(
         );
         attempt(config, ring.clone(), unpark.clone()).map_err(|e| e.to_string())
     })
+}
+
+fn build_pcm_stream(
+    format: cpal::SampleFormat,
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    ring: &Arc<SpscRing>,
+    unpark: &std::thread::Thread,
+    failed: &Arc<AtomicBool>,
+) -> Result<Stream, String> {
+    use cpal::SampleFormat as Pcm;
+    let build = match format {
+        Pcm::F32 => build_f32_input_stream,
+        Pcm::F64 => build_converted_input_stream::<f64>,
+        Pcm::I16 => build_converted_input_stream::<i16>,
+        Pcm::U16 => build_converted_input_stream::<u16>,
+        Pcm::I24 => build_converted_input_stream::<cpal::I24>,
+        Pcm::I32 => build_converted_input_stream::<i32>,
+        _ => return Err(format!("Unsupported audio format: {format}")),
+    };
+    build(device, config, ring, unpark, failed)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -440,23 +464,14 @@ pub fn start_capture(
         });
         let mic_unpark = mic_worker.thread_handle();
 
-        let mic_stream = match mic_format {
-            cpal::SampleFormat::F32 => build_f32_input_stream(
-                &mic_device,
-                &mic_config,
-                &mic_ring,
-                &mic_unpark,
-                &mic_failed,
-            ),
-            cpal::SampleFormat::I16 => build_i16_input_stream(
-                &mic_device,
-                &mic_config,
-                &mic_ring,
-                &mic_unpark,
-                &mic_failed,
-            ),
-            _ => return Err("Unsupported sample format".into()),
-        }?;
+        let mic_stream = build_pcm_stream(
+            mic_format,
+            &mic_device,
+            &mic_config,
+            &mic_ring,
+            &mic_unpark,
+            &mic_failed,
+        )?;
 
         mic_stream.play().map_err(|e| e.to_string())?;
 
@@ -558,23 +573,14 @@ pub fn start_capture(
                 let sys_unpark = worker.thread_handle();
                 sys_worker = Some(worker);
 
-                let stream = match sys_format {
-                    cpal::SampleFormat::F32 => build_f32_input_stream(
-                        &sys_device,
-                        &sys_config,
-                        &sys_ring,
-                        &sys_unpark,
-                        &sys_failed,
-                    ),
-                    cpal::SampleFormat::I16 => build_i16_input_stream(
-                        &sys_device,
-                        &sys_config,
-                        &sys_ring,
-                        &sys_unpark,
-                        &sys_failed,
-                    ),
-                    _ => return Err("Unsupported sample format".into()),
-                }?;
+                let stream = build_pcm_stream(
+                    sys_format,
+                    &sys_device,
+                    &sys_config,
+                    &sys_ring,
+                    &sys_unpark,
+                    &sys_failed,
+                )?;
 
                 stream.play().map_err(|e| e.to_string())?;
                 sys_stream = Some(stream);
