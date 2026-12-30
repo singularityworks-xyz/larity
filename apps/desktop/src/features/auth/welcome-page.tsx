@@ -1,3 +1,4 @@
+import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { cx } from "../../lib/ui";
@@ -26,6 +27,7 @@ const STAGE_DELAYS: Record<Stage, number> = {
 };
 
 export function WelcomePage() {
+  const reducedMotion = useReducedMotion();
   const [stage, setStage] = useState<Stage>("idle");
   const navigate = useNavigate();
 
@@ -36,6 +38,9 @@ export function WelcomePage() {
   }, []);
 
   useEffect(() => {
+    if (reducedMotion) {
+      return;
+    }
     const stages: Stage[] = ["logo", "wordmark", "tagline", "cta", "complete"];
     const timers: ReturnType<typeof setTimeout>[] = [];
 
@@ -51,10 +56,10 @@ export function WelcomePage() {
         clearTimeout(id);
       }
     };
-  }, []);
+  }, [reducedMotion]);
 
   const visible = (s: Stage) =>
-    STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(s);
+    reducedMotion || STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(s);
 
   return (
     <div className="relative isolate flex h-screen w-screen items-center justify-center overflow-hidden bg-black">
