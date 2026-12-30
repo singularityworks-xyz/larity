@@ -13,6 +13,7 @@ import {
 import { checkpointSchema } from "./live/checkpoints";
 import { decide } from "./live/comparison.fixture";
 import type { LiveAnalyzer } from "./live/live-analyzer";
+import { LiveDecisionAnalyzer } from "./live/live-decision";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 
 test("keeps tone feedback private and sends one agenda warning during drain", async () => {
@@ -499,7 +500,11 @@ test("resuming a validated withdrawal retries delivery even while the decision p
     },
   });
   const f = fixture(
-    { grouped: true, analyze: () => Promise.reject(new Error("offline")) },
+    {
+      grouped: true,
+      cooldownMs: () => 60_000,
+      analyze: () => Promise.reject(new Error("offline")),
+    },
     { analysisStore: store }
   );
   await f.engine.resumeAnalysis("live-test");
@@ -1261,3 +1266,65 @@ test("republished echo reopens a completed turn once without rerunning the live 
     attempt: 2,
   });
 });
+
+function rateLimitedMeeting(pauseMs: number) {
+  const { store, records } = recoveryFixtureStore();
+  const calls: number[] = [];
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    provider: "meta",
+    timeoutMs: 600,
+    invoke: () => {
+      calls.push(performance.now());
+      if (calls.length === 1) {
+        return Promise.reject(
+          Object.assign(new Error("busy"), {
+            status: 429,
+            headers: new Headers({ "retry-after-ms": String(pauseMs) }),
+          })
+        );
+      }
+      return Promise.resolve({
+        text: '{"risks":[]}',
+        promptTokens: 41,
+        completionTokens: 5,
+      });
+    },
+  });
+  const f = fixture(analyzer, { analysisStore: store });
+  const turn = utterance(1);
+  f.engine.evaluateUtteranceQueued(turn);
+  return {
+    ...f,
+    turn,
+    calls,
+    checkpoint: () => records.get(turn.utteranceId)?.checkpoint,
+  };
+}
+
+test("provider cooldown preserves recovery attempts until a real call can run", async () => {
+  const f = rateLimitedMeeting(150);
+  try {
+    await f.engine.waitForIdle(f.turn.sessionId);
+    expect(f.calls).toHaveLength(2);
+    expect((f.calls[1] ?? 0) - (f.calls[0] ?? 0)).toBeGreaterThanOrEqual(150);
+    expect(f.contexts).toHaveLength(2);
+    expect(f.checkpoint()).toMatchObject({ attempt: 2, state: "recovered" });
+  } finally {
+    f.engine.closeAll();
+  }
+});
+
+test("drain hands paused recovery to sealed review without waiting for a long cooldown", async () => {
+  const f = rateLimitedMeeting(60_000);
+  try {
+    await until(() => !!f.checkpoint());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await f.engine.drain(f.turn.sessionId);
+    expect(f.calls).toHaveLength(1);
+    expect(f.checkpoint()).toMatchObject({ attempt: 1, state: "deferred" });
+    expect(f.contexts).toHaveLength(1);
+  } finally {
+    f.engine.closeAll();
+  }
+}, 1500);

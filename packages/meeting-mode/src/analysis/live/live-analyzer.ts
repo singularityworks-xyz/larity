@@ -57,6 +57,7 @@ export interface LiveAnalyzer {
     signal: AbortSignal,
     options?: { urgent: boolean }
   ): Promise<LiveAnalysis>;
+  cooldownMs?: (sessionId: string) => number;
   readonly grouped?: boolean;
   readonly requiresClassification?: boolean;
 }

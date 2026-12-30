@@ -1018,6 +1018,10 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         : geminiDecision(this.grouped, this.paired));
   }
 
+  cooldownMs() {
+    return this.requests.cooldownMs();
+  }
+
   private singleDecision(
     value: unknown,
     result: DecisionInvocation,
@@ -1194,6 +1198,11 @@ export function sessionAnalyzer(grouped?: boolean) {
   return {
     grouped: baseline.grouped,
     requiresClassification: baseline.requiresClassification,
+    cooldownMs(sessionId: string) {
+      return replayFor(sessionId)?.paired
+        ? (paired?.cooldownMs() ?? 0)
+        : baseline.cooldownMs();
+    },
     analyze(...args: Parameters<LiveDecisionAnalyzer["analyze"]>) {
       if (!replayFor(args[0].sessionId)?.paired) {
         return baseline.analyze(...args);

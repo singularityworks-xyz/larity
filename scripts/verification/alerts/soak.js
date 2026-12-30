@@ -23,7 +23,9 @@ const seconds = Number(process.env.SOAK_SECONDS ?? 3600);
 const speed = Number(process.env.SOAK_SPEED ?? 1);
 const target = Number(process.env.SOAK_COUNT ?? 100);
 const render = process.argv.includes("--render");
-const faultInjection = !process.argv.includes("--healthy");
+const cooldown = process.argv.includes("--cooldown");
+assert(!cooldown || (speed === 1 && !process.argv.includes("--healthy")));
+const faultInjection = !(cooldown || process.argv.includes("--healthy"));
 const ramp = !process.argv.includes("--single");
 assert(Number.isInteger(seconds) && seconds >= 12 && seconds <= 7200);
 assert(Number.isInteger(speed) && speed >= 1 && speed <= 100);
@@ -222,7 +224,20 @@ function decodeRequest(rooms, prompt) {
   }
   return { request, seq, attempt, risks };
 }
+function conditions(request, seq, attempt) {
+  const pause = cooldown && request.index === 0 && seq === 0 && attempt === 1;
+  const injected =
+    faultInjection && attempt === 1 && (seq + request.index) % 53 === 2;
+  const throttle =
+    faultInjection && attempt === 1 && (seq * 3 + request.index) % 137 === 10;
+  const slow =
+    faultInjection &&
+    (request.index === 3 || (seq + 17 * request.index) % 30 === 8);
+  const duration = slow ? 2750 : 780 + ((seq * 79 + request.index * 151) % 700);
+  return { pause, injected, throttle: throttle || pause, duration };
+}
 function simulatedDecision(rooms) {
+  let resumeAt = 0;
   const analyzer = new LiveDecisionAnalyzer({
     grouped: true,
     provider: "meta",
@@ -230,19 +245,18 @@ function simulatedDecision(rooms) {
     invoke: async (prompt) => {
       const { request, seq, attempt, risks } = decodeRequest(rooms, prompt);
       request.starts++;
-      const injected =
-        faultInjection && attempt === 1 && (seq + request.index) % 53 === 2;
-      const throttle =
-        faultInjection &&
-        attempt === 1 &&
-        (seq * 3 + request.index) % 137 === 10;
-      const slow =
-        faultInjection &&
-        (request.index === 3 || (seq + 17 * request.index) % 30 === 8);
-      const duration = slow
-        ? 2750
-        : 780 + ((seq * 79 + request.index * 151) % 700);
+      if (now() < resumeAt) {
+        request.violations++;
+      }
+      const { pause, injected, throttle, duration } = conditions(
+        request,
+        seq,
+        attempt
+      );
       await wait(throttle ? 120 : duration);
+      if (pause) {
+        resumeAt = now() + 3000;
+      }
       if (injected || throttle) {
         request.errors++;
         if (throttle) {
@@ -250,6 +264,7 @@ function simulatedDecision(rooms) {
         }
         throw Object.assign(new Error("Injected provider refusal"), {
           status: throttle ? 429 : 503,
+          headers: pause ? new Headers({ "retry-after": "3" }) : undefined,
         });
       }
       const text = JSON.stringify({ risks });
@@ -265,6 +280,7 @@ function simulatedDecision(rooms) {
   return {
     grouped: true,
     requiresClassification: true,
+    cooldownMs: () => analyzer.cooldownMs(),
     analyze(context, input, signal, options) {
       const r = rooms[Number(pattern.exec(context.utterance)?.[1])];
       if (
@@ -519,6 +535,7 @@ async function stage(n, length, phase) {
       event: "stage",
       profile: "simulated-providers",
       faultInjection,
+      cooldown,
       phase,
       n,
       speed,
@@ -597,8 +614,16 @@ for (const totals of reports) {
   ]) {
     assert.equal(totals[key], 0, key);
   }
+  if (cooldown) {
+    assert.equal(totals.rateLimits, 1);
+    assert.equal(
+      totals.firstModelSamples,
+      totals.turns,
+      "Unexamined turns after provider pause"
+    );
+  }
   if (!faultInjection) {
-    assert.equal(totals.providerErrors, 0);
+    assert.equal(totals.providerErrors, cooldown ? 1 : 0);
     assert.equal(totals.classifierFailures, 0);
   }
   if (totals.displaySample) {

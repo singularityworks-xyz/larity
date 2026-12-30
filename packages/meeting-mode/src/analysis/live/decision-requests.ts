@@ -63,6 +63,10 @@ function wait(ms: number, signal: AbortSignal) {
 export class DecisionRequests {
   private resumeAt = 0;
 
+  cooldownMs() {
+    return Math.max(0, this.resumeAt - performance.now());
+  }
+
   async run<T>(
     invoke: () => Promise<T>,
     signal: AbortSignal,

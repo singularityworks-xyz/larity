@@ -344,3 +344,35 @@ test("deferred evidence retains the voice indices captured before an in-place re
   lane.close();
   expect(voices).toEqual([[0]]);
 });
+
+test("a paused lane wakes for local work and rechecks the provider before taking the next batch", async () => {
+  const paused = Promise.withResolvers<void>();
+  const local = Promise.withResolvers<void>();
+  const started: string[] = [];
+  const lane = new LiveRecovery({
+    sessionId: "s",
+    delayMs: 1,
+    cooldownMs: () => {
+      paused.resolve();
+      return 60_000;
+    },
+    offline: (t) => t.utterance.utteranceId === "t2",
+    process: (group) => {
+      started.push(...group.turns.map((t) => t.utterance.utteranceId));
+      local.resolve();
+      return Promise.resolve([]);
+    },
+    exhaust: () => Promise.reject(new Error("unexpected exhaustion")),
+  });
+  try {
+    lane.defer(item(1));
+    await paused.promise;
+    lane.defer(item(2));
+    await local.promise;
+    lane.beginDrain();
+    await lane.idle();
+    expect(started).toEqual(["t2"]);
+  } finally {
+    lane.close();
+  }
+}, 1000);

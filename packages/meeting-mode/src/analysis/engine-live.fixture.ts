@@ -163,6 +163,7 @@ export function fixture(
     liveAnalyzer: analyzer && {
       requiresClassification: analyzer.requiresClassification,
       grouped: analyzer.grouped,
+      cooldownMs: (id) => analyzer.cooldownMs?.(id) ?? 0,
       analyze: (context, input, signal, options) => {
         contexts.push(context);
         return analyzer.analyze(context, input, signal, options);

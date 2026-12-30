@@ -82,8 +82,10 @@ export function buildRecoveryBatch(items: DeferredTurn[]) {
 
 export type RecoveryBatch = ReturnType<typeof buildRecoveryBatch>;
 interface RecoveryOptions {
+  cooldownMs?: () => number;
   delayMs?: number;
   exhaust: (item: DeferredTurn) => Promise<void>;
+  offline?: (item: DeferredTurn) => boolean;
   process: (batch: RecoveryBatch) => Promise<DeferredTurn[]>;
   refill?: () => Promise<DeferredTurn[]>;
   sessionId: string;
@@ -98,6 +100,8 @@ export class LiveRecovery {
   private readonly refreshed = new Map<string, DeferredTurn>();
   private readonly waiters = new Set<() => void>();
   private timer?: ReturnType<typeof setTimeout>;
+  private paused?: ReturnType<typeof setTimeout>;
+  private draining = false;
   private active = 0;
   private correcting = false;
   private failures = 0;
@@ -170,6 +174,20 @@ export class LiveRecovery {
       retryClaims: item.retryClaims,
       sourceTextChanged: item.sourceTextChanged,
     });
+    if (this.paused && this.options.offline?.(item)) {
+      this.wake();
+    }
+    this.schedule();
+  }
+
+  private wake() {
+    clearTimeout(this.paused);
+    this.paused = undefined;
+  }
+
+  beginDrain() {
+    this.draining = true;
+    this.wake();
     this.schedule();
   }
 
@@ -183,8 +201,8 @@ export class LiveRecovery {
     );
   }
 
-  private schedule() {
-    if (this.timer || !this.hasPermit()) {
+  private schedule(resumed = false) {
+    if (this.timer || this.paused || !this.hasPermit()) {
       return;
     }
     if (!(this.pending.size || this.overflow)) {
@@ -193,6 +211,8 @@ export class LiveRecovery {
       }
       return;
     }
+    // Spread shared provider restarts across one normal batching window.
+    const delay = this.options.delayMs ?? 200;
     this.timer = setTimeout(
       () => {
         this.timer = undefined;
@@ -210,7 +230,39 @@ export class LiveRecovery {
             this.schedule();
           });
       },
-      (this.options.delayMs ?? 200) * 2 ** this.failures
+      delay * (resumed ? Math.random() : 2 ** this.failures)
+    );
+  }
+
+  // Reserve only after the provider pause. A validated withdrawal needs
+  // no inference and can still be delivered while other turns wait.
+  private nextBatch(items: DeferredTurn[]) {
+    const remaining = this.options.cooldownMs?.() ?? 0;
+    if (remaining <= 0) {
+      return buildRecoveryBatch(items);
+    }
+    const local = items.find((item) => this.options.offline?.(item));
+    if (local) {
+      return buildRecoveryBatch([local]);
+    }
+    if (this.draining) {
+      // The canonical jobs remain pending or deferred for sealed review.
+      incrementCounter(
+        "pipeline.recovery_cooldown_handoff_total",
+        this.pending.size
+      );
+      this.pending.clear();
+      this.overflow = false;
+      return;
+    }
+    incrementCounter("pipeline.recovery_cooldown_wait_total");
+    this.wake();
+    this.paused = setTimeout(
+      () => {
+        this.paused = undefined;
+        this.schedule(true);
+      },
+      Math.min(60_000, Math.ceil(remaining))
     );
   }
 
@@ -232,7 +284,10 @@ export class LiveRecovery {
           Number(explicitRevision(a.utterance.text)) ||
         a.utterance.timestamp - b.utterance.timestamp
     );
-    const group = buildRecoveryBatch(items);
+    const group = this.nextBatch(items);
+    if (!group) {
+      return;
+    }
     for (const { utterance } of group.turns) {
       this.pending.delete(utterance.utteranceId);
       this.running.add(utterance.utteranceId);
@@ -305,6 +360,7 @@ export class LiveRecovery {
   close() {
     this.closed = true;
     clearTimeout(this.timer);
+    this.wake();
     this.pending.clear();
     this.refreshed.clear();
     this.notify();

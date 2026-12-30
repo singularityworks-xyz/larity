@@ -44,6 +44,7 @@ interface Options {
       }
     | undefined
   >;
+  cooldownMs?: () => number;
   correct: (
     turn: Utterance,
     analysis: LiveAnalysis,
@@ -114,6 +115,11 @@ export class RecoverySession {
     this.lane = new LiveRecovery({
       sessionId: options.sessionId,
       delayMs: options.delayMs,
+      cooldownMs: options.cooldownMs,
+      offline: (item) =>
+        item.attempt >= LAST_ATTEMPT ||
+        !!(item.sourceTextChanged && item.retryClaims) ||
+        options.revisions.needsWithdrawal(item.utterance.utteranceId),
       process: (batch) => this.process(batch),
       exhaust: async (item) => {
         incrementCounter("pipeline.recovery_exhausted_total");
@@ -658,6 +664,10 @@ export class RecoverySession {
       throw new AggregateError(failures, "Incomplete recovery delivery");
     }
     return Array.from(findings.values());
+  }
+
+  beginDrain() {
+    this.lane.beginDrain();
   }
 
   async idle() {

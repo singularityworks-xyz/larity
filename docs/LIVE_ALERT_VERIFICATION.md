@@ -755,3 +755,17 @@ For example, 68 timely warnings, three at exactly two seconds and one recovery g
 Recalculating the [archived desktop recipient timings](../.audit/alerts/commercial-desktop-8b25adf.json) illustrates the distinction. With one slot, the four credited displays had a median of 1,828 ms. The missing range display moves the required median to 2,271 ms and leaves the required p95 unavailable for both recipients and issues. With two slots, every required display was observed. The median and p95 remain 1,903 and 2,545 ms for both measures. Neither run qualifies. The archived report is unchanged.
 
 Run `bun test scripts/verification/alerts/{score,admission,holdout,speech-report,commercial-profile}.test.js` to verify the scoring and admission paths.
+
+### Shared decision provider pauses
+
+A known provider cooldown now delays recovery before it reserves another durable attempt. New live requests continue to honor the provider's pause. The recovery queue rechecks before selecting a batch, spreads restarts over one batching interval and lets already authorized withdrawals proceed independently. During drain, jobs still waiting for the provider remain pending or deferred for sealed review. A refusal that arrives after reservation can still consume that attempt. Cooldowns are local to the shared analyzer within a process.
+
+Run `SOAK_SECONDS=12 SOAK_COUNT=100 bun scripts/verification/alerts/soak.js --single --cooldown`. The simulated provider refuses its first room's opening request with HTTP 429 and a three-second Retry-After. The test checks for forbidden calls during that pause and requires every submitted turn to reach the simulated provider, including turns combined into one request. It runs at normal clock speed. The 12-second stage uses simulated decisions, storage and transport. It cannot verify desktop delivery or the provider-backed hour.
+
+| 100 simulated rooms | Turns seen by model | Unresolved | Unaccounted | Live / recovered warnings |
+| --- | --- | --- | --- | --- |
+| Cooldown withheld from recovery scheduler | 876/950 | 75 | 0 | 50 / 50 |
+| Cooldown visible to recovery scheduler | 950/950 | 0 | 0 | 50 / 50 |
+| Repeat after harness refactor | 950/950 | 0 | 0 | 50 / 50 |
+
+The initial failure exhausted two recovery attempts during the provider pause. The two runs with waiting recorded 75 recovery waits each and no duplicate or crossing violations. Both missed the live recall gate. The 50 recovered warnings earn no live credit. No speed comparison follows from this drill. The engine tests separately inject a short pause, a long pause during drain and an authorized withdrawal. Counters `pipeline.recovery_cooldown_wait_total` and `pipeline.recovery_cooldown_handoff_total` count scheduled waits and queued jobs handed off during drain respectively.

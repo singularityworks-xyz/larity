@@ -198,7 +198,9 @@ export class MeetingPipelineEngine extends PipelineRuntime {
   }
 
   private async finishSignals(sessionId: string, signal: AbortSignal) {
-    const signals = this.recoveries.get(sessionId)?.signals;
+    const recovery = this.recoveries.get(sessionId);
+    recovery?.beginDrain();
+    const signals = recovery?.signals;
     await this.waitForIdle(sessionId);
     const state = this.sessions.get(sessionId);
     if (state?.lastClassified && !signal.aborted) {
@@ -403,6 +405,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       revisions,
       alerts,
       delayMs: this.recoveryDelayMs,
+      cooldownMs: () => analyzer.cooldownMs?.(sessionId) ?? 0,
       analyze: async (pending, retryClaims) => {
         const turn = this.currentSpeaker(pending);
         if (signal.aborted) {
