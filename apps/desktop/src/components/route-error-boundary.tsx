@@ -1,10 +1,17 @@
-import { type ErrorResponse, useRouteError } from "react-router-dom";
-import { CONTROL_URL } from "../lib/env";
+import {
+  type ErrorResponse,
+  useRevalidator,
+  useRouteError,
+} from "react-router-dom";
+
 import { createLogger } from "../lib/logger";
 
 const logger = createLogger("route-error");
 
 const NETWORK_ERROR_INDICATORS = [
+  "Unable to verify your session",
+  "Unable to reach the server",
+  "Request timed out",
   "Load failed",
   "Failed to fetch",
   "NetworkError",
@@ -29,6 +36,7 @@ function isErrorResponse(error: unknown): error is ErrorResponse {
 
 export function RouteErrorBoundary() {
   const error = useRouteError();
+  const retry = useRevalidator();
 
   let message = "An unexpected error occurred";
   let status: number | undefined;
@@ -45,38 +53,34 @@ export function RouteErrorBoundary() {
     isNetwork = isNetworkError(message);
   }
 
-  logger.error("Route error caught", {
-    status,
-    message,
-    stack: error instanceof Error ? error.stack : undefined,
-  });
-  console.error("Route error (full):", error);
+  const retryLabel = retry.state === "loading" ? "Retrying…" : "Try again";
+  logger.error("Route failed", { status, isNetwork });
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-bg p-6 text-fg">
-      <h1 className="mb-2 font-semibold text-xl">Something went wrong</h1>
-      <p className="max-w-md text-center text-fg-muted text-sm">{message}</p>
+    <div
+      className="flex min-h-screen flex-col items-center justify-center bg-bg p-6 text-fg"
+      role="alert"
+    >
+      <h1 className="mb-2 font-semibold text-xl">
+        {isNetwork ? "Connection unavailable" : "Something went wrong"}
+      </h1>
+      <p className="max-w-md text-center text-fg-muted text-sm">
+        {isNetwork
+          ? "Check your connection and try again. If the problem continues, the service may be temporarily unavailable."
+          : message}
+      </p>
       {status !== undefined && (
         <p className="mt-1 text-fg-muted text-xs">Status: {status}</p>
       )}
-      {isNetwork && (
-        <div className="mt-4 max-w-sm rounded-lg border border-border-subtle bg-bg-subtle p-3">
-          <p className="text-fg-muted text-xs">
-            The application cannot reach the backend server. Please ensure the
-            control server is running on{" "}
-            <code className="rounded bg-bg px-1 py-px text-fg">
-              {CONTROL_URL}
-            </code>
-            .
-          </p>
-        </div>
-      )}
       <button
         className="mt-4 rounded-md bg-fg px-4 py-2 text-bg text-sm hover:opacity-90"
-        onClick={() => window.location.reload()}
+        disabled={retry.state === "loading"}
+        onClick={() =>
+          isNetwork ? retry.revalidate() : window.location.reload()
+        }
         type="button"
       >
-        Reload
+        {isNetwork ? retryLabel : "Reload"}
       </button>
     </div>
   );

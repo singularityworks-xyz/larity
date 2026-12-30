@@ -21,6 +21,15 @@ async function until(check, label) {
   throw new Error(`Timed out waiting for ${label}`);
 }
 async function main() {
+  const retry = await until(
+    () =>
+      Array.from(document.querySelectorAll('[role="alert"] button')).find(
+        (item) => item.textContent === "Try again"
+      ),
+    "offline recovery"
+  );
+  await report("offline");
+  retry.click();
   const button = await until(
     () =>
       location.pathname === "/welcome" &&

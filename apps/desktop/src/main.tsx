@@ -93,21 +93,25 @@ async function start() {
   const router = createBrowserRouter([
     {
       path: "/welcome",
+      errorElement: <RouteErrorBoundary />,
       loader: guestOnlyLoader,
       element: <WelcomePage />,
     },
     {
       path: "/login",
+      errorElement: <RouteErrorBoundary />,
       loader: guestOnlyLoader,
       element: <LoginPage />,
     },
     {
       path: "/register",
+      errorElement: <RouteErrorBoundary />,
       loader: guestOnlyLoader,
       element: <RegisterPage />,
     },
     {
       path: "/onboarding",
+      errorElement: <RouteErrorBoundary />,
       loader: onboardingLoader,
       element: <OnboardingPage />,
     },

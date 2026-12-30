@@ -12,11 +12,13 @@ import {
 let identity: string | undefined;
 async function validatedUser() {
   const token = getStoredSessionToken();
-  const { data, error } = await authClient.getSession();
+  const unavailable =
+    "Unable to verify your session. Check your connection and retry.";
+  const { data, error } = await authClient.getSession().catch(() => {
+    throw new Error(unavailable);
+  });
   if (error && error.status !== 401) {
-    throw new Error(
-      "Unable to verify your session. Check your connection and retry."
-    );
+    throw new Error(unavailable);
   }
   if (!data?.user && token && token === getStoredSessionToken()) {
     await clearStoredSessionToken();

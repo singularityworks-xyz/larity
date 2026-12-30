@@ -38,6 +38,11 @@ const server = createServer(async (req, res) => {
   if (req.url === "/auth/get-session") {
     sessionRequests++;
     res.setHeader("Content-Type", "application/json");
+    if (!observations.has("offline")) {
+      res.statusCode = 503;
+      res.end('{"message":"Service unavailable"}');
+      return;
+    }
     res.end("null");
     return;
   }
@@ -151,12 +156,14 @@ try {
   if (
     !(
       sessionRequests &&
-      ["login", "alpha", "bravo"].every((id) => observations.has(id))
+      ["offline", "login", "alpha", "bravo"].every((id) => observations.has(id))
     )
   ) {
     throw new Error("Missing smoke check");
   }
-  console.log("Verified guest navigation, overlay isolation and reopen");
+  console.log(
+    "Verified session recovery, guest navigation, overlay isolation and reopen"
+  );
 } finally {
   clearTimeout(deadline);
   if (app?.pid && app.exitCode === null && app.signalCode === null) {
