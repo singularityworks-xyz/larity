@@ -1051,3 +1051,11 @@ Eight frozen synthetic cases ran in five alternating pairs each. All 80 trials c
 Provider calls including client and network time took 98.533 of 98.600 measured seconds from context construction through alert mapping. Sequential Bun 1.4.5 wall time was 98.896 s with 0.801 CPU seconds. One-minute load on 16 cores went from 1.03 to 0.53. Account quota headroom and actual billing remain unknown.
 
 Recompute locally with `bun scripts/verification/alerts/commercial-decision-report.js .audit/alerts/commercial-sparse-5b2bd757.jsonl`. The billable synthetic replay uses `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --sparse` with a configured credential. The adapter is confined to this replay.
+
+### General Compute access check
+
+One synthetic request for the first frozen commercial case returned HTTP 403 from the configured General Compute endpoint. No model output or token usage was available. The check stopped there. The error does not identify whether the account, service policy or model access prevented the call. There is no latency comparison or billing estimate for this provider.
+
+The isolated `--general` variant uses the project's existing GPT-OSS-120B classifier model for a decision experiment. It retains the paired schema, full decision instructions, evidence, 1,536-token reservation, shared validator and 3,500 ms deadline. It selects low reasoning effort on General Compute and minimal effort on Ember. A successful result would compare the two configurations together. Production routing is unchanged.
+
+After project access is confirmed, the billable synthetic command is `LIVE_AI_PROVIDER=meta bun scripts/verification/alerts/commercial-decisions.js --live --general` with both credentials configured privately. A 401 or 403 from either arm stops the series. A missing, invalid or unmetered first challenger completion also stops this variant. Keep incomplete trials separate. Only a complete sequence of five alternating pairs per case can enter the paired report. Require no accuracy loss and check the 900 ms warning median budget before a desktop trial.

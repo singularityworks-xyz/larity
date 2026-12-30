@@ -13,6 +13,7 @@ import {
 } from "../../../packages/meeting-mode/src/env";
 import { commercialCases, commercialRules } from "./commercial-profile.js";
 import { scripts } from "./commercial-replay.js";
+import { generalDecision, generalModel } from "./decision-general.js";
 import { sparseDecision } from "./decision-sparse.js";
 import { streamDecision } from "./decision-stream";
 import { decisionMatches, replayDecision } from "./decisions.js";
@@ -69,6 +70,9 @@ export function failureClass(error, aborted) {
     : "unknown";
 }
 function providerCall(replay) {
+  if (replay === "general") {
+    return generalDecision();
+  }
   if (replay === "sparse") {
     return sparseDecision();
   }
@@ -80,11 +84,11 @@ function providerCall(replay) {
     : emberDecision(true, true, replay);
 }
 export function runner(replay) {
-  const challenger = replay === "gemini";
+  const gemini = replay === "gemini";
   const call = providerCall(replay);
   let active;
   const analyzer = new LiveDecisionAnalyzer({
-    provider: challenger ? "gemini" : "meta",
+    provider: gemini ? "gemini" : "meta",
     timeoutMs: 3500,
     grouped: true,
     paired: true,
@@ -94,7 +98,7 @@ export function runner(replay) {
       stats.calls++;
       // Gemini embeds the same instructions in the prompt. Compare only
       // the unmodified evidence sent in the user message on Meta.
-      const prefix = challenger
+      const prefix = gemini
         ? `${decisionInstructions(true, revision, clarity, handoff, true)}\n`
         : "";
       assert(prompt.startsWith(prefix));
@@ -143,11 +147,29 @@ export function runner(replay) {
       passed: scoreDecision(item, result),
       alerts: result.alerts.length,
       usd:
-        !challenger && calls === completed && input && output
+        !gemini &&
+        replay !== "general" &&
+        calls === completed &&
+        input &&
+        output
           ? emberUsd(input, output)
           : null,
     };
   };
+}
+export function stopComparison(variant, trial, result) {
+  if (["http_401", "http_403"].includes(result.failure)) {
+    return true;
+  }
+  if (!trial.compact || trial.pair !== 1 || trial.id !== frozenCases[0].id) {
+    return false;
+  }
+  if (variant === "general") {
+    return (
+      !(result.completed && result.input && result.output) || !!result.failed
+    );
+  }
+  return ["sparse", "gemini"].includes(variant) && !result.completed;
 }
 if (import.meta.main) {
   assert(
@@ -159,6 +181,7 @@ if (import.meta.main) {
     encoding: "utf8",
   }).trim();
   const variants = new Map([
+    ["--general", "general"],
     ["--sparse", "sparse"],
     ["--gemini", "gemini"],
     ["--streamed", "streamed"],
@@ -176,6 +199,9 @@ if (import.meta.main) {
         GEMINI_TIER4_MODEL === "gemini-3.5-flash-lite"
     );
   }
+  const trialModel =
+    { gemini: GEMINI_TIER4_MODEL, general: generalModel }[variant] ??
+    EMBER_MODEL;
   const runners = [
     runner(false),
     runner(variant === "compact" ? true : variant),
@@ -187,21 +213,16 @@ if (import.meta.main) {
     console.log(
       JSON.stringify({
         revision,
-        model:
-          variant === "gemini" && compact ? GEMINI_TIER4_MODEL : EMBER_MODEL,
+        model: compact ? trialModel : EMBER_MODEL,
         ...pair,
         [variant]: compact,
         ...result,
       })
     );
-    if (
-      ["sparse", "gemini"].includes(variant) &&
-      compact &&
-      trial.pair === 1 &&
-      trial.id === frozenCases[0].id &&
-      !result.completed
-    ) {
-      throw new Error("Challenger preflight failed");
+    if (stopComparison(variant, trial, result)) {
+      throw new Error(
+        "Provider access or preflight failed. Incomplete comparison."
+      );
     }
   }
 }

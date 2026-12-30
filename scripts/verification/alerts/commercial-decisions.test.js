@@ -289,6 +289,22 @@ test("a model comparison requires matching evidence and separates unknown pricin
   const result = summarize(rows);
   expect(result.matched).toBe(40);
   expect(result.gemini.usd).toBeNull();
+  const general = rows.map(({ gemini, model, ...r }) => ({
+    ...r,
+    general: gemini,
+    model: gemini ? "gpt-oss-120b" : model,
+  }));
+  expect(summarize(general).general.usd).toBeNull();
+  expect(summarize(general).requiredPairs.matched).toBe(25);
+  for (const patch of [
+    { model: "muse-ember-1.1" },
+    { usd: rows[0].usd },
+    { gemini: true },
+  ]) {
+    const wrong = structuredClone(general);
+    Object.assign(wrong[1], patch);
+    expect(() => summarize(wrong)).toThrow();
+  }
   expect(result.requiredPairs.deltaMs.median).toBe(-10);
   for (const patch of [
     { model: rows[0].model },
@@ -322,4 +338,44 @@ test("provider errors retain a status class without exposing response bodies", a
     "aborted"
   );
   expect(failureClass({ status: "private" }, false)).toBe("unknown");
+});
+
+test("the General Compute replay keeps paired evidence, validation schema and token cap", async () => {
+  const { generalRequest } = await import("./decision-general.js");
+  const { emberRequest } = await import(
+    "../../../packages/meeting-mode/src/analysis/live/decision-provider"
+  );
+  const { model, reasoning_effort, max_completion_tokens, ...rest } =
+    emberRequest("fixture", true, true, false, false);
+  expect(model).toBe("muse-ember-1.1");
+  expect(reasoning_effort).toBe("minimal");
+  expect(generalRequest("fixture")).toEqual({
+    ...rest,
+    model: "gpt-oss-120b",
+    reasoning_effort: "low",
+    max_tokens: max_completion_tokens,
+  });
+});
+
+test("the comparison stops on access denial or an unusable challenger preflight", async () => {
+  const { stopComparison } = await import("./commercial-decisions.js");
+  const first = order[1];
+  const later = order[3];
+  const valid = { completed: 1, passed: true, input: 1700, output: 100 };
+  expect(stopComparison("general", first, valid)).toBe(false);
+  for (const patch of [
+    { completed: 0 },
+    { output: 0 },
+    { input: 0 },
+    { failed: true },
+  ]) {
+    expect(stopComparison("general", first, { ...valid, ...patch })).toBe(true);
+  }
+  for (const failure of ["http_401", "http_403"]) {
+    expect(stopComparison("general", later, { failure })).toBe(true);
+    expect(stopComparison("general", order[0], { failure })).toBe(true);
+  }
+  expect(stopComparison("general", later, { ...valid, passed: false })).toBe(
+    false
+  );
 });

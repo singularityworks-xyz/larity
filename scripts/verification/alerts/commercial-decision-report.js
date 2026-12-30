@@ -108,6 +108,15 @@ function content(rows, required) {
     ),
   };
 }
+function unpriced(r) {
+  return r.gemini || r.general;
+}
+function modelFor(r) {
+  if (r.general) {
+    return "gpt-oss-120b";
+  }
+  return r.gemini ? "gemini-3.5-flash-lite" : "muse-ember-1.1";
+}
 function arm(rows) {
   const total = (k) => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
@@ -140,7 +149,7 @@ function arm(rows) {
     cpuMs: total("cpuMs"),
     input: total("input"),
     output: total("output"),
-    usd: rows[0]?.gemini ? null : Number(total("usd").toFixed(8)),
+    usd: unpriced(rows[0]) ? null : Number(total("usd").toFixed(8)),
     perCase: Object.fromEntries(
       frozenCases.map(({ id }) => {
         const selected = rows.filter((r) => r.id === id);
@@ -180,7 +189,7 @@ function checkMetrics(r, id, fixtures = frozenCases) {
   }
   assert.equal(
     r.usd,
-    !r.gemini && r.completed === r.calls && r.input && r.output
+    !unpriced(r) && r.completed === r.calls && r.input && r.output
       ? emberUsd(r.input, r.output)
       : null
   );
@@ -205,6 +214,7 @@ export function summarize(rows) {
   const required = [];
   const quiet = [];
   const variants = [
+    "general",
     "sparse",
     "brief",
     "compact",
@@ -224,10 +234,7 @@ export function summarize(rows) {
     checkStream(r);
     assert.deepEqual([r.pair, r.id, r[variant]], [pair, id, compact]);
     assert.equal(r.revision, rows[0].revision);
-    assert.equal(
-      r.model,
-      r.gemini ? "gemini-3.5-flash-lite" : "muse-ember-1.1"
-    );
+    assert.equal(r.model, modelFor(r));
     assert.equal(r.specialized, false);
     assert.match(r.digest, digest);
     if (inputs.has(id)) {
@@ -242,7 +249,7 @@ export function summarize(rows) {
           t.passed &&
           t.calls === 1 &&
           t.completed === 1 &&
-          (t.usd !== null || (t.gemini && t.input > 0 && t.output > 0))
+          (t.usd !== null || (unpriced(t) && t.input > 0 && t.output > 0))
       );
       const delta = compact ? r.ms - previous.ms : previous.ms - r.ms;
       const group = requiredIds.has(id) ? required : quiet;
