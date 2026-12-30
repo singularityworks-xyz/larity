@@ -142,6 +142,7 @@ export class AudioStreamingClient {
   private readonly captureBase: [number, number] = [0, 0];
   private readonly replay: { data: Uint8Array; ts: number }[] = [];
   private streamStarted = false;
+  private incomplete = false;
 
   beginCapture() {
     this.captureBase[0] = this.nextSequence[0];
@@ -149,6 +150,7 @@ export class AudioStreamingClient {
   }
 
   private resetAudio() {
+    this.incomplete = false;
     this.nextSequence.fill(0);
     this.captureBase.fill(0);
     this.replay.length = 0;
@@ -162,6 +164,7 @@ export class AudioStreamingClient {
     }
     this.replay.push({ data, ts });
     if (this.replay.length > this.maxPendingFrames) {
+      this.incomplete = true;
       this.replay.shift();
       this.warning =
         "Recording confirmation is delayed. Some audio may be missing.";
@@ -311,7 +314,9 @@ export class AudioStreamingClient {
         this.socket = null;
         this.pendingFrames.unshift(...this.replay);
         this.replay.length = 0;
-        this.trimPending();
+        if (this.trimPending()) {
+          this.incomplete = true;
+        }
         this.scheduleReconnect();
       } else {
         this.socket = null;
@@ -446,11 +451,21 @@ export class AudioStreamingClient {
     while (complete && this.replay.length && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    if (!complete || this.replay.length || this.pendingFrames.length) {
+    if (
+      this.incomplete ||
+      !complete ||
+      this.replay.length ||
+      this.pendingFrames.length
+    ) {
       this.warning =
         "Audio could not finish uploading. The meeting may be incomplete.";
     }
-    return complete && !this.replay.length && !this.pendingFrames.length;
+    return (
+      !this.incomplete &&
+      complete &&
+      !this.replay.length &&
+      !this.pendingFrames.length
+    );
   }
 
   disconnect(): void {
@@ -528,6 +543,9 @@ export class AudioStreamingClient {
     this.pendingFrames.push({ data: frameBytes, ts: frame.ts });
 
     const dropped = this.trimPending();
+    if (dropped) {
+      this.incomplete = true;
+    }
     const sent = this.flushPending(sessionId);
     this.ensureFlushTimer();
 
@@ -582,6 +600,9 @@ export class AudioStreamingClient {
     const skipped = sequence - this.nextSequence[channel];
     if (skipped < 0) {
       return null;
+    }
+    if (skipped > 0) {
+      this.incomplete = true;
     }
     this.metrics.framesDropped += skipped;
     this.nextSequence[channel] = sequence + 1;

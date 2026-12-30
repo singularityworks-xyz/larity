@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
@@ -56,6 +57,17 @@ export function OverlayShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isEndingBusy) {
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setIsEndingBusy(false);
+      invoke("focus_meeting_panel").catch(() => undefined);
+    }, 5000);
+    return () => window.clearTimeout(id);
+  }, [isEndingBusy]);
+
   const handleEndMeeting = useCallback(async () => {
     setIsEndingBusy(true);
     try {
@@ -65,13 +77,9 @@ export function OverlayShell() {
     }
   }, [data.sessionId]);
 
-  const handleExpandToPanel = useCallback(async () => {
-    try {
-      await emit("overlay:expand", { sessionId: data.sessionId });
-    } catch {
-      // fallback: try to focus main window
-    }
-  }, [data.sessionId]);
+  const handleExpandToPanel = useCallback(() => {
+    invoke("focus_meeting_panel").catch(() => setIsEndingBusy(false));
+  }, []);
 
   const isVisuallySpeaking = data.isMicActive;
 

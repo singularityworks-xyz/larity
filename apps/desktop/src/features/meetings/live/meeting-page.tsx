@@ -1,6 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import { useAuthSession } from "../../auth/use-session";
 import { AlertCard } from "../alerts/alert-card";
 import { useAlertQueue } from "../alerts/use-alert-queue";
@@ -257,51 +263,86 @@ export function MeetingPage() {
     streamingClient.setIdentity(userId, role, displayName);
   }, [role, streamingClient, userId, displayName]);
 
-  const leaveMeeting = useCallback(async () => {
-    if (!sessionId) {
-      navigate("/home");
-      return;
-    }
+  const leaving = useRef(false);
+  const finished = useRef(false);
+  const [closeRequested, setCloseRequested] = useState(false);
+  const [endError, setEndError] = useState("");
+  const [discardAllowed, setDiscardAllowed] = useState(false);
+  const awaitingName = allowNameCustomization && configuredName === null;
+  const route = useBlocker(
+    useCallback(
+      () => !(awaitingName || finished.current) && Boolean(sessionId),
+      [awaitingName, sessionId]
+    )
+  );
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const unsubscribe = win.onCloseRequested((event) => {
+      if (finished.current || awaitingName) {
+        return;
+      }
+      event.preventDefault();
+      setCloseRequested(true);
+    });
+    return () => {
+      unsubscribe.then((off) => off()).catch(() => undefined);
+    };
+  }, [awaitingName]);
 
-    setIsBusy(true);
-    try {
-      await stopCapture();
-      if (isHost) {
-        const complete = await streamingClient.drain();
-        if (!complete) {
-          setWarning(streamingClient.getWarning());
-        }
-        await api.post("/meeting-session/end", {
-          sessionId,
-          reason: "user_ended",
-        });
-      }
-    } catch (error) {
-      setWarning(
-        error instanceof Error
-          ? error.message
-          : "Failed to close meeting cleanly"
-      );
-    } finally {
-      closeOverlayWindow().catch(() => {
-        /* overlay may already be closed */
-      });
-      streamingClient.disconnect();
-      setIsBusy(false);
-      if (postProcessingMeetingId) {
-        navigate(`/meeting-post/${postProcessingMeetingId}`);
-      } else {
-        navigate("/home");
-      }
+  const completeNavigation = useCallback(async () => {
+    if (closeRequested) {
+      await getCurrentWindow().close();
+    } else if (route.state === "blocked") {
+      route.proceed();
+    } else {
+      const id = postProcessingMeetingId ?? meetingId;
+      navigate(id ? `/meeting-post/${id}` : "/home");
     }
-  }, [
-    sessionId,
-    isHost,
-    stopCapture,
-    navigate,
-    streamingClient,
-    postProcessingMeetingId,
-  ]);
+  }, [closeRequested, route, navigate, postProcessingMeetingId, meetingId]);
+
+  const leaveMeeting = useCallback(
+    async (discard = false) => {
+      if (leaving.current || finished.current) {
+        return;
+      }
+      leaving.current = true;
+      setIsBusy(true);
+      setEndError("");
+      try {
+        await stopCapture();
+        if (isHost) {
+          if (!discard) {
+            streamingClient.connect(sessionId);
+            const complete = await streamingClient.drain();
+            if (!complete) {
+              setDiscardAllowed(true);
+              setEndError(
+                "Recording upload is incomplete. Retry before leaving or end with missing audio."
+              );
+              return;
+            }
+          }
+          await api.post("/meeting-session/end", {
+            sessionId,
+            reason: "user_ended",
+          });
+        }
+        finished.current = true;
+        streamingClient.disconnect();
+        await closeOverlayWindow().catch(() => undefined);
+        await completeNavigation();
+      } catch (error) {
+        setEndError(error instanceof Error ? error.message : String(error));
+        getCurrentWindow()
+          .setFocus()
+          .catch(() => undefined);
+      } finally {
+        leaving.current = false;
+        setIsBusy(false);
+      }
+    },
+    [sessionId, isHost, stopCapture, streamingClient, completeNavigation]
+  );
 
   useEffect(() => {
     if (!sessionId) {
@@ -450,6 +491,55 @@ export function MeetingPage() {
         onToggleNameCustomization={handleToggleNameCustomization}
         startedAtMs={meetingStartedAtMs}
       />
+
+      {endError || closeRequested || route.state === "blocked" ? (
+        <div
+          className={cx(
+            warningBannerClass,
+            "flex flex-wrap items-center gap-3"
+          )}
+          role="alert"
+        >
+          <span>
+            {endError ||
+              (isHost
+                ? "End the meeting before leaving?"
+                : "Leave this meeting?")}
+          </span>
+          <button
+            className={buttonClass()}
+            disabled={isBusy}
+            onClick={() => leaveMeeting()}
+            type="button"
+          >
+            {endError ? "Retry" : "Finish and leave"}
+          </button>
+          {discardAllowed && endError ? (
+            <button
+              className={buttonClass()}
+              disabled={isBusy}
+              onClick={() => leaveMeeting(true)}
+              type="button"
+            >
+              End with missing audio
+            </button>
+          ) : null}
+          {endError ? null : (
+            <button
+              disabled={isBusy}
+              onClick={() => {
+                if (route.state === "blocked") {
+                  route.reset();
+                }
+                setCloseRequested(false);
+              }}
+              type="button"
+            >
+              Stay
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {warning ? (
         <div

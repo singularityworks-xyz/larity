@@ -330,3 +330,29 @@ test("only committed audio is discarded on reconnect, and STT retains the origin
   });
   client.disconnect();
 });
+
+test("a recording gap remains visible after later audio is acknowledged", async () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({
+    role: "host",
+    userId: "u1",
+    wsBaseUrl: "ws://localhost",
+  });
+  client.connect("gap");
+  const socket = manualSockets[0];
+  socket?.open();
+  client.handleRawAudioFrame(
+    { tag: 0, ts: 1000, sequence: 1, samples: new Uint8Array(1024) },
+    "gap"
+  );
+  socket?.onmessage?.({
+    data: JSON.stringify({
+      type: "audio_recorded",
+      channel: 0,
+      nextSequence: 2,
+    }),
+  });
+  expect(await client.drain(100)).toBe(false);
+  expect(client.getWarning()).toContain("incomplete");
+  client.disconnect();
+});

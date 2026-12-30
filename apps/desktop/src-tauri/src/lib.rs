@@ -398,6 +398,16 @@ async fn meeting_detection_check_heuristic() -> Result<Option<MeetingDetectionHi
 }
 
 #[tauri::command]
+fn focus_meeting_panel(app: AppHandle) -> Result<(), String> {
+    let main = app
+        .get_webview_window(audio::MAIN_WINDOW_LABEL)
+        .ok_or("Meeting panel unavailable")?;
+    main.show().map_err(|e| e.to_string())?;
+    main.unminimize().map_err(|e| e.to_string())?;
+    main.set_focus().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn create_overlay_window(app: AppHandle, url: String) -> Result<(), String> {
     // Extract path+query from the URL so we can use WebviewUrl::App.
     // WebviewUrl::External skips Tauri IPC bridge injection on Windows WebView2,
@@ -430,12 +440,12 @@ async fn create_overlay_window(app: AppHandle, url: String) -> Result<(), String
     .always_on_top(true)
     .resizable(true)
     .transparent(true)
+    .focused(false)
     .visible(false)
     .on_page_load(|win, payload| {
         use tauri::webview::PageLoadEvent;
         if payload.event() == PageLoadEvent::Finished {
             let _ = win.show();
-            let _ = win.set_focus();
         }
     })
     .build()
@@ -550,6 +560,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             audio_preflight,
             create_overlay_window,
+            focus_meeting_panel,
             audio_capture_list_devices,
             audio_capture_start,
             audio_capture_stop,
