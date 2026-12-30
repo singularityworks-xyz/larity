@@ -465,7 +465,7 @@ function validateHoldout(holdout) {
   const {
     evaluateHoldout,
   } = require("../scripts/verification/alerts/holdout.js");
-  const { representative, challenge } = evaluateHoldout(
+  const { representative, challenge, coverage } = evaluateHoldout(
     holdout.meetings,
     holdout.labelsSha256
   );
@@ -479,5 +479,9 @@ function validateHoldout(holdout) {
       challenge.support.recall.sufficient &&
       challenge.support.criticalRecall.sufficient,
     "Insufficient challenge holdout"
+  );
+  assert(
+    !coverage.missing.length,
+    `Missing holdout coverage ${coverage.missing.join(", ")}`
   );
 }

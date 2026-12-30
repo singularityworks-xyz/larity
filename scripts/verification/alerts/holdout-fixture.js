@@ -1,3 +1,4 @@
+import { alertPriority, personalCategory } from "@larity/contracts/alerts";
 // Synthetic meetings for tests and disposable admission drills only.
 export function meeting(i) {
   const session = `room-${i}`;
@@ -59,35 +60,80 @@ export function syntheticMeetings() {
     partition: "development",
     samples: [],
   };
-  const rooms = Array.from({ length: 6 }, (_, index) => {
+  const rooms = Array.from({ length: 12 }, (_, index) => {
     const room = meeting(501 + index);
-    const critical = index >= 2;
+    const critical = index >= 8;
     room.partition = critical ? "challenge" : "representative";
     room.durationMs = 3_600_000;
+    // Simulate reviewer metadata solely to exercise the admission validator.
+    room.coverage = {
+      language: "en",
+      human: true,
+      rolesVerified: true,
+      conversation: ["sales", "negotiation", "support", "delivery", "internal"][
+        index % 5
+      ],
+      accentGroups: [`test-group-${index % 2}`],
+      tracks: index === 1 ? "native_separate" : "mixed",
+      conditions: index === 2 ? ["noise", "overlap", "sustained"] : [],
+    };
     const [sample] = room.samples;
-    room.samples = Array.from({ length: 96 }, (_, i) => {
-      const fields = {
-        turnId: String(i),
-        critical,
-        severity: critical ? "critical" : "high",
-        speechEndMs: 3000 + i * 30_000,
-        usefulUntilMs: 4900 + i * 30_000,
-      };
-      return {
-        ...sample,
-        id: String(i),
-        expected: [{ ...sample.expected[0], ...fields }],
-        renders: [
-          {
-            ...sample.renders[0],
-            ...fields,
-            id: String(i),
-            renderedMs: 3800 + i * 30_000,
-          },
-        ],
-      };
-    });
+    if (index === 7) {
+      room.samples = [
+        { ...sample, expected: [], renders: [], control: "refusal" },
+      ];
+      return room;
+    }
+    room.samples = Array.from({ length: critical ? 96 : 30 }, (_, i) =>
+      syntheticSample(room, sample, i, critical)
+    );
     return room;
   });
+  const correction = rooms[8].samples[2];
+  const edit = {
+    turnId: "fix",
+    id: "2",
+    recipient: "speaker",
+    speechEndMs: 68_000,
+  };
+  correction.evaluations++;
+  correction.accounted++;
+  correction.expectedWithdrawals = [edit];
+  correction.withdrawals = [
+    { ...edit, session: rooms[8].session, withdrawnMs: 68_500 },
+  ];
   return [development, ...rooms];
+}
+function syntheticSample(room, sample, i, critical) {
+  const category = critical
+    ? (Object.keys(alertPriority)[i] ?? "self_contradiction")
+    : "self_contradiction";
+  const recipients = personalCategory(category)
+    ? ["speaker"]
+    : room.authorizedViewers;
+  const fields = {
+    turnId: String(i),
+    category,
+    critical,
+    severity: critical ? "critical" : "high",
+    speechEndMs: 3000 + i * 30_000,
+    usefulUntilMs: 4900 + i * 30_000,
+    ruleId: category === "policy_violation" ? "test-rule" : undefined,
+  };
+  return {
+    ...sample,
+    id: String(i),
+    expected: recipients.map((recipient) => ({
+      ...sample.expected[0],
+      ...fields,
+      recipient,
+    })),
+    renders: recipients.map((recipient) => ({
+      ...sample.renders[0],
+      ...fields,
+      recipient,
+      id: String(i),
+      renderedMs: 3800 + i * 30_000,
+    })),
+  };
 }

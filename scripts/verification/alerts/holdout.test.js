@@ -404,8 +404,9 @@ test("a timestamp alone cannot establish a visible reason on an unseen meeting",
 
 test("known development speech cannot become independent evidence under a fresh source ID", async () => {
   const { digest } = await import("./commercial-replay.js");
+  const { refusalFirstDigest } = await import("./commercial-profile.js");
   const { fixtureDigest } = await import("./speech-fixture.js");
-  for (const known of [digest, fixtureDigest]) {
+  for (const known of [digest, refusalFirstDigest, fixtureDigest]) {
     const row = { ...meeting(3), digest: known };
     expect(() => labelsDigest([row])).toThrow("development recording");
   }
@@ -473,5 +474,77 @@ test("holdout withdrawals must establish the room independently of the expected 
     const m = correctedMeeting();
     m.samples[1].withdrawals[0].session = session;
     expect(run([m]).representative.eligibleOnPointEstimates).toBe(false);
+  }
+});
+
+test("frozen coverage counts underlying issues only and never credits observed output or development examples", async () => {
+  const { syntheticMeetings } = await import("./holdout-fixture");
+  const { holdoutCoverage } = await import("./holdout-coverage");
+  const rooms = syntheticMeetings();
+  const hash = labelsDigest(rooms);
+  const result = holdoutCoverage(rooms);
+  expect(result.missing).toEqual([]);
+  expect(result.challenge.byCategory.policy_violation).toBe(4);
+  expect(result.challenge.customRules).toBe(4);
+  expect(result.challenge.corrections).toBe(1);
+  expect(result.representative.quietMs).toBe(3_600_000);
+  const control = rooms.find((m) => m.samples[0]?.control === "refusal");
+  control.samples[0].renders = [{ ...rooms[1].samples[0].renders[0] }];
+  expect(holdoutCoverage(rooms)).toEqual(result);
+  expect(labelsDigest(rooms)).toBe(hash);
+  control.samples[0].control = undefined;
+  expect(labelsDigest(rooms)).not.toBe(hash);
+  rooms[1].samples[0].control = "refusal";
+  expect(holdoutCoverage(rooms).missing).toContain("refusals");
+  control.partition = "development";
+  expect(holdoutCoverage(rooms).missing).toContain(
+    "representative quiet meeting"
+  );
+  for (const room of rooms) {
+    if (!room.coverage) {
+      continue;
+    }
+    room.coverage.accentGroups = ["same"];
+    room.coverage.tracks = "mixed";
+    room.coverage.conversation = "sales";
+    room.coverage.conditions = [];
+    for (const sample of room.samples) {
+      sample.expected = sample.expected.filter(
+        (r) => r.category !== "policy_violation"
+      );
+      sample.expectedWithdrawals = [];
+    }
+  }
+  const missing = holdoutCoverage(rooms).missing;
+  for (const key of [
+    "separateTracks",
+    "accent variation",
+    "conditions.noise",
+    "conversations.support",
+    "byCategory.policy_violation",
+    "customRules",
+    "corrections",
+  ]) {
+    expect(missing).toContain(key);
+  }
+});
+test("unverified speech cannot contribute to coverage even with perfect labels", async () => {
+  const { syntheticMeetings } = await import("./holdout-fixture");
+  const { holdoutCoverage } = await import("./holdout-coverage");
+  for (const patch of [
+    { human: false },
+    { rolesVerified: false },
+    { language: "multi" },
+    { tracks: "unknown" },
+    { accentGroups: [] },
+    { conditions: ["invalid"] },
+  ]) {
+    const rooms = syntheticMeetings();
+    const before = labelsDigest(rooms);
+    Object.assign(rooms[2].coverage, patch);
+    expect(labelsDigest(rooms)).not.toBe(before);
+    const result = holdoutCoverage(rooms);
+    expect(result.missing).toContain("verified English conversations");
+    expect(result.missing).toContain("separateTracks");
   }
 });

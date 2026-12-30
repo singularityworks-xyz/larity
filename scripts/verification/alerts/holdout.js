@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import { refusalFirstDigest } from "./commercial-profile";
 import { digest as commercialDigest } from "./commercial-replay.js";
 import { validReasonBox } from "./display.js";
 import { frozenMeetings } from "./frozen-meetings.js";
+import { holdoutCoverage } from "./holdout-coverage";
 import {
   freezeCorrections,
   invalidCorrections,
@@ -53,6 +55,7 @@ function checkPartitions(meetings) {
   const sources = new Set(known.map((m) => m.source));
   const hashes = new Set(known.map((m) => m.digest));
   hashes.add(commercialDigest);
+  hashes.add(refusalFirstDigest);
   hashes.add(fixtureDigest);
   const sessions = new Set();
   const groups = new Map();
@@ -91,7 +94,8 @@ function label(row) {
   return {
     ...fields,
     samples: samples?.map(
-      ({ id, evaluations, expected, expectedWithdrawals }) => ({
+      ({ id, evaluations, expected, expectedWithdrawals, control }) => ({
+        control,
         id,
         evaluations,
         expected,
@@ -454,6 +458,7 @@ export function evaluateHoldout(meetings, hash) {
   return {
     releaseEvidence: false,
     labelsSha256: hash,
+    coverage: holdoutCoverage(meetings),
     representative: summarize(
       rooms.filter((m) => m.partition === "representative")
     ),
@@ -464,9 +469,19 @@ export function evaluateHoldout(meetings, hash) {
 if (import.meta.main) {
   const [path, hash] = process.argv.slice(2);
   const rows = JSON.parse(readFileSync(path, "utf8"));
-  console.log(
-    hash === "--digest"
-      ? labelsDigest(rows)
-      : JSON.stringify(evaluateHoldout(rows, hash), null, 2)
-  );
+  if (hash === "--coverage") {
+    console.log(
+      JSON.stringify(
+        { labelsSha256: labelsDigest(rows), ...holdoutCoverage(rows) },
+        null,
+        2
+      )
+    );
+  } else {
+    console.log(
+      hash === "--digest"
+        ? labelsDigest(rows)
+        : JSON.stringify(evaluateHoldout(rows, hash), null, 2)
+    );
+  }
 }

@@ -1252,3 +1252,13 @@ test("all grouped switches are explicit on every service and bound to release ev
   report.languages.en.alertProfile.dualUrgent = false;
   expect(approve).toThrow("alert profile");
 });
+
+test("perfect holdout counts cannot replace measured coverage or an independently recorded control", () => {
+  const report = simulatedProofForTests();
+  const holdout = report.languages.en.holdout;
+  for (const room of holdout.meetings) {
+    room.coverage = undefined;
+  }
+  holdout.labelsSha256 = labelsDigest(holdout.meetings);
+  expect(() => admit(report)).toThrow("holdout coverage");
+});
