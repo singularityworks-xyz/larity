@@ -403,6 +403,64 @@ fn vad_set_amplitude_listener(state: State<'_, VadState>, enabled: bool) -> Resu
     })
 }
 
+#[tauri::command]
+async fn resize_auth_frame(
+    window: tauri::WebviewWindow,
+    width: u32,
+    height: u32,
+    capture_anchor: bool,
+) -> Result<(), String> {
+    if window.label() != "main" || !(360..=400).contains(&width) || !(460..=640).contains(&height) {
+        return Err("Invalid authentication window bounds".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        static AUTH_ANCHOR: std::sync::Mutex<(f64, f64)> = std::sync::Mutex::new((0.0, 0.0));
+        let (finished, result) = tokio::sync::oneshot::channel();
+        let main = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let result = main.ns_window().map(|handle| {
+                    // Tauri owns the NSWindow, and AppKit frame reads and writes run on its main thread.
+                    let native = unsafe { &*handle.cast::<objc2_app_kit::NSWindow>() };
+                    let mut frame = native.frame();
+                    let width = f64::from(width);
+                    let height = f64::from(height);
+                    let mut anchor = AUTH_ANCHOR
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    if capture_anchor {
+                        *anchor = (
+                            frame.origin.x + frame.size.width / 2.0,
+                            frame.origin.y + frame.size.height,
+                        );
+                    }
+                    frame.origin.x = anchor.0 - width / 2.0;
+                    frame.origin.y = anchor.1 - height;
+                    frame.size.width = width;
+                    frame.size.height = height;
+                    if let Some(screen) = native.screen() {
+                        frame.origin.y = frame.origin.y.max(screen.visibleFrame().origin.y);
+                    }
+                    native.setFrame_display(frame, true);
+                });
+                let _ = finished.send(result);
+            })
+            .map_err(|error| error.to_string())?;
+        result
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = capture_anchor;
+        window
+            .set_size(tauri::LogicalSize::new(width, height))
+            .map_err(|error| error.to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -456,6 +514,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            resize_auth_frame,
             audio_preflight,
             create_overlay_window,
             focus_meeting_panel,

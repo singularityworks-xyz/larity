@@ -1,46 +1,9 @@
-import { ArrowLeft } from "lucide-react";
-import type { FormEvent } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
-import { GitHubIcon, GoogleIcon } from "../../components/icons";
-import { TitleBar } from "../../components/title-bar";
 import { signIn } from "../../lib/auth-client";
-import { startOAuth } from "../../lib/auth-deeplink";
 import { storeSessionToken } from "../../lib/session-token";
-import {
-  authBackClass,
-  authBrandBgClass,
-  authBrandFeaturesClass,
-  authBrandInnerClass,
-  authBrandLogoClass,
-  authBrandLogoImageClass,
-  authBrandPanelClass,
-  authBrandTaglineClass,
-  authBrandWordmarkClass,
-  authFormHeaderClass,
-  authFormInnerClass,
-  authFormPanelClass,
-  authFormTitleClass,
-  authSplitRootClass,
-  authSwitchClass,
-  buttonClass,
-  cx,
-  dividerClass,
-  dividerLabelClass,
-  errorInputClass,
-  eyebrowClass,
-  formClass,
-  formErrorClass,
-  formGroupClass,
-  inputClass,
-  labelClass,
-  ssoButtonClass,
-  ssoGroupClass,
-} from "../../lib/ui";
-import { applyWindowProfile, WINDOW_PROFILES } from "../../lib/window";
-
-const larityLogo = "/images/larity-logo-dark.svg";
+import { Back, Providers, Submit } from "./auth-controls";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email is required").email("Enter a valid email"),
@@ -58,20 +21,6 @@ export function LoginPage() {
     params.get("error") === "oauth_verification_failed"
       ? "Browser sign-in could not be verified. Please try again."
       : null;
-
-  useEffect(() => {
-    applyWindowProfile(WINDOW_PROFILES.auth, { center: true }).catch(() => {
-      // best-effort outside Tauri
-    });
-  }, []);
-
-  const validationError = useMemo(() => {
-    const parsed = loginSchema.safeParse({ email, password });
-    if (parsed.success) {
-      return null;
-    }
-    return parsed.error.issues[0]?.message ?? "Invalid input";
-  }, [email, password]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -110,138 +59,47 @@ export function LoginPage() {
     }
   }
 
-  async function handleSocial(provider: "google" | "github") {
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      await startOAuth(provider);
-    } catch {
-      setError("Could not open browser sign-in. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
   return (
-    <div className={authSplitRootClass}>
-      <TitleBar />
-
-      <aside aria-hidden="true" className={authBrandPanelClass}>
-        <div className={authBrandInnerClass}>
-          <div className={authBrandLogoClass}>
-            {/* biome-ignore lint/performance/noImgElement: not a Next.js project */}
-            <img
-              alt=""
-              className={authBrandLogoImageClass}
-              height={36}
-              src={larityLogo}
-              width={36}
-            />
-            <span className={authBrandWordmarkClass}>LARITY</span>
-          </div>
-          <p className={authBrandTaglineClass}>Work, with memory.</p>
-          <ul aria-label="Features" className={authBrandFeaturesClass}>
-            <li>OS-level meeting capture</li>
-            <li>Real-time speaker intelligence</li>
-            <li>Deep-reasoning memory pipeline</li>
-          </ul>
-        </div>
-        <div className={authBrandBgClass} />
-      </aside>
-
-      <main className={authFormPanelClass}>
-        <div className={authFormInnerClass}>
-          <Link className={authBackClass} to="/welcome">
-            <ArrowLeft size={13} />
-            Back
-          </Link>
-
-          <div className={authFormHeaderClass}>
-            <p className={eyebrowClass}>Welcome back</p>
-            <h1 className={authFormTitleClass}>Sign in to Larity</h1>
-          </div>
-
-          <div className={ssoGroupClass}>
-            <button
-              className={ssoButtonClass}
-              disabled={isSubmitting}
-              onClick={() => handleSocial("google")}
-              type="button"
-            >
-              <GoogleIcon />
-              Continue with Google
-            </button>
-            <button
-              className={ssoButtonClass}
-              disabled={isSubmitting}
-              onClick={() => handleSocial("github")}
-              type="button"
-            >
-              <GitHubIcon />
-              Continue with GitHub
-            </button>
-          </div>
-
-          <div className={dividerClass}>
-            <span className={dividerLabelClass}>or continue with email</span>
-          </div>
-
-          <form className={formClass} onSubmit={onSubmit}>
-            <div className={formGroupClass}>
-              <label className={labelClass} htmlFor="login-email">
-                Email
-              </label>
-              <input
-                autoComplete="email"
-                className={cx(inputClass, error && errorInputClass)}
-                id="login-email"
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                }}
-                type="email"
-                value={email}
-              />
-            </div>
-
-            <div className={formGroupClass}>
-              <label className={labelClass} htmlFor="login-password">
-                Password
-              </label>
-              <input
-                autoComplete="current-password"
-                className={cx(inputClass, error && errorInputClass)}
-                id="login-password"
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                }}
-                type="password"
-                value={password}
-              />
-            </div>
-
-            {error || callbackError ? (
-              <p className={formErrorClass} role="alert">
-                {error ?? callbackError}
-              </p>
-            ) : null}
-
-            <button
-              className={buttonClass({ block: true })}
-              disabled={
-                isSubmitting ||
-                (email !== "" && password !== "" && Boolean(validationError))
-              }
-              type="submit"
-            >
-              {isSubmitting ? "Signing in…" : "Sign In"}
-            </button>
-          </form>
-
-          <p className={authSwitchClass}>
-            Need an account? <Link to="/register">Create one</Link>
-          </p>
-        </div>
-      </main>
-    </div>
+    <>
+      <Back disabled={isSubmitting} to="/welcome" />
+      <h2>Welcome back</h2>
+      <Providers disabled={isSubmitting} />
+      <div className="line">or sign in with email</div>
+      <form onSubmit={onSubmit}>
+        <label className="field">
+          Email
+          <input
+            autoComplete="email"
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@company.com"
+            required
+            type="email"
+            value={email}
+          />
+        </label>
+        <label className="field">
+          Password
+          <input
+            autoComplete="current-password"
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            type="password"
+            value={password}
+          />
+        </label>
+        {(error || callbackError) && (
+          <p role="alert">{error ?? callbackError}</p>
+        )}
+        <Submit busy={isSubmitting}>
+          {isSubmitting ? "Signing in…" : "Sign in"}
+        </Submit>
+      </form>
+      <div className="foot">
+        New to Larity?{" "}
+        <Link className="link" to="/register">
+          Create account
+        </Link>
+      </div>
+    </>
   );
 }

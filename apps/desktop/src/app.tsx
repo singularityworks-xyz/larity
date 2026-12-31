@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import {
   Link,
   matchPath,
@@ -12,11 +13,16 @@ import { signOut } from "./lib/auth-client";
 import { queryClient } from "./lib/query";
 import { clearStoredSessionToken } from "./lib/session-token";
 import { cx } from "./lib/ui";
+import { sizeAuthWindow } from "./lib/window";
 
 function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const session = useAuthSession();
+
+  useLayoutEffect(() => {
+    sizeAuthWindow(null);
+  }, []);
 
   useNotifications(session.user?.id, session.data?.session?.token);
 

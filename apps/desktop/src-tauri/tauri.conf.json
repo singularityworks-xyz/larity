@@ -10,18 +10,20 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "Larity",
-        "width": 1200,
-        "height": 750,
-        "minWidth": 640,
-        "minHeight": 480,
+        "width": 360,
+        "height": 460,
+        "minWidth": 360,
+        "minHeight": 460,
         "center": true,
         "resizable": true,
         "decorations": false,
         "backgroundThrottling": "disabled",
-        "backgroundColor": "#0b0c0e"
+        "transparent": true,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {

@@ -10,14 +10,8 @@ import { AppErrorBoundary } from "./components/app-error-boundary";
 import { RouteErrorBoundary } from "./components/route-error-boundary";
 import { ThemeProvider } from "./components/theme-provider";
 
-const LoginPage = React.lazy(async () => ({
-  default: (await import("./features/auth/login-page")).LoginPage,
-}));
-const RegisterPage = React.lazy(async () => ({
-  default: (await import("./features/auth/register-page")).RegisterPage,
-}));
-const WelcomePage = React.lazy(async () => ({
-  default: (await import("./features/auth/welcome-page")).WelcomePage,
+const AuthLayout = React.lazy(async () => ({
+  default: (await import("./features/auth/welcome-page")).AuthLayout,
 }));
 const AddClientPage = React.lazy(async () => ({
   default: (await import("./features/clients/add-page")).AddClientPage,
@@ -54,10 +48,6 @@ const WaitingRoomPage = React.lazy(async () => ({
   default: (await import("./features/meetings/setup/waiting-room-page"))
     .WaitingRoomPage,
 }));
-const OnboardingPage = React.lazy(async () => ({
-  default: (await import("./features/onboarding/onboarding-page"))
-    .OnboardingPage,
-}));
 const SettingsPage = React.lazy(async () => ({
   default: (await import("./features/settings/settings-page")).SettingsPage,
 }));
@@ -92,28 +82,24 @@ async function start() {
   await hydrateSession();
   const router = createBrowserRouter([
     {
-      path: "/welcome",
+      element: <AuthLayout />,
       errorElement: <RouteErrorBoundary />,
-      loader: guestOnlyLoader,
-      element: <WelcomePage />,
-    },
-    {
-      path: "/login",
-      errorElement: <RouteErrorBoundary />,
-      loader: guestOnlyLoader,
-      element: <LoginPage />,
-    },
-    {
-      path: "/register",
-      errorElement: <RouteErrorBoundary />,
-      loader: guestOnlyLoader,
-      element: <RegisterPage />,
-    },
-    {
-      path: "/onboarding",
-      errorElement: <RouteErrorBoundary />,
-      loader: onboardingLoader,
-      element: <OnboardingPage />,
+      children: [
+        {
+          loader: guestOnlyLoader,
+          children: [
+            { path: "/welcome", element: <React.Fragment /> },
+            { path: "/login", element: <React.Fragment /> },
+            { path: "/register", element: <React.Fragment /> },
+          ],
+        },
+        {
+          id: "setup",
+          path: "/onboarding",
+          loader: onboardingLoader,
+          element: <React.Fragment />,
+        },
+      ],
     },
     {
       path: "/",

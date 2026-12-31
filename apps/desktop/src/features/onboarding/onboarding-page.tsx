@@ -2,13 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, Check, Mic, MonitorUp, Shield } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
-import { useLoaderData, useLocation, useNavigate } from "react-router-dom";
-import { TitleBar } from "../../components/title-bar";
+import { useNavigate, useRouteLoaderData } from "react-router-dom";
 import {
   buttonClass,
   cx,
   formErrorClass,
-  inputClass,
   permissionDescriptionClass,
   permissionInfoClass,
   permissionLabelClass,
@@ -16,15 +14,10 @@ import {
   permissionStatusClass,
   statusDotClass,
   wizardBodyClass,
-  wizardCardClass,
   wizardFooterClass,
-  wizardHeaderClass,
-  wizardPageClass,
-  wizardStepLabelClass,
-  wizardTitleClass,
 } from "../../lib/ui";
-import { createOrgOrJoin, validateOrgInput } from "../auth/organization";
-import { useAuthSession } from "../auth/use-session";
+import { AuthSteps } from "../auth/auth-steps";
+import { WorkspaceSetup } from "../auth/workspace-setup";
 
 type PermissionKey = "microphone" | "systemAudio" | "notifications";
 
@@ -160,14 +153,14 @@ function PermissionRow({
   onRequest: () => void;
 }) {
   return (
-    <div className={permissionStatusClass}>
+    <div className={cx(permissionStatusClass, "permission-row")}>
       <div className="flex items-center gap-2.5">
         <div className="shrink-0 text-fg-subtle">{icon}</div>
         <div className={permissionInfoClass}>
           <span className={permissionLabelClass}>{label}</span>
-          <span className={permissionDescriptionClass}>
+          <small className={permissionDescriptionClass}>
             {state.detail ?? description}
-          </span>
+          </small>
         </div>
       </div>
       <div className={permissionStateClass}>
@@ -220,7 +213,7 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
 
       <div className={wizardFooterClass}>
         <button
-          className={buttonClass({ size: "lg" })}
+          className="submit"
           disabled={!canProceed}
           onClick={onComplete}
           type="button"
@@ -255,123 +248,22 @@ function audioHelp(key: "microphone" | "systemAudio", reason: string) {
     : `${reason} Check that parec or pw-record is installed and your output is active.`;
 }
 
-function WorkspaceSetup({ onComplete }: { onComplete: () => void }) {
-  const retry = useLocation().state?.retryMembership;
-  const [mode, setMode] = useState<"create" | "join">(
-    retry === "join" ? "join" : "create"
-  );
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(
-    retry
-      ? "Your account is ready. Organization setup failed. Check the details and try again."
-      : ""
-  );
-  const session = useAuthSession();
-  const creating = mode === "create";
-  async function submit() {
-    const reason = validateOrgInput(mode, name.trim(), code.trim());
-    if (reason) {
-      setError(reason);
-      return;
-    }
-    setBusy(true);
-    try {
-      await createOrgOrJoin(mode, name.trim(), code.trim());
-      await session.refetch();
-      onComplete();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not set up your organization"
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <label>
-        Organization
-        <select
-          className={inputClass}
-          disabled={busy}
-          onChange={(e) => {
-            setMode(e.target.value === "create" ? "create" : "join");
-            setError("");
-          }}
-          value={mode}
-        >
-          <option value="create">Create an organization</option>
-          <option value="join">Join with an invite</option>
-        </select>
-      </label>
-      <label>
-        {creating ? "Organization name" : "Invite code"}
-        <input
-          className={inputClass}
-          disabled={busy}
-          onChange={(e) => {
-            if (creating) {
-              setName(e.target.value);
-            } else {
-              setCode(e.target.value.toUpperCase());
-            }
-          }}
-          required
-          value={creating ? name : code}
-        />
-      </label>
-      {error && (
-        <p className={formErrorClass} role="alert">
-          {error}
-        </p>
-      )}
-      <button
-        className={buttonClass({ size: "lg" })}
-        disabled={busy}
-        type="submit"
-      >
-        {busy ? "Saving…" : "Continue"}
-      </button>
-    </form>
-  );
-}
-
 export function OnboardingPage() {
-  const { hasOrg } = useLoaderData<{ hasOrg: boolean }>();
-  const [ready, setReady] = useState(hasOrg);
+  const data = useRouteLoaderData<{ hasOrg: boolean }>("setup");
+  const [ready, setReady] = useState(Boolean(data?.hasOrg));
   const navigate = useNavigate();
   return (
-    <>
-      <TitleBar />
-      <div className={cx(wizardPageClass, "pt-9")}>
-        <div className={wizardCardClass}>
-          <div className={wizardHeaderClass}>
-            <h1 className={wizardTitleClass}>Set up Larity</h1>
-            <p className={wizardStepLabelClass}>
-              {ready
-                ? "Check your meeting devices"
-                : "Choose your organization"}
-            </p>
-          </div>
-          {ready ? (
-            <StepPermissions
-              onComplete={() => navigate("/home", { replace: true })}
-            />
-          ) : (
-            <WorkspaceSetup onComplete={() => setReady(true)} />
-          )}
+    <AuthSteps step={ready ? 2 : 1}>
+      {ready ? (
+        <div className="permissions">
+          <h2>Check your devices</h2>
+          <StepPermissions
+            onComplete={() => navigate("/home", { replace: true })}
+          />
         </div>
-      </div>
-    </>
+      ) : (
+        <WorkspaceSetup onComplete={() => setReady(true)} />
+      )}
+    </AuthSteps>
   );
 }

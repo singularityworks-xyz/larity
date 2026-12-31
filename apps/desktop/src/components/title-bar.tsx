@@ -34,7 +34,13 @@ async function close() {
   }
 }
 
-export function TitleBar({ children }: { children?: ReactNode }) {
+export function TitleBar({
+  children,
+  portrait = false,
+}: {
+  children?: ReactNode;
+  portrait?: boolean;
+}) {
   const mac = navigator.platform.startsWith("Mac");
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -87,25 +93,29 @@ export function TitleBar({ children }: { children?: ReactNode }) {
         </div>
       )}
       <div className="flex flex-1 items-center gap-3" data-tauri-drag-region>
-        <span className="font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-neutral-700 text-xs tracking-[0.22em] dark:text-neutral-400">
-          LARITY
-        </span>
+        {!portrait && (
+          <span className="font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-neutral-700 text-xs tracking-[0.22em] dark:text-neutral-400">
+            LARITY
+          </span>
+        )}
         {children}
       </div>
 
       <div className="flex h-full items-stretch">
-        <button
-          aria-label="Toggle Theme"
-          className={titleBarButtonClass}
-          onClick={toggleTheme}
-          type="button"
-        >
-          {theme === "dark" ? (
-            <Sun size={11} strokeWidth={1.5} />
-          ) : (
-            <Moon size={11} strokeWidth={1.5} />
-          )}
-        </button>
+        {!portrait && (
+          <button
+            aria-label="Toggle Theme"
+            className={titleBarButtonClass}
+            onClick={toggleTheme}
+            type="button"
+          >
+            {theme === "dark" ? (
+              <Sun size={11} strokeWidth={1.5} />
+            ) : (
+              <Moon size={11} strokeWidth={1.5} />
+            )}
+          </button>
+        )}
         {!mac && (
           <>
             <button

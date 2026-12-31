@@ -2180,6 +2180,7 @@ dependencies = [
  "cpal",
  "futures-util",
  "keyring",
+ "objc2-app-kit",
  "rubato",
  "screencapturekit",
  "serde",
