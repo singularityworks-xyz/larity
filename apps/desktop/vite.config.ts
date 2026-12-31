@@ -29,13 +29,16 @@ export default defineConfig(({ mode, command, isPreview }) => {
           },
         }
       : undefined,
-    define: previewUI
-      ? {
-          "import.meta.env.VITE_CONTROL_URL":
-            JSON.stringify("https://ui.invalid"),
-          "import.meta.env.VITE_WS_URL": JSON.stringify("ws://ui.invalid"),
-        }
-      : undefined,
+    define: {
+      "import.meta.env.VITE_UI_PREVIEW": JSON.stringify(previewUI),
+      ...(previewUI
+        ? {
+            "import.meta.env.VITE_CONTROL_URL":
+              JSON.stringify("https://ui.invalid"),
+            "import.meta.env.VITE_WS_URL": JSON.stringify("ws://ui.invalid"),
+          }
+        : {}),
+    },
     plugins: [tailwindcss(), react()],
 
     build: { rolldownOptions: { input: ["index.html", "overlay.html"] } },

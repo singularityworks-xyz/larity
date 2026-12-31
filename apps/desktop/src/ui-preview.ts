@@ -144,6 +144,15 @@ browser.fetch = (input, init) => {
             }
           : null
       );
+    case "/auth/preview-session":
+      if (
+        (init?.method ?? (input instanceof Request && input.method)) !== "POST"
+      ) {
+        return reply({ message: "Method not allowed" }, 405);
+      }
+      signedIn = true;
+      hasOrg = true;
+      return reply({ user });
     case "/auth/sign-out":
       signedIn = false;
       return reply({ success: true });
