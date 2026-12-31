@@ -1,0 +1,736 @@
+@font-face {
+  font-family: "Space Grotesk";
+  font-weight: 500;
+  src: url("/fonts/auth/space-grotesk.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lora";
+  font-weight: 400;
+  src: url("/fonts/auth/lora.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-weight: 400;
+  src: url("/fonts/auth/dm-sans.woff2") format("woff2");
+  font-display: swap;
+}
+.auth-shell canvas,
+.auth-shell .shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+}
+.auth-shell .shade {
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 65% 41% at 50% 49%,
+    #062922b8 0%,
+    #0a352e88 32%,
+    transparent 88%
+  );
+  transition: background-color 0.45s;
+}
+.auth-shell .identity {
+  position: absolute;
+  top: 137px;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.auth-shell .identity > svg {
+  width: 46px;
+  height: auto;
+  filter: drop-shadow(0 3px 8px #00251f38);
+  animation: auth-reveal 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.auth-shell h1 {
+  margin: 14px 0 6px;
+  font:
+    500 40px / 1.13 "Space Grotesk",
+    sans-serif;
+  color: inherit;
+  letter-spacing: -0.055em;
+  animation: auth-reveal 0.7s 0.1s both;
+}
+.auth-shell .identity p {
+  margin: 0;
+  font-size: 14px;
+  color: #f6fff3;
+  letter-spacing: 0.01em;
+  animation: auth-reveal 0.7s 0.16s both;
+}
+.auth-shell :where(main) button {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font:
+    500 14px -apple-system,
+    system-ui,
+    sans-serif;
+  color: #fffff6;
+  background: #0c302bf0;
+  border: 1px solid #ffffff30;
+  border-radius: 24px;
+  box-shadow:
+    0 3px 8px #0827221c,
+    inset 0 1px #ffffff12;
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.auth-shell :where(main) button:hover {
+  background: #17473e;
+}
+.auth-shell :where(main) button:active {
+  transform: scale(0.97);
+}
+.auth-shell .begin {
+  position: absolute;
+  bottom: 48px;
+  left: calc(50% - 72px);
+  width: 144px;
+}
+.auth-shell .motion {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  width: 44px;
+  color: #082722;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.auth-shell .motion svg {
+  box-sizing: content-box;
+  padding: 7px;
+  background: #f4f3e3bd;
+  border-radius: 50%;
+}
+.auth-shell .motion:hover {
+  background: #ffffff26;
+}
+@keyframes auth-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-shell * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.auth-shell .begin {
+  left: calc(50% - 76px);
+  box-sizing: border-box;
+  gap: 12px;
+  width: 152px;
+  height: 48px;
+  overflow: hidden;
+  font:
+    500 16px / 1 "Space Grotesk",
+    sans-serif;
+  color: #092c25;
+  letter-spacing: -0.025em;
+  text-shadow: 0 1px 1px #ffffff50;
+  background: transparent;
+  border: 0;
+  border-radius: 99px;
+  box-shadow:
+    0 8px 20px #15362b24,
+    0 2px 5px #15362b24,
+    0 0 0 0.6px #17382e45;
+  isolation: isolate;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.2s;
+}
+.auth-shell .begin canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  filter: blur(0.8px) saturate(1.2);
+}
+.auth-shell .begin:before,
+.auth-shell .begin:after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  border-radius: inherit;
+}
+.auth-shell .begin:before {
+  background:
+    linear-gradient(
+      170deg,
+      #ffffff60,
+      transparent 42%,
+      #ffffff07 72%,
+      #ffffff62
+    ),
+    #f9fff733;
+  box-shadow:
+    inset 0 1.3px 1px #ffffffed,
+    inset 1.5px 0 2px #ffffff99,
+    inset -1px -1.5px 1px #ffffffc7,
+    inset 0 -4px 6px #123d323b,
+    inset 0 5px 8px #ffffff38;
+}
+.auth-shell .begin:after {
+  inset: 2px;
+  background:
+    radial-gradient(ellipse 56% 24% at 26% 0%, #ffffffe6, transparent),
+    radial-gradient(ellipse 46% 20% at 80% 100%, #ffffffbd, transparent),
+    radial-gradient(
+      ellipse 50% 145% at var(--shine, 18%) -40%,
+      #ffffffa6,
+      transparent
+    );
+  transition: opacity 0.2s;
+}
+.auth-shell .begin:hover {
+  box-shadow:
+    0 10px 23px #15362b32,
+    0 2px 5px #15362b24;
+  transform: translateY(-1px);
+}
+.auth-shell .begin:active {
+  transform: scale(0.965);
+}
+.auth-shell .begin svg {
+  transition: transform 0.2s;
+}
+.auth-shell .begin:hover svg {
+  transform: translateX(3px);
+}
+.auth-shell .scene {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  background: #20554b;
+  isolation: isolate;
+}
+.auth-shell .login {
+  position: absolute;
+  display: grid;
+  gap: 11px;
+  font:
+    400 14px "DM Sans",
+    sans-serif;
+  color: #142e26;
+}
+.auth-shell .login button {
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  font:
+    500 14px "Space Grotesk",
+    sans-serif;
+  color: #132b23;
+  cursor: pointer;
+  background: #ffffffc9;
+  border: 1px solid #173d2826;
+  box-shadow: 0 1px 2px #102d2510;
+}
+.auth-shell .login button:hover {
+  background: #edf3e6;
+}
+.auth-shell .login .line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 3px 0;
+  font-size: 12px;
+  color: #637169;
+}
+.auth-shell .line:before,
+.auth-shell .line:after {
+  flex: 1;
+  height: 1px;
+  content: "";
+  background: #14372a22;
+}
+.auth-shell .field {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.auth-shell .login .submit {
+  min-height: 43px;
+  margin-top: 5px;
+  color: white;
+  background: linear-gradient(#275a4b, #123c33);
+  border-color: #194539;
+  box-shadow:
+    inset 0 1px #ffffff4f,
+    0 2px 4px #0d291e1a;
+}
+.auth-shell .login .submit {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform 0.17s ease-out,
+    box-shadow 0.2s ease-out;
+}
+.auth-shell .login .submit::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: linear-gradient(110deg, #204f45, #276a57 70%, #388669);
+  box-shadow: inset 0 1px #ffffff50;
+  opacity: 0;
+  transition: opacity 0.17s ease-out;
+}
+.auth-shell .login .submit svg {
+  transition:
+    transform 0.23s cubic-bezier(0.2, 0.8, 0.25, 1),
+    color 0.16s;
+}
+.auth-shell .login .submit:focus-visible {
+  outline: 3px solid #388466;
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .auth-shell .login .submit:enabled:hover {
+    background: linear-gradient(#275a4b, #123c33);
+    box-shadow:
+      0 5px 12px #123c332b,
+      0 1px 3px #123c3324;
+    transform: translateY(-2px);
+  }
+  .auth-shell .login .submit:enabled:hover::before {
+    opacity: 1;
+  }
+  .auth-shell .login .submit:enabled:hover svg {
+    color: #e0ffa8;
+    transform: translateX(5px);
+  }
+}
+.auth-shell .login .submit:enabled:active {
+  background: #10352b;
+  box-shadow: inset 0 2px 5px #0003;
+  transform: scale(0.985);
+  transition-duration: 65ms;
+}
+.auth-shell .login .submit:enabled:active::before {
+  opacity: 0;
+  transition-duration: 65ms;
+}
+.auth-shell .login .submit:disabled:is(:hover, :active) {
+  background: linear-gradient(#275a4b, #123c33);
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-shell .login .submit:enabled:is(:hover, :active),
+  .auth-shell .login .submit:enabled:hover svg {
+    transform: none;
+  }
+  .auth-shell .login .submit::before {
+    transition: none;
+  }
+}
+.auth-shell .foot {
+  min-height: 24px;
+  font-size: 13px;
+  color: #56695e;
+  text-align: center;
+}
+.auth-shell .login .back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36px;
+  min-height: 36px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.auth-shell .login .back:hover {
+  background: #0d35260c;
+}
+.auth-shell .scene {
+  width: 100%;
+}
+.auth-shell .login h2 {
+  margin: 0 0 6px;
+  font:
+    600 24px / 36px "DM Sans",
+    sans-serif;
+  color: #143429;
+  text-align: center;
+  letter-spacing: -0.9px;
+}
+.auth-shell .login[data-page="login"] h2 {
+  font:
+    500 26px / 36px "Space Grotesk",
+    sans-serif;
+  letter-spacing: -1.15px;
+}
+.auth-shell .login button,
+.auth-shell .begin {
+  font:
+    600 14px "DM Sans",
+    sans-serif;
+}
+.auth-shell .begin {
+  font-size: 16px;
+}
+.auth-shell .login .social {
+  display: grid;
+  gap: 8px;
+}
+.auth-shell .login .field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 41px;
+  padding: 0 13px;
+  font:
+    14px "DM Sans",
+    sans-serif;
+  color: #1a372c;
+  background: #ffffffae;
+  border: 1px solid #123c3329;
+  border-radius: 12px;
+}
+.auth-shell .field input:focus {
+  outline: 2px solid #488876;
+  outline-offset: 1px;
+}
+.auth-shell .login .foot {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+.auth-shell .login .link {
+  width: auto;
+  min-height: 32px;
+  padding: 0;
+  font-size: 13px;
+  color: #155244;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.auth-shell .login .link:hover {
+  text-decoration: underline;
+}
+.auth-shell .login .desc {
+  margin: 0 0 12px;
+  font:
+    14px / 1.5 "DM Sans",
+    sans-serif;
+  color: #56685e;
+  text-align: center;
+}
+.auth-shell .login .tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 5px 0 12px;
+  background: #e8ede5;
+  border-radius: 15px;
+}
+.auth-shell .login .tabs button {
+  min-height: 38px;
+  font-size: 13px;
+  color: #50645a;
+  background: none;
+  border: 0;
+  border-radius: 11px;
+  box-shadow: none;
+}
+.auth-shell .login .tabs button[aria-pressed="true"] {
+  color: #123c33;
+  background: white;
+  box-shadow: 0 1px 4px #092a2821;
+}
+.auth-shell .login small {
+  font:
+    12px / 1.5 "DM Sans",
+    sans-serif;
+  color: #53685b;
+}
+.auth-shell .login .step {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin: 5px 0;
+}
+.auth-shell .step i {
+  width: 26px;
+  height: 4px;
+  background: #d6ded4;
+  border-radius: 5px;
+}
+.auth-shell .step i.active {
+  background: #337c64;
+}
+.auth-shell .login .submit:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.auth-shell .login .back {
+  left: -7px;
+}
+.auth-shell .login .submit svg {
+  width: 16px;
+  height: 16px;
+}
+.auth-shell .login .field {
+  font-weight: 500;
+}
+.auth-shell .login .desc {
+  overflow-wrap: anywhere;
+}
+.auth-shell {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  font:
+    14px / 1.4 "DM Sans",
+    sans-serif;
+  font-feature-settings: normal;
+  color: #fffff6;
+  color-scheme: light;
+  background:
+    radial-gradient(ellipse at 0 32%, #d2e7dd, transparent 67%),
+    linear-gradient(148deg, #e0ebd7, #f6f7ea 65%, #edf2df);
+  isolation: isolate;
+}
+.auth-shell header {
+  height: 46px;
+}
+.auth-shell main {
+  position: relative;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.auth-shell .identity {
+  pointer-events: none;
+  transition: none;
+}
+.auth-shell .identity p {
+  font:
+    400 15px / 1.4 Lora,
+    serif;
+  letter-spacing: 0;
+}
+.auth-shell .motion {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: #082722;
+  cursor: pointer;
+  background: none;
+}
+.auth-shell header button:not(.motion):has(svg) {
+  color: #153e35;
+}
+.auth-shell header button:not(.motion):has(svg):hover {
+  background: #ffffff55;
+}
+.auth-shell .scene {
+  height: 100%;
+  pointer-events: none;
+}
+.auth-shell .forms {
+  position: relative;
+  width: min(324px, calc(100% - 48px));
+  padding-bottom: 24px;
+  margin: 190px auto 0;
+}
+.auth-shell .login {
+  position: relative;
+  gap: 10px;
+}
+.auth-shell .login form {
+  display: contents;
+}
+.auth-shell .login :is(.back, .link) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.auth-shell .login .link:hover {
+  text-decoration: underline;
+}
+.auth-shell .login [role="alert"] {
+  color: #953021;
+  overflow-wrap: anywhere;
+}
+.auth-shell .login :disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.auth-shell :is(button, a):focus-visible {
+  outline: 2px solid #347866;
+  outline-offset: 2px;
+}
+.auth-shell .login .social {
+  grid-template-columns: 1fr;
+}
+.auth-shell .login .provider-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.auth-shell .login .provider-row button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.auth-shell .login .provider-row svg {
+  flex-shrink: 0;
+}
+.auth-shell .permissions {
+  --bg: #fafaf3;
+  --bg-overlay: #ffffffa0;
+  --text-primary: #143429;
+  --text-secondary: #53685b;
+  --accent: #164935;
+  --accent-fg: white;
+}
+.auth-shell .permissions button:not(.submit) {
+  min-height: 32px;
+  padding: 4px 10px;
+}
+.auth-shell .permissions .submit {
+  width: 100%;
+}
+@media (max-height: 550px) {
+  .auth-shell .forms {
+    margin-top: 174px;
+  }
+}
+.auth-shell .auth-steps {
+  display: grid;
+}
+.auth-shell .auth-steps > .login {
+  grid-area: 1 / 1;
+  align-self: start;
+  min-width: 0;
+}
+.auth-shell .login[inert] {
+  pointer-events: none;
+}
+.auth-shell .login .auth-steps {
+  margin: 0;
+}
+.auth-shell .login .back {
+  cursor: pointer;
+}
+.auth-shell .login .link {
+  display: inline-flex;
+}
+.auth-shell .login .field input::placeholder {
+  color: #67756e;
+}
+.auth-shell .login a {
+  cursor: pointer;
+}
+.auth-shell .login button:not(:disabled),
+.auth-shell .begin {
+  cursor: pointer;
+}
+.auth-shell .login .permissions button {
+  font-size: 13px;
+}
+.auth-shell .login .permissions button.submit {
+  margin-top: 12px;
+}
+.auth-shell .login .permissions p {
+  font-size: 13px;
+}
+.auth-shell .login .permissions .text-danger {
+  color: #953021;
+}
+.auth-shell .login .permissions .text-success-fg {
+  color: #155244;
+}
+.auth-shell .login .permissions > div {
+  margin-top: 10px;
+}
+.auth-shell .login .permissions > div:first-of-type {
+  display: grid;
+  gap: 8px;
+}
+.auth-shell .forms[inert] {
+  pointer-events: none;
+}
+.auth-shell[data-intro] main {
+  overflow: hidden;
+}
+.auth-shell[data-intro] .identity {
+  top: calc(50% - 93px);
+}
+.auth-shell .login button:disabled {
+  cursor: default;
+}
+.auth-shell .login .step {
+  position: relative;
+}
+.auth-shell .login .sr-only {
+  position: absolute;
+}
+html:has(.auth-shell),
+body:has(.auth-shell) {
+  background: transparent;
+}
+.auth-shell {
+  border-radius: 20px;
+  clip-path: inset(0 round 20px);
+}
+.auth-shell .login:has(> .provider-row) {
+  gap: 6px;
+}
+.auth-shell .login:has(> .provider-row) .field {
+  gap: 2px;
+}
+.auth-shell .login:has(> .provider-row) input {
+  height: 36px;
+}
+.auth-shell .login:has(> .provider-row) .step {
+  margin: 0;
+}
+
+.auth-shell .social svg,
+.auth-shell .provider-row svg {
+  color: #142e26;
+}
+.auth-shell .permissions {
+  --text-primary: #143429;
+  --bg-overlay: #ffffffa0;
+  --border: #173d2826;
+}
+.auth-shell .permissions .permission-row {
+  color: #143429;
+  background: #ffffffa0;
+  border: 1px solid #173d2826;
+}
+.auth-shell .permissions .permission-row small {
+  color: #53685b;
+}
