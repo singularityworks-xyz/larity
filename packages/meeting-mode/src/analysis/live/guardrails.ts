@@ -24,10 +24,17 @@ const coercion = /\b(?:ultimatum|coercion|pressure tactics?)\b/iu;
 const sensitive =
   /\b(?:disclos(?:ed|es|ing)|restricted data|secrets?|sensitive (?:data|information)|discounts?|waiv(?:e[sd]?|ing)|refunds?|liability|penalt(?:y|ies)|(?:i|we)(?:['’]ll| will) (?:pay|ship|deliver|provide|include|add|complete|cover|sign|send|share|commit))\b/iu;
 
+function keywordText(text: string) {
+  return (text.toLowerCase().normalize("NFC").match(terms) ?? []).join(" ");
+}
+
+function matchesKeywordText(key: string, normalized: string) {
+  const phrase = keywordText(key);
+  return phrase !== "" && ` ${normalized} `.includes(` ${phrase} `);
+}
+
 function matchesKeyword(rule: PreloadedPolicyGuardrail, normalized: string) {
-  return rule.keywords?.some(
-    (k) => k.trim() && normalized.includes(k.toLowerCase().trim())
-  );
+  return rule.keywords?.some((key) => matchesKeywordText(key, normalized));
 }
 
 // This hint protects a queued decision. Only validated evidence may raise an alert.
@@ -43,7 +50,7 @@ export function isTimeSensitive(
   ) {
     return true;
   }
-  const normalized = text.toLowerCase();
+  const normalized = keywordText(text);
   return !!payload?.activePolicyGuardrails.some(
     (rule) =>
       rule.isActive !== false &&
@@ -123,10 +130,7 @@ function asConstraint(
     const matched =
       keywords.length > 4000
         ? rule.keywords
-            .filter(
-              (key) =>
-                key.trim() && normalized.includes(key.toLowerCase().trim())
-            )
+            .filter((key) => matchesKeywordText(key, normalized))
             .join(", ")
             .slice(0, 4000)
         : keywords;
@@ -149,20 +153,21 @@ function asConstraint(
 function pagesFor(ranked: Ranked[], limit: number) {
   const pages: Constraint[][] = [[]];
   let chars = 0;
-  for (const { constraint, score, blocking } of ranked) {
+  for (const { constraint, score } of ranked) {
+    const required = score > 0 || constraint.severity !== "INFO";
     let page = pages.at(-1);
     if (!page || limit <= 0) {
       break;
     }
     if (page.length >= limit || chars + constraint.value.length > pageChars) {
-      if (!(blocking || score)) {
+      if (!required) {
         continue;
       }
       page = [];
       pages.push(page);
       chars = 0;
     }
-    if (pages.length > 1 && !(blocking || score)) {
+    if (pages.length > 1 && !required) {
       continue;
     }
     page.push(constraint);
@@ -182,7 +187,7 @@ export function selectGuardrails(
   semanticMatches: string[],
   limit: number
 ) {
-  const normalized = text.toLowerCase();
+  const normalized = keywordText(text);
   const words = tokens(text);
   const ranked: Ranked[] = [];
   const seen = new Set<string>();

@@ -241,6 +241,7 @@ export class Tier3SearchEngine {
       };
     }
     const { clientId, orgId } = payload;
+    const asOf = new Date(payload.loadedAt);
     const vectorStr = `[${embedding.join(",")}]`;
     try {
       // Retrieve evidence text with its rank. Startup preloads are bounded and
@@ -252,14 +253,14 @@ export class Tier3SearchEngine {
             1 - (embedding <=> ${vectorStr}::vector) AS score,
             "createdAt"::text AS "meetingDate", status::text AS status
            FROM decisions
-           WHERE "clientId" = ${clientId} AND status = 'ACTIVE' AND embedding IS NOT NULL
+           WHERE "clientId" = ${clientId} AND "createdAt" <= ${asOf} AND status = 'ACTIVE' AND embedding IS NOT NULL
            ORDER BY embedding <=> ${vectorStr}::vector LIMIT 2)
           UNION ALL
           (SELECT 'policy_guardrail' AS type, id, name || ': ' || description AS item,
             1 - (embedding <=> ${vectorStr}::vector) AS score,
             "createdAt"::text AS "meetingDate", 'active' AS status
            FROM policy_guardrails
-           WHERE "orgId" = ${orgId} AND "isActive" = true
+           WHERE "orgId" = ${orgId} AND "isActive" = true AND "updatedAt" <= ${asOf}
              AND ("clientId" IS NULL OR "clientId" = ${clientId}) AND embedding IS NOT NULL
            ORDER BY embedding <=> ${vectorStr}::vector LIMIT 2)
           UNION ALL
@@ -267,7 +268,7 @@ export class Tier3SearchEngine {
             1 - (embedding <=> ${vectorStr}::vector) AS score,
             "createdAt"::text AS "meetingDate", category::text AS status
            FROM important_points
-           WHERE ("commitmentStatus" IS NULL OR "commitmentStatus" NOT IN ('contradicted','superseded')) AND "clientId" = ${clientId} AND embedding IS NOT NULL
+           WHERE ("commitmentStatus" IS NULL OR "commitmentStatus" NOT IN ('contradicted','superseded')) AND "clientId" = ${clientId} AND "createdAt" <= ${asOf} AND embedding IS NOT NULL
            ORDER BY embedding <=> ${vectorStr}::vector LIMIT 2)
         ) AS evidence
         WHERE score >= ${this.MEMORY_THRESHOLD}

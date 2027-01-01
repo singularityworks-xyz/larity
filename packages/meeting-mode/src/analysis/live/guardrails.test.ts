@@ -101,12 +101,12 @@ test("more blocking rules than fit never overflow the live prompt or bury the on
   );
   expect(chosen.rules).toHaveLength(24);
   expect(chosen.rules.some((c) => c.guardrail?.id === "scoped")).toBe(true);
-  expect(chosen.deferred.map((p) => p.length)).toEqual([24, 4]);
+  expect(chosen.deferred.map((p) => p.length)).toEqual([24, 5]);
   const included = [...chosen.rules, ...chosen.deferred.flat()].map(
     (r) => r.guardrail?.id
   );
-  expect(new Set(included).size).toBe(52);
-  for (const missing of ["disabled", "foreign", "ignored"]) {
+  expect(new Set(included).size).toBe(53);
+  for (const missing of ["disabled", "foreign"]) {
     expect(included).not.toContain(missing);
   }
   expect(chosen.omitted).toBe(29);
@@ -158,4 +158,19 @@ test("protects urgent cues and exact active rule keywords only within their clie
       ],
     })
   ).toBe(false);
+});
+
+test("warning overflow stays recoverable and policy keywords respect word boundaries", () => {
+  const activePolicyGuardrails = [
+    ...Array.from({ length: 24 }, (_, i) => rule(String(i))),
+    { ...rule("later"), keywords: ["ann", "शुल्क"] },
+  ];
+  const context = { ...payload, activePolicyGuardrails };
+  expect(isTimeSensitive("Annual fees are due.", context)).toBe(false);
+  expect(isTimeSensitive("बताएं शुल्क।", context)).toBe(true);
+  expect(
+    selectGuardrails(context, "Ordinary speech.", [], 24)
+      .deferred.flat()
+      .map((item) => item.guardrail?.id)
+  ).toEqual(["later"]);
 });
