@@ -318,10 +318,10 @@ export class UtteranceFinalizer {
           isEcho(
             {
               text: normalizedText,
-              timestamp: result.start,
+              timestamp: result.speechTimestamp / 1000,
               duration: result.duration,
             },
-            { ...other, timestamp: other.startOffset }
+            { ...other, timestamp: other.timestamp / 1000 }
           )
       );
     if (echo) {

@@ -58,6 +58,7 @@ export class UtteranceMerger {
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
     if (
       prev.sessionId !== next.sessionId ||
+      next.timestamp < prev.timestamp ||
       next.startOffset < prev.startOffset ||
       !continuousVoice(prev, next)
     ) {
@@ -69,7 +70,7 @@ export class UtteranceMerger {
       const continuation = continuationText(prev, next.text, true);
       if (
         continuation
-          ? !adjacentContinuation(prev, next.startOffset)
+          ? !adjacentContinuation(prev, next.timestamp, next.startOffset)
           : this.correctionOnly
       ) {
         return false;

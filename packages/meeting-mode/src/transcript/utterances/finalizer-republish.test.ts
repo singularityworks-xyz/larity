@@ -186,6 +186,29 @@ test("system speech arriving after mic echo corrects one canonical turn", async 
     "test-session:1|1|1",
   ]);
 });
+
+test("identical text after a capture pause remains a separate utterance", async () => {
+  const published: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    { dependencies: finalizerDependencies }
+  );
+  finalizer.onUtterancePublished((turn) => {
+    published.push(turn.utteranceId);
+    return Promise.resolve();
+  });
+  const first = { ...makeFinal(0, "Sign the contract now."), channel: 0 };
+  await finalizer.process(first);
+  await finalizer.process({
+    ...first,
+    channel: 1,
+    diarizationIndex: 1000,
+    speechTimestamp: first.speechTimestamp + 30_000,
+    start: 0.032,
+  });
+  await finalizer.closeSession("test-session");
+  expect(published).toEqual(["test-session:0", "test-session:1"]);
+});
 test("failed canonical writes fail session close", async () => {
   const finalizer = new UtteranceFinalizer(
     { hset: async () => 0, publish: async () => 1 },

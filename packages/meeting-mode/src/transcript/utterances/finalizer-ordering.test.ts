@@ -185,6 +185,7 @@ test("only a contiguous same-channel speaker can extend a price correction", () 
     { diarizationIndex: 1 },
     { channel: 1 },
     { start: 5 },
+    { speechTimestamp: 31_100 },
     { transcript: "Next topic" },
   ]) {
     expect(continuesPending(turn, { ...partial, ...change })).toBe(false);

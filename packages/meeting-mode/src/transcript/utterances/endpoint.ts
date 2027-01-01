@@ -90,14 +90,26 @@ export function continuesPending(
     return false;
   }
   return (
-    adjacentContinuation(turn, result.start) &&
+    adjacentContinuation(turn, result.speechTimestamp, result.start) &&
     continuationText(turn, result.transcript, commercial)
   );
 }
 
-export function adjacentContinuation(turn: Utterance, start: number) {
-  const gap = start - turn.startOffset - turn.duration;
-  return gap >= -0.25 && gap <= 1.5;
+export function adjacentContinuation(
+  turn: Utterance,
+  speechTimestamp: number,
+  startOffset: number
+) {
+  // The same stream may contain missing samples or a capture pause. Require
+  // adjacency on both clocks before treating a clause as a continuation.
+  const speechGapMs = speechTimestamp - turn.timestamp - turn.duration * 1000;
+  const recordingGap = startOffset - turn.startOffset - turn.duration;
+  return (
+    speechGapMs >= -250 &&
+    speechGapMs <= 1500 &&
+    recordingGap >= -0.25 &&
+    recordingGap <= 1.5
+  );
 }
 
 export function continuationText(
