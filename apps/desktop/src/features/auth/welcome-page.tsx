@@ -1,9 +1,16 @@
 import { ArrowRight, Pause, Play } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { TitleBar } from "../../components/title-bar";
 import { sizeAuthWindow } from "../../lib/window";
 import { OnboardingPage } from "../onboarding/onboarding-page";
+import {
+  type Appearance,
+  defaultAppearance,
+  palettes,
+  readAppearance,
+  saveAppearance,
+} from "./appearance";
 import { AuthSteps } from "./auth-steps";
 import { createEucalyptus } from "./eucalyptus";
 import { LoginPage } from "./login-page";
@@ -35,12 +42,17 @@ export function AuthLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const intro = pathname === "/welcome";
+  const [appearance, setAppearance] = useState(
+    () => readAppearance()?.appearance ?? defaultAppearance
+  );
+  const appearanceActive = useRef(pathname === "/onboarding");
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches
   );
   const container = useRef<HTMLElement>(null);
   const renderer = useRef<ReturnType<typeof createEucalyptus> | null>(null);
   const progress = useRef(intro ? 0 : 1);
+  const appearanceRef = useRef(appearance);
   const pulse = useRef(Number.NEGATIVE_INFINITY);
   useLayoutEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,6 +72,9 @@ export function AuthLayout() {
       const engine = createEucalyptus(scene, glass, reduced.matches);
       renderer.current = engine;
       engine.setProgress(progress.current);
+      if (appearanceActive.current) {
+        engine.setAppearance(appearanceRef.current, false);
+      }
     });
     sizeAuthWindow(progress.current, true);
     return () => {
@@ -125,6 +140,25 @@ export function AuthLayout() {
     return () => cancelAnimationFrame(frame);
   }, [intro]);
 
+  function changeAppearance(value: Appearance, boost = false) {
+    appearanceRef.current = value;
+    appearanceActive.current = true;
+    setAppearance(value);
+    renderer.current?.setAppearance(value, boost);
+  }
+  function openWorkspace() {
+    const engine = renderer.current;
+    engine?.setAppearance(appearance, false);
+    let still: string | undefined;
+    try {
+      still = engine?.capture();
+    } catch {
+      // The dashboard has a static fallback when capture is unavailable.
+    }
+    saveAppearance(appearance, still);
+    navigate("/home", { replace: true });
+  }
+
   let step = 0;
   let content = intro ? null : <LoginPage />;
   if (pathname === "/register") {
@@ -132,11 +166,27 @@ export function AuthLayout() {
     content = <RegisterPage />;
   } else if (pathname === "/onboarding") {
     step = 2;
-    content = <OnboardingPage />;
+    content = (
+      <OnboardingPage
+        appearance={appearance}
+        onAppearance={changeAppearance}
+        onComplete={openWorkspace}
+      />
+    );
   }
 
   return (
-    <div className="auth-shell" data-intro={intro || undefined}>
+    <div
+      className="auth-shell"
+      data-appearance={pathname === "/onboarding" ? appearance.mode : undefined}
+      data-intro={intro || undefined}
+      style={
+        {
+          "--appearance-accent": `#${palettes[appearance.palette][4]}`,
+          "--appearance-highlight": `#${palettes[appearance.palette][1]}`,
+        } as CSSProperties
+      }
+    >
       <TitleBar portrait>
         <button
           aria-label={paused ? "Play background" : "Pause background"}
@@ -211,7 +261,11 @@ export function AuthLayout() {
           Begin <ArrowRight size={16} />
         </button>
         <div className="forms">
-          <AuthSteps login={pathname === "/login"} step={step}>
+          <AuthSteps
+            login={pathname === "/login"}
+            step={step}
+            vertical={pathname === "/onboarding"}
+          >
             {content}
           </AuthSteps>
         </div>

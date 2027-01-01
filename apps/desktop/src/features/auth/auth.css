@@ -716,3 +716,179 @@ body:has(.auth-shell) {
 .auth-shell .permissions .permission-row small {
   color: #53685b;
 }
+
+.auth-shell[data-appearance] {
+  --appearance-ink: #17211e;
+  --appearance-muted: #515e55;
+  --appearance-base: #fbfbf8;
+  color: var(--appearance-ink);
+  background: var(--appearance-base);
+}
+
+.auth-shell[data-appearance="dark"] {
+  --appearance-ink: #f3f2ef;
+  --appearance-muted: #babac0;
+  --appearance-base: #101113;
+  color-scheme: dark;
+}
+
+.auth-shell[data-appearance] .identity {
+  margin-top: 36px;
+  color: #fffff6;
+}
+
+.auth-shell[data-appearance] .forms {
+  margin-top: 229px;
+}
+
+.auth-shell[data-appearance] .shade {
+  background: radial-gradient(
+    ellipse 62% 40% at 50% 43%,
+    var(--appearance-accent) 0%,
+    transparent 89%
+  ) !important;
+  opacity: 0.72;
+}
+
+.auth-shell[data-appearance] .login :is(h2, .field, .desc, small) {
+  color: var(--appearance-ink);
+}
+
+.auth-shell[data-appearance] .login :is(.desc, small) {
+  color: var(--appearance-muted);
+}
+
+.auth-shell[data-appearance] .login .field input {
+  color: var(--appearance-ink);
+  background: color-mix(
+    in srgb,
+    var(--appearance-base) 92%,
+    var(--appearance-accent)
+  );
+}
+
+.auth-shell[data-appearance] .login .tabs button {
+  color: var(--appearance-ink);
+  background: var(--appearance-base);
+}
+
+.auth-shell[data-appearance] .login .tabs button[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--appearance-base),
+    var(--appearance-accent) 15%
+  );
+}
+
+.auth-shell[data-appearance] .login .submit {
+  color: white;
+  background: var(--appearance-accent);
+  border-radius: 99px;
+}
+
+.auth-shell[data-appearance="dark"] .login .submit {
+  background: color-mix(
+    in srgb,
+    var(--appearance-base),
+    var(--appearance-highlight) 17%
+  );
+}
+
+.auth-shell[data-appearance] .login .submit::before {
+  background: color-mix(in srgb, var(--appearance-accent), white 12%);
+}
+
+.auth-shell .appearance-step {
+  color: var(--appearance-ink);
+  text-align: center;
+}
+.auth-shell .appearance-modes {
+  position: absolute;
+  top: -200px;
+  right: 0;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--appearance-base) 85%, transparent);
+  border-radius: 32px;
+}
+.auth-shell[data-appearance] .login .appearance-modes button {
+  width: 32px;
+  min-height: 30px;
+  padding: 0;
+  color: var(--appearance-ink);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.auth-shell[data-appearance]
+  .login
+  .appearance-modes
+  button[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--appearance-base),
+    var(--appearance-ink) 12%
+  );
+}
+.auth-shell .appearance-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0 12px;
+}
+.auth-shell[data-appearance] .login .appearance-swatches button {
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+}
+.auth-shell[data-appearance]
+  .login
+  .appearance-swatches
+  button[aria-pressed="true"] {
+  outline: 1.5px solid var(--appearance-ink);
+  outline-offset: 2px;
+}
+.auth-shell .appearance-swatches svg {
+  filter: drop-shadow(0 1px 2px #0009);
+}
+.auth-shell .appearance-slider {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 36px;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+  text-align: left;
+}
+.auth-shell .appearance-slider span {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.auth-shell[data-appearance] .login .appearance-slider input {
+  width: 100%;
+  accent-color: var(--appearance-accent);
+}
+.auth-shell[data-appearance="dark"] .login .appearance-slider input {
+  accent-color: var(--appearance-highlight);
+}
+.auth-shell .appearance-actions {
+  display: grid;
+  justify-items: stretch;
+  margin-top: 18px;
+}
+.auth-shell .appearance-actions .appearance-device-check {
+  min-height: 30px;
+  font-size: 12px;
+  color: var(--appearance-muted);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.auth-shell .appearance-step fieldset {
+  min-width: 0;
+  border: 0;
+}

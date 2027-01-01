@@ -10,10 +10,12 @@ function Step({
   children,
   login,
   enter,
+  vertical,
 }: {
   children: ReactNode;
   login: boolean;
   enter: number;
+  vertical: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const present = useIsPresent();
@@ -26,6 +28,16 @@ function Step({
     el.closest("main")?.scrollTo(0, 0);
     if (!enter || reduced) {
       return;
+    }
+    if (vertical) {
+      const animation = el.animate(
+        [
+          { opacity: 0, transform: "translateY(7px)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 270, delay: 90, easing: "ease-out", fill: "backwards" }
+      );
+      return () => animation.cancel();
     }
     const items = el.querySelectorAll<HTMLElement>(
       ":scope > :not(form,.back), :scope > form > *"
@@ -49,7 +61,7 @@ function Step({
         a.cancel();
       }
     };
-  }, [enter, reduced]);
+  }, [enter, reduced, vertical]);
   return (
     <motion.div
       className="login"
@@ -60,7 +72,8 @@ function Step({
       variants={{
         leave: (direction: number) => ({
           opacity: 0,
-          x: reduced ? 0 : -62 * direction,
+          x: reduced || vertical ? 0 : -62 * direction,
+          y: reduced || !vertical ? 0 : -5,
           transition: { duration: reduced ? 0 : 0.205, ease: [0.4, 0, 0.6, 1] },
         }),
       }}
@@ -74,10 +87,12 @@ export function AuthSteps({
   children,
   step,
   login = false,
+  vertical = false,
 }: {
   children: ReactNode;
   step: number;
   login?: boolean;
+  vertical?: boolean;
 }) {
   const last = useRef(step);
   const direction = useRef(0);
@@ -88,7 +103,12 @@ export function AuthSteps({
   return (
     <div className="auth-steps">
       <AnimatePresence custom={direction.current} initial={false}>
-        <Step enter={direction.current} key={step} login={login}>
+        <Step
+          enter={direction.current}
+          key={step}
+          login={login}
+          vertical={vertical}
+        >
           {children}
         </Step>
       </AnimatePresence>

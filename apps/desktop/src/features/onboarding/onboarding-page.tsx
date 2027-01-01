@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, Check, Mic, MonitorUp, Shield } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
-import { useNavigate, useRouteLoaderData } from "react-router-dom";
+import { useRouteLoaderData } from "react-router-dom";
 import {
   buttonClass,
   cx,
@@ -16,8 +16,10 @@ import {
   wizardBodyClass,
   wizardFooterClass,
 } from "../../lib/ui";
+import type { Appearance } from "../auth/appearance";
 import { AuthSteps } from "../auth/auth-steps";
 import { WorkspaceSetup } from "../auth/workspace-setup";
+import { AppearanceStep } from "./appearance-step";
 
 type PermissionKey = "microphone" | "systemAudio" | "notifications";
 
@@ -248,22 +250,51 @@ function audioHelp(key: "microphone" | "systemAudio", reason: string) {
     : `${reason} Check that parec or pw-record is installed and your output is active.`;
 }
 
-export function OnboardingPage() {
+export function OnboardingPage({
+  appearance,
+  onAppearance,
+  onComplete,
+}: {
+  appearance: Appearance;
+  onAppearance: (value: Appearance, boost?: boolean) => void;
+  onComplete: () => void;
+}) {
   const data = useRouteLoaderData<{ hasOrg: boolean }>("setup");
   const [ready, setReady] = useState(Boolean(data?.hasOrg));
-  const navigate = useNavigate();
+  const [checkingDevices, setCheckingDevices] = useState(false);
+  const [opening, setOpening] = useState(false);
+  let step = 1;
+  let content = <WorkspaceSetup onComplete={() => setReady(true)} />;
+  if (ready) {
+    step = 2;
+    content = (
+      <AppearanceStep
+        busy={opening}
+        onChange={onAppearance}
+        onCheckDevices={() => setCheckingDevices(true)}
+        onComplete={() => {
+          setOpening(true);
+          onComplete();
+        }}
+        value={appearance}
+      />
+    );
+  }
+  if (checkingDevices) {
+    step = 3;
+    content = (
+      <div className="permissions">
+        <h2>Check your devices</h2>
+        <StepPermissions onComplete={() => setCheckingDevices(false)} />
+        <button onClick={() => setCheckingDevices(false)} type="button">
+          Back to appearance
+        </button>
+      </div>
+    );
+  }
   return (
-    <AuthSteps step={ready ? 2 : 1}>
-      {ready ? (
-        <div className="permissions">
-          <h2>Check your devices</h2>
-          <StepPermissions
-            onComplete={() => navigate("/home", { replace: true })}
-          />
-        </div>
-      ) : (
-        <WorkspaceSetup onComplete={() => setReady(true)} />
-      )}
+    <AuthSteps step={step} vertical>
+      {content}
     </AuthSteps>
   );
 }
