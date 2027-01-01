@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Moon, Sun } from "lucide-react";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "../../components/theme-provider";
@@ -220,7 +220,28 @@ export function AuthLayout() {
         } as CSSProperties
       }
     >
-      <TitleBar portrait />
+      <TitleBar portrait>
+        {showingSetup && (
+          <fieldset aria-label="Color mode" className="appearance-modes">
+            <button
+              aria-label="Light mode"
+              aria-pressed={appearance.mode === "light"}
+              onClick={() => changeAppearance({ mode: "light" }, true)}
+              type="button"
+            >
+              <Sun size={14} />
+            </button>
+            <button
+              aria-label="Dark mode"
+              aria-pressed={appearance.mode === "dark"}
+              onClick={() => changeAppearance({ mode: "dark" }, true)}
+              type="button"
+            >
+              <Moon size={14} />
+            </button>
+          </fieldset>
+        )}
+      </TitleBar>
       <main ref={container}>
         <div aria-hidden="true" className="scene">
           <div className="shade" />

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Moon, Sun } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { type Appearance, palettes } from "../auth/appearance";
 
 export function AppearanceStep({
@@ -12,24 +12,6 @@ export function AppearanceStep({
 }) {
   return (
     <section aria-label="Appearance" className="appearance-step">
-      <fieldset aria-label="Color mode" className="appearance-modes">
-        <button
-          aria-label="Light mode"
-          aria-pressed={value.mode === "light"}
-          onClick={() => onChange({ mode: "light" }, true)}
-          type="button"
-        >
-          <Sun size={14} />
-        </button>
-        <button
-          aria-label="Dark mode"
-          aria-pressed={value.mode === "dark"}
-          onClick={() => onChange({ mode: "dark" }, true)}
-          type="button"
-        >
-          <Moon size={14} />
-        </button>
-      </fieldset>
       <h2>Make Larity yours</h2>
       <p className="desc">Choose a palette for your workspace.</p>
       <fieldset aria-label="Palette" className="appearance-swatches">

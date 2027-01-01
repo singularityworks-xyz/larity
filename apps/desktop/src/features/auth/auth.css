@@ -774,27 +774,31 @@ body:has(.auth-shell) {
   color: var(--appearance-ink);
   text-align: center;
 }
-.auth-shell .appearance-modes {
-  position: absolute;
-  top: -206px;
-  right: 0;
+.auth-shell header .appearance-modes {
   display: flex;
   gap: 3px;
+  margin-inline-start: auto;
+  margin-inline-end: 12px;
   padding: 3px;
   background: color-mix(in srgb, var(--appearance-base) 85%, transparent);
+  border: 0;
   border-radius: 32px;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
 }
-.auth-shell[data-appearance] .login .appearance-modes button {
+.auth-shell header .appearance-modes button {
+  display: grid;
   width: 32px;
-  min-height: 30px;
+  height: 28px;
   padding: 0;
+  place-items: center;
   color: var(--appearance-ink);
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  border-radius: 99px;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
 }
 .auth-shell[data-appearance]
-  .login
+  header
   .appearance-modes
   button[aria-pressed="true"] {
   background: color-mix(
@@ -940,9 +944,6 @@ body:has(.auth-shell) {
   .auth-shell[data-appearance] .identity {
     margin-top: 14px;
   }
-  .auth-shell[data-appearance] .appearance-modes {
-    top: -162px;
-  }
 }
 
 @media (max-height: 625px) {
@@ -952,9 +953,6 @@ body:has(.auth-shell) {
   }
   .auth-shell[data-appearance] .identity {
     margin-top: 0;
-  }
-  .auth-shell[data-appearance] .appearance-modes {
-    top: -127px;
   }
   .auth-shell[data-appearance] .appearance-swatches {
     margin-block: 14px 10px;
