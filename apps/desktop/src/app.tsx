@@ -44,10 +44,10 @@ function App() {
   }
 
   const windowClass =
-    "desktop-window h-dvh overflow-y-auto rounded-[14px] [clip-path:inset(0_round_14px)]";
+    "desktop-window h-dvh rounded-[14px] [clip-path:inset(0_round_14px)]";
   if (["/home", "/settings"].includes(location.pathname)) {
     return (
-      <div className={windowClass} ref={frame}>
+      <div className={cx(windowClass, "overflow-clip")} ref={frame}>
         <TitleBar portrait />
         <Outlet context={signOutOfWorkspace} />
       </div>
@@ -63,7 +63,10 @@ function App() {
     );
 
   return (
-    <div className={cx(windowClass, "bg-bg font-sans text-fg")} ref={frame}>
+    <div
+      className={cx(windowClass, "overflow-y-auto bg-bg font-sans text-fg")}
+      ref={frame}
+    >
       <TitleBar>
         <Link className={navLinkClass("/home")} to="/home">
           Home

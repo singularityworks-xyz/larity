@@ -46,7 +46,7 @@ export function Recaps({ items }: { items: RecentActivityItem[] }) {
           </button>
         )}
       </div>
-      <div className="grid gap-1.5">
+      <div className={cx("grid gap-1.5", expanded && "workspace-card-scroll")}>
         {items.slice(0, expanded ? items.length : 3).map((meeting) => (
           <Link
             className="flex items-center gap-2 rounded-xl bg-(--workspace-row) p-2 hover:bg-(--workspace-tint)"

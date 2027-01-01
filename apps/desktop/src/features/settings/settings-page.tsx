@@ -106,12 +106,31 @@ const auditTab = workspaceTabs[1];
 function SettingsNavigation({
   activeTab,
   groups,
+  onSelect,
 }: {
+  onSelect: (tab: string) => void;
   activeTab: SettingsTab["id"];
   groups: { label: string; tabs: readonly SettingsTab[] }[];
 }) {
   return (
     <nav aria-label="Settings sections" className="settings-navigation">
+      <label className="settings-section-picker">
+        <span className="sr-only">Settings section</span>
+        <select
+          onChange={(event) => onSelect(event.currentTarget.value)}
+          value={activeTab}
+        >
+          {groups.map(({ label, tabs }) => (
+            <optgroup key={label} label={label}>
+              {tabs.map(({ id, label: tabLabel }) => (
+                <option key={id} value={id}>
+                  {tabLabel}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
       {groups.map(({ label, tabs }) => (
         <div className="settings-nav-group" key={label}>
           <p>{label}</p>
@@ -294,7 +313,7 @@ export function SettingsPage() {
 
   return (
     <div
-      className="workspace-shell grid min-h-dvh grid-cols-[var(--workspace-sidebar-width)_minmax(0,1fr)] font-['DM_Sans']"
+      className="workspace-shell workspace-viewport font-['DM_Sans']"
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       style={workspaceThemeStyle(appearance)}
     >
@@ -310,15 +329,20 @@ export function SettingsPage() {
         onToggle={toggleSidebar}
         orgName={orgName}
       />
-      <main className="workspace-content @container min-w-0 rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
+      <main className="workspace-content workspace-main @container rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
         <h1 className="mb-4 font-['Space_Grotesk'] font-semibold text-[clamp(1.75rem,5cqw,2.3rem)] tracking-tight">
           Settings
         </h1>
         <div className="settings-layout">
-          <SettingsNavigation activeTab={tab.id} groups={groups} />
+          <SettingsNavigation
+            activeTab={tab.id}
+            groups={groups}
+            onSelect={(id) => setSearch({ tab: id })}
+          />
           <section
             aria-labelledby="settings-heading"
-            className="settings-panel"
+            className="settings-panel workspace-scroll"
+            key={tab.id}
           >
             <header className="mb-4">
               <h2

@@ -213,59 +213,62 @@ export function Agenda({
           No upcoming meetings.
         </p>
       )}
-      {meetings.slice(0, expanded ? meetings.length : 3).map((meeting) => {
-        const active = sessions.data?.find(
-          (session) => session.meetingId === meeting.id
-        );
-        const scheduled = meeting.status === "SCHEDULED";
-        const date = meeting.scheduledAt && new Date(meeting.scheduledAt);
-        return (
-          <div
-            className="flex items-start gap-2 border-(--workspace-line) border-b py-2 last:border-b-0"
-            key={meeting.id}
-          >
-            <Video
-              className="text-(color:--workspace-secondary) mt-0.5 shrink-0"
-              size={15}
-            />
-            <div className="min-w-0 flex-1">
-              <Link
-                className="block break-words font-semibold text-[13px] hover:underline"
-                to={`/meetings/${meeting.id}/brief`}
-              >
-                {meeting.title}
-              </Link>
-              <p className="text-(color:--workspace-secondary) text-[11px]">
-                {[
-                  active && "Live",
-                  date && meetingTime.format(date),
-                  meeting.client.name,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-              <div className="text-(color:--workspace-link) mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <div className={expanded ? "workspace-card-scroll" : undefined}>
+        {meetings.slice(0, expanded ? meetings.length : 3).map((meeting) => {
+          const active = sessions.data?.find(
+            (session) => session.meetingId === meeting.id
+          );
+          const scheduled = meeting.status === "SCHEDULED";
+          const date = meeting.scheduledAt && new Date(meeting.scheduledAt);
+          return (
+            <div
+              className="flex items-start gap-2 border-(--workspace-line) border-b py-2 last:border-b-0"
+              key={meeting.id}
+            >
+              <Video
+                className="text-(color:--workspace-secondary) mt-0.5 shrink-0"
+                size={15}
+              />
+              <div className="min-w-0 flex-1">
                 <Link
-                  className="hover:underline"
+                  className="block break-words font-semibold text-[13px] hover:underline"
                   to={`/meetings/${meeting.id}/brief`}
                 >
-                  Open brief
+                  {meeting.title}
                 </Link>
-                {(active || ((meeting.canStart ?? canManage) && scheduled)) && (
-                  <button
-                    className="font-semibold hover:underline disabled:opacity-55"
-                    disabled={start.isPending || join.isPending}
-                    onClick={() => enterMeeting(meeting, active?.sessionId)}
-                    type="button"
+                <p className="text-(color:--workspace-secondary) text-[11px]">
+                  {[
+                    active && "Live",
+                    date && meetingTime.format(date),
+                    meeting.client.name,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <div className="text-(color:--workspace-link) mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <Link
+                    className="hover:underline"
+                    to={`/meetings/${meeting.id}/brief`}
                   >
-                    {active ? "Join" : "Start"}
-                  </button>
-                )}
+                    Open brief
+                  </Link>
+                  {(active ||
+                    ((meeting.canStart ?? canManage) && scheduled)) && (
+                    <button
+                      className="font-semibold hover:underline disabled:opacity-55"
+                      disabled={start.isPending || join.isPending}
+                      onClick={() => enterMeeting(meeting, active?.sessionId)}
+                      type="button"
+                    >
+                      {active ? "Join" : "Start"}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       {(start.error || join.error) && (
         <p
           className="text-(color:--workspace-warning-text) mt-2 text-xs"

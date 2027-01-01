@@ -45,7 +45,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       aria-label="Workspace"
-      className="text-(color:--workspace-ink) flex min-w-0 flex-col gap-0.5 px-2.5 pt-11 pb-3"
+      className="text-(color:--workspace-ink) workspace-rail flex min-w-0 flex-col gap-0.5 px-2.5 pt-11 pb-3"
       id="workspace-sidebar"
     >
       <div
@@ -134,7 +134,7 @@ export function WorkspaceSidebar({
         <nav
           aria-label="Recent clients"
           className={cx(
-            "mt-3 grid gap-0.5",
+            "workspace-rail-recents mt-3 grid gap-0.5",
             collapsed && "border-(--workspace-line) border-t pt-2"
           )}
         >
@@ -171,7 +171,7 @@ export function WorkspaceSidebar({
           ))}
         </nav>
       )}
-      <div className="mt-auto pt-6">
+      <div className="workspace-rail-footer mt-auto pt-6">
         <nav aria-label="Workspace settings" className="grid gap-0.5">
           {canManage && (
             <>
@@ -198,7 +198,7 @@ export function WorkspaceSidebar({
         </nav>
         <div
           className={cx(
-            "mt-1.5 flex items-center gap-2 border-(--workspace-line) border-t px-1 pt-2",
+            "workspace-rail-profile mt-1.5 flex items-center gap-2 border-(--workspace-line) border-t px-1 pt-2",
             collapsed && "flex-col"
           )}
         >

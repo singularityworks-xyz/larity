@@ -8,7 +8,7 @@ import {
   Search,
   Sunrise,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { defaultAppearance, readAppearance } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
@@ -288,17 +288,31 @@ export function HomePage() {
   }, []);
 
   const data = home.data;
-  const { hash, state } = useLocation();
+  const { hash, key, state } = useLocation();
+  const dashboard = useRef<HTMLDivElement>(null);
+  const hasDashboard = Boolean(data);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reopening the same anchor should scroll there again.
   useEffect(() => {
-    if (!(data && hash.startsWith("#home-"))) {
+    const pane = dashboard.current;
+    if (!pane) {
       return;
     }
-    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
-  }, [data, hash]);
+    if (!hash) {
+      pane.scrollTop = 0;
+      return;
+    }
+    if (hasDashboard && hash.startsWith("#home-")) {
+      const target = document.getElementById(hash.slice(1));
+      if (target && pane.contains(target)) {
+        pane.scrollTop +=
+          target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      }
+    }
+  }, [hasDashboard, hash, key]);
   const appearance = readAppearance()?.appearance ?? defaultAppearance;
   return (
     <div
-      className="workspace-shell grid min-h-dvh grid-cols-[var(--workspace-sidebar-width)_minmax(0,1fr)] font-['DM_Sans']"
+      className="workspace-shell workspace-viewport font-['DM_Sans']"
       data-appearance-handoff={state?.appearanceHandoff || undefined}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       style={workspaceThemeStyle(appearance)}
@@ -313,62 +327,67 @@ export function HomePage() {
         onToggle={toggleSidebar}
         orgName={organization.data?.name ?? "Workspace"}
       />
-      <main className="workspace-content @container relative isolate flex min-w-0 flex-col rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
-        <DashboardHeader
-          canManage={canManage}
-          data={data}
-          name={user?.name.trim().split(nameSeparator)[0]}
-          onSearch={() => setDialog("search")}
-          orgName={organization.data?.name ?? "Workspace"}
-        />
-        {home.isPending && (
-          <p
-            className="text-(color:--workspace-secondary) py-4 text-sm"
-            role="status"
-          >
-            Loading your workspace…
-          </p>
-        )}
-        {home.error && (
-          <div
-            className="text-(color:--workspace-warning-text) mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-(--workspace-warning-surface) p-3 text-sm"
-            role="alert"
-          >
-            <span>
-              {data
-                ? "Could not refresh your dashboard."
-                : "Could not load your dashboard."}
-            </span>
-            <button
-              className={dialogButton}
-              onClick={() => home.refetch()}
-              type="button"
+      <main className="workspace-content workspace-main @container relative isolate rounded-l-[22px] pt-10">
+        <div
+          className="workspace-scroll dashboard-scroll px-3 pb-5 min-[760px]:px-4"
+          ref={dashboard}
+        >
+          <DashboardHeader
+            canManage={canManage}
+            data={data}
+            name={user?.name.trim().split(nameSeparator)[0]}
+            onSearch={() => setDialog("search")}
+            orgName={organization.data?.name ?? "Workspace"}
+          />
+          {home.isPending && (
+            <p
+              className="text-(color:--workspace-secondary) py-4 text-sm"
+              role="status"
             >
-              Retry
-            </button>
-          </div>
-        )}
-        {data && (
-          <div className="grid @min-[560px]:grid-cols-[minmax(0,1.9fr)_minmax(174px,1fr)] items-start gap-3 [&_section]:scroll-mt-10">
-            <div className="grid min-w-0 gap-3">
-              <Recaps items={data.recentActivity} />
-              <FollowUps
-                commitments={data.openCommitments}
-                kind="upcoming"
-                onViewAll={() => setDialog("upcoming")}
-                queue={data.dueTasks}
-              />
+              Loading your workspace…
+            </p>
+          )}
+          {home.error && (
+            <div
+              className="text-(color:--workspace-warning-text) mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-(--workspace-warning-surface) p-3 text-sm"
+              role="alert"
+            >
+              <span>
+                {data
+                  ? "Could not refresh your dashboard."
+                  : "Could not load your dashboard."}
+              </span>
+              <button
+                className={dialogButton}
+                onClick={() => home.refetch()}
+                type="button"
+              >
+                Retry
+              </button>
             </div>
-            <div className="grid min-w-0 gap-3">
-              <FollowUps
-                kind="overdue"
-                onViewAll={() => setDialog("overdue")}
-                queue={data.overdueTasks}
-              />
-              <Agenda canManage={canManage} data={data} />
+          )}
+          {data && (
+            <div className="grid @min-[560px]:grid-cols-[minmax(0,1.9fr)_minmax(174px,1fr)] items-start gap-3 [&_section]:scroll-mt-10">
+              <div className="grid min-w-0 gap-3">
+                <Recaps items={data.recentActivity} />
+                <FollowUps
+                  commitments={data.openCommitments}
+                  kind="upcoming"
+                  onViewAll={() => setDialog("upcoming")}
+                  queue={data.dueTasks}
+                />
+              </div>
+              <div className="grid min-w-0 gap-3">
+                <FollowUps
+                  kind="overdue"
+                  onViewAll={() => setDialog("overdue")}
+                  queue={data.overdueTasks}
+                />
+                <Agenda canManage={canManage} data={data} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </main>
       {dialog === "search" && (
         <WorkspaceSearch

@@ -1,11 +1,32 @@
 .settings-layout {
   display: grid;
-  gap: 1rem;
-  align-items: start;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  min-height: 0;
 }
-@container (min-width: 620px) {
-  .settings-layout {
-    grid-template-columns: 10.5rem minmax(0, 1fr);
+.settings-section-picker select {
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--workspace-ink);
+  background: var(--workspace-card);
+  border: 1px solid var(--workspace-card-border);
+  border-radius: 8px;
+}
+@media (min-height: 560px) {
+  @container (min-width: 620px) {
+    .settings-layout {
+      grid-template: minmax(0, 1fr) / 10.5rem minmax(0, 1fr);
+      gap: 1rem;
+    }
+    .settings-navigation .settings-section-picker {
+      display: none;
+    }
+    .settings-navigation .settings-nav-group {
+      display: flex;
+    }
   }
 }
 .settings-navigation {
@@ -14,7 +35,7 @@
   min-width: 0;
 }
 .settings-nav-group {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   gap: 0.125rem;
   padding-bottom: 0.5rem;
@@ -54,7 +75,9 @@
   }
 }
 .settings-panel {
+  align-self: start;
   min-width: 0;
+  max-height: 100%;
   padding: clamp(0.75rem, 3cqw, 1.25rem);
   background: var(--workspace-card);
   border: 1px solid var(--workspace-card-border);

@@ -73,6 +73,43 @@
 .workspace-content {
   background: var(--workspace-main);
 }
+.workspace-viewport {
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--workspace-sidebar-width) minmax(0, 1fr);
+  height: 100%;
+}
+.workspace-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workspace-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+.dashboard-scroll {
+  flex: 1;
+}
+.workspace-card-scroll {
+  max-height: min(20rem, 50dvh);
+  padding: 2px;
+  overflow-y: auto;
+}
+@media (max-height: 575px) {
+  .workspace-rail .workspace-rail-recents {
+    display: none;
+  }
+  .workspace-rail .workspace-rail-footer {
+    padding-top: 0.5rem;
+  }
+}
+@media (max-height: 495px) {
+  .workspace-rail-profile > span:first-child {
+    display: none;
+  }
+}
 .workspace-warning {
   background: linear-gradient(
     130deg,
@@ -135,7 +172,7 @@
   outline-offset: 2px;
 }
 .workspace-shell[data-appearance-handoff]
-  :is(.workspace-content > *, aside > *) {
+  :is(.dashboard-scroll > *, aside > *) {
   animation: workspace-arrive 0.34s ease-out both;
 }
 @keyframes workspace-arrive {
@@ -153,7 +190,7 @@
     animation: none;
   }
   .workspace-shell[data-appearance-handoff]
-    :is(.workspace-content > *, aside > *) {
+    :is(.dashboard-scroll > *, aside > *) {
     animation: none;
   }
 }
