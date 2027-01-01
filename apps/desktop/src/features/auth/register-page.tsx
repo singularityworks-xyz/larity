@@ -7,7 +7,7 @@ import { Back, Providers, Steps, Submit } from "./auth-controls";
 import { AuthSteps } from "./auth-steps";
 import { WorkspaceSetup } from "./workspace-setup";
 
-const uiPreview = Boolean(import.meta.env.VITE_UI_PREVIEW);
+const uiPreview = import.meta.env.VITE_UI_PREVIEW;
 
 const accountSchema = z
   .object({
