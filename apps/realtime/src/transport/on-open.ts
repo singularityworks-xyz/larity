@@ -23,13 +23,22 @@ export function onOpen(ws: RealtimeSocket, read?: ReadAudience): void {
   const confirmation = confirmConnection(ws, subscribeSession(sessionId), read);
 
   if (role === "host") {
-    getRecording(sessionId)?.committed.forEach((nextSequence, channel) => {
+    const recorder = getRecording(sessionId);
+    recorder?.committed.forEach((nextSequence, channel) => {
       if (nextSequence) {
         ws.send(
           JSON.stringify({ type: "audio_recorded", channel, nextSequence })
         );
       }
     });
+    if (recorder) {
+      ws.send(
+        JSON.stringify({
+          type: "audio_ready",
+          nextSequence: recorder.timeline.cursors,
+        })
+      );
+    }
   }
   const session = getSession(sessionId);
   const isFirstConnection = !!session && session.connections.size === 1;

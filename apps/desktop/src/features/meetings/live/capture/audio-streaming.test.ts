@@ -38,7 +38,12 @@ function installFakeSocket(): void {
     constructor(url: string) {
       super(url);
       sockets.push(this);
-      queueMicrotask(() => this.onopen?.());
+      queueMicrotask(() => {
+        this.onopen?.();
+        this.onmessage?.({
+          data: JSON.stringify({ type: "audio_ready", nextSequence: [0, 0] }),
+        });
+      });
     }
   } as unknown as typeof WebSocket;
 }
@@ -217,9 +222,16 @@ class ManualSocket {
     this.sent.push(data);
   }
 
-  open(): void {
+  open(cursors: [number, number] = [0, 0]): void {
     this.readyState = ManualSocket.OPEN;
     this.onopen?.();
+    this.audioReady(cursors);
+  }
+
+  audioReady(nextSequence: [number, number]): void {
+    this.onmessage?.({
+      data: JSON.stringify({ type: "audio_ready", nextSequence }),
+    });
   }
 }
 
@@ -267,6 +279,7 @@ describe("flush on open and timer (P4.9)", () => {
 
     if (sock) {
       sock.readyState = ManualSocket.OPEN;
+      sock.audioReady([0, 0]);
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(sock?.sent.length).toBe(2);
@@ -308,7 +321,7 @@ test("only committed audio is discarded on reconnect, and STT retains the origin
   );
   client.connect("s");
   const second = manualSockets[1];
-  second?.open();
+  second?.open([3, 0]);
   expect(
     second?.sent.map((d) =>
       d instanceof Uint8Array
@@ -329,6 +342,40 @@ test("only committed audio is discarded on reconnect, and STT retains the origin
     type: "audio_end",
     nextSequence: [4, 0],
   });
+  client.disconnect();
+});
+
+test("a recreated host rebases buffered audio to each channel's server cursor", () => {
+  installManualSocket();
+  const client = new AudioStreamingClient({ wsBaseUrl: "ws://localhost:9001" });
+  client.connect("s");
+  const socket = manualSockets[0];
+  if (!socket) {
+    throw new Error("Expected a socket");
+  }
+  socket.readyState = ManualSocket.OPEN;
+  socket.onopen?.();
+  client.beginCapture();
+  for (const tag of [0, 1]) {
+    client.handleRawAudioFrame(
+      { tag, ts: 1000, sequence: 0, samples: new Uint8Array(1024) },
+      "s"
+    );
+  }
+  expect(socket.sent).toHaveLength(0);
+  socket.audioReady([1000, 700]);
+  client.handleRawAudioFrame(
+    { tag: 0, ts: 1032, sequence: 1, samples: new Uint8Array(1024) },
+    "s"
+  );
+  expect(
+    socket.sent.flatMap((d) =>
+      d instanceof Uint8Array
+        ? [new DataView(d.buffer, d.byteOffset).getUint32(9, true)]
+        : []
+    )
+  ).toEqual([1000, 700, 1001]);
+  expect(client.getMetrics().framesDropped).toBe(0);
   client.disconnect();
 });
 

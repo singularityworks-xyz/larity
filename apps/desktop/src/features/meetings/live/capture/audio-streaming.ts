@@ -146,6 +146,8 @@ export class AudioStreamingClient {
   private readonly nextSequence: [number, number] = [0, 0];
   private readonly captureBase: [number, number] = [0, 0];
   private streamStarted = false;
+  private audioReady = false;
+  private audioAligned = false;
 
   beginCapture() {
     this.captureBase[0] = this.nextSequence[0];
@@ -160,6 +162,8 @@ export class AudioStreamingClient {
     this.reconnectAttempts = 0;
     this.resumeHostUntil = 0;
     this.streamStarted = false;
+    this.audioAligned = false;
+    this.audioReady = false;
   }
 
   private acknowledge(channel: unknown, next: unknown) {
@@ -261,25 +265,29 @@ export class AudioStreamingClient {
 
     this.log.info("Connecting to", url.split("?")[0]);
     const ws = new WebSocket(url);
+    this.audioReady = this.role !== "host";
     ws.binaryType = "arraybuffer";
     const handshake = setTimeout(() => {
-      if (this.socket === ws && ws.readyState === WebSocket.CONNECTING) {
-        this.socket = null;
+      if (
+        this.socket === ws &&
+        (ws.readyState === WebSocket.CONNECTING || !this.audioReady)
+      ) {
         this.warning = "Realtime connection timed out. Reconnecting…";
-        this.scheduleReconnect();
-        ws.close();
+        ws.close(4000, "Audio handshake timed out");
       }
     }, 6000);
 
     let openedHost = false;
     ws.onopen = () => {
-      clearTimeout(handshake);
+      if (this.audioReady) {
+        clearTimeout(handshake);
+      }
       this.log.info("WebSocket connected");
       if (this.socket === ws) {
         this.warning = "";
-        this.reconnectAttempts = 0;
-        this.resumeHostUntil = 0;
-        openedHost = this.role === "host";
+        if (this.audioReady) {
+          this.reconnectAttempts = 0;
+        }
         if (this.currentSessionId) {
           this.flushPending(this.currentSessionId);
           this.ensureFlushTimer();
@@ -324,8 +332,6 @@ export class AudioStreamingClient {
         return;
       }
 
-      this.lastWsRecvPerf = performance.now();
-
       let data: Record<string, unknown>;
       try {
         data = JSON.parse(event.data) as Record<string, unknown>;
@@ -340,10 +346,56 @@ export class AudioStreamingClient {
         this.acknowledge(data.channel, data.nextSequence);
         return;
       }
+      if (data.type === "audio_ready") {
+        if (this.alignAudio(data.nextSequence)) {
+          openedHost = true;
+          clearTimeout(handshake);
+          if (this.currentSessionId) {
+            this.flushPending(this.currentSessionId);
+          }
+        }
+        return;
+      }
+      this.lastWsRecvPerf = performance.now();
       this.dispatch(ws, data);
     };
 
     this.socket = ws;
+  }
+
+  private alignAudio(cursors: unknown) {
+    if (
+      this.audioReady ||
+      !Array.isArray(cursors) ||
+      cursors.length !== 2 ||
+      !cursors.every(
+        (value) =>
+          Number.isSafeInteger(value) && value >= 0 && value <= 0xff_ff_ff_ff
+      )
+    ) {
+      return false;
+    }
+    if (!this.audioAligned) {
+      const base: [number, number] = [cursors[0], cursors[1]];
+      if (
+        ([0, 1] as const).some(
+          (channel) =>
+            base[channel] + this.nextSequence[channel] > 0xff_ff_ff_ff
+        )
+      ) {
+        return false;
+      }
+      this.recording.alignFreshSequences(base);
+      for (const channel of [0, 1] as const) {
+        this.nextSequence[channel] += base[channel];
+        this.captureBase[channel] += base[channel];
+      }
+      this.audioAligned = true;
+    }
+    this.audioReady = true;
+    this.reconnectAttempts = 0;
+    this.resumeHostUntil = 0;
+    return true;
   }
 
   private dispatch(ws: WebSocket, data: Record<string, unknown>) {
@@ -451,6 +503,7 @@ export class AudioStreamingClient {
       this.flushPending(sessionId);
       if (
         this.socket?.readyState === WebSocket.OPEN &&
+        this.audioReady &&
         !recording.queued &&
         !this.socket.bufferedAmount
       ) {
@@ -465,8 +518,9 @@ export class AudioStreamingClient {
     const complete =
       !recording.queued &&
       socket?.readyState === WebSocket.OPEN &&
+      this.audioReady &&
       !socket.bufferedAmount;
-    if (socket?.readyState === WebSocket.OPEN) {
+    if (socket?.readyState === WebSocket.OPEN && this.audioReady) {
       // "complete" describes transport of the tail. Even after a capture
       // gap the server must receive the cursor and account for lost samples.
       socket.send(
@@ -645,7 +699,7 @@ export class AudioStreamingClient {
 
   private flushPending(sessionId: string): boolean {
     let sent = false;
-    if (this.socket?.readyState !== WebSocket.OPEN) {
+    if (this.socket?.readyState !== WebSocket.OPEN || !this.audioReady) {
       return sent;
     }
 

@@ -1,6 +1,7 @@
 import {
   type Channel,
   decodeAudio,
+  encodeAudio,
   frameBytes,
   headerBytes,
 } from "@larity/contracts/audio";
@@ -51,6 +52,19 @@ export class RecordingBuffer {
   enqueue(frame: Frame) {
     this.pending.push(frame);
     return this.trim();
+  }
+  alignFreshSequences(base: readonly [number, number]) {
+    for (const frame of this.pending) {
+      const packet = decodeAudio(frame.data);
+      if (packet) {
+        frame.data = encodeAudio(
+          packet.channel,
+          base[packet.channel] + packet.sequence,
+          packet.capturedAtMs,
+          packet.pcm
+        );
+      }
+    }
   }
   rewind() {
     // A later socket's ACK may cover a gap record. It cannot establish
