@@ -109,7 +109,10 @@ function rememberWithdrawal(
   }
 }
 
-export function reconcileWithdrawals(connection: SessionConnection) {
+export function reconcileWithdrawals(
+  connection: SessionConnection,
+  persistedIds?: Iterable<string>
+) {
   const { socket, userId } = connection;
   const session = getSession(socket.data.sessionId);
   if (
@@ -119,16 +122,23 @@ export function reconcileWithdrawals(connection: SessionConnection) {
   ) {
     return;
   }
-  for (const { id, recipient } of rooms.get(session)?.withdrawals?.values() ??
-    []) {
-    if (!recipient || recipient === userId) {
-      sendSocketMessage(
-        socket,
-        JSON.stringify({ type: "alert_retracted", id }),
-        "other"
-      );
+  const ids = new Set(persistedIds);
+  if (!persistedIds) {
+    for (const { id, recipient } of rooms.get(session)?.withdrawals?.values() ??
+      []) {
+      if (!recipient || recipient === userId) {
+        ids.add(id);
+      }
     }
   }
+  for (const id of ids) {
+    sendSocketMessage(
+      socket,
+      JSON.stringify({ type: "alert_retracted", id }),
+      "other"
+    );
+  }
+  return ids;
 }
 
 // A roster SELECT may have taken its snapshot before a host changed a voice.

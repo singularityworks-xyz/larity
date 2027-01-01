@@ -361,6 +361,32 @@ test("reconnect replays withdrawals only after authorization and only to their a
   ]);
 });
 
+test("persisted corrections reconcile on a fresh room, and replies for replaced sockets stay fenced", async () => {
+  const first = connect("peer");
+  const prior = Promise.withResolvers<{ id: string }[]>();
+  await confirmConnection(
+    first.ws,
+    Promise.resolve(),
+    all,
+    1000,
+    () => prior.promise
+  );
+  const replacement = connect("peer");
+  await confirmConnection(
+    replacement.ws,
+    Promise.resolve(),
+    all,
+    1000,
+    async () => [{ id: "archived-warning" }]
+  );
+  prior.resolve([{ id: "stale-socket" }]);
+  await Promise.resolve();
+  expect(first.events).toEqual([]);
+  expect(replacement.events.map((item) => item.id)).toEqual([
+    "archived-warning",
+  ]);
+});
+
 test("a detached voice cannot deliver a queued personal warning to a member who still has room access", async () => {
   const own = connect("host");
   const other = connect("peer");

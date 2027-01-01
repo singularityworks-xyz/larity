@@ -15,6 +15,7 @@ import {
   reconcileWithdrawals,
   type Viewer,
 } from "./alert-audience";
+import { readWithdrawals } from "./read-withdrawals";
 
 const closed = Symbol("closed");
 export const disconnected = Symbol("disconnected");
@@ -123,7 +124,10 @@ export async function confirmConnection(
   socket: RealtimeSocket,
   subscribed: Promise<void>,
   load?: ReadAudience,
-  timeoutMs = 1000
+  timeoutMs = 1000,
+  lookupWithdrawals:
+    | ((connection: SessionConnection) => Promise<{ id: string }[]>)
+    | undefined = load ? undefined : readWithdrawals
 ) {
   const { sessionId, userId } = socket.data;
   const session = getSession(sessionId);
@@ -153,7 +157,19 @@ export async function confirmConnection(
     const grants = await audience(session, sessionId, load);
     enforceGrant(connection, check, grants?.get(userId), !grants);
     if (grants && ![...grants.values()].some((grant) => grant.alertsStopped)) {
-      reconcileWithdrawals(connection);
+      const recent = reconcileWithdrawals(connection);
+      if (!socket.data.membershipCheck && lookupWithdrawals) {
+        lookupWithdrawals(connection)
+          .then((rows) =>
+            reconcileWithdrawals(
+              connection,
+              rows.map(({ id }) => id).filter((id) => !recent?.has(id))
+            )
+          )
+          .catch(() =>
+            incrementCounter("realtime.alert_reconcile_read_failed_total")
+          );
+      }
     }
   } catch {
     enforceGrant(connection, check, undefined, true);
