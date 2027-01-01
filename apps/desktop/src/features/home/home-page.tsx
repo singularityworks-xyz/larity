@@ -26,6 +26,7 @@ import {
   Recaps,
   TaskQueueDialog,
 } from "./dashboard-queues";
+import { headerGradients } from "./header-gradients";
 import { HomeDialog } from "./home-dialog";
 import type { HomeData } from "./types";
 import "./workspace-appearance.css";
@@ -373,6 +374,7 @@ export function HomePage() {
   const appearance = readAppearance()?.appearance ?? defaultAppearance;
   const [paper, highlight, accent, pigment, ink] = palettes[appearance.palette];
   const themeStyle = {
+    "--workspace-header-gradient": headerGradients[appearance.palette],
     "--workspace-hero-strength": appearance.gradient / 100,
     "--workspace-paper": `#${paper}`,
     "--workspace-pigment": `#${pigment}`,

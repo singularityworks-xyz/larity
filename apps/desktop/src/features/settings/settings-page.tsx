@@ -3,8 +3,56 @@ import { ArrowLeft } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
+import {
+  type Appearance,
+  defaultAppearance,
+  palettes,
+  readAppearance,
+  saveAppearance,
+} from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
 import { VadManager } from "../meetings/live/capture/vad";
+
+function WorkspaceAppearanceSetting() {
+  const [appearance, setAppearance] = useState(
+    () => readAppearance()?.appearance ?? defaultAppearance
+  );
+
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-elevated p-4">
+      <div>
+        <label
+          className="font-semibold text-fg text-sm"
+          htmlFor="workspace-palette"
+        >
+          Workspace palette
+        </label>
+        <p className="mt-1 text-fg-muted text-xs">
+          Changes the dashboard colors and header gradient.
+        </p>
+      </div>
+      <select
+        className="rounded-lg border border-border bg-bg px-3 py-2 text-fg text-sm"
+        id="workspace-palette"
+        onChange={(event) => {
+          const next = {
+            ...appearance,
+            palette: event.currentTarget.value as Appearance["palette"],
+          };
+          saveAppearance(next);
+          setAppearance(next);
+        }}
+        value={appearance.palette}
+      >
+        {Object.keys(palettes).map((palette) => (
+          <option key={palette} value={palette}>
+            {palette}
+          </option>
+        ))}
+      </select>
+    </section>
+  );
+}
 
 type CorrelationState = "TEAM MEMBER" | "EXTERNAL";
 type VadDebugEventType = "speech_start" | "speech_end";
@@ -769,6 +817,8 @@ export function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <WorkspaceAppearanceSetting />
 
       {warning && (
         <p className="rounded-md border border-warning-fg/30 bg-warning-bg px-3 py-2.5 font-medium text-warning-fg text-xs">

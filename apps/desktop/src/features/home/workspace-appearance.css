@@ -84,34 +84,18 @@
   mask-image: linear-gradient(to right, #0005 0%, #0008 38%, #000d 82%, #000e);
 }
 .workspace-hero-gradient::before {
-  --sky: color-mix(in srgb, #6690c3 80%, var(--workspace-pigment));
-  --mist: color-mix(in srgb, #adb5cc 85%, var(--workspace-accent));
-  --peach: color-mix(in srgb, #f7c7a8 92%, var(--workspace-highlight));
-  --cream: color-mix(in srgb, #fff8e9 78%, var(--workspace-paper));
   position: absolute;
   inset: -20% -10%;
   content: "";
-  background:
-    radial-gradient(ellipse 51% 70% at 91% 0%, var(--sky) 10%, transparent 85%),
-    radial-gradient(ellipse 34% 70% at 102% 98%, var(--sky) 0%, transparent 94%),
-    linear-gradient(
-      154deg,
-      var(--sky) 4%,
-      #93abd1 23%,
-      var(--mist) 42%,
-      var(--cream) 55%,
-      var(--peach) 66%,
-      #aab3cd 79%,
-      var(--sky) 96%
-    );
-  animation: workspace-sky-drift 20s ease-in-out infinite alternate;
+  background: var(--workspace-header-gradient);
+  animation: workspace-sky-drift 24s ease-in-out infinite alternate;
 }
 @keyframes workspace-sky-drift {
   from {
-    transform: translate3d(-3%, 3%, 0) rotate(-4deg);
+    transform: translate3d(-2%, 2%, 0) rotate(-3deg);
   }
   to {
-    transform: translate3d(3%, -3%, 0) rotate(3deg);
+    transform: translate3d(2%, -2%, 0) rotate(2deg);
   }
 }
 .workspace-pill {
