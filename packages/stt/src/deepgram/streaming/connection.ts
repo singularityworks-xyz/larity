@@ -755,6 +755,7 @@ export class DeepgramConnection {
       start,
       diarizationIndex,
       duration: flushDuration,
+      confirmationEnd,
     } = segment;
 
     const range = this.samples.range(start, flushDuration);
@@ -795,7 +796,7 @@ export class DeepgramConnection {
     if (evidence) {
       this.evidence = new SpeechEvidenceBuffer();
     }
-    if (this.cue?.resumedPromise(text, start + flushDuration)) {
+    if (this.cue?.resumedPromise(text, confirmationEnd)) {
       incrementCounter("stt.commercial_resumed_total");
       await this.publishTranscript(sttResult, {
         ...(evidence ?? { complete: false, parts: [] }),
@@ -807,7 +808,7 @@ export class DeepgramConnection {
       this.isConnected &&
       !this.isClosed &&
       !replayFor(this.sessionId)?.holdAmount
-        ? this.cue?.silenceAfter(start + flushDuration, diarizationIndex)
+        ? this.cue?.silenceAfter(confirmationEnd, diarizationIndex)
         : undefined;
     await this.publishTranscript(
       sttResult,

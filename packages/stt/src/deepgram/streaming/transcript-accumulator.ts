@@ -1,5 +1,6 @@
 interface Segment {
   confidence: number;
+  confirmationEnd: number;
   diarizationIndex: number;
   duration: number;
   start: number;
@@ -12,6 +13,7 @@ export class TranscriptAccumulator {
   private count = 0;
   private start = 0;
   private end = 0;
+  private confirmationEnd = 0;
   private diarizationIndex = -1;
 
   matchesConfirmed(text: string, voice: number) {
@@ -32,6 +34,10 @@ export class TranscriptAccumulator {
       this.start = segment.start;
     }
     const end = segment.start + (segment.duration ?? 0);
+    this.confirmationEnd = Math.max(
+      this.confirmationEnd,
+      segment.confirmationEnd
+    );
     if (end > this.end) {
       this.end = end;
     }
@@ -62,6 +68,7 @@ export class TranscriptAccumulator {
       start: this.start,
       duration: this.end > this.start ? this.end - this.start : 0,
       diarizationIndex: this.diarizationIndex,
+      confirmationEnd: this.confirmationEnd,
     };
     this.reset();
     return segment;
@@ -73,6 +80,7 @@ export class TranscriptAccumulator {
     this.count = 0;
     this.start = 0;
     this.end = 0;
+    this.confirmationEnd = 0;
     this.diarizationIndex = -1;
   }
 }

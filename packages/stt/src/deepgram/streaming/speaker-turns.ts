@@ -2,6 +2,8 @@ import type { DeepgramWord, TranscriptAlternative } from "../types";
 import { groupWords } from "../word-groups";
 
 interface Turn {
+  // Cue decisions use the processed audio boundary. Published speech uses word timing.
+  confirmationEnd: number;
   duration: number;
   speaker: number;
   start: number;
@@ -24,6 +26,7 @@ export function speakerTurns(
         text: transcript.trim(),
         speaker,
         start: first?.start ?? start,
+        confirmationEnd: Math.max(start + duration, last?.end ?? 0),
         duration:
           first && last ? Math.max(0, last.end - first.start) : duration,
       },
@@ -35,5 +38,6 @@ export function speakerTurns(
     speaker,
     start,
     duration: Math.max(0, end - start),
+    confirmationEnd: end,
   }));
 }

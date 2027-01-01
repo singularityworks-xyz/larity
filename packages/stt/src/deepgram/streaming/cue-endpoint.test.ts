@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { CueEndpoint, completeCue } from "./cue-endpoint";
+import { speakerTurns } from "./speaker-turns";
+import { TranscriptAccumulator } from "./transcript-accumulator";
 
 const voice = Buffer.alloc(32 * 32, 19);
 const silence = Buffer.alloc(32 * 32);
@@ -369,4 +371,45 @@ test("missing capture data, unsequenced audio and transition-only detectors give
   c.sent(silence, 2);
   c.sent(silence, 3);
   expect(c.silenceAfter(0.032, 0)).toBeUndefined();
+});
+
+test("provider confirmation padding cannot imitate resumed speech after the last word", () => {
+  const detector = commercialStream();
+  for (let i = 0; i < 10; i++) {
+    detector.sent(silence);
+  }
+  for (let i = 0; i < 4; i++) {
+    detector.sent(voice);
+  }
+  const [turn] = speakerTurns(
+    {
+      transcript: guarantee,
+      confidence: 1,
+      words: [
+        { word: "guarantee", start: 1, end: 2.048, speaker: 0, confidence: 1 },
+      ],
+    },
+    0,
+    2.496
+  );
+  if (!turn) {
+    throw new Error("Expected one provider turn");
+  }
+  const accumulator = new TranscriptAccumulator();
+  accumulator.append({ ...turn, confidence: 1, diarizationIndex: 0 });
+  const segment = accumulator.flush();
+  if (!segment) {
+    throw new Error("Expected an accumulated turn");
+  }
+  expect(segment.start + segment.duration).toBe(2.048);
+  expect(detector.resumedPromise(guarantee, 2.048)).toBe(true);
+  expect(detector.resumedPromise(guarantee, segment.confirmationEnd)).toBe(
+    false
+  );
+  for (let i = 0; i < 8; i++) {
+    detector.sent(voice);
+  }
+  expect(detector.resumedPromise(guarantee, segment.confirmationEnd)).toBe(
+    true
+  );
 });
