@@ -21,15 +21,20 @@
   );
   --workspace-warning-surface: #f8dbb8;
   --workspace-warning-text: #923c21;
+  --workspace-feature-start: color-mix(
+    in srgb,
+    var(--workspace-highlight) 54%,
+    var(--workspace-paper)
+  );
+  --workspace-feature-end: color-mix(
+    in srgb,
+    var(--workspace-accent) 40%,
+    var(--workspace-highlight)
+  );
   --workspace-card-border: color-mix(
     in srgb,
     var(--workspace-ink) 10%,
     transparent
-  );
-  --workspace-schedule-surface: color-mix(
-    in srgb,
-    var(--workspace-accent) 14%,
-    var(--workspace-card)
   );
   --workspace-line: color-mix(in srgb, var(--workspace-ink) 13%, transparent);
   --workspace-hover: color-mix(in srgb, var(--workspace-ink) 9%, transparent);
@@ -71,15 +76,16 @@
     var(--workspace-warning-surface)
   );
 }
-.workspace-warning h2 svg {
+.workspace-warning h2 svg,
+.workspace-warning > span > svg {
   color: var(--workspace-warning-text);
 }
-.workspace-schedule-summary {
-  background: var(--workspace-schedule-surface);
-  border-color: color-mix(
-    in srgb,
-    var(--workspace-accent) 27%,
-    var(--workspace-schedule-surface)
+.workspace-feature {
+  --workspace-secondary: var(--workspace-ink);
+  background: linear-gradient(
+    125deg,
+    var(--workspace-feature-start),
+    var(--workspace-feature-end)
   );
 }
 .workspace-pill {
@@ -89,6 +95,9 @@
     var(--workspace-highlight),
     color-mix(in srgb, var(--workspace-accent) 52%, var(--workspace-highlight))
   );
+}
+.workspace-stat:hover {
+  filter: brightness(0.96);
 }
 .workspace-pill :focus-visible {
   outline-offset: -4px;

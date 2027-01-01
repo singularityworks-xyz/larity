@@ -1,6 +1,13 @@
-import { CalendarDays, Search } from "lucide-react";
+import {
+  CalendarDays,
+  CircleAlert,
+  CircleCheck,
+  ListChecks,
+  Search,
+} from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { cx } from "../../lib/ui";
 import {
   defaultAppearance,
   palettes,
@@ -11,7 +18,6 @@ import { useClients } from "../clients/use-clients";
 import { useOrgInvites } from "../org-invites/use-org-invites";
 import { useOrg } from "../orgs/use-org";
 import { Agenda, MeetingPill, meetingTime } from "./dashboard-meetings";
-import { DashboardOverview } from "./dashboard-overview";
 import {
   FollowUps,
   type QueueKind,
@@ -87,6 +93,71 @@ function DashboardHeader({
         </button>
       </div>
     </header>
+  );
+}
+
+function Overview({ data }: { data: HomeData }) {
+  const stats = [
+    {
+      label: "Recent recaps",
+      value: data.recentActivity.length,
+      hint: "Open meeting outcomes",
+      Icon: ListChecks,
+      target: "home-recaps",
+      color: "bg-(--workspace-card)",
+    },
+    {
+      label: "Due in 7 days",
+      value: data.dueTasks?.total,
+      hint: "Assigned to you",
+      Icon: CircleCheck,
+      target: "home-followups",
+      color: "bg-(--workspace-card)",
+    },
+    {
+      label: "Overdue",
+      value: data.overdueTasks?.total,
+      hint: "Assigned to you",
+      Icon: CircleAlert,
+      target: "home-overdue",
+      color: "workspace-warning",
+    },
+    {
+      label: "Meetings today",
+      value: data.todayMeetingCount ?? data.todayMeetings.length,
+      hint: "Schedule and briefs",
+      Icon: CalendarDays,
+      target: "home-agenda",
+      color: "workspace-feature",
+    },
+  ];
+  return (
+    <div className="mb-3 grid @min-[620px]:grid-cols-4 grid-cols-2 gap-2.5">
+      {stats.map(({ label, value, hint, Icon, target, color }) => (
+        <a
+          className={cx(
+            "workspace-stat grid min-w-0 gap-1 rounded-[14px] border border-(--workspace-card-border) p-3",
+            color
+          )}
+          href={`#${target}`}
+          key={target}
+        >
+          <span className="flex items-start justify-between gap-1 font-semibold text-xs">
+            {label}
+            <Icon
+              className="text-(color:--workspace-secondary) shrink-0"
+              size={14}
+            />
+          </span>
+          <strong className="font-['Space_Grotesk'] font-medium text-[34px] tabular-nums leading-none tracking-[-0.07em]">
+            {value ?? "—"}
+          </strong>
+          <span className="text-(color:--workspace-secondary) text-[11px]">
+            {hint}
+          </span>
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -324,12 +395,10 @@ export function HomePage() {
         )}
         {data && (
           <>
-            <div className="mb-3 grid gap-3 [&_section]:scroll-mt-10">
-              <DashboardOverview data={data} />
-              <Recaps items={data.recentActivity} />
-            </div>
+            <Overview data={data} />
             <div className="grid @min-[560px]:grid-cols-[minmax(0,1.9fr)_minmax(174px,1fr)] items-start gap-3 [&_section]:scroll-mt-10">
               <div className="grid min-w-0 gap-3">
+                <Recaps items={data.recentActivity} />
                 <FollowUps
                   commitments={data.openCommitments}
                   kind="upcoming"
