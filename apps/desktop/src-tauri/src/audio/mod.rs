@@ -11,6 +11,7 @@ pub mod macos_capture;
 pub mod mixer;
 pub mod processor;
 pub mod ring;
+pub mod test_tone;
 pub mod vad;
 
 pub const OVERLAY_WINDOW_LABEL: &str = "meeting-overlay";

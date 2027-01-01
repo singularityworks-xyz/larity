@@ -281,13 +281,16 @@ export function AudioSettings() {
 
   async function checkSystemAudio() {
     setIsCheckingSystem(true);
-    setSystemCheck("");
+    setSystemCheck("Playing a short tone and listening for it…");
     try {
-      const signal = await invoke<boolean>("audio_preflight", { system: true });
+      const signal = await invoke<boolean>("audio_preflight", {
+        system: true,
+        playTestTone: true,
+      });
       setSystemCheck(
         signal
-          ? "System audio detected."
-          : "Connected, but no system audio was heard."
+          ? "Test tone detected. System audio is working."
+          : "Test tone wasn’t heard. Check your output device and volume, then try again."
       );
     } catch {
       setSystemCheck(
@@ -376,7 +379,8 @@ export function AudioSettings() {
             <div>
               <h3 id="system-audio-heading">System audio</h3>
               <p className="settings-muted" role="status">
-                {systemCheck || "Play audio on your computer while checking."}
+                {systemCheck ||
+                  "Plays a short tone and checks whether Larity can hear it."}
               </p>
             </div>
           </div>

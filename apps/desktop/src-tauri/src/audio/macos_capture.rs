@@ -39,6 +39,7 @@ pub fn sources() -> Result<Vec<super::AudioDevice>, String> {
 
 pub fn start(
     application: Option<&str>,
+    exclude_current_process: bool,
     ring: Arc<SpscRing>,
     worker: Thread,
     failed: Arc<AtomicBool>,
@@ -64,7 +65,7 @@ pub fn start(
         .with_width(2)
         .with_height(2)
         .with_captures_audio(true)
-        .with_excludes_current_process_audio(true)
+        .with_excludes_current_process_audio(exclude_current_process)
         .with_sample_rate(48000)
         .with_channel_count(1);
 

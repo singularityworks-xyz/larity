@@ -382,6 +382,7 @@ pub enum CaptureMode {
     Participant,
     ProbeMicrophone,
     ProbeSystem,
+    ProbeSystemTone,
 }
 
 pub fn start_capture(
@@ -408,7 +409,10 @@ pub fn start_capture(
         .try_state::<VadState>()
         .map(|state| state.amplitude_listeners.clone())
         .unwrap_or_default();
-    let (mic_stream, mic_worker) = if mode == CaptureMode::ProbeSystem {
+    let (mic_stream, mic_worker) = if matches!(
+        mode,
+        CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
+    ) {
         (None, None)
     } else {
         let mic_device = if let Some(id) = mic_device_id {
@@ -493,8 +497,10 @@ pub fn start_capture(
     // 2. Setup System Audio (only if host / mixer initialized).
     // Best-effort: a loopback failure must not abort mic capture (P1.13).
     // Errors are collected and reported via `audio_capture_status`.
-    if matches!(mode, CaptureMode::Host | CaptureMode::ProbeSystem)
-        && let Some(m) = &mixer
+    if matches!(
+        mode,
+        CaptureMode::Host | CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
+    ) && let Some(m) = &mixer
     {
         let setup: Result<(), String> = (|| {
             if cfg!(target_os = "linux") {
@@ -524,6 +530,7 @@ pub fn start_capture(
                     });
                     mac_capture = Some(super::macos_capture::start(
                         sys_device_id.as_deref(),
+                        mode != CaptureMode::ProbeSystemTone,
                         ring,
                         worker.thread_handle(),
                         sys_failed.clone(),
@@ -594,7 +601,10 @@ pub fn start_capture(
             Ok(())
         })();
         if let Err(e) = setup {
-            if mode == CaptureMode::ProbeSystem {
+            if matches!(
+                mode,
+                CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
+            ) {
                 return Err(e);
             }
             sys_error = Some(e.clone());
