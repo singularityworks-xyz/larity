@@ -5,6 +5,7 @@ import type {
 } from "../../../constraint/types";
 import { sourceFor, speechSource } from "../../../transcript/utterances/source";
 import type { Utterance } from "../../../transcript/utterances/types";
+import { directCommitments, preloadedEvidence } from "../../live/evidence";
 import { selectGuardrails } from "../../live/guardrails";
 import type { SpeakerStateSummary } from "../../speaker-state/types";
 import type {
@@ -278,16 +279,34 @@ export function assembleTier4Context(input: Tier4AssemblyInput): Tier4Context {
         maxConstraints
       )
     : undefined;
+  const memoryMatches =
+    input.grouped && input.payload && input.tier3.memoryStatus === "unavailable"
+      ? preloadedEvidence(input.payload, input.utterance)
+      : input.tier3.memoryMatches;
   const matchedHistoricalItems = hydrateTier4HistoricalMatches(
     input.payload,
     input.grouped
-      ? input.tier3.memoryMatches.filter((m) => m.type !== "policy_guardrail")
-      : input.tier3.memoryMatches
+      ? memoryMatches.filter((m) => m.type !== "policy_guardrail")
+      : memoryMatches
   );
   const matchedCommitments = hydrateTier4LedgerMatches(
     input.tier3.ledgerMatches,
     input.allCommitments
   );
+  if (input.grouped) {
+    const { commitments } = directCommitments(
+      input.allCommitments,
+      input.recentUtterances,
+      input.utterance.text,
+      matchedCommitments.map(({ commitment }) => commitment)
+    );
+    matchedCommitments.push(
+      ...commitments.map((commitment) => ({
+        commitment,
+        similarity: null,
+      }))
+    );
+  }
   const base = input.grouped
     ? input.allConstraints.filter(
         (c) => !c.id.startsWith("preloaded-guardrail-")

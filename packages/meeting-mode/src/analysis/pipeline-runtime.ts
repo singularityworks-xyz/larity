@@ -321,6 +321,7 @@ export abstract class PipelineRuntime {
       return;
     }
 
+    let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const pending = utterance.embeddingPromise;
@@ -337,6 +338,7 @@ export abstract class PipelineRuntime {
               : []),
             new Promise<undefined>((resolve) => {
               timer = setTimeout(() => {
+                timedOut = true;
                 incrementCounter("pipeline.embedding_deadline_total");
                 resolve(undefined);
               }, budgetMs);
@@ -354,7 +356,9 @@ export abstract class PipelineRuntime {
       /* tiers tolerate missing embeddings */
     } finally {
       clearTimeout(timer);
-      utterance.embeddingPromise = undefined;
+      if (!timedOut) {
+        utterance.embeddingPromise = undefined;
+      }
     }
   }
 }

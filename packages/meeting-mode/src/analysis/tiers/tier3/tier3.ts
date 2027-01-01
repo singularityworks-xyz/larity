@@ -91,7 +91,8 @@ export class Tier3SearchEngine {
     utterance: Utterance,
     payload: PreloadedContextPayload | null,
     commitmentManager: CommitmentLedgerSearchAdapter,
-    recentEmbeddings: number[][]
+    recentEmbeddings: number[][],
+    signal?: AbortSignal
   ): Promise<Tier3Result> {
     const { embedding, sessionId } = utterance;
 
@@ -132,7 +133,7 @@ export class Tier3SearchEngine {
     const tasks = [
       this.checkNovelty(embedding, recentEmbeddings),
       this.searchCommitmentLedger(sessionId, embedding, commitmentManager),
-      this.searchMemory(embedding, payload),
+      this.boundedMemory(embedding, payload, signal),
     ] as const;
 
     const [noveltyScore, ledgerMatches, memory] = await Promise.all(tasks);
@@ -189,6 +190,34 @@ export class Tier3SearchEngine {
         "Failed to search commitment ledger in Tier 3"
       );
       return Promise.resolve([]);
+    }
+  }
+
+  private async boundedMemory(
+    embedding: number[],
+    payload: PreloadedContextPayload | null,
+    signal?: AbortSignal
+  ) {
+    if (!(signal && payload)) {
+      return this.searchMemory(embedding, payload);
+    }
+    const unavailable = { matches: [], status: "unavailable" as const };
+    if (signal.aborted) {
+      return unavailable;
+    }
+    const { promise, resolve } = Promise.withResolvers<typeof unavailable>();
+    const abort = () => {
+      incrementCounter("pipeline.memory_deadline_total");
+      resolve(unavailable);
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await Promise.race([
+        this.searchMemory(embedding, payload),
+        promise,
+      ]);
+    } finally {
+      signal.removeEventListener("abort", abort);
     }
   }
 

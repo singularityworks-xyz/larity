@@ -1,15 +1,30 @@
 import type { Commitment } from "../../commitment/types";
-import type { Constraint } from "../../constraint/types";
+import type {
+  Constraint,
+  PreloadedContextPayload,
+} from "../../constraint/types";
 import type {
   SpeakerIdentity,
   Utterance,
 } from "../../transcript/utterances/types";
 import { incrementCounter } from "../metrics";
-import type { Tier4Context, Tier4Response } from "../types";
+import type { Tier3Result, Tier4Context, Tier4Response } from "../types";
 import type { ClaimReference } from "./claim-index";
 import { type ClaimSpan, claimSpans } from "./claims";
 import type { LiveAnalysis } from "./live-analyzer";
 import type { LiveRevisions } from "./revisions";
+
+export function withEvidenceCoverage(
+  analysis: LiveAnalysis,
+  context: Tier4Context,
+  grouped = true
+): LiveAnalysis {
+  return grouped &&
+    context.memoryStatus === "unavailable" &&
+    context.matchedHistoricalItems.length > 0
+    ? { ...analysis, incomplete: true, corrections: undefined }
+    : analysis;
+}
 
 const historyChars = 4800;
 
@@ -29,6 +44,31 @@ export function recentEvidence(history: Utterance[]) {
   return history.slice(start);
 }
 
+export function activeConstraints(
+  constraints: readonly Constraint[],
+  turn: Utterance,
+  recent: Utterance[],
+  revisions: LiveRevisions
+) {
+  const knownPrior = new Set(recent.map((item) => item.utteranceId));
+  return constraints.filter((constraint) => {
+    if (constraint.source === "preloaded") {
+      return true;
+    }
+    const id = constraint.utteranceId;
+    if (!id || id === turn.utteranceId) {
+      return false;
+    }
+    const prior =
+      constraint.utteranceTimestamp === undefined
+        ? knownPrior.has(id)
+        : constraint.utteranceTimestamp < turn.timestamp || knownPrior.has(id);
+    return (
+      prior && revisions.activeText(id, constraint.value) === constraint.value
+    );
+  });
+}
+
 export function activeCommitments(
   ledger: readonly Commitment[],
   turn: Utterance,
@@ -44,38 +84,116 @@ export function activeCommitments(
   );
 }
 
-// Prove the decision sees the entire active ledger. Never truncate one promise
-// or treat an uncertain version as equivalent to the one in recent speech.
-export function directCommitments(ledger: Commitment[], history: Utterance[]) {
-  if (!ledger.length) {
-    return [];
-  }
+const ignored = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "will",
+  "that",
+  "this",
+  "can",
+  "are",
+  "was",
+  "not",
+]);
+function terms(text: string) {
+  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu))].filter(
+    (word) => word.length >= 3 && !ignored.has(word)
+  );
+}
+
+function rankEvidence<T>(
+  items: readonly T[],
+  query: string,
+  text: (item: T) => string,
+  date: (item: T) => number,
+  id: (item: T) => string
+) {
+  const queryTerms = new Set(terms(query));
+  return items
+    .map((item) => ({
+      item,
+      score: terms(text(item)).filter((word) => queryTerms.has(word)).length,
+    }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        date(b.item) - date(a.item) ||
+        id(a.item).localeCompare(id(b.item))
+    );
+}
+
+export function directCommitments(
+  ledger: readonly Commitment[],
+  history: Utterance[],
+  query: string,
+  existing: readonly Commitment[] = []
+) {
   const visible = recentEvidence(history);
   const byId = new Map(visible.map((u) => [u.utteranceId, u]));
-  let budget = Math.min(
-    640,
-    historyChars - visible.reduce((total, u) => total + u.text.length, 0)
-  );
-  const direct: Commitment[] = [];
-  for (const item of ledger) {
+  const included = new Set(existing.map((item) => item.id));
+  let budget =
+    Math.min(
+      640,
+      historyChars - visible.reduce((total, u) => total + u.text.length, 0)
+    ) - existing.reduce((total, item) => total + item.statement.length, 0);
+  const commitments: Commitment[] = [];
+  let complete = true;
+  for (const { item } of rankEvidence(
+    ledger,
+    query,
+    (entry) => entry.statement,
+    (entry) => entry.timestamp,
+    (entry) => entry.id
+  )) {
+    if (included.has(item.id)) {
+      continue;
+    }
     const prior = byId.get(item.utteranceId);
-    if (prior) {
-      if (
-        prior.text !== item.statement ||
-        prior.speaker.speakerId !== item.speaker.speakerId ||
-        prior.speaker.userId !== item.speaker.userId
-      ) {
-        return;
-      }
+    if (
+      prior?.text === item.statement &&
+      prior.speaker.speakerId === item.speaker.speakerId &&
+      prior.speaker.userId === item.speaker.userId
+    ) {
+      continue;
+    }
+    if (
+      prior ||
+      existing.length + commitments.length >= 3 ||
+      item.statement.length > budget
+    ) {
+      complete = false;
       continue;
     }
     budget -= item.statement.length;
-    if (direct.length >= 3 || budget < 0) {
-      return;
-    }
-    direct.push(item);
+    commitments.push(item);
   }
-  return direct;
+  return { commitments, complete };
+}
+
+export function preloadedEvidence(
+  payload: PreloadedContextPayload,
+  turn: Utterance
+): Tier3Result["memoryMatches"] {
+  return rankEvidence(
+    [...payload.priorCommitments, ...payload.knownConstraints],
+    turn.text,
+    (item) => item.content,
+    (item) => item.createdAt,
+    (item) => item.id
+  )
+    .filter(({ score, item }) => score > 0 && item.content.length <= 640)
+    .slice(0, 2)
+    .map(({ item }) => ({
+      type: "important_point",
+      id: item.id,
+      item: item.content,
+      score: 0,
+      meetingDate: Number.isFinite(item.createdAt)
+        ? new Date(item.createdAt).toISOString()
+        : undefined,
+    }));
 }
 
 // A claim can depend on neighboring fragments in its sentence. Keep

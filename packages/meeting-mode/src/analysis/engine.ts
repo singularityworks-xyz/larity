@@ -14,9 +14,11 @@ import { recordSpeakerAlertLatency } from "./live/delivery";
 import { LiveEnrichment } from "./live/enrichment";
 import {
   activeCommitments,
+  activeConstraints,
   comparisonCheck,
   directCommitments,
   recheckComparisons,
+  withEvidenceCoverage,
 } from "./live/evidence";
 import { isTimeSensitive } from "./live/guardrails";
 import type { LiveAnalysis, LiveAnalyzer } from "./live/live-analyzer";
@@ -417,7 +419,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           signal,
           revisions,
           candidates,
-          recentUtterances
+          recentUtterances,
+          750
         );
         if (!prepared?.runAnalysis || signal.aborted) {
           return;
@@ -498,9 +501,10 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       turn,
       revisions
     );
-    const direct = directCommitments(active, recent);
+    const direct = directCommitments(active, recent, turn.text);
     return (
-      !!direct && this.tier3.canSkipMemory(session.contextPayload, turn.text)
+      direct.complete &&
+      this.tier3.canSkipMemory(session.contextPayload, turn.text)
     );
   }
 
@@ -509,10 +513,14 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     signal: AbortSignal,
     revisions: LiveRevisions,
     candidates: ClaimReference[],
-    recentUtterances: Utterance[]
+    recentUtterances: Utterance[],
+    evidenceBudgetMs = 150
   ) {
     const { sessionId } = utterance;
     const retrievalStart = performance.now();
+    const retrievalSignal = this.liveAnalyzer.grouped
+      ? AbortSignal.any([signal, AbortSignal.timeout(evidenceBudgetMs)])
+      : signal;
     const hydrated = this.ensureSessionHydrated(sessionId);
     const proof =
       this.liveAnalyzer.grouped &&
@@ -528,7 +536,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         : undefined;
     const [, skipped, topicLabel] = await Promise.all([
       hydrated,
-      this.ensureUtteranceEmbedding(utterance, 150, proof),
+      this.ensureUtteranceEmbedding(utterance, evidenceBudgetMs, proof),
       this.getCurrentTopicLabel(sessionId, utterance.topicId),
     ]);
     if (signal.aborted) {
@@ -553,7 +561,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
             this.commitmentManager,
             recentUtterances
               .flatMap((u) => (u.embedding ? [u.embedding] : []))
-              .slice(-10)
+              .slice(-10),
+            retrievalSignal
           ),
       this.costManager.getSessionCost(sessionId),
     ]);
@@ -605,27 +614,14 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       payload,
       recentUtterances,
       allCommitments,
-      allConstraints: this.constraintManager
-        .getAll(sessionId)
-        .filter(
-          (c) =>
-            !c.utteranceId ||
-            c.source === "preloaded" ||
-            revisions.activeText(c.utteranceId, c.value) === c.value
-        ),
+      allConstraints: activeConstraints(
+        this.constraintManager.getAll(sessionId),
+        utterance,
+        recentUtterances,
+        revisions
+      ),
       speakerStates: this.speakerStateTracker.getSummaries(sessionId),
     });
-    if (this.liveAnalyzer.grouped && !utterance.embedding?.length) {
-      // Recheck after hydration. A correction may have arrived in the meantime.
-      const direct = directCommitments(allCommitments, recentUtterances);
-      if (direct?.length) {
-        context.matchedCommitments = direct.map((commitment) => ({
-          commitment,
-          similarity: null,
-        }));
-        incrementCounter("pipeline.direct_ledger_total");
-      }
-    }
     if (context.omittedGuardrails) {
       incrementCounter(
         "pipeline.live_guardrails_omitted_total",
@@ -736,7 +732,12 @@ export class MeetingPipelineEngine extends PipelineRuntime {
               return value.classification;
             })
           : undefined;
-      const raw: LiveAnalysis = await decision;
+      const answered: LiveAnalysis = await decision;
+      const raw = withEvidenceCoverage(
+        answered,
+        context,
+        this.liveAnalyzer.grouped === true
+      );
       finishReplay?.();
       const analysisMs = performance.now() - analysisStart;
       let tokens: { input: number; output: number } | undefined;

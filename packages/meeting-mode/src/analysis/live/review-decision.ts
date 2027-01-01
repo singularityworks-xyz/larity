@@ -5,6 +5,7 @@ import type {
   Tier4Context,
   Tier4Response,
 } from "../types";
+import { withEvidenceCoverage } from "./evidence";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { distinctRisks } from "./risk-batch";
 
@@ -167,7 +168,10 @@ export async function reviewDecision(
     }
     page++;
     if (page === pages.length) {
-      return complete(result, responses, corrections);
+      return withEvidenceCoverage(
+        complete(result, responses, corrections),
+        context
+      );
     }
     reviewed = undefined;
   }

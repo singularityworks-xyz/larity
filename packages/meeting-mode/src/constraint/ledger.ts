@@ -79,6 +79,9 @@ export class ConstraintLedger {
           confidence: mergedConfidence,
           speaker: existing.speaker ?? input.speaker,
           utteranceId: existing.utteranceId ?? input.utteranceId,
+          utteranceTimestamp: existing.utteranceId
+            ? existing.utteranceTimestamp
+            : input.utteranceTimestamp,
         };
 
         this.constraints.set(existing.id, mergedConstraint);
@@ -94,6 +97,7 @@ export class ConstraintLedger {
       value: input.value.trim(),
       source: input.source,
       utteranceId: input.utteranceId,
+      utteranceTimestamp: input.utteranceTimestamp,
       speaker: input.speaker,
       confidence: input.confidence,
       topicIds: dedupeValues(input.topicIds ?? []),
@@ -313,6 +317,9 @@ function deserializeConstraint(candidate: unknown): Constraint {
     value: value.value,
     source: value.source,
     utteranceId: value.utteranceId,
+    utteranceTimestamp: Number.isFinite(value.utteranceTimestamp)
+      ? value.utteranceTimestamp
+      : undefined,
     speaker: value.speaker,
     confidence: value.confidence ?? 0,
     topicIds: value.topicIds ?? [],

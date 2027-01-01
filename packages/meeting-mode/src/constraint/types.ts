@@ -25,6 +25,7 @@ export interface Constraint {
   topicIds: string[];
   type: ConstraintType;
   utteranceId?: string;
+  utteranceTimestamp?: number;
   value: string;
 }
 
@@ -37,6 +38,7 @@ export interface ConstraintInsertInput {
   topicIds?: string[];
   type: ConstraintType;
   utteranceId?: string;
+  utteranceTimestamp?: number;
   value: string;
 }
 

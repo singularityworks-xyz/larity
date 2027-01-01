@@ -276,7 +276,7 @@ export function buildPreloadedConstraintInputs(
 
 export function extractStructuralConstraintsFromUtterance(
   utterance: Pick<Utterance, "text" | "utteranceId" | "topicId"> &
-    Partial<Pick<Utterance, "speaker">>
+    Partial<Pick<Utterance, "speaker" | "timestamp">>
 ): ConstraintInsertInput[] {
   const text = utterance.text;
   const candidates: ConstraintInsertInput[] = [];
@@ -288,6 +288,7 @@ export function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.75,
       topicIds,
@@ -303,6 +304,7 @@ export function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.7,
       topicIds,
@@ -315,6 +317,7 @@ export function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.8,
       topicIds,
@@ -327,6 +330,7 @@ export function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.7,
       topicIds,
