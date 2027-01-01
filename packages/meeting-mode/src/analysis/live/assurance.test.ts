@@ -569,6 +569,23 @@ test("a split promise cites the earlier outcome and retains its private recipien
             ...nomination,
             assurance: {
               ...nomination.assurance,
+              outcomeRef: 0,
+              outcome: "that result",
+            },
+          },
+        ],
+        ctx
+      )
+    ).result.responses
+  ).toHaveLength(0);
+  expect(
+    (
+      await decide(
+        [
+          {
+            ...nomination,
+            assurance: {
+              ...nomination.assurance,
               outcome: "200 qualified demos a month",
             },
           },

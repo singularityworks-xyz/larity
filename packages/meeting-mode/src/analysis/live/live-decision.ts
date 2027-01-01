@@ -828,6 +828,9 @@ function buildRisk(
     : result;
 }
 
+const unresolvedOutcomeRef =
+  /^(?:(?:this|that|the|same|those|these|it)\s+)*(?:result|outcome|target|number|goal|benefit|term|promise)s?$/iu;
+
 function groundedAssurance(
   result: Tier4Response,
   context: Tier4Context,
@@ -845,6 +848,7 @@ function groundedAssurance(
     !sameSpeaker(context.speaker, speaker) ||
     (proof.owner !== "speaker" && proof.owner !== "team") ||
     proof.force === "unknown" ||
+    unresolvedOutcomeRef.test(proof.outcome) ||
     (outcomeRef !== 0 && !cited.id.startsWith("utterance:")) ||
     !containsOutcome(cited.text, proof.outcome)
   ) {
