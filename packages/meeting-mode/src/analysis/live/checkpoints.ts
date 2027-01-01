@@ -50,6 +50,7 @@ const reviewResponse = tier4ResponseSchema.safeExtend({
   clarityTopicId: z.string().optional(),
   evidenceId: z.string().optional(),
   evidenceClause: address.optional(),
+  assuranceEvidenceId: z.string().min(1).optional(),
   guardrail: z
     .object({
       clientId: z.string().nullable(),

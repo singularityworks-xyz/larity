@@ -422,28 +422,36 @@ export function comparisonCheck(
     ) {
       return false;
     }
+    const checkHistory = (evidenceId: string, clause?: number) => {
+      const id = evidenceId.slice("utterance:".length);
+      const prior = history.findLast(
+        (u) => u.utteranceId === id && u.sessionId === trigger.sessionId
+      );
+      if (!prior) {
+        return false;
+      }
+      const fresh = resolve(turns.get(id) ?? prior);
+      if (!sameSource(prior, fresh)) {
+        return false;
+      }
+      const active = revisions.activeText(id, fresh.text);
+      return clause === undefined
+        ? active === prior.text
+        : stillCited(prior.text, active, clause);
+    };
+    if (r?.assuranceEvidenceId && !checkHistory(r.assuranceEvidenceId)) {
+      return false;
+    }
     if (r?.evidenceClause === undefined) {
       return true;
     }
-    if (!r.evidenceId?.startsWith("utterance:")) {
-      return !!r.evidenceId && valid(r.evidenceId);
-    }
-    const id = r.evidenceId.slice("utterance:".length);
-    const prior = history.findLast(
-      (u) => u.utteranceId === id && u.sessionId === trigger.sessionId
-    );
-    if (!prior) {
+    const evidenceId = r.evidenceId;
+    if (!evidenceId) {
       return false;
     }
-    const fresh = resolve(turns.get(id) ?? prior);
-    if (!sameSource(prior, fresh)) {
-      return false;
-    }
-    return stillCited(
-      prior.text,
-      revisions.activeText(id, fresh.text),
-      r.evidenceClause
-    );
+    return evidenceId.startsWith("utterance:")
+      ? checkHistory(evidenceId, r.evidenceClause)
+      : valid(evidenceId);
   };
 }
 

@@ -32,7 +32,11 @@ import {
   comparableAmounts,
   supportedTerm,
 } from "./amounts";
-import { assuranceRejection, mismatchedRefusal } from "./assurance";
+import {
+  assuranceRejection,
+  containsOutcome,
+  mismatchedRefusal,
+} from "./assurance";
 import { revisionClauses } from "./claim-index";
 import {
   type ClaimSpan,
@@ -820,15 +824,53 @@ function buildRisk(
   }
   const result = evaluateRisk(context, risk, cited, span, followUp);
   return risk.comparison === null && result && result !== "compatible"
-    ? validatePairedResult(result, context, risk, span)
+    ? validatePairedResult(result, context, risk, span, evidence)
     : result;
+}
+
+function groundedAssurance(
+  result: Tier4Response,
+  context: Tier4Context,
+  span: ClaimSpan,
+  proof: NonNullable<RiskDecision["assurance"]>,
+  outcomeRef: number,
+  evidence: Evidence[]
+) {
+  const cited = evidence[outcomeRef];
+  const speaker = cited?.speaker;
+  if (
+    !(cited && attributable(context.speaker) && speaker) ||
+    speaker.type !== "TEAM" ||
+    !attributable(speaker) ||
+    !sameSpeaker(context.speaker, speaker) ||
+    (proof.owner !== "speaker" && proof.owner !== "team") ||
+    proof.force === "unknown" ||
+    (outcomeRef !== 0 && !cited.id.startsWith("utterance:")) ||
+    !containsOutcome(cited.text, proof.outcome)
+  ) {
+    incrementCounter("pipeline.live_unsupported_assurance_total");
+    return null;
+  }
+  const outcome = `Promised outcome “${proof.outcome}”`;
+  const reason = containsOutcome(span.text, proof.outcome)
+    ? `Commitment “${span.text}”`
+    : `${outcome}. Commitment “${span.text}”`;
+  return {
+    ...result,
+    recheckTrigger: true,
+    assuranceEvidenceId: outcomeRef === 0 ? undefined : cited.id,
+    surfaceReason: reason.length <= 240 ? reason : outcome,
+    suggestion:
+      "Confirm how this outcome will be measured and what applies if it is missed.",
+  };
 }
 
 function validatePairedResult(
   result: Tier4Response,
   context: Tier4Context,
   risk: RiskDecision,
-  span: ClaimSpan
+  span: ClaimSpan,
+  evidence: Evidence[]
 ) {
   if (
     result.alertType === "pressure_detected" &&
@@ -837,6 +879,17 @@ function validatePairedResult(
     return null;
   }
   if (result.alertType === "risky_commitment") {
+    const proof = risk.assurance;
+    if (proof?.outcomeRef !== undefined) {
+      return groundedAssurance(
+        result,
+        context,
+        span,
+        proof,
+        proof.outcomeRef,
+        evidence
+      );
+    }
     const reason = attributable(context.speaker)
       ? assuranceRejection(
           risk.assurance,

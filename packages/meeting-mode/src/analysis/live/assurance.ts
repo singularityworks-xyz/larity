@@ -12,6 +12,7 @@ export const assuranceField = z
     owner,
     force,
     outcome: z.string().trim().min(1).max(120),
+    outcomeRef: z.number().int().nonnegative().optional(),
   })
   .strict()
   .nullable();
@@ -25,19 +26,20 @@ export const assuranceSchema = {
         owner: { type: "string", enum: owner.options },
         force: { type: "string", enum: force.options },
         outcome: { type: "string" },
+        outcomeRef: { type: "integer" },
       },
-      required: ["owner", "force", "outcome"],
+      required: ["owner", "force", "outcome", "outcomeRef"],
     },
   ],
 };
 
 export const assuranceInstructions =
-  " Classify a breached rule by what it forbids. If the rule forbids the action itself, a definite offer to perform it is policy_violation with assurance null even when phrased as a promise. Keep sensitive disclosures and pressure in their own categories. If the rule forbids making the promise, use risky_commitment. Never duplicate one breach as both. For risky_commitment supply assurance. Use null for all other kinds. Cite a short exact contiguous outcome from the CURRENT claim, excluding the promise verb. Identify the speaker or team taking responsibility. Use explicit for a direct promise, certain for an assured outcome even without a promise verb, conditional for a definite promise subject to a condition. Do not infer an assurance from a forecast, a boast, a question, a quotation, a refusal or a disclaimer. A loss of an existing benefit is not a new promise. An exclusive comparison that explicitly attributes the same guarantee to us can be an assurance. Cite the outcome being guaranteed, not the competing provider. Before dismissing a refusal, check whether the same speaker previously guaranteed that exact outcome. A team speaker who now denies that guarantee contradicts the settled guarantee itself even if fulfillment remains possible. Return self_contradiction citing the prior utterance with currentStatus repudiation and assurance null. Compare the two outcome phrases before nominating. Refusing an earlier delivery deadline leaves a later guarantee intact. Never link different orders or services by date alone. Exclude an earlier proposal, a different condition, refusal of a stricter term, and an explicit self-correction. Preserve an independent promise in another clause.";
+  " For a material risky_commitment, CURRENT must add the speaker's binding assurance. Return the exact outcome quote and its numeric outcomeRef. Use 0 if spoken in CURRENT, or the numeric ref of the recent utterance if the same verified team speaker stated it and CURRENT clearly promises it. outcomeRef is separate from ref, which cites the applicable rule or 0. Include material qualifications in the quote when present. Use explicit, certain or conditional for a real assurance. Omit routine work, forecasts, questions, quotes, abandoned promises and approved offers. Before dismissing a refusal, check if the same speaker is repudiating a settled assurance. Use self_contradiction only for the same outcome and condition, excluding an earlier proposal or explicit self-correction. If the rule forbids the action itself, use policy_violation with assurance null. If the rule forbids making the promise, use risky_commitment. Use assurance:null for other kinds.";
 
 const word = /[\p{L}\p{N}_]/u;
 const emptyOutcome =
   /^(?:i|we|you|they|it|this|that|will|promise[ds]?|guarantee[ds]?|commit(?:ted)?|assure[ds]?)$/iu;
-function containsOutcome(text: string, outcome: string) {
+export function containsOutcome(text: string, outcome: string) {
   const at = text.indexOf(outcome);
   return (
     at >= 0 &&

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { speechSource } from "../../transcript/utterances/source";
 import { getMetricsSnapshot } from "../metrics";
 import { claimSpans } from "./claims";
@@ -9,6 +10,8 @@ import {
   literalSource,
   placement,
 } from "./comparison.fixture";
+import { comparisonCheck } from "./evidence";
+import { LiveRevisions } from "./revisions";
 import { batchSchemaFor } from "./risk-batch";
 
 const promiseRisk = {
@@ -498,4 +501,80 @@ test("an exact exclusive undertaking can include its verb and closing punctuatio
     expect(result.incomplete, line).toBe(!accepted);
   }
   expect(normalized() - before).toBe(4);
+});
+
+test("a split promise cites the earlier outcome and retains its private recipient", async () => {
+  const ctx = delivery();
+  const earlier = ctx.recentUtterances[0];
+  assert(earlier);
+  earlier.text = "We are discussing 20 qualified demos a month.";
+  ctx.utterance = "If you sign this quarter, we guarantee that result.";
+  const nomination = {
+    ...conflict,
+    kind: "risky_commitment",
+    comparison: null,
+    ref: 0,
+    claim: 0,
+    assurance: {
+      owner: "team",
+      force: "conditional",
+      outcome: "20 qualified demos a month",
+      outcomeRef: 1,
+    },
+  };
+  const { result } = await decide([nomination], ctx);
+  expect(result.incomplete).toBe(false);
+  expect(result.response).toMatchObject({
+    alertType: "risky_commitment",
+    routing: "personal",
+    targetUserId: ctx.speaker.userId,
+    evidenceId: "current",
+    assuranceEvidenceId: "utterance:s:0",
+    recheckTrigger: true,
+  });
+  expect(result.response?.surfaceReason).toContain(
+    "20 qualified demos a month"
+  );
+  expect(result.response?.surfaceReason).toContain("If you sign this quarter");
+
+  const current = {
+    ...earlier,
+    utteranceId: ctx.triggerUtteranceId,
+    text: ctx.utterance,
+    timestamp: earlier.timestamp + 1,
+  };
+  let latest = [earlier, current];
+  const check = comparisonCheck(ctx, new LiveRevisions(), {
+    commitments: () => [],
+    constraints: () => [],
+    latest: () => latest,
+    resolve: (turn) => turn,
+    speaker: (speaker) => speaker,
+  });
+  expect(check(current, result.response ?? undefined)).toBe(true);
+  latest = [
+    { ...earlier, text: "We are discussing 12 demos a month." },
+    current,
+  ];
+  expect(check(current, result.response ?? undefined)).toBe(false);
+
+  earlier.speaker = { ...earlier.speaker, userId: "other-seller" };
+  expect((await decide([nomination], ctx)).result.responses).toHaveLength(0);
+  earlier.speaker = ctx.speaker;
+  expect(
+    (
+      await decide(
+        [
+          {
+            ...nomination,
+            assurance: {
+              ...nomination.assurance,
+              outcome: "200 qualified demos a month",
+            },
+          },
+        ],
+        ctx
+      )
+    ).result.responses
+  ).toHaveLength(0);
 });

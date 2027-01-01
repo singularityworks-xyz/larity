@@ -412,6 +412,7 @@ function receive(d, viewer, sessionId) {
           : undefined,
       uid: d.triggerUtteranceId,
       category: d.category,
+      triggerTier: d.triggerTier,
       claimIndex: d.claimIndex,
       severity: d.severity,
       reason: d.surfaceReason,

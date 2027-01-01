@@ -246,10 +246,9 @@ export function startMeetingModeService(
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
     tier3: new Tier3SearchEngine({ minilm: !!replayMiniLM }),
-    // MiniLM clusters are retrieval hints. A cluster boundary cannot
-    // independently establish that the meeting has left an issue unresolved.
+    // Grouped decisions check unresolved work at explicit handoffs.
     speakerStateTracker:
-      replayMiniLM && LIVE_ALERT_MODE === "grouped"
+      LIVE_ALERT_MODE === "grouped"
         ? new SpeakerStateTracker({ clarityFromTopicShift: false })
         : undefined,
     liveAnalyzer: sessionAnalyzer(),
