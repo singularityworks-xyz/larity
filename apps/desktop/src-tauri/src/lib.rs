@@ -1,7 +1,7 @@
 use audio::{AudioCaptureStatus, AudioDevice, VadState};
 use meeting_detection::MeetingDetectionHint;
 use tauri::{
-    AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder,
     ipc::{Channel, Response},
 };
 
@@ -275,6 +275,7 @@ async fn audio_capture_start(
                     handles.sys_task.take();
                     *sys_active.lock().await = false;
                     *sys_error.lock().await = Some("System audio capture stopped unexpectedly".into());
+                    let _ = app.emit_to(audio::MAIN_WINDOW_LABEL, "audio-capture-status-changed", ());
                     rx.await
                 }
             }

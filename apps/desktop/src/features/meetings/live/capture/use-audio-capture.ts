@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type AudioStatusSnapshot,
@@ -206,6 +207,16 @@ export function useAudioCapture({
         );
     }
   }, [role, setWarning]);
+
+  useEffect(() => {
+    if (role !== "host") {
+      return;
+    }
+    const stop = listen("audio-capture-status-changed", refreshStatus);
+    return () => {
+      stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, [refreshStatus, role]);
 
   const syncFrameMetrics = useCallback(() => {
     const counts = audioFrameCountsRef.current;
