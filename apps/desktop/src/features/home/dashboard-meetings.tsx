@@ -1,4 +1,11 @@
-import { CalendarClock, Ellipsis, LogIn, Video } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarClock,
+  ChevronDown,
+  LogIn,
+  Video,
+} from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { cx } from "../../lib/ui";
@@ -18,95 +25,122 @@ const actions = {
 } as const;
 
 export function MeetingPill({ canManage }: { canManage: boolean }) {
-  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [disclosed, setDisclosed] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const firstOption = useRef<HTMLAnchorElement>(null);
-  const action = canManage ? actions.create : actions.join;
-  const Icon = action.icon;
+  const reduceMotion = useReducedMotion();
+  const open = hovered || disclosed;
+  const primary = canManage ? actions.create : actions.join;
+  const alternate = canManage ? actions.join : actions.create;
+  const PrimaryIcon = primary.icon;
+  const AlternateIcon = alternate.icon;
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    function closeOutside(event: Event) {
+    function closeOutside(event: PointerEvent) {
       if (
         event.target instanceof Node &&
         !wrapper.current?.contains(event.target)
       ) {
-        setOpen(false);
+        setHovered(false);
+        setDisclosed(false);
       }
     }
     function closeWithEscape(event: KeyboardEvent) {
-      if (
-        event.key === "Escape" &&
-        wrapper.current?.contains(document.activeElement)
-      ) {
-        event.preventDefault();
-        setOpen(false);
-        trigger.current?.focus();
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (wrapper.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          trigger.current?.focus();
+        }
+        setHovered(false);
+        setDisclosed(false);
       }
     }
-    firstOption.current?.focus();
     document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("focusin", closeOutside);
     document.addEventListener("keydown", closeWithEscape);
     return () => {
       document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("focusin", closeOutside);
       document.removeEventListener("keydown", closeWithEscape);
     };
   }, [open]);
 
   return (
-    <div className="relative" ref={wrapper}>
+    <motion.div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setDisclosed(false);
+        }
+      }}
+      onHoverEnd={() => setHovered(false)}
+      onHoverStart={() => setHovered(true)}
+      ref={wrapper}
+    >
       <div className="workspace-pill flex overflow-hidden rounded-full">
         <Link
-          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/20 focus-visible:outline-offset-[-4px]"
-          to={action.path}
+          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/15"
+          to={primary.path}
         >
-          <Icon size={16} />
-          {action.label}
+          <PrimaryIcon aria-hidden size={16} />
+          {primary.label}
         </Link>
         <button
           aria-controls="home-meeting-actions"
           aria-expanded={open}
           aria-label="More meeting actions"
-          className="relative grid w-11 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-current/20 hover:bg-white/20 focus-visible:outline-offset-[-4px]"
-          onClick={() => setOpen(!open)}
+          className="relative grid w-10 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-current/20 hover:bg-white/15"
+          onClick={() => {
+            setHovered(false);
+            setDisclosed(!open);
+          }}
           ref={trigger}
           type="button"
         >
-          <Ellipsis size={18} />
+          <ChevronDown aria-hidden size={15} />
         </button>
       </div>
       <div
-        className="absolute top-full right-0 z-10 mt-2 w-46 rounded-xl border border-(--workspace-line) bg-(--workspace-card) p-1 shadow-lg"
-        hidden={!open}
-        id="home-meeting-actions"
-      >
-        {canManage && (
-          <Link
-            className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-(--workspace-tint)"
-            onClick={() => setOpen(false)}
-            ref={firstOption}
-            to={actions.create.path}
-          >
-            <Video size={15} />
-            Create meeting
-          </Link>
+        className={cx(
+          "absolute top-full right-0 z-10 min-w-full pt-1.5",
+          !open && "pointer-events-none"
         )}
-        <Link
-          className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-(--workspace-tint)"
-          onClick={() => setOpen(false)}
-          ref={canManage ? undefined : firstOption}
-          to={actions.join.path}
+        id="home-meeting-actions"
+        inert={!open}
+      >
+        <motion.div
+          animate={{
+            opacity: open ? 1 : 0,
+            scale: open || reduceMotion ? 1 : 0.96,
+            y: open || reduceMotion ? 0 : -8,
+          }}
+          className="origin-top"
+          initial={false}
+          transition={{
+            type: "spring",
+            visualDuration: 0.21,
+            bounce: 0.16,
+            opacity: { duration: open ? 0.14 : 0.1, ease: "easeOut" },
+          }}
         >
-          <LogIn size={15} />
-          Join meeting
-        </Link>
+          <Link
+            className="workspace-meeting-glass flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3.5 font-semibold text-[13px]"
+            onFocus={() => setDisclosed(true)}
+            to={alternate.path}
+          >
+            <AlternateIcon aria-hidden className="shrink-0" size={16} />
+            <span className="flex-1">{alternate.label}</span>
+            <ArrowUpRight
+              aria-hidden
+              className="shrink-0 opacity-60"
+              size={14}
+            />
+          </Link>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
