@@ -24,7 +24,7 @@ export const defaultAppearance: Appearance = {
 };
 
 const storageKey = "larity.appearance";
-let current: { appearance: Appearance; frame?: string } | undefined;
+let current: { appearance: Appearance } | undefined;
 
 export function readAppearance(): typeof current {
   if (current) {
@@ -41,15 +41,7 @@ export function readAppearance(): typeof current {
         (n) => Number.isFinite(n) && n >= 0 && n <= 100
       )
     ) {
-      current = {
-        appearance,
-        frame:
-          typeof saved.frame === "string" &&
-          (saved.frame.startsWith("data:image/jpeg;base64,") ||
-            saved.frame.startsWith("data:image/png;base64,"))
-            ? saved.frame
-            : undefined,
-      };
+      current = { appearance };
     }
   } catch {
     // A preference must never prevent authentication or opening Home.
@@ -57,8 +49,8 @@ export function readAppearance(): typeof current {
   return current;
 }
 
-export function saveAppearance(appearance: Appearance, frame?: string) {
-  current = { appearance, frame };
+export function saveAppearance(appearance: Appearance) {
+  current = { appearance };
   try {
     localStorage.setItem(storageKey, JSON.stringify(current));
   } catch {

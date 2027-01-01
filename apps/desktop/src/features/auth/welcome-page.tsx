@@ -161,16 +161,8 @@ export function AuthLayout() {
     renderer.current?.setAppearance(value, boost);
   }
   function openWorkspace() {
-    const engine = renderer.current;
     const selected = appearanceRef.current;
-    engine?.setAppearance(selected, false);
-    let still: string | undefined;
-    try {
-      still = engine?.capture();
-    } catch {
-      // The dashboard has a static fallback when capture is unavailable.
-    }
-    saveAppearance(selected, still);
+    saveAppearance(selected);
     setTheme(selected.mode);
     navigate("/home", { replace: true, state: { appearanceHandoff: true } });
   }

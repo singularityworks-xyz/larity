@@ -338,18 +338,14 @@ export function HomePage() {
 
   const data = home.data;
   const { state } = useLocation();
-  const saved = readAppearance();
-  const appearance = saved?.appearance ?? defaultAppearance;
+  const appearance = readAppearance()?.appearance ?? defaultAppearance;
   const [paper, highlight, accent, pigment, ink] = palettes[appearance.palette];
-  const frame = saved ? saved.frame : "/images/eucalyptus-dashboard.webp";
   const themeStyle = {
     "--workspace-paper": `#${paper}`,
     "--workspace-pigment": `#${pigment}`,
     "--workspace-accent": `#${accent}`,
     "--workspace-highlight": `#${highlight}`,
     "--workspace-ink-pigment": `#${ink}`,
-    "--workspace-frame": frame ? `url("${frame}")` : undefined,
-    "--workspace-prominence": saved?.frame ? 1 : appearance.gradient / 100,
   } as CSSProperties;
   return (
     <div
@@ -367,10 +363,6 @@ export function HomePage() {
         orgName={organization.data?.name ?? "Workspace"}
       />
       <main className="workspace-content @container relative isolate flex min-w-0 flex-col rounded-l-[22px] px-3 pt-12 pb-5 min-[760px]:px-6">
-        <div
-          aria-hidden="true"
-          className="workspace-gradient pointer-events-none absolute inset-x-0 top-0 -z-10 rounded-tl-[22px]"
-        />
         <DashboardHeader
           name={user?.name.trim().split(nameSeparator)[0]}
           onSearch={() => setDialog("search")}

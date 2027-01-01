@@ -110,32 +110,7 @@
   color-scheme: dark;
 }
 .workspace-content {
-  background: linear-gradient(
-    130deg,
-    color-mix(in srgb, var(--workspace-highlight) 4%, var(--workspace-main)),
-    var(--workspace-main) 72%
-  );
-}
-/* Keep the captured grain and color stronger on the open side of the header. */
-.workspace-gradient {
-  height: 300px;
-  background-image: var(
-    --workspace-frame,
-    linear-gradient(
-      155deg,
-      var(--workspace-main),
-      var(--workspace-pigment),
-      var(--workspace-ink-pigment),
-      var(--workspace-accent),
-      var(--workspace-highlight)
-    )
-  );
-  background-size: 100% 100%;
-  opacity: var(--workspace-prominence);
-  mask-image:
-    linear-gradient(to bottom, #000 12%, transparent 100%),
-    linear-gradient(to right, #0004, #000c 78%);
-  mask-composite: intersect;
+  background: var(--workspace-main);
 }
 .workspace-warning {
   background: linear-gradient(
@@ -182,7 +157,7 @@
   outline-offset: 2px;
 }
 .workspace-shell[data-appearance-handoff]
-  :is(.workspace-content > :not(.workspace-gradient), aside > *) {
+  :is(.workspace-content > *, aside > *) {
   animation: workspace-arrive 0.34s ease-out both;
 }
 @keyframes workspace-arrive {
@@ -197,7 +172,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-shell[data-appearance-handoff]
-    :is(.workspace-content > :not(.workspace-gradient), aside > *) {
+    :is(.workspace-content > *, aside > *) {
     animation: none;
   }
 }

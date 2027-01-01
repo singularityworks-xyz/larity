@@ -559,20 +559,6 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       options.grain = value.grain * 2;
       draw();
     },
-    capture() {
-      cancelAnimationFrame(frame);
-      playing = false;
-      draw();
-      const still = document.createElement("canvas");
-      still.width = art.width;
-      still.height = art.height;
-      const context = still.getContext("2d");
-      if (!context) {
-        return;
-      }
-      context.drawImage(art, 0, 0);
-      return still.toDataURL("image/jpeg", 0.9);
-    },
     setProgress(v: number) {
       const hidden = progress >= 0.34;
       progress = v;
