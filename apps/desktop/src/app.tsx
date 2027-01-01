@@ -45,7 +45,7 @@ function App() {
 
   const windowClass =
     "desktop-window h-dvh overflow-y-auto rounded-[14px] [clip-path:inset(0_round_14px)]";
-  if (location.pathname === "/home") {
+  if (["/home", "/settings"].includes(location.pathname)) {
     return (
       <div className={windowClass} ref={frame}>
         <TitleBar portrait />

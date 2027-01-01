@@ -6,7 +6,7 @@ import type {
   GuardrailRuleType,
   GuardrailSeverity,
   PolicyGuardrail,
-} from "../../settings/settings-page";
+} from "../../settings/guardrail-settings";
 
 function getSeverityLineClass(severity: GuardrailSeverity): string {
   if (severity === "BLOCK") {
@@ -205,7 +205,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
             </span>
             <Link
               className="font-semibold text-accent transition-colors hover:text-accent-hover hover:underline"
-              to="/settings"
+              to="/settings?tab=guardrails"
             >
               Check Policies <span aria-hidden="true">&rarr;</span>
             </Link>

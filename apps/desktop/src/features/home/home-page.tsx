@@ -288,7 +288,13 @@ export function HomePage() {
   }, []);
 
   const data = home.data;
-  const { state } = useLocation();
+  const { hash, state } = useLocation();
+  useEffect(() => {
+    if (!(data && hash.startsWith("#home-"))) {
+      return;
+    }
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [data, hash]);
   const appearance = readAppearance()?.appearance ?? defaultAppearance;
   return (
     <div

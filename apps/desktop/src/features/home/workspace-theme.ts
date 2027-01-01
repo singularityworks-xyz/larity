@@ -7,6 +7,7 @@ export function workspaceThemeStyle(appearance: Appearance): CSSProperties {
   return {
     "--workspace-header-gradient": headerGradients[appearance.palette],
     "--workspace-hero-strength": appearance.gradient / 100,
+    "--workspace-hero-grain": appearance.grain / 1100,
     "--workspace-paper": `#${paper}`,
     "--workspace-pigment": `#${pigment}`,
     "--workspace-accent": `#${accent}`,

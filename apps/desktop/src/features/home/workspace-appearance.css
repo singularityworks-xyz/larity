@@ -108,6 +108,13 @@
   background: var(--workspace-header-gradient);
   animation: workspace-sky-drift 24s ease-in-out infinite alternate;
 }
+.workspace-hero-gradient::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAAAAADFHGIkAAACY0lEQVR4nAFYAqf9ANzxiDhtewXV4UighjwNiLl5GJLtd4Q7BQCDaRby9sCea9AEm3X3a2VZPhTU8cZO4f4Au+wfFEHocMTQJV4a7QlINmLwm7Fo9xdKANTDhVPwLYqnYTAhA2dGD/Wj+x54gOUA+gDL20HjbrbNMolkKdjGf9UghcGZ48an0fEAR4TCc5rHgm5sQBobea8gxoJUpVJGJf51AFoCspyWZTbPMVjKa9ICM9axMjIF3DdohQCbLfAy4A4pTaDvl1YrhLQf9VZxl+L6upIAQqf7RInMH9PNmyIpjFTptQhwCrGTcDbEAAlQSrGug2Rlq8+dCXigx8y/3ltlJwwU1AAOe8Nra08MXhCmhG+2co7+xQ5kIe774DYAqumGQbmp0A/ackPtLIkgvxNFnA7+lFhPAHYTDkZgPwoMV0Z0WB7uZ3YYco+WFsci/ACRSEqwCLwTDDov6AMP3goFRlj21bBQRcgAhWikuHqljoN+61pc/c5jPwye5tkzylviAGS1WqFKsSOqQHwzpm6PF9eaFLmX6sncZgA1q2pTivY0rhcHBEARYyJOSJKx2VSWuj4A0jjZrtw/DRtvwm6n9gl4IQMSFjTz1qadAHEguYMdvTW7q0WCZVt/FfycYxl7lKRJJAAYQUU4oIaflUlxPulS3OdV+3voPWZdtpUAiSFDv+9N2F6pcrK18q+ltbsgQHXFgO5pAB+WcTZkdbe1tR1y+2lJ67gRbfepic+YRQDNvGhaBraqar/evDP3BzoO4owOz1nKkmEA3w+RcE514qiVHzN1warG4ogQw+2JmM8Z66kbVPlVDMYAAAAASUVORK5CYII=");
+  opacity: var(--workspace-hero-grain, 0);
+}
 @keyframes workspace-sky-drift {
   from {
     transform: translate3d(-2%, 2%, 0) rotate(-3deg);
