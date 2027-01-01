@@ -2,7 +2,6 @@ import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { signIn } from "../../lib/auth-client";
-import { CONTROL_URL } from "../../lib/env";
 import { storeSessionToken } from "../../lib/session-token";
 import { Back, Providers, Submit } from "./auth-controls";
 
@@ -60,38 +59,10 @@ export function LoginPage() {
     }
   }
 
-  async function enterPreview() {
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      const response = await fetch(`${CONTROL_URL}/auth/preview-session`, {
-        method: "POST",
-      });
-      if (!response.ok) {
-        throw new Error("Unable to start preview session");
-      }
-      await navigate("/home", { replace: true });
-    } catch {
-      setError("Could not start the demo session. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
   return (
     <>
       <Back disabled={isSubmitting} to="/welcome" />
       <h2>Welcome back</h2>
-      {import.meta.env.VITE_UI_PREVIEW && (
-        <button
-          className="submit"
-          disabled={isSubmitting}
-          onClick={enterPreview}
-          type="button"
-        >
-          Continue as demo user
-        </button>
-      )}
       <Providers disabled={isSubmitting} />
       <div className="line">or sign in with email</div>
       <form onSubmit={onSubmit}>

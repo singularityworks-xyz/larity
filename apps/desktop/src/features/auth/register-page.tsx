@@ -7,6 +7,8 @@ import { Back, Providers, Steps, Submit } from "./auth-controls";
 import { AuthSteps } from "./auth-steps";
 import { WorkspaceSetup } from "./workspace-setup";
 
+const uiPreview = Boolean(import.meta.env.VITE_UI_PREVIEW);
+
 const accountSchema = z
   .object({
     name: z.string().min(2, "Full name must be at least 2 characters"),
@@ -40,7 +42,7 @@ export function RegisterPage({
       password,
       confirmPassword,
     });
-    if (!result.success) {
+    if (!(uiPreview || result.success)) {
       setError(result.error.issues[0]?.message ?? "Check your details");
       return;
     }
@@ -49,7 +51,15 @@ export function RegisterPage({
     setNext(true);
   }
   async function createAccount() {
-    const result = await signUp.email({ email, name, password });
+    const result = await signUp.email(
+      uiPreview
+        ? {
+            email: "alex@example.invalid",
+            name: "Alex Morgan",
+            password: "local-preview-only",
+          }
+        : { email, name, password }
+    );
     if (result.error) {
       throw new Error(result.error.message ?? "Account creation failed");
     }
@@ -80,13 +90,18 @@ export function RegisterPage({
           <Back to="/login" />
           <h2>Create account</h2>
           <Steps step={1} />
-          <form onSubmit={proceed}>
+          {uiPreview && (
+            <p className="desc">
+              You can leave these fields blank in the UI preview.
+            </p>
+          )}
+          <form noValidate={uiPreview} onSubmit={proceed}>
             <label className="field">
               Full name
               <input
                 autoComplete="name"
                 onChange={(e) => setName(e.target.value)}
-                required
+                required={!uiPreview}
                 value={name}
               />
             </label>
@@ -95,7 +110,7 @@ export function RegisterPage({
               <input
                 autoComplete="email"
                 onChange={(e) => setEmail(e.target.value)}
-                required
+                required={!uiPreview}
                 type="email"
                 value={email}
               />
@@ -106,7 +121,7 @@ export function RegisterPage({
                 autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                required
+                required={!uiPreview}
                 type="password"
                 value={password}
               />
@@ -116,7 +131,7 @@ export function RegisterPage({
               <input
                 autoComplete="new-password"
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                required
+                required={!uiPreview}
                 type="password"
                 value={confirmPassword}
               />
