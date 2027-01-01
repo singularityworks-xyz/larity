@@ -1,5 +1,6 @@
 import type { Alert } from "../../alerts/types";
 import { createMeetingModeLogger } from "../../logger";
+import { sourceFor, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import type {
   PipelineEvaluationResult,
@@ -92,6 +93,25 @@ function mapResponses(batch: RecoveryBatch, analysis: LiveAnalysis) {
   }
 
   return mapped;
+}
+
+function revisedSource(current: Utterance, local: Utterance) {
+  const proof = sourceFor(local);
+  const samples = (seconds: number) => Math.round(seconds * 16_000);
+  if (
+    proof &&
+    current.revision === local.revision &&
+    current.text === local.text &&
+    current.timestamp === local.timestamp &&
+    current.channel === local.channel &&
+    current.speaker.speakerId === local.speaker.speakerId &&
+    current.speaker.userId === local.speaker.userId &&
+    samples(current.startOffset) === samples(local.startOffset) &&
+    samples(current.duration) === samples(local.duration)
+  ) {
+    return { ...current, [speechSource]: proof };
+  }
+  return current;
 }
 
 function commonProgress(turns: DeferredTurn[]) {
@@ -308,7 +328,7 @@ export class RecoverySession {
       return;
     }
     this.lane.defer({
-      utterance: row.utterance,
+      utterance: revisedSource(row.utterance, turn),
       attempt: row.checkpoint.attempt,
       retryClaims: row.checkpoint.retryClaims,
       sourceTextChanged: row.sourceTextChanged,
