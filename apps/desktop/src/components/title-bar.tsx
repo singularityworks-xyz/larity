@@ -64,11 +64,11 @@ export function TitleBar({
 
   return (
     <header
-      className="fixed inset-x-0 top-0 z-[9999] flex h-9 select-none items-center justify-between bg-transparent pl-4 [-webkit-user-select:none]"
+      className="window-titlebar fixed inset-x-0 top-0 z-[9999] flex h-9 select-none items-center justify-between bg-transparent pl-4 [-webkit-user-select:none]"
       data-tauri-drag-region
     >
       {mac && (
-        <div className="mr-4 flex gap-2">
+        <div className="window-traffic-lights mr-4 flex gap-2">
           <button
             aria-label="Close"
             className="size-3 rounded-full bg-[#ff5f57]"

@@ -61,6 +61,15 @@
 .workspace-shell[data-sidebar-collapsed] {
   --workspace-sidebar-width: 56px;
 }
+.desktop-window:has(> .workspace-shell[data-sidebar-collapsed])
+  > .window-titlebar:has(.window-traffic-lights) {
+  padding-inline-start: 6px;
+}
+.desktop-window:has(> .workspace-shell[data-sidebar-collapsed])
+  > .window-titlebar
+  > .window-traffic-lights {
+  gap: 4px;
+}
 .workspace-content {
   background: var(--workspace-main);
 }
