@@ -60,6 +60,7 @@ export interface LiveAnalyzer {
   cooldownMs?: (sessionId: string) => number;
   readonly grouped?: boolean;
   readonly requiresClassification?: boolean;
+  readonly timeoutMs?: number;
 }
 
 function jsonSchema(value: unknown): unknown {
@@ -145,7 +146,7 @@ export class LiveMeetingAnalyzer implements LiveAnalyzer {
     prompt: string,
     signal: AbortSignal
   ) => Promise<Invocation>;
-  private readonly timeoutMs: number;
+  readonly timeoutMs: number;
 
   constructor(
     options: {

@@ -1219,6 +1219,7 @@ export function sessionAnalyzer(grouped?: boolean) {
   let paired: LiveDecisionAnalyzer | undefined;
   return {
     grouped: baseline.grouped,
+    timeoutMs: baseline.timeoutMs,
     requiresClassification: baseline.requiresClassification,
     cooldownMs(sessionId: string) {
       return sessionAlertProfile(sessionId).paired

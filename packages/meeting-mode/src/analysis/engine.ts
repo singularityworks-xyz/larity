@@ -180,6 +180,9 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     const { promise, resolve } = Promise.withResolvers<void>();
     const stopped = () => resolve();
     signal.addEventListener("abort", stopped, { once: true });
+    // Provider timeouts still bound each request. Leave room for evidence
+    // assembly and viewer receipts when an utterance arrives on the audio tail.
+    const drainMs = Math.max(3000, (this.liveAnalyzer.timeoutMs ?? 0) + 1500);
     const timer = setTimeout(() => {
       if (this.sessionControllers.get(sessionId) !== controller) {
         return;
@@ -190,7 +193,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       this.enrichment.scheduler.closeSession(sessionId);
       this.recoveries.get(sessionId)?.close();
       this.recoveries.delete(sessionId);
-    }, 3000);
+    }, drainMs);
     try {
       await Promise.race([this.finishSignals(sessionId, signal), promise]);
     } finally {

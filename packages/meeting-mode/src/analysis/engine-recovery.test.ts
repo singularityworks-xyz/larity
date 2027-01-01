@@ -1341,6 +1341,47 @@ test("drain hands paused recovery to sealed review without waiting for a long co
   }
 }, 1500);
 
+test("drain leaves time for a decision inside the provider deadline", async () => {
+  const started = deferred<void>();
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    provider: "meta",
+    invoke: async () => {
+      started.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 3150));
+      return {
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "risky_commitment",
+              claim: 0,
+              ref: 0,
+              severity: "high",
+              confidence: 1,
+            },
+          ],
+        }),
+        promptTokens: 41,
+        completionTokens: 5,
+      };
+    },
+  });
+  const { store, records } = recoveryFixtureStore();
+  const f = fixture(analyzer, { analysisStore: store });
+  const turn = utterance(1);
+  try {
+    f.engine.evaluateUtteranceQueued(turn);
+    await started.promise;
+    await f.engine.drain(turn.sessionId);
+    expect(f.alerts.map((alert) => alert.category)).toContain(
+      "risky_commitment"
+    );
+    expect(records.get(turn.utteranceId)?.checkpoint.state).toBe("complete");
+  } finally {
+    f.engine.closeAll();
+  }
+}, 6000);
+
 test("a new urgent turn keeps its first live attempt only when the provider pause fits", async () => {
   for (const timeout of [600, 3500]) {
     const f = rateLimitedMeeting(150, timeout);
