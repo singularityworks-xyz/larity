@@ -1,4 +1,5 @@
 // Only the native UI preview resolves the HTTP plugin to this module.
+import { DEFAULT_POLICY_GUARDRAILS } from "@larity/contracts/default-guardrails";
 import type { Client } from "./features/clients/types";
 import type { HomeData } from "./features/home/types";
 
@@ -93,19 +94,6 @@ const home: HomeData = {
 const fixtures = new Map<string, unknown>([
   ["/api/home", home],
   [
-    "/api/policy-guardrails/",
-    [
-      {
-        id: "privacy",
-        name: "Protect client data",
-        description: "Keep customer information private.",
-        isActive: true,
-        ruleType: "NDA",
-        severity: "WARNING",
-      },
-    ],
-  ],
-  [
     "/api/meetings/kickoff/processing-status",
     {
       sessionId: "demo-session",
@@ -142,6 +130,14 @@ const fixtures = new Map<string, unknown>([
   ],
 ]);
 
+const guardrailsPath = "/api/policy-guardrails/";
+const previewGuardrailAction =
+  /^\/api\/policy-guardrails\/(default-\d+)\/(activate|deactivate)$/;
+const previewGuardrails = DEFAULT_POLICY_GUARDRAILS.map((rule, index) => ({
+  ...rule,
+  id: `default-${index + 1}`,
+}));
+
 let hasOrg = true;
 let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
 const browserFetch = window.fetch.bind(window);
@@ -159,7 +155,21 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
+  const guardrailAction = previewGuardrailAction.exec(path);
+  if (method === "POST" && guardrailAction) {
+    const [, id, action] = guardrailAction;
+    const rule = previewGuardrails.find((candidate) => candidate.id === id);
+    if (rule) {
+      rule.isActive = action === "activate";
+      return reply({ success: true, data: rule });
+    }
+  }
   switch (path) {
+    case guardrailsPath:
+      if (method === "GET") {
+        return reply({ success: true, data: previewGuardrails });
+      }
+      break;
     case "/api/home/tasks":
       return reply(previewTaskPage(url.searchParams));
     case "/health":
@@ -189,19 +199,16 @@ browser.fetch = (input, init) => {
     case "/api/orgs/join":
       hasOrg = true;
       return reply({ success: true, data: org });
-    default: {
-      if (method === "GET" && fixtures.has(path)) {
-        return reply({ success: true, data: fixtures.get(path) });
-      }
-      return reply(
-        {
-          success: false,
-          message: "This action is unavailable in UI preview.",
-        },
-        404
-      );
-    }
+    default:
+      break;
   }
+  if (method === "GET" && fixtures.has(path)) {
+    return reply({ success: true, data: fixtures.get(path) });
+  }
+  return reply(
+    { success: false, message: "This action is unavailable in UI preview." },
+    404
+  );
 };
 
 export const fetch = browser.fetch;

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./audio": "./src/audio.ts",
+    "./default-guardrails": "./src/default-guardrails.ts",
     "./meeting-analysis": "./src/meeting-analysis.ts",
     "./meeting": "./src/meeting.ts"
   },
