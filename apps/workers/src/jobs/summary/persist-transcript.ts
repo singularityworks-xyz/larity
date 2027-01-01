@@ -12,14 +12,27 @@ interface TranscriptUtterance {
 const words = /\s+/;
 const batchSize = 12;
 
-export function embeddingCache() {
-  const pending = new Map<string, Promise<number[]>>();
+export function embeddingCache(
+  onUnavailable: () => void,
+  embed = generateEmbedding
+) {
+  const pending = new Map<string, Promise<number[] | null>>();
+  let unavailable = false;
   return (text: string) => {
     const hit = pending.get(text);
     if (hit) {
       return hit;
     }
-    const request = generateEmbedding(text);
+    if (unavailable) {
+      return Promise.resolve(null);
+    }
+    const request = embed(text).catch(() => {
+      if (!unavailable) {
+        unavailable = true;
+        onUnavailable();
+      }
+      return null;
+    });
     pending.set(text, request);
     return request;
   };
@@ -54,7 +67,7 @@ export async function persistUtterances(
     ...u,
     embedding: await embed(u.text),
   }));
-  // Resolve all provider work before replacing the previous search index.
+  // Store the transcript even if optional semantic indexing is unavailable.
   await prisma.$transaction(
     async (tx) => {
       const key = { meetingId, revision, stage: "INDEX" as const };

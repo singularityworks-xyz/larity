@@ -14,7 +14,7 @@ export async function persistDecisionsTx(
   meetingId: string,
   decisionsWithEmbeddings: Array<{
     d: ExtractedDecision;
-    embedding: number[];
+    embedding: number[] | null;
   }>
 ): Promise<void> {
   for (const { d, embedding } of decisionsWithEmbeddings) {
@@ -31,6 +31,9 @@ export async function persistDecisionsTx(
       },
     });
 
+    if (!embedding) {
+      continue;
+    }
     const vectorStr = `[${embedding.join(",")}]`;
     await tx.$executeRawUnsafe(
       "UPDATE decisions SET embedding = $1::vector WHERE id = $2",
@@ -95,7 +98,7 @@ export async function persistImportantPointsTx(
   meetingId: string,
   pointsWithEmbeddings: Array<{
     p: ExtractedImportantPoint;
-    embedding: number[];
+    embedding: number[] | null;
   }>,
   resolveUserOrParticipant: (hint: string | undefined) => string | null
 ): Promise<void> {
@@ -112,6 +115,9 @@ export async function persistImportantPointsTx(
       },
     });
 
+    if (!embedding) {
+      continue;
+    }
     const vectorStr = `[${embedding.join(",")}]`;
     await tx.$executeRawUnsafe(
       "UPDATE important_points SET embedding = $1::vector WHERE id = $2",
@@ -127,7 +133,7 @@ export async function persistCommitmentsTx(
   meetingId: string,
   commitmentsWithEmbeddings: Array<{
     c: RedisCommitment;
-    embedding: number[];
+    embedding: number[] | null;
   }>,
   resolveUserOrParticipant: (hint: string | undefined) => string | null
 ): Promise<void> {
@@ -146,7 +152,7 @@ export async function persistCommitmentsTx(
       },
     });
 
-    if (embedding.length > 0) {
+    if (embedding) {
       const vectorStr = `[${embedding.join(",")}]`;
       await tx.$executeRawUnsafe(
         "UPDATE important_points SET embedding = $1::vector WHERE id = $2",

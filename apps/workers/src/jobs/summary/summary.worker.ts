@@ -18,6 +18,7 @@ import {
   type RedisCommitment,
 } from "./commitments";
 import { deduplicateItems } from "./deduplication";
+import { usableEmbedding } from "./embeddings";
 import {
   type ExtractedDecision,
   type ExtractedImportantPoint,
@@ -294,7 +295,12 @@ export class SummaryWorker extends BaseWorker<
         return { success: false };
       }
       utterances.sort((a, b) => a.timestamp - b.timestamp);
-      const embed = embeddingCache();
+      const embed = embeddingCache(() => {
+        this.log.warn(
+          { meetingId, revision },
+          "Summary embeddings unavailable; persisting text without vectors"
+        );
+      });
       if (!checkpoint?.result) {
         await this.extract(meeting, utterances, job.data, revision, embed);
       }
@@ -511,7 +517,9 @@ export class SummaryWorker extends BaseWorker<
         const vector = getCommitmentEmbedding(c);
         return {
           c,
-          embedding: vector.length ? vector : await embed(c.statement),
+          embedding: usableEmbedding(vector)
+            ? vector
+            : await embed(c.statement),
         };
       }
     );
