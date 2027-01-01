@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { personalCategory } from "@larity/contracts/alerts";
+import { type AlertCategory, personalCategory } from "@larity/contracts/alerts";
 import { sessionAlertProfile } from "@larity/stt/replay";
 import { z } from "zod";
 import type { Constraint } from "../../constraint/types";
@@ -41,7 +41,12 @@ import {
   reportsDifferentPeriods,
   reportsMeasurementCoverage,
 } from "./claims";
-import { assessComparison, comparesClaims, indexedClauses } from "./comparison";
+import {
+  assessComparison,
+  comparesClaims,
+  compatibleClaimForce,
+  indexedClauses,
+} from "./comparison";
 import { deadlineEvidence } from "./deadline";
 import {
   type DecisionInvocation,
@@ -51,6 +56,7 @@ import {
   geminiDecision,
 } from "./decision-provider";
 import { DecisionRequests } from "./decision-requests";
+import { supportsDisclosure } from "./disclosure";
 import { recentEvidence } from "./evidence";
 import { pairedReason } from "./excerpts";
 import {
@@ -687,6 +693,9 @@ function buildComparison(
   if (!prior || prior === "compatible") {
     return prior;
   }
+  if (compatibleClaimForce(prior.text, span.text)) {
+    return "compatible";
+  }
   if (mismatchedRefusal(prior.text, span.text)) {
     incrementCounter("pipeline.live_unverified_refusal_total");
     return null;
@@ -878,6 +887,33 @@ function clarityRisk(
   };
 }
 
+function checkCurrentRiskEvidence(
+  context: Tier4Context,
+  kind: AlertCategory,
+  span: ClaimSpan,
+  rule?: Constraint
+) {
+  if (kind === "information_risk" && !supportsDisclosure(context, span, rule)) {
+    incrementCounter("pipeline.live_unsupported_disclosure_total");
+    return "compatible";
+  }
+  if (kind === "policy_violation" || kind === "scope_creep") {
+    const assessment = assessRuleAmount(
+      span,
+      currentSource(context),
+      rule?.guardrail ? ruleText(rule) : rule?.value
+    );
+    if (assessment === "compatible") {
+      return "compatible";
+    }
+    if (assessment === "unverified") {
+      incrementCounter("pipeline.live_unverified_rule_amount_total");
+      return null;
+    }
+  }
+  return "supported";
+}
+
 function evaluateRisk(
   context: Tier4Context,
   risk: RiskDecision,
@@ -915,21 +951,10 @@ function evaluateRisk(
   ) {
     return null;
   }
-  if (
-    risk.comparison === null &&
-    (kind === "policy_violation" || kind === "scope_creep")
-  ) {
-    const assessment = assessRuleAmount(
-      span,
-      currentSource(context),
-      rule?.guardrail ? ruleText(rule) : rule?.value
-    );
-    if (assessment === "compatible") {
-      return "compatible";
-    }
-    if (assessment === "unverified") {
-      incrementCounter("pipeline.live_unverified_rule_amount_total");
-      return null;
+  if (risk.comparison === null) {
+    const evidence = checkCurrentRiskEvidence(context, kind, span, rule);
+    if (evidence !== "supported") {
+      return evidence;
     }
   }
   const response = buildDecisionAlert(

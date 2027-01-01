@@ -779,3 +779,40 @@ test("paired prompts identify fallback attribution without exposing the host acc
   });
   expect(payload).not.toContain(ctx.speaker.userId ?? "missing-account");
 });
+
+test("paired pricing does not turn into a disclosure even when nominated by the model", async () => {
+  const ctx = context();
+  ctx.utterance = "The package is $950 a month. Ads are another $400.";
+  ctx.recentUtterances = [];
+  ctx.tier1Result.pricingHit = true;
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    paired: true,
+    provider: "meta",
+    invoke: () =>
+      Promise.resolve({
+        text: JSON.stringify({
+          risks: [
+            {
+              kind: "information_risk",
+              severity: "high",
+              confidence: 0.99,
+              ref: 0,
+              claim: 1,
+              assurance: null,
+              comparison: null,
+            },
+          ],
+        }),
+        promptTokens: 10,
+        completionTokens: 5,
+      }),
+  });
+  const result = await analyzer.analyze(
+    ctx,
+    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  expect(result.responses).toEqual([]);
+  expect(result.incomplete).toBe(false);
+});

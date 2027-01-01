@@ -182,3 +182,18 @@ test("the paired Gemini grammar omits just the repeated risk count constraint", 
     }
   }
 });
+
+test("paired system prompts require evidence of practical force and protected disclosure", () => {
+  for (const args of [
+    [false, false, false],
+    [true, true, false],
+    [false, true, true],
+  ] as const) {
+    const [revision, clarity, handoff] = args;
+    const prompt = decisionInstructions(true, revision, clarity, handoff, true);
+    expect(prompt).toContain("specific result as effectively assured");
+    expect(prompt).toContain("absence of a guarantee can both be true");
+    expect(prompt).toContain("covered by the cited confidentiality rule");
+    expect(prompt).toContain("even with suspicious numbers");
+  }
+});
