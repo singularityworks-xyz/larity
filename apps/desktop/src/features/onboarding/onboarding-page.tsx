@@ -173,7 +173,13 @@ function PermissionRow({
   );
 }
 
-function StepPermissions({ onComplete }: { onComplete: () => void }) {
+function StepPermissions({
+  opening,
+  onComplete,
+}: {
+  opening: boolean;
+  onComplete: () => void;
+}) {
   const {
     permissions,
     requestMicrophone,
@@ -216,11 +222,11 @@ function StepPermissions({ onComplete }: { onComplete: () => void }) {
       <div className={wizardFooterClass}>
         <button
           className="submit"
-          disabled={!canProceed}
+          disabled={opening}
           onClick={onComplete}
           type="button"
         >
-          Continue
+          {canProceed ? "Open Larity" : "Skip for now"}
           <ArrowRight size={14} />
         </button>
       </div>
@@ -269,13 +275,8 @@ export function OnboardingPage({
     step = 2;
     content = (
       <AppearanceStep
-        busy={opening}
         onChange={onAppearance}
-        onCheckDevices={() => setCheckingDevices(true)}
-        onComplete={() => {
-          setOpening(true);
-          onComplete();
-        }}
+        onComplete={() => setCheckingDevices(true)}
         value={appearance}
       />
     );
@@ -285,8 +286,19 @@ export function OnboardingPage({
     content = (
       <div className="permissions">
         <h2>Check your devices</h2>
-        <StepPermissions onComplete={() => setCheckingDevices(false)} />
-        <button onClick={() => setCheckingDevices(false)} type="button">
+        <StepPermissions
+          onComplete={() => {
+            setOpening(true);
+            onComplete();
+          }}
+          opening={opening}
+        />
+        <button
+          className="device-check-back"
+          disabled={opening}
+          onClick={() => setCheckingDevices(false)}
+          type="button"
+        >
           Back to appearance
         </button>
       </div>

@@ -1,18 +1,14 @@
-import { Check, Moon, Sun } from "lucide-react";
+import { ArrowRight, Check, Moon, Sun } from "lucide-react";
 import { type Appearance, palettes } from "../auth/appearance";
 
 export function AppearanceStep({
   value,
   onChange,
   onComplete,
-  onCheckDevices,
-  busy,
 }: {
   value: Appearance;
   onChange: (value: Partial<Appearance>, boost?: boolean) => void;
   onComplete: () => void;
-  onCheckDevices: () => void;
-  busy: boolean;
 }) {
   return (
     <section aria-label="Appearance" className="appearance-step">
@@ -74,20 +70,8 @@ export function AppearanceStep({
         </label>
       ))}
       <div className="appearance-actions">
-        <button
-          className="submit"
-          disabled={busy}
-          onClick={onComplete}
-          type="button"
-        >
-          Open Larity <span aria-hidden="true">→</span>
-        </button>
-        <button
-          className="appearance-device-check"
-          onClick={onCheckDevices}
-          type="button"
-        >
-          Check your devices
+        <button className="submit" onClick={onComplete} type="button">
+          Continue <ArrowRight aria-hidden="true" size={14} />
         </button>
       </div>
     </section>

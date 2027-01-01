@@ -879,7 +879,7 @@ body:has(.auth-shell) {
   justify-items: stretch;
   margin-top: 18px;
 }
-.auth-shell .appearance-actions .appearance-device-check {
+.auth-shell[data-appearance] .login .permissions .device-check-back {
   min-height: 30px;
   font-size: 12px;
   color: var(--appearance-muted);
@@ -895,4 +895,18 @@ body:has(.auth-shell) {
 
 .auth-shell[data-appearance] .identity svg path {
   fill: var(--appearance-logo);
+}
+
+.auth-shell[data-appearance="dark"] .permissions .permission-row {
+  color: var(--appearance-ink);
+  background: color-mix(in srgb, var(--appearance-base), white 8%);
+  border-color: color-mix(in srgb, var(--appearance-ink), transparent 80%);
+}
+
+.auth-shell[data-appearance="dark"] .login .permissions .permission-row small {
+  color: var(--appearance-muted);
+}
+
+.auth-shell[data-appearance="dark"] .login .permissions .text-success-fg {
+  color: #b5e1b8;
 }
