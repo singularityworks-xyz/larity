@@ -21,16 +21,6 @@
   );
   --workspace-warning-surface: #f8dbb8;
   --workspace-warning-text: #923c21;
-  --workspace-feature-start: color-mix(
-    in srgb,
-    var(--workspace-highlight) 54%,
-    var(--workspace-paper)
-  );
-  --workspace-feature-end: color-mix(
-    in srgb,
-    var(--workspace-accent) 40%,
-    var(--workspace-highlight)
-  );
   --workspace-card-border: color-mix(
     in srgb,
     var(--workspace-ink) 10%,
@@ -76,28 +66,31 @@
     var(--workspace-warning-surface)
   );
 }
-.workspace-warning h2 svg,
-.workspace-warning > span > svg {
+.workspace-warning h2 svg {
   color: var(--workspace-warning-text);
 }
-.workspace-feature {
-  --workspace-secondary: var(--workspace-ink);
-  background: linear-gradient(
-    125deg,
-    var(--workspace-feature-start),
-    var(--workspace-feature-end)
-  );
+.workspace-hero {
+  background:
+    radial-gradient(ellipse 48% 90% at 84% -12%, #ffddbf, transparent 76%),
+    radial-gradient(ellipse 44% 100% at 103% 80%, #d7bff8, transparent 92%),
+    radial-gradient(ellipse 50% 85% at 66% 108%, #96b7ff, transparent 95%),
+    radial-gradient(
+      ellipse 45% 72% at 8% 110%,
+      color-mix(in srgb, var(--workspace-pigment) 38%, white),
+      transparent
+    ),
+    linear-gradient(
+      132deg,
+      color-mix(in srgb, var(--workspace-pigment) 10%, white),
+      var(--workspace-paper) 37%,
+      color-mix(in srgb, var(--workspace-highlight) 35%, white) 48%,
+      #b9e6fc 69%,
+      #ddd2fc
+    );
 }
 .workspace-pill {
-  color: #15191b;
-  background: linear-gradient(
-    115deg,
-    var(--workspace-highlight),
-    color-mix(in srgb, var(--workspace-accent) 52%, var(--workspace-highlight))
-  );
-}
-.workspace-stat:hover {
-  filter: brightness(0.96);
+  color: white;
+  background: var(--workspace-ink);
 }
 .workspace-pill :focus-visible {
   outline-offset: -4px;

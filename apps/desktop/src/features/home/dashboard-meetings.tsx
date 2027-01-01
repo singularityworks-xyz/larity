@@ -59,7 +59,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
   }, [open]);
 
   return (
-    <div className="relative mt-4 self-end" ref={wrapper}>
+    <div className="relative" ref={wrapper}>
       <div className="workspace-pill flex overflow-hidden rounded-full">
         <Link
           className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/20 focus-visible:outline-offset-[-4px]"
@@ -81,7 +81,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
         </button>
       </div>
       <div
-        className="absolute right-0 bottom-full z-10 mb-2 w-46 rounded-xl border border-(--workspace-line) bg-(--workspace-card) p-1 shadow-lg"
+        className="absolute top-full right-0 z-10 mt-2 w-46 rounded-xl border border-(--workspace-line) bg-(--workspace-card) p-1 shadow-lg"
         hidden={!open}
         id="home-meeting-actions"
       >
