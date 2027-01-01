@@ -344,9 +344,9 @@ describe("contradiction evidence prefilter", () => {
       correction,
     ].entries()) {
       expect(filter.evaluate(utterance(i, text)).dropped).toBe(false);
-      expect(filter.evaluate(utterance(i + 10, text)).reason).toBe(
-        "near_duplicate"
-      );
+      const echo = { ...utterance(i + 10, text), startOffset: i };
+      expect(filter.evaluate(echo).reason).toBe("near_duplicate");
+      expect(filter.evaluate(utterance(i + 10, text)).dropped).toBe(false);
     }
   });
 
@@ -393,7 +393,7 @@ describe("contradiction evidence prefilter", () => {
       expect(filter.evaluate(utterance(index, text)).dropped).toBe(false);
     }
     expect(filter.evaluate(utterance(8, "The price is $4000")).dropped).toBe(
-      true
+      false
     );
   });
 });

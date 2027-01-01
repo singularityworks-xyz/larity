@@ -1,5 +1,4 @@
 const WHITESPACE_REGEX = /\s+/g;
-const PUNCTUATION_TRIM_REGEX = /^[^a-z0-9]+|[^a-z0-9]+$/gi;
 
 export function normalizeForComparison(text: string): string {
   return text.toLowerCase().replace(WHITESPACE_REGEX, " ").trim();
@@ -7,7 +6,7 @@ export function normalizeForComparison(text: string): string {
 
 export function normalizeAlphaNumeric(text: string): string {
   return normalizeForComparison(text)
-    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
 }
 
@@ -17,10 +16,7 @@ export function tokenize(text: string): string[] {
     return [];
   }
 
-  return normalized
-    .split(" ")
-    .map((token) => token.replace(PUNCTUATION_TRIM_REGEX, ""))
-    .filter((token) => token.length > 0);
+  return normalized.split(" ");
 }
 
 export function levenshteinDistance(left: string, right: string): number {

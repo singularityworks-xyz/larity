@@ -1,8 +1,7 @@
 import type { Utterance } from "../transcript/utterances/types";
-import { explicitRevision } from "./live/claim-index";
 import { normalizeForComparison } from "./text-utils";
 
-const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.?+−-]/gu;
+const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.?+:,/−-]/gu;
 const TRAILING_FULL_STOP = /\.$/;
 
 function normalizeEvidence(text: string): string {
@@ -40,7 +39,7 @@ export interface PreFilterDecision {
 export class PreFilter {
   private readonly sessions = new Map<
     string,
-    { owner: string; text: string }[]
+    { owner: string; text: string; from: number; to: number; id: string }[]
   >();
 
   evaluate(utterance: Utterance): PreFilterDecision {
@@ -60,22 +59,28 @@ export class PreFilter {
       speaker.userId ?? null,
       speaker.speakerId,
     ]);
-    let recent = this.sessions.get(utterance.sessionId) ?? [];
-    const correction = explicitRevision(utterance.text);
-    const previous = recent.findLast((row) => row.owner === owner);
+    const recent = this.sessions.get(utterance.sessionId) ?? [];
+    const from = utterance.startOffset;
+    const to = from + utterance.duration;
     if (
-      correction
-        ? previous?.text === normalized
-        : recent.some((row) => row.owner === owner && row.text === normalized)
+      recent.some(
+        (row) =>
+          row.id === utterance.utteranceId ||
+          (row.owner === owner &&
+            row.text === normalized &&
+            from < row.to &&
+            row.from < to)
+      )
     ) {
       return { dropped: true, reason: "near_duplicate" };
     }
-    // An explicit revision changes the meaning of a later repetition. It
-    // doesn't invalidate deduplication for another person or channel.
-    if (correction) {
-      recent = recent.filter((row) => row.owner !== owner);
-    }
-    recent.push({ owner, text: normalized });
+    recent.push({
+      owner,
+      text: normalized,
+      from,
+      to,
+      id: utterance.utteranceId,
+    });
     if (recent.length > RECENT_WINDOW_SIZE) {
       recent.shift();
     }

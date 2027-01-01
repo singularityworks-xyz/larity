@@ -368,10 +368,6 @@ export class UtteranceFinalizer {
     const merger = this.getOrCreateMerger(sessionId);
     const toPublish = merger.push(utterance);
 
-    if (toPublish) {
-      await this.publishUtterance(toPublish);
-    }
-
     const pendingAfterPush = merger.peekPending();
     const mergedAway =
       !toPublish &&
@@ -390,17 +386,23 @@ export class UtteranceFinalizer {
     }
     ringBuffer.push(pendingAfterPush ?? utterance);
 
-    this.enqueueTopic(pendingAfterPush ?? utterance);
+    try {
+      if (toPublish) {
+        await this.publishUtterance(toPublish);
+      }
+    } finally {
+      if (pendingAfterPush) {
+        this.prefetchFinalEmbedding(pendingAfterPush);
+      }
+    }
   }
 
-  private enqueueTopic(utterance: Utterance) {
+  private prefetchFinalEmbedding(utterance: Utterance) {
     const { sessionId } = utterance;
-    const queue = this.enrichment.get(sessionId) ?? {
-      tail: Promise.resolve(),
-      pending: 0,
-    };
-    if (queue.pending >= 32) {
-      log.warn({ sessionId }, "Skipping topic enrichment while backlog drains");
+    if (
+      utterance.embeddingPromise ||
+      (this.enrichment.get(sessionId)?.pending ?? 0) >= 32
+    ) {
       return;
     }
     const _embedWallStart = PERF.now();
@@ -428,6 +430,19 @@ export class UtteranceFinalizer {
       );
       return;
     });
+  }
+
+  private enqueueTopic(utterance: Utterance) {
+    const { sessionId } = utterance;
+    const queue = this.enrichment.get(sessionId) ?? {
+      tail: Promise.resolve(),
+      pending: 0,
+    };
+    if (queue.pending >= 32) {
+      log.warn({ sessionId }, "Skipping topic enrichment while backlog drains");
+      return;
+    }
+    this.prefetchFinalEmbedding(utterance);
 
     queue.pending++;
     queue.tail = queue.tail
@@ -832,10 +847,10 @@ export class UtteranceFinalizer {
     if (source) {
       utterance[speechSource] = { ...source, revision: utterance.revision };
     }
-    const snapshot = { ...utterance };
     if (this.persist) {
       try {
-        await this.persist(snapshot);
+        const record = { ...utterance };
+        await this.persist(record).catch(() => this.persist?.(record));
       } catch (error) {
         this.writeFailures.set(
           utterance.sessionId,
@@ -844,6 +859,10 @@ export class UtteranceFinalizer {
         throw error;
       }
     }
+    if (!options?.republish) {
+      this.enqueueTopic(utterance);
+    }
+    const snapshot = { ...utterance };
     const channel = utteranceChannel(utterance.sessionId);
     const message = JSON.stringify(snapshot, (key, value) =>
       key === "embeddingPromise" ? undefined : value
