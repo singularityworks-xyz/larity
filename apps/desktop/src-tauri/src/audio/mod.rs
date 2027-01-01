@@ -37,7 +37,7 @@ pub struct AudioCaptureStatus {
 pub struct AudioState {
     pub is_capturing: Arc<Mutex<bool>>,
     pub current_session: Arc<Mutex<Option<String>>>,
-    pub stop_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<()>>>>,
+    pub stop_tx: Arc<Mutex<Option<tokio::sync::oneshot::Sender<tokio::sync::oneshot::Sender<()>>>>>,
     pub sys_active: Arc<Mutex<bool>>,
     pub mixer_drops: Arc<Mutex<Option<Arc<AtomicU64>>>>,
     pub sys_error: Arc<Mutex<Option<String>>>,

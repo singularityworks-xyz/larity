@@ -225,8 +225,8 @@ fn greet(name: &str) -> String {
 }
 
 #[tauri::command]
-fn audio_capture_list_devices() -> Result<Vec<AudioDevice>, String> {
-    audio::engine::list_devices()
+fn audio_capture_list_devices(output: Option<bool>) -> Result<Vec<AudioDevice>, String> {
+    audio::engine::list_devices(output.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -244,7 +244,7 @@ async fn audio_capture_start(
         return Err("Capture is already running".to_string());
     }
 
-    let handles = audio::engine::start_capture(
+    let mut handles = audio::engine::start_capture(
         app.clone(),
         session_id.clone(),
         mic_device_id,
@@ -253,7 +253,7 @@ async fn audio_capture_start(
         on_audio,
     )?;
 
-    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let (tx, mut rx) = tokio::sync::oneshot::channel();
 
     *state.stop_tx.lock().await = Some(tx);
     *state.current_session.lock().await = Some(session_id);
@@ -265,10 +265,35 @@ async fn audio_capture_start(
     *state.mixer_drops.lock().await = handles._mixer.as_ref().map(|m| m.dropped_handle());
     *is_capturing = true;
 
-    // Stream must not drop before we stop
+    let sys_active = state.sys_active.clone();
+    let sys_error = state.sys_error.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = rx.recv().await;
+        let stopped = if let Some(task) = handles.sys_task.as_mut() {
+            tokio::select! {
+                stopped = &mut rx => stopped,
+                _ = task => {
+                    handles.sys_task.take();
+                    *sys_active.lock().await = false;
+                    *sys_error.lock().await = Some("System audio capture stopped unexpectedly".into());
+                    rx.await
+                }
+            }
+        } else {
+            rx.await
+        };
+        if let Some(task) = handles.sys_task.take() {
+            task.abort();
+            let _ = task.await;
+        }
+        let mixer = handles._mixer.take();
+        // Dropping the streams and joining their workers stops producers.
         drop(handles);
+        if let Some(mixer) = mixer {
+            mixer.finish().await;
+        }
+        if let Ok(done) = stopped {
+            let _ = done.send(());
+        }
     });
 
     Ok(())
@@ -282,7 +307,10 @@ async fn audio_capture_stop(state: State<'_, audio::AudioState>) -> Result<(), S
     }
 
     if let Some(tx) = state.stop_tx.lock().await.take() {
-        let _ = tx.try_send(());
+        let (done, finished) = tokio::sync::oneshot::channel();
+        if tx.send(done).is_ok() {
+            let _ = finished.await;
+        }
     }
 
     *state.current_session.lock().await = None;
