@@ -81,13 +81,17 @@ async function resizeWindow(
 ) {
   if (progress === null) {
     if (portrait) {
+      if (lastSize) {
+        await expandToWorkspace(win, lastSize);
+      } else {
+        await win.setSize(workspace);
+        await win.center().catch(() => undefined);
+      }
       portrait = false;
       anchor = undefined;
       captureAnchor = true;
       lastSize = undefined;
-      await win.setSize(workspace);
       await win.setMinSize(workspaceMinimum);
-      await win.center().catch(() => undefined);
     }
     return;
   }
@@ -121,6 +125,60 @@ async function resizeWindow(
   if (done) {
     anchor = undefined;
     captureAnchor = true;
+  }
+}
+
+async function expandToWorkspace(
+  win: ReturnType<typeof getCurrentWindow>,
+  from: LogicalSize
+) {
+  const monitor = await currentMonitor().catch(() => null);
+  const area = monitor?.workArea;
+  const scale = monitor?.scaleFactor ?? 1;
+  const target = new LogicalSize(
+    Math.max(
+      from.width,
+      Math.min(
+        workspace.width,
+        Math.floor((area?.size.width ?? workspace.width * scale) / scale)
+      )
+    ),
+    Math.max(
+      from.height,
+      Math.min(
+        workspace.height,
+        Math.floor((area?.size.height ?? workspace.height * scale) / scale)
+      )
+    )
+  );
+  anchor = undefined;
+  captureAnchor = true;
+  if (
+    matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    !navigator.platform.startsWith("Mac")
+  ) {
+    await applyAuthFrame(win, target);
+    return;
+  }
+  const start = performance.now();
+  let lastWidth = from.width;
+  let lastHeight = from.height;
+  while (!pending || pending.progress === null) {
+    const now = await new Promise<number>(requestAnimationFrame);
+    const fraction = Math.min(1, (now - start) / 460);
+    const eased = 1 - (1 - fraction) ** 3;
+    const width = Math.round(from.width + (target.width - from.width) * eased);
+    const height = Math.round(
+      from.height + (target.height - from.height) * eased
+    );
+    if (width !== lastWidth || height !== lastHeight) {
+      await applyAuthFrame(win, new LogicalSize(width, height));
+      lastWidth = width;
+      lastHeight = height;
+    }
+    if (fraction === 1) {
+      return;
+    }
   }
 }
 

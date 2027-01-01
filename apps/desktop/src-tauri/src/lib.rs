@@ -410,7 +410,8 @@ async fn resize_auth_frame(
     height: u32,
     capture_anchor: bool,
 ) -> Result<(), String> {
-    if window.label() != "main" || !(360..=400).contains(&width) || !(460..=640).contains(&height) {
+    if window.label() != "main" || !(360..=1200).contains(&width) || !(460..=750).contains(&height)
+    {
         return Err("Invalid authentication window bounds".into());
     }
     #[cfg(target_os = "macos")]
@@ -440,7 +441,10 @@ async fn resize_auth_frame(
                     frame.size.width = width;
                     frame.size.height = height;
                     if let Some(screen) = native.screen() {
-                        frame.origin.y = frame.origin.y.max(screen.visibleFrame().origin.y);
+                        let visible = screen.visibleFrame();
+                        frame.origin.y = frame.origin.y.max(visible.origin.y);
+                        let right_edge = visible.origin.x + visible.size.width - width;
+                        frame.origin.x = frame.origin.x.min(right_edge).max(visible.origin.x);
                     }
                     native.setFrame_display(frame, true);
                 });
