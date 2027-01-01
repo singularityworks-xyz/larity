@@ -1,68 +1,185 @@
-.workspace-shell:not([data-workspace-mode]) {
-  color-scheme: light;
-}
-.workspace-shell[data-workspace-mode] {
-  --workspace-ink: #19231f;
-  --workspace-secondary: color-mix(
+.workspace-shell {
+  --workspace-ink: color-mix(
     in srgb,
-    var(--workspace-ink) 83%,
-    var(--workspace-pigment)
+    var(--workspace-ink-pigment) 44%,
+    #141519
   );
-  --workspace-line: color-mix(in srgb, var(--workspace-ink) 15%, transparent);
-  --workspace-card: #fffefc;
-  --workspace-main: #fbfbf8;
-  --workspace-tint: color-mix(
+  --workspace-secondary: color-mix(in srgb, var(--workspace-ink) 84%, #fff);
+  --workspace-link: color-mix(
     in srgb,
-    var(--workspace-accent) 16%,
-    var(--workspace-card)
+    var(--workspace-ink-pigment) 90%,
+    var(--workspace-accent)
   );
   --workspace-strong: var(--workspace-ink-pigment);
-  --workspace-warning-surface: #f6e8d2;
-  --workspace-warning-text: #822e24;
-  color: var(--workspace-ink);
-  color-scheme: light;
-  background: linear-gradient(
-    157deg,
-    color-mix(in srgb, var(--workspace-pigment) 32%, var(--workspace-main)),
-    color-mix(in srgb, var(--workspace-accent) 21%, var(--workspace-main))
+  --workspace-on-strong: #fff;
+  --workspace-main: color-mix(in srgb, var(--workspace-pigment) 6%, #f6f6f4);
+  --workspace-card: #fff;
+  --workspace-sidebar: color-mix(
+    in srgb,
+    var(--workspace-pigment) 26%,
+    var(--workspace-paper)
   );
-}
-.workspace-shell[data-workspace-mode="dark"] {
-  --workspace-ink: #f4f2ee;
-  --workspace-card: #222426;
-  --workspace-hover: #3c4144;
-  --workspace-secondary: #d3d8d5;
+  --workspace-warning-surface: #f8dbb8;
+  --workspace-warning-text: #923c21;
+  --workspace-feature-start: color-mix(
+    in srgb,
+    var(--workspace-highlight) 54%,
+    var(--workspace-paper)
+  );
+  --workspace-feature-end: color-mix(
+    in srgb,
+    var(--workspace-accent) 40%,
+    var(--workspace-highlight)
+  );
+  --workspace-line: color-mix(in srgb, var(--workspace-ink) 13%, transparent);
+  --workspace-hover: color-mix(in srgb, var(--workspace-ink) 9%, transparent);
+  --workspace-row: color-mix(
+    in srgb,
+    var(--workspace-pigment) 8%,
+    var(--workspace-card)
+  );
+  --workspace-tint: color-mix(
+    in srgb,
+    var(--workspace-pigment) 19%,
+    var(--workspace-card)
+  );
+  --workspace-agenda: var(--workspace-card);
   --text-primary: var(--workspace-ink);
   --text-secondary: var(--workspace-secondary);
-  --text-tertiary: #b4bab8;
-  --workspace-main: #101113;
+  --text-tertiary: var(--workspace-secondary);
+  color: var(--workspace-ink);
+  color-scheme: light;
+  background:
+    radial-gradient(
+      ellipse 245px 380px at 0 100%,
+      color-mix(in srgb, var(--workspace-accent) 27%, transparent),
+      transparent
+    ),
+    linear-gradient(160deg, var(--workspace-sidebar), var(--workspace-main) 85%);
+}
+.workspace-shell[data-workspace-mode="dark"] {
+  --workspace-ink: var(--workspace-paper);
+  --workspace-secondary: color-mix(
+    in srgb,
+    var(--workspace-paper) 76%,
+    #777a82
+  );
+  --workspace-main: color-mix(
+    in srgb,
+    var(--workspace-ink-pigment) 13%,
+    #101114
+  );
+  --workspace-card: color-mix(
+    in srgb,
+    var(--workspace-ink-pigment) 18%,
+    #222327
+  );
+  --workspace-sidebar: color-mix(
+    in srgb,
+    var(--workspace-pigment) 21%,
+    var(--workspace-main)
+  );
   --workspace-strong: color-mix(
     in srgb,
-    var(--workspace-ink-pigment),
-    #3d4247 62%
+    var(--workspace-pigment) 36%,
+    var(--workspace-highlight)
   );
-  --workspace-warning-surface: #402a23;
-  --workspace-warning-text: #f6b7a5;
+  --workspace-on-strong: #12151a;
+  --workspace-agenda: color-mix(
+    in srgb,
+    var(--workspace-accent) 15%,
+    var(--workspace-card)
+  );
+  --workspace-link: color-mix(
+    in srgb,
+    var(--workspace-strong) 68%,
+    var(--workspace-paper)
+  );
+  --workspace-warning-surface: #4e3226;
+  --workspace-warning-text: #ffbc91;
+  --workspace-feature-start: color-mix(
+    in srgb,
+    var(--workspace-accent) 24%,
+    var(--workspace-card)
+  );
+  --workspace-feature-end: color-mix(
+    in srgb,
+    var(--workspace-pigment) 32%,
+    var(--workspace-card)
+  );
   color-scheme: dark;
 }
-.workspace-shell[data-workspace-mode] .workspace-content {
-  background: var(--workspace-main);
+.workspace-content {
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--workspace-highlight) 4%, var(--workspace-main)),
+    var(--workspace-main) 72%
+  );
 }
-.workspace-shell[data-workspace-mode] .workspace-gradient {
-  height: 324px;
+/* Keep the captured grain and color stronger on the open side of the header. */
+.workspace-gradient {
+  height: 300px;
   background-image: var(
     --workspace-frame,
     linear-gradient(
-      140deg,
+      155deg,
+      var(--workspace-main),
       var(--workspace-pigment),
       var(--workspace-ink-pigment),
       var(--workspace-accent),
       var(--workspace-highlight)
     )
   );
-  background-position: center top;
   background-size: 100% 100%;
-  mask-image: linear-gradient(#000b 20%, #0006 50%, #0002 72%, transparent);
+  opacity: var(--workspace-prominence);
+  mask-image:
+    linear-gradient(to bottom, #000 12%, transparent 100%),
+    linear-gradient(to right, #0004, #000c 78%);
+  mask-composite: intersect;
+}
+.workspace-warning {
+  background: linear-gradient(
+    130deg,
+    color-mix(
+      in srgb,
+      var(--workspace-warning-surface) 48%,
+      var(--workspace-card)
+    ),
+    var(--workspace-warning-surface)
+  );
+}
+.workspace-warning h2 svg,
+.workspace-warning > span > svg {
+  color: var(--workspace-warning-text);
+}
+.workspace-feature {
+  --workspace-secondary: var(--workspace-ink);
+  background: linear-gradient(
+    125deg,
+    var(--workspace-feature-start),
+    var(--workspace-feature-end)
+  );
+}
+.workspace-pill {
+  color: #15191b;
+  background: linear-gradient(
+    115deg,
+    var(--workspace-highlight),
+    color-mix(in srgb, var(--workspace-accent) 52%, var(--workspace-highlight))
+  );
+}
+.workspace-stat:hover {
+  filter: brightness(0.96);
+}
+.workspace-shell[data-workspace-mode="dark"] .workspace-stat:hover {
+  filter: brightness(1.12);
+}
+.workspace-pill :focus-visible {
+  outline-offset: -4px;
+}
+.workspace-shell :where(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .workspace-shell[data-appearance-handoff]
   :is(.workspace-content > :not(.workspace-gradient), aside > *) {

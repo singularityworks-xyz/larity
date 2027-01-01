@@ -60,9 +60,9 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="relative mt-4 self-end" ref={wrapper}>
-      <div className="flex overflow-hidden rounded-full border border-[var(--workspace-line,#adc9b1)] bg-linear-120 from-[var(--workspace-tint,#f3f8e8)] via-[var(--workspace-tint,#dcebd6)] to-[var(--workspace-tint,#c3dfc9)] text-[var(--workspace-secondary,#183f2f)] shadow-[inset_0_1px_1px_white,0_3px_12px_#224d2520]">
+      <div className="workspace-pill flex overflow-hidden rounded-full">
         <Link
-          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-[var(--workspace-hover,#ffffff73)] focus-visible:outline-offset-[-4px]"
+          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/20 focus-visible:outline-offset-[-4px]"
           to={action.path}
         >
           <Icon size={16} />
@@ -72,7 +72,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
           aria-controls="home-meeting-actions"
           aria-expanded={open}
           aria-label="More meeting actions"
-          className="relative grid w-11 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-[#2d604c]/25 hover:bg-[var(--workspace-hover,#ffffff73)] focus-visible:outline-offset-[-4px]"
+          className="relative grid w-11 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-current/20 hover:bg-white/20 focus-visible:outline-offset-[-4px]"
           onClick={() => setOpen(!open)}
           ref={trigger}
           type="button"
@@ -81,13 +81,13 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
         </button>
       </div>
       <div
-        className="absolute right-0 bottom-full z-10 mb-2 w-46 rounded-xl border border-[var(--workspace-line,#dce6db)] bg-[var(--workspace-card,white)] p-1 shadow-lg"
+        className="absolute right-0 bottom-full z-10 mb-2 w-46 rounded-xl border border-(--workspace-line) bg-(--workspace-card) p-1 shadow-lg"
         hidden={!open}
         id="home-meeting-actions"
       >
         {canManage && (
           <Link
-            className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[var(--workspace-tint,#edf3eb)]"
+            className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-(--workspace-tint)"
             onClick={() => setOpen(false)}
             ref={firstOption}
             to={actions.create.path}
@@ -97,7 +97,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
           </Link>
         )}
         <Link
-          className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[var(--workspace-tint,#edf3eb)]"
+          className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-(--workspace-tint)"
           onClick={() => setOpen(false)}
           ref={canManage ? undefined : firstOption}
           to={actions.join.path}
@@ -152,13 +152,13 @@ export function Agenda({
 
   return (
     <section
-      className={cx(boardClass, "bg-[var(--workspace-tint,#e5efe3)]")}
+      className={cx(boardClass, "bg-(--workspace-agenda)")}
       id="home-agenda"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 font-semibold text-sm">
           <CalendarClock
-            className="text-[var(--workspace-secondary,#42644e)]"
+            className="text-(color:--workspace-secondary)"
             size={15}
           />{" "}
           Up next
@@ -166,7 +166,7 @@ export function Agenda({
         {meetings.length > 3 && (
           <button
             aria-expanded={expanded}
-            className="font-semibold text-[var(--workspace-secondary,#28583f)] text-xs"
+            className="text-(color:--workspace-link) font-semibold text-xs"
             onClick={() => setExpanded(!expanded)}
             type="button"
           >
@@ -175,7 +175,7 @@ export function Agenda({
         )}
       </div>
       {meetings.length === 0 && (
-        <p className="py-2 text-[var(--workspace-secondary,#59665d)] text-xs">
+        <p className="text-(color:--workspace-secondary) py-2 text-xs">
           No upcoming meetings.
         </p>
       )}
@@ -187,11 +187,11 @@ export function Agenda({
         const date = meeting.scheduledAt && new Date(meeting.scheduledAt);
         return (
           <div
-            className="flex items-start gap-2 border-[var(--workspace-line,#ccdecb)] border-b py-2 last:border-b-0"
+            className="flex items-start gap-2 border-(--workspace-line) border-b py-2 last:border-b-0"
             key={meeting.id}
           >
             <Video
-              className="mt-0.5 shrink-0 text-[var(--workspace-secondary,#37664c)]"
+              className="text-(color:--workspace-secondary) mt-0.5 shrink-0"
               size={15}
             />
             <div className="min-w-0 flex-1">
@@ -201,7 +201,7 @@ export function Agenda({
               >
                 {meeting.title}
               </Link>
-              <p className="text-[11px] text-[var(--workspace-secondary,#526257)]">
+              <p className="text-(color:--workspace-secondary) text-[11px]">
                 {[
                   active && "Live",
                   date && meetingTime.format(date),
@@ -210,7 +210,7 @@ export function Agenda({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--workspace-secondary,#28583f)] text-xs">
+              <div className="text-(color:--workspace-link) mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <Link
                   className="hover:underline"
                   to={`/meetings/${meeting.id}/brief`}
@@ -234,7 +234,7 @@ export function Agenda({
       })}
       {(start.error || join.error) && (
         <p
-          className="mt-2 text-[var(--workspace-warning-text,#802918)] text-xs"
+          className="text-(color:--workspace-warning-text) mt-2 text-xs"
           role="alert"
         >
           {(start.error ?? join.error)?.message}

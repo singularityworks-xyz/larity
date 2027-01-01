@@ -27,20 +27,20 @@ export function WorkspaceSidebar({
   onSignOut: () => Promise<void>;
 }) {
   const link =
-    "flex min-h-8 items-center gap-2 rounded-lg px-2 font-medium text-xs hover:bg-[var(--workspace-hover,#ffffff59)] [&>svg]:size-3.5 [&>svg]:shrink-0";
+    "flex min-h-8 items-center gap-2 rounded-lg px-2 font-medium text-xs hover:bg-(--workspace-hover) [&>svg]:size-3.5 [&>svg]:shrink-0";
   return (
     <aside
       aria-label="Workspace"
-      className="flex min-w-0 flex-col gap-0.5 px-3 pt-11 pb-3 text-[var(--workspace-ink,#253d31)]"
+      className="text-(color:--workspace-ink) flex min-w-0 flex-col gap-0.5 px-3 pt-11 pb-3"
     >
       <Link
         aria-label="Larity home"
-        className="mx-1.5 mb-3 flex items-center gap-2 font-['Space_Grotesk'] font-medium text-[21px] text-[var(--workspace-ink,#1c251e)] tracking-tight"
+        className="text-(color:--workspace-ink) mx-1.5 mb-3 flex items-center gap-2 font-['Space_Grotesk'] font-medium text-[21px] tracking-tight"
         to="/home"
       >
         <svg
           aria-hidden="true"
-          className="h-auto w-[18px] shrink-0 text-[var(--workspace-secondary,#225342)]"
+          className="text-(color:--workspace-secondary) h-auto w-[18px] shrink-0"
           fill="currentColor"
           viewBox="0 0 36 33"
         >
@@ -51,21 +51,21 @@ export function WorkspaceSidebar({
         </svg>
         Larity
       </Link>
-      <div className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--workspace-line,#ffffff80)] bg-[var(--workspace-tint,#ffffff73)] p-1.5 font-semibold text-xs">
-        <span className="grid size-5 shrink-0 place-items-center rounded bg-[var(--workspace-tint,#dceadd)] text-[9px] text-[var(--workspace-secondary,#285942)]">
+      <div className="mb-3 flex items-center gap-2 rounded-lg border border-(--workspace-line) bg-(--workspace-row) p-1.5 font-semibold text-xs">
+        <span className="text-(color:--workspace-secondary) grid size-5 shrink-0 place-items-center rounded bg-(--workspace-tint) text-[9px]">
           {getInitials(orgName)}
         </span>
         <span className="truncate" title={orgName}>
           {orgName}
         </span>
       </div>
-      <p className="px-2 pb-1 font-semibold text-[10px] text-[var(--workspace-secondary,#3c5346)] uppercase tracking-wide">
+      <p className="text-(color:--workspace-secondary) px-2 pb-1 font-semibold text-[10px] uppercase tracking-wide">
         Workspace
       </p>
       <nav aria-label="Home navigation" className="grid gap-0.5">
         <Link
           aria-current="page"
-          className="flex min-h-8 items-center gap-2 rounded-full bg-[var(--workspace-strong,#1d342b)] px-2 font-semibold text-white text-xs"
+          className="text-(color:--workspace-on-strong) flex min-h-8 items-center gap-2 rounded-full bg-(--workspace-strong) px-2 font-semibold text-xs"
           to="/home"
         >
           <CalendarDays size={14} /> Today
@@ -82,12 +82,12 @@ export function WorkspaceSidebar({
       </nav>
       {clients.length > 0 && (
         <div className="mt-3 grid gap-0.5">
-          <p className="px-2 pt-1 font-semibold text-[10px] text-[var(--workspace-secondary,#3c5346)] uppercase tracking-wide">
+          <p className="text-(color:--workspace-secondary) px-2 pt-1 font-semibold text-[10px] uppercase tracking-wide">
             Recent clients
           </p>
           {clients.slice(0, 3).map((client) => (
             <Link className={link} key={client.id} to={`/clients/${client.id}`}>
-              <span className="ml-0.5 size-2 shrink-0 rounded-xs bg-[var(--workspace-strong,#4d7963)]" />
+              <span className="ml-0.5 size-2 shrink-0 rounded-xs bg-(--workspace-link)" />
               <span className="truncate" title={client.name}>
                 {client.name}
               </span>
@@ -111,8 +111,8 @@ export function WorkspaceSidebar({
             <Settings /> Settings
           </Link>
         </nav>
-        <div className="mt-1.5 flex items-center gap-2 border-[#365343]/25 border-t px-1 pt-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--workspace-tint,#d9e6d9)] font-semibold text-[10px] text-[var(--workspace-ink,#183b2b)]">
+        <div className="mt-1.5 flex items-center gap-2 border-(--workspace-line) border-t px-1 pt-2">
+          <span className="text-(color:--workspace-ink) grid size-7 shrink-0 place-items-center rounded-lg bg-(--workspace-tint) font-semibold text-[10px]">
             {getInitials(name)}
           </span>
           <span
@@ -123,7 +123,7 @@ export function WorkspaceSidebar({
           </span>
           <button
             aria-label="Sign out"
-            className="shrink-0 rounded p-1 hover:bg-[var(--workspace-hover,#ffffff59)]"
+            className="shrink-0 rounded p-1 hover:bg-(--workspace-hover)"
             onClick={onSignOut}
             type="button"
           >

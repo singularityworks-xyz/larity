@@ -18,16 +18,16 @@ const date = new Intl.DateTimeFormat(undefined, {
 });
 export const boardClass = "min-w-0 rounded-2xl p-3.5";
 const sectionTitle =
-  "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-[var(--workspace-secondary,#42644e)]";
+  "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-(color:--workspace-secondary)";
 const moreClass =
-  "rounded-lg px-2 py-1 font-semibold text-[var(--workspace-secondary,#28583f)] text-xs hover:bg-[var(--workspace-hover,#ffffffb3)]";
-const emptyClass = "py-2 text-[var(--workspace-secondary,#59665d)] text-xs";
+  "rounded-lg px-2 py-1 font-semibold text-(color:--workspace-link) text-xs hover:bg-(--workspace-hover)";
+const emptyClass = "py-2 text-(color:--workspace-secondary) text-xs";
 
 export function Recaps({ items }: { items: RecentActivityItem[] }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <section
-      className={cx(boardClass, "bg-[var(--workspace-card,white)]")}
+      className={cx(boardClass, "bg-(--workspace-card)")}
       id="home-recaps"
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -48,18 +48,18 @@ export function Recaps({ items }: { items: RecentActivityItem[] }) {
       <div className="grid gap-1.5">
         {items.slice(0, expanded ? items.length : 3).map((meeting) => (
           <Link
-            className="flex items-center gap-2 rounded-xl bg-[var(--workspace-tint,#f5f7f2)] p-2 hover:bg-[var(--workspace-tint,#eaf0e7)]"
+            className="flex items-center gap-2 rounded-xl bg-(--workspace-row) p-2 hover:bg-(--workspace-tint)"
             key={meeting.id}
             to={`/meeting-post/${meeting.id}`}
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--workspace-tint,#dfece1)] text-[var(--workspace-secondary,#315a45)]">
+            <span className="text-(color:--workspace-link) grid size-8 shrink-0 place-items-center rounded-lg bg-(--workspace-tint)">
               <FileText size={15} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block break-words font-semibold text-[13px]">
                 {meeting.title}
               </span>
-              <span className="block text-[11px] text-[var(--workspace-secondary,#59665d)]">
+              <span className="text-(color:--workspace-secondary) block text-[11px]">
                 {[
                   meeting.client.name,
                   meeting.endedAt && date.format(new Date(meeting.endedAt)),
@@ -70,7 +70,7 @@ export function Recaps({ items }: { items: RecentActivityItem[] }) {
                   .join(" · ")}
               </span>
             </span>
-            <span className="rounded-full bg-[var(--workspace-strong,#25382a)] px-2.5 py-1 font-semibold text-[11px] text-white">
+            <span className="text-(color:--workspace-on-strong) rounded-full bg-(--workspace-strong) px-2.5 py-1 font-semibold text-[11px]">
               Review
             </span>
           </Link>
@@ -87,10 +87,10 @@ function TaskRow({ task, overdue }: { task: DashboardTask; overdue: boolean }) {
   return (
     <Link
       className={cx(
-        "flex items-center gap-2 px-2 py-2 hover:bg-[var(--workspace-tint,#edf2e9)]",
+        "flex items-center gap-2 px-2 py-2 hover:bg-(--workspace-tint)",
         overdue
-          ? "rounded-lg bg-[var(--workspace-tint,#fffcf6)]"
-          : "border-[var(--workspace-line,#edf0e9)] border-b last:border-b-0"
+          ? "rounded-lg bg-(--workspace-card)"
+          : "border-(--workspace-line) border-b last:border-b-0"
       )}
       to={
         task.meeting
@@ -100,13 +100,13 @@ function TaskRow({ task, overdue }: { task: DashboardTask; overdue: boolean }) {
     >
       <ArrowUpRight
         aria-hidden="true"
-        className="size-3 shrink-0 text-[var(--workspace-secondary,#52715d)]"
+        className="text-(color:--workspace-secondary) size-3 shrink-0"
       />
       <span className="min-w-0 flex-1">
         <span className="block break-words font-semibold text-[13px]">
           {task.title}
         </span>
-        <span className="block text-[11px] text-[var(--workspace-secondary,#59665d)]">
+        <span className="text-(color:--workspace-secondary) block text-[11px]">
           {task.client.name}
           {task.meeting ? ` · ${task.meeting.title}` : ""}
         </span>
@@ -116,8 +116,8 @@ function TaskRow({ task, overdue }: { task: DashboardTask; overdue: boolean }) {
           className={cx(
             "shrink-0 text-[11px]",
             overdue
-              ? "text-[var(--workspace-warning-text,#80541c)]"
-              : "text-[var(--workspace-secondary,#536258)]"
+              ? "text-(color:--workspace-warning-text)"
+              : "text-(color:--workspace-secondary)"
           )}
           dateTime={task.dueAt}
         >
@@ -146,9 +146,7 @@ export function FollowUps({
     <section
       className={cx(
         boardClass,
-        overdue
-          ? "bg-linear-to-br from-[var(--workspace-tint,#faefd9)] to-[var(--workspace-tint,#f3dfbc)]"
-          : "bg-[var(--workspace-card,white)]"
+        overdue ? "workspace-warning" : "bg-(--workspace-card)"
       )}
       id={overdue ? "home-overdue" : "home-followups"}
     >
@@ -159,7 +157,7 @@ export function FollowUps({
         </h2>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {!overdue && (
-            <span className="text-[11px] text-[var(--workspace-secondary,#526257)]">
+            <span className="text-(color:--workspace-secondary) text-[11px]">
               Next 7 days
             </span>
           )}
@@ -184,13 +182,13 @@ export function FollowUps({
         )}
       </div>
       {Boolean(commitments?.length) && (
-        <details className="mt-2 border-[var(--workspace-line,#e9eee5)] border-t pt-2">
-          <summary className="cursor-pointer font-semibold text-[var(--workspace-secondary,#28583f)] text-xs">
+        <details className="mt-2 border-(--workspace-line) border-t pt-2">
+          <summary className="text-(color:--workspace-link) cursor-pointer font-semibold text-xs">
             Recent commitments
           </summary>
           {commitments?.map((item) => (
             <Link
-              className="my-1 block rounded px-2 py-1 text-xs hover:bg-[var(--workspace-tint,#edf2e9)]"
+              className="my-1 block rounded px-2 py-1 text-xs hover:bg-(--workspace-tint)"
               key={item.id}
               to={
                 item.meetingId
@@ -199,7 +197,7 @@ export function FollowUps({
               }
             >
               {item.content}{" "}
-              <span className="text-[var(--workspace-secondary,#59665d)]">
+              <span className="text-(color:--workspace-secondary)">
                 · {item.client.name}
               </span>
             </Link>
