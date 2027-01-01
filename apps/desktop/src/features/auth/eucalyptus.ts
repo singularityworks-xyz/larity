@@ -5,9 +5,8 @@ import { type Appearance, defaultAppearance, palettes } from "./appearance";
 
 export function createEucalyptus(
   scene: HTMLElement,
-  glass: HTMLCanvasElement | null,
-  paused: boolean,
-  motion = { speed: 0.85, frameInterval: 15 }
+  glass: HTMLCanvasElement,
+  paused: boolean
 ) {
   const controller = new AbortController();
   let art = document.createElement("canvas");
@@ -15,7 +14,7 @@ export function createEucalyptus(
   let ctx: CanvasRenderingContext2D | undefined;
   let gpu: ((field: Float32Array, live: boolean, lift: number) => void) | null =
     null;
-  let progress = glass ? 0 : 1;
+  let progress = 0;
   let replaceGpuPalette: ((value: Float32Array) => void) | undefined;
   let grainStrength: WebGLUniformLocation | null;
   let release: () => void = () => undefined;
@@ -223,7 +222,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     noise: Float32Array,
     offset: Float32Array,
     table: Float32Array;
-  const options = { grain: 100, width: 100, swell: 100 };
+  const options = { grain: 100, speed: 0.85, width: 100, swell: 100 };
   function palette(appearance = defaultAppearance) {
     const col = palettes[appearance.palette].map((h) =>
       [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
@@ -343,11 +342,12 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       field[x] = 2047.5 - mid * h * step;
       field[w + x] = step;
     }
+    if (gpu && progress >= 0.34) {
+      gpu(field, live, lift);
+      return;
+    }
     if (gpu) {
       gpu(field, live, lift);
-      if (progress >= 0.34 || !tile) {
-        return;
-      }
       const px = tile.data;
       for (let n = 0; n < indices.length; n++) {
         const i = indices[n] ?? 0,
@@ -385,7 +385,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       }
       cpuPaint(img, field, live, lift, ns, os, lut);
       target.putImageData(img, 0, 0);
-      if (progress >= 0.34 || !tile) {
+      if (progress >= 0.34) {
         return;
       }
       for (let i = 0; i < indices.length; i++) {
@@ -432,14 +432,15 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       }
     }
   }
-  const gc = glass?.getContext("2d");
-  if (glass) {
-    glass.width = 304;
-    glass.height = 96;
+  const gc = glass.getContext("2d");
+  if (!gc) {
+    throw new Error("Canvas unavailable");
   }
-  const tile = gc?.createImageData(304, 96);
-  const indices = new Int32Array(tile ? 304 * 96 : 0);
-  const glassPixels = new Uint32Array(tile?.data.buffer ?? new ArrayBuffer(0));
+  glass.width = 304;
+  glass.height = 96;
+  const tile = gc.createImageData(304, 96),
+    indices = new Int32Array(304 * 96);
+  const glassPixels = new Uint32Array(tile.data.buffer);
   const lx = new Uint16Array(indices.length),
     ly = new Uint16Array(indices.length);
   let sourcePixels: Uint32Array;
@@ -508,10 +509,10 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     if (!(playing && visible) || document.hidden) {
       return;
     }
-    if (now - previous >= motion.frameInterval) {
+    if (now - previous >= 15) {
       const age = now - boostStart;
       const speed = 1 + 1.42 * (1 - Math.exp(-age / 65)) * Math.exp(-age / 680);
-      t += Math.min(now - previous, 80) * 0.000_65 * motion.speed * speed;
+      t += Math.min(now - previous, 80) * 0.000_65 * options.speed * speed;
       previous = now;
       draw();
     }

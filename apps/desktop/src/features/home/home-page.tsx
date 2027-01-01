@@ -8,15 +8,13 @@ import {
   Search,
   Sunrise,
 } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import {
-  type Appearance,
   defaultAppearance,
   palettes,
   readAppearance,
 } from "../auth/appearance";
-import { createEucalyptus } from "../auth/eucalyptus";
 import { useAuthSession } from "../auth/use-session";
 import { useClients } from "../clients/use-clients";
 import { useOrgInvites } from "../org-invites/use-org-invites";
@@ -58,42 +56,13 @@ function greeting(date: Date) {
   return "Good evening";
 }
 
-function DashboardGradient({ appearance }: { appearance: Appearance }) {
-  const scene = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = scene.current;
-    if (!element) {
-      return;
-    }
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let renderer: ReturnType<typeof createEucalyptus> | undefined;
-    const syncMotion = () => renderer?.setPaused(reduced.matches);
-    const frame = requestAnimationFrame(() => {
-      renderer = createEucalyptus(element, null, reduced.matches, {
-        speed: 0.38,
-        frameInterval: 32,
-      });
-      renderer.setAppearance(appearance, false);
-    });
-    reduced.addEventListener("change", syncMotion);
-    return () => {
-      cancelAnimationFrame(frame);
-      reduced.removeEventListener("change", syncMotion);
-      renderer?.dispose();
-    };
-  }, [appearance]);
-  return <div aria-hidden className="workspace-hero-gradient" ref={scene} />;
-}
-
 function DashboardHeader({
-  appearance,
   name,
   orgName,
   canManage,
   data,
   onSearch,
 }: {
-  appearance: Appearance;
   name?: string;
   orgName: string;
   canManage: boolean;
@@ -111,7 +80,7 @@ function DashboardHeader({
   }, []);
   return (
     <header className="workspace-hero relative z-10 mb-3 rounded-[24px] @min-[620px]:p-5 p-4">
-      <DashboardGradient appearance={appearance} />
+      <div aria-hidden className="workspace-hero-gradient" />
       <div className="flex flex-wrap-reverse items-end justify-between gap-3">
         <div className="min-w-0 flex-1 basis-60">
           <div className="flex items-center gap-2 font-semibold text-xs">
@@ -404,6 +373,7 @@ export function HomePage() {
   const appearance = readAppearance()?.appearance ?? defaultAppearance;
   const [paper, highlight, accent, pigment, ink] = palettes[appearance.palette];
   const themeStyle = {
+    "--workspace-hero-strength": appearance.gradient / 100,
     "--workspace-paper": `#${paper}`,
     "--workspace-pigment": `#${pigment}`,
     "--workspace-accent": `#${accent}`,
@@ -426,7 +396,6 @@ export function HomePage() {
       />
       <main className="workspace-content @container relative isolate flex min-w-0 flex-col rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
         <DashboardHeader
-          appearance={appearance}
           canManage={canManage}
           data={data}
           name={user?.name.trim().split(nameSeparator)[0]}
