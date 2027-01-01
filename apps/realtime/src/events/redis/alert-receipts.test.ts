@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { getMetricsSnapshot, resetMetrics } from "@larity/stt/metrics";
 import {
   acknowledgeAlert,
@@ -7,6 +8,7 @@ import {
   __test_only_reset as reset,
 } from "../../sessions/session";
 import type { RealtimeSocket } from "../../transport/types";
+import type { ActiveAlert } from "./active-alerts";
 import type { ReadAudience } from "./alert-audience";
 import {
   handleAlertChannel,
@@ -308,7 +310,7 @@ test("a late SQL continuation cannot beat a delayed timer and release a stale wa
 
 const peerRoute = "meeting.alert.room.user.peer";
 const priorSpeaker = {
-  type: "TEAM",
+  type: "TEAM" as const,
   userId: "peer",
   name: "Peer",
   speakerId: "spk_1",
@@ -611,4 +613,124 @@ test("disputed attribution at the source or in the latest roster withholds coach
   await handleAlertChannel(peerRoute, privateWarning, roster);
   expect(viewer.events).toHaveLength(0);
   expect(await publishGroupedAlert(peerRoute, removal, roster, 10)).toBe(1);
+});
+
+test("a reconnect gets still-active warnings for its original and current audience only", async () => {
+  const sent: Array<{ id: string; audience?: string[] }> = [];
+  const now = Date.now();
+  const valid = { id: "visible", type: "alert" as const, severity: "high" };
+  const journal = {
+    read: async () => [
+      {
+        message: valid,
+        audience: ["peer"],
+        expiresAt: now + 20_000,
+        retainUntil: now + 30_000,
+      },
+      {
+        message: { ...valid, id: "expired" },
+        audience: ["peer"],
+        expiresAt: now,
+        retainUntil: now + 30_000,
+      },
+      {
+        message: { ...valid, id: "withdrawn" },
+        audience: ["peer"],
+        expiresAt: now + 20_000,
+        retainUntil: now + 30_000,
+      },
+      {
+        message: { ...valid, id: "other" },
+        audience: ["host"],
+        expiresAt: now + 20_000,
+        retainUntil: now + 30_000,
+      },
+      {
+        message: { ...valid, id: "private", speaker: priorSpeaker },
+        recipient: "peer",
+        audience: ["peer"],
+        expiresAt: now + 20_000,
+        retainUntil: now + 30_000,
+      },
+    ],
+    write(
+      _session: string,
+      _recipient: string | undefined,
+      alert: { id: string },
+      audience?: string[]
+    ) {
+      sent.push({ id: alert.id, audience });
+    },
+  };
+  connect("host");
+  await publishGroupedAlert(channel, message, all, 10, undefined, journal);
+  expect(sent).toEqual([{ id: "item", audience: ["host", "peer"] }]);
+  const onlyCurrent = async () => [host, detached];
+  const viewer = connect("peer");
+  await confirmConnection(
+    viewer.ws,
+    Promise.resolve(),
+    onlyCurrent,
+    1000,
+    async () => [{ id: "withdrawn" }],
+    journal
+  );
+  await nextTurn();
+  expect(viewer.events).toMatchObject([
+    { id: "withdrawn", type: "alert_retracted" },
+    { id: "visible", type: "alert", replayUntil: now + 20_000 },
+  ]);
+});
+
+test("withdrawal during a reconnect read cannot resurrect the warning", async () => {
+  connect("host");
+  const viewer = connect("peer");
+  const rows = Promise.withResolvers<ActiveAlert[]>();
+  const journal = {
+    read: () => rows.promise,
+    write: () => undefined,
+  };
+  await confirmConnection(
+    viewer.ws,
+    Promise.resolve(),
+    all,
+    1000,
+    async () => [],
+    journal
+  );
+  const now = Date.now();
+  await publishGroupedAlert(channel, removal, all, 10, undefined, journal);
+  rows.resolve([
+    {
+      message: { id: "item", type: "alert" },
+      audience: ["peer"],
+      expiresAt: now + 10_000,
+      retainUntil: now + 30_000,
+    },
+  ]);
+  await nextTurn();
+  expect(viewer.events.map(({ type }) => type)).toEqual(["alert_retracted"]);
+});
+
+test("failure to load durable corrections withholds active replay", async () => {
+  const viewer = connect("peer");
+  let journalReads = 0;
+  const journal = {
+    read() {
+      journalReads++;
+      return Promise.resolve([]);
+    },
+    write: () => undefined,
+  };
+  await confirmConnection(
+    viewer.ws,
+    Promise.resolve(),
+    all,
+    1000,
+    () => Promise.reject(new Error("unavailable")),
+    journal
+  );
+  await nextTurn();
+  expect(journalReads).toBe(0);
+  expect(viewer.events).toEqual([]);
 });

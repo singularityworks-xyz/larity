@@ -9,10 +9,12 @@ import type {
   SessionConnection,
   SocketData,
 } from "../../transport/types";
+import { type ActiveAlertJournal, activeAlertJournal } from "./active-alerts";
 import {
   audience,
   type ReadAudience,
   reconcileWithdrawals,
+  replayActiveAlerts,
   type Viewer,
 } from "./alert-audience";
 import { readWithdrawals } from "./read-withdrawals";
@@ -127,7 +129,8 @@ export async function confirmConnection(
   timeoutMs = 1000,
   lookupWithdrawals:
     | ((connection: SessionConnection) => Promise<{ id: string }[]>)
-    | undefined = load ? undefined : readWithdrawals
+    | undefined = load ? undefined : readWithdrawals,
+  journal: ActiveAlertJournal = activeAlertJournal
 ) {
   const { sessionId, userId } = socket.data;
   const session = getSession(sessionId);
@@ -160,12 +163,19 @@ export async function confirmConnection(
       const recent = reconcileWithdrawals(connection);
       if (!socket.data.membershipCheck && lookupWithdrawals) {
         lookupWithdrawals(connection)
-          .then((rows) =>
+          .then(async (rows) => {
+            const ids = rows.map(({ id }) => id);
             reconcileWithdrawals(
               connection,
-              rows.map(({ id }) => id).filter((id) => !recent?.has(id))
-            )
-          )
+              ids.filter((id) => !recent?.has(id))
+            );
+            await replayActiveAlerts(
+              connection,
+              new Set([...ids, ...(recent ?? [])]),
+              load,
+              journal
+            );
+          })
           .catch(() =>
             incrementCounter("realtime.alert_reconcile_read_failed_total")
           );

@@ -9,6 +9,11 @@ import { getConnection, getSession, staleSweep } from "../../sessions/session";
 import { type AlertMessage, offerAlert } from "../../transport/alert-receipts";
 import { sendSocketMessage } from "../../transport/outbound";
 import type { SessionConnection, SessionEntry } from "../../transport/types";
+import {
+  type ActiveAlertJournal,
+  activeAlertJournal,
+  activeAlertsFor,
+} from "./active-alerts";
 import { batchRosters } from "./read-rosters";
 
 const log = createRealtimeLogger("alert-audience");
@@ -330,6 +335,106 @@ export async function forwardAlert(
   }
 }
 
+// Read durable withdrawals before replaying warnings. The local log also
+// fences a withdrawal published while authorization was being refreshed.
+export async function replayActiveAlerts(
+  connection: SessionConnection,
+  persistedIds: ReadonlySet<string>,
+  load: ReadAudience | undefined,
+  journal: ActiveAlertJournal
+) {
+  const { socket, userId } = connection;
+  const { sessionId } = socket.data;
+  const session = getSession(sessionId);
+  if (
+    !session ||
+    getConnection(sessionId, userId) !== connection ||
+    socket.data.membershipCheck
+  ) {
+    return;
+  }
+  const entries = activeAlertsFor(
+    await journal.read(sessionId),
+    userId,
+    Date.now()
+  ).map((entry) => ({
+    entry,
+    active: voiceCheck(
+      session,
+      entry.recipient ? entry.message?.speaker : undefined
+    ),
+  }));
+  if (
+    !entries.length ||
+    getConnection(sessionId, userId) !== connection ||
+    socket.data.membershipCheck
+  ) {
+    return;
+  }
+  const { allowed, grants } = await eligible(
+    session,
+    sessionId,
+    [connection],
+    load ?? readAudience
+  );
+  if (!allowed.length || socket.data.membershipCheck) {
+    return;
+  }
+  const grant = grants?.get(userId);
+  const withdrawn = rooms.get(session)?.withdrawals;
+  for (const { entry, active } of entries) {
+    const { message, recipient, expiresAt } = entry;
+    if (
+      !message ||
+      expiresAt <= Date.now() ||
+      persistedIds.has(message.id) ||
+      withdrawn?.has(JSON.stringify([message.id, recipient])) ||
+      !active(allowed).length ||
+      (recipient &&
+        !speakerStillAssigned(
+          grant?.speakerMappings,
+          userId,
+          message.speaker?.diarizationIndices
+        ))
+    ) {
+      continue;
+    }
+    const replay = { ...message, replayUntil: expiresAt };
+    // Use the ordinary receipt path to deduplicate against an in-flight send.
+    offerAlert(connection, replay, 225).catch(() => undefined);
+  }
+}
+
+function rememberActive(
+  sessionId: string,
+  recipient: string | undefined,
+  message: AlertMessage,
+  grants: Audience | undefined,
+  journal: ActiveAlertJournal,
+  source?: SpeakerIdentity
+) {
+  if (
+    message.type !== "alert" ||
+    !grants ||
+    [...grants.values()].some((g) => g.alertsStopped)
+  ) {
+    return;
+  }
+  const audience = [...grants.values()]
+    .filter(
+      (grant) =>
+        !recipient ||
+        (grant.userId === recipient &&
+          speakerStillAssigned(
+            grant.speakerMappings,
+            recipient,
+            source?.diarizationIndices
+          ))
+    )
+    .map(({ userId }) => userId);
+  journal.write(sessionId, recipient, message, audience);
+}
+
 async function offer(
   targets: SessionConnection[],
   message: AlertMessage,
@@ -424,14 +529,26 @@ export async function deliverGrouped(
   load: ReadAudience = readAudience,
   timeoutMs = 225,
   source?: SpeakerIdentity,
-  overflow = defaultOverflow
+  overflow = defaultOverflow,
+  journal = activeAlertJournal
 ) {
   const session = getSession(sessionId);
   const targets = session && viewers(session, recipient);
-  if (session && message.type === "alert_retracted") {
-    rememberWithdrawal(session, message.id, recipient);
+  if (message.type === "alert_retracted") {
+    journal.write(sessionId, recipient, message);
+    if (session) {
+      rememberWithdrawal(session, message.id, recipient);
+    }
   }
   if (!(session && targets?.length)) {
+    if (message.type === "alert") {
+      const grants = session
+        ? audience(session, sessionId, load)
+        : readBatch({}, sessionId, load);
+      grants.then((value) =>
+        rememberActive(sessionId, recipient, message, value, journal, source)
+      );
+    }
     incrementCounter("realtime.alert_no_viewer_total");
     throw new Error("No active alert viewer");
   }
@@ -448,6 +565,7 @@ export async function deliverGrouped(
     load,
     source
   );
+  rememberActive(sessionId, recipient, message, grants, journal, source);
   group?.applyGrants(grants);
   const missing = group?.missing ?? new Set<string>();
   for (const target of [...allowed, ...dropped]) {

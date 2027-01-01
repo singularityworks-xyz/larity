@@ -201,6 +201,12 @@ export function mapBackendAlertToMeetingAlert(
     issue: data.grouped === true ? parseAlertIssue(data.issue) : undefined,
     guardrail: guardrailFrom(data.guardrail),
     recovered: data.recovered === true,
+    replayUntil:
+      data.grouped === true &&
+      typeof data.replayUntil === "number" &&
+      Number.isSafeInteger(data.replayUntil)
+        ? data.replayUntil
+        : undefined,
     severity: parseSeverity(rawSeverity),
     title: extractString(data, "title", "summary", "message") || "Alert",
     message: extractString(data, "message", "description") || "",

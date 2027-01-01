@@ -191,3 +191,15 @@ test("disputed attribution cannot expose a private card or hide an independent s
   ).toBeFalsy();
   expect(mapped({ ...rawDiscount, speaker }).id).toBe("price");
 });
+
+test("a replay is admitted only before its original deadline", () => {
+  const deadline = Date.now() + 5000;
+  const alert = mapped({ ...rawDiscount, replayUntil: deadline });
+  expect(alert.replayUntil).toBe(deadline);
+  const active = alertReducer(emptyQueue(), { type: "add", alert });
+  expect(active.active).toEqual([alert]);
+  const expired = { ...alert, replayUntil: Date.now() - 1 };
+  expect(
+    alertReducer(emptyQueue(), { type: "add", alert: expired }).active
+  ).toEqual([]);
+});

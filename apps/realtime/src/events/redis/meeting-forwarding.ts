@@ -4,6 +4,7 @@ import {
   verifiedTeamSpeaker,
 } from "@larity/contracts/speakers";
 import { broadcast } from "../../sessions/session";
+import type { ActiveAlertJournal } from "./active-alerts";
 import {
   deliverGrouped,
   forwardAlert,
@@ -197,7 +198,8 @@ export async function publishGroupedAlert(
   message: string,
   load?: ReadAudience,
   timeoutMs?: number,
-  overflow?: ReceiptOverflow
+  overflow?: ReceiptOverflow,
+  journal?: ActiveAlertJournal
 ) {
   const route = validatedRoute(channel, message, true);
   if (!route) {
@@ -210,6 +212,7 @@ export async function publishGroupedAlert(
     load,
     timeoutMs,
     route.source,
-    overflow
+    overflow,
+    journal
   );
 }

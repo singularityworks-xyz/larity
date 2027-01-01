@@ -1,6 +1,7 @@
 import type { AlertIssue } from "@larity/contracts/alerts";
 import {
   type AlertGuardrail,
+  alertExpiryMs,
   alertPriority,
   type AlertCategory as ServerCategory,
 } from "@larity/contracts/alerts";
@@ -26,6 +27,7 @@ export interface MeetingAlert {
   issue?: AlertIssue;
   message: string;
   recovered?: boolean;
+  replayUntil?: number;
   routing: AlertRouting;
   severity: AlertSeverity;
   speakerName?: string;
@@ -43,12 +45,7 @@ export const ALERT_PRIORITY: Record<AlertCategory, number> = {
   undiscussed_agenda: 13,
 } as const;
 
-export const ALERT_EXPIRY_MS: Record<AlertSeverity, number> = {
-  low: 10_000,
-  medium: 15_000,
-  high: 20_000,
-  critical: 30_000,
-} as const;
+export const ALERT_EXPIRY_MS = alertExpiryMs;
 
 export const MAX_VISIBLE_ALERTS = 2;
 

@@ -1,3 +1,10 @@
+export const alertExpiryMs = {
+  low: 10_000,
+  medium: 15_000,
+  high: 20_000,
+  critical: 30_000,
+} as const;
+
 // The shared meeting channel already reaches the speaker. Publishing the
 // same event to both channels would count it twice on that speaker's device.
 export const alertPriority = {

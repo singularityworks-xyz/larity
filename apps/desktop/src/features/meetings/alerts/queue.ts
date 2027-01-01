@@ -47,7 +47,10 @@ function issueKey(alert: MeetingAlert) {
 }
 
 function addAlert(state: Queue, alert: MeetingAlert): Queue {
-  if (state.seen.has(alert.id)) {
+  if (
+    state.seen.has(alert.id) ||
+    (alert.replayUntil !== undefined && alert.replayUntil <= Date.now())
+  ) {
     return state;
   }
   const layout =

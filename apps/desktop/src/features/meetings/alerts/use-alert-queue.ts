@@ -53,21 +53,29 @@ export function useAlertQueue({
   useEffect(() => {
     const expiries = timers.current;
     const eligible = view.groupSize ? view.visibleAlerts : queue.active;
-    const active = new Set(eligible.map((a) => a.id));
+    // Replayed warnings keep their server deadline even if they are hidden
+    // behind a stronger warning or the overlay normally leaves cards open.
+    const timed = disableExpiry || view.expanded ? [] : eligible;
+    const replayed = queue.active.filter((a) => a.replayUntil !== undefined);
+    const toExpire = new Map([...timed, ...replayed].map((a) => [a.id, a]));
+    const active = new Set(toExpire.keys());
     for (const [id, timer] of expiries) {
-      if (!active.has(id) || disableExpiry || view.expanded) {
+      if (!active.has(id)) {
         window.clearTimeout(timer);
         expiries.delete(id);
       }
     }
-    if (disableExpiry || view.expanded) {
-      return;
-    }
-    for (const alert of eligible) {
+    for (const alert of toExpire.values()) {
       if (expiries.has(alert.id)) {
         continue;
       }
-      const ms = ALERT_EXPIRY_MS[alert.severity];
+      const ms =
+        alert.replayUntil === undefined
+          ? ALERT_EXPIRY_MS[alert.severity]
+          : Math.min(
+              ALERT_EXPIRY_MS[alert.severity],
+              Math.max(0, alert.replayUntil - Date.now())
+            );
       expiries.set(
         alert.id,
         window.setTimeout(() => dismissAlert(alert.id), ms)
