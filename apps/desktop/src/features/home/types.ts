@@ -7,6 +7,7 @@ export interface ClientRef {
 export interface NextMeeting {
   attendeeCount: number;
   briefStatus: "prepped" | "not_prepped";
+  canStart?: boolean;
   client: ClientRef;
   id: string;
   scheduledAt: string | null;
@@ -17,6 +18,7 @@ export interface NextMeeting {
 export interface TodayMeeting {
   attendeeCount: number;
   briefStatus: "prepped" | "not_prepped";
+  canStart?: boolean;
   client: ClientRef;
   id: string;
   scheduledAt: string | null;
@@ -44,9 +46,25 @@ export interface OpenCommitmentItem {
   meetingTitle: string | null;
 }
 
+export interface DashboardTask {
+  client: ClientRef;
+  dueAt: string | null;
+  id: string;
+  meeting: { id: string; title: string } | null;
+  title: string;
+}
+
+export interface TaskQueue {
+  items: DashboardTask[];
+  total: number;
+}
+
 export interface HomeData {
+  dueTasks?: TaskQueue;
   nextMeeting: NextMeeting | null;
   openCommitments: OpenCommitmentItem[];
+  overdueTasks?: TaskQueue;
   recentActivity: RecentActivityItem[];
+  todayMeetingCount?: number;
   todayMeetings: TodayMeeting[];
 }

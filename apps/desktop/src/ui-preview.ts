@@ -35,7 +35,36 @@ const meeting = {
   briefStatus: "prepped",
   participants: [],
 } as const;
+const previewTask = (id: string, title: string, dueMinutes: number) => ({
+  id,
+  title,
+  dueAt: time(dueMinutes),
+  client,
+  meeting: { id: "kickoff", title: "Design kickoff" },
+});
+const upcomingTasks = [
+  previewTask("task-1", "Confirm the production budget", 170),
+  previewTask("task-2", "Share the design handoff notes", 1440),
+  previewTask("task-3", "Send mobile navigation options", 2880),
+  previewTask("task-4", "Confirm the launch timeline", 4320),
+];
+const overdueTasks = [
+  previewTask("late-1", "Send the revised proposal", -1800),
+  previewTask("late-2", "Confirm prototype access", -1440),
+  previewTask("late-3", "Share the approved scope", -720),
+];
+function previewTaskPage(params: URLSearchParams) {
+  const tasks =
+    params.get("queue") === "overdue" ? overdueTasks : upcomingTasks;
+  const offset = Number(params.get("offset") ?? 0);
+  return {
+    success: true,
+    data: { total: tasks.length, items: tasks.slice(offset, offset + 20) },
+  };
+}
 const home: HomeData = {
+  dueTasks: { total: upcomingTasks.length, items: upcomingTasks.slice(0, 3) },
+  overdueTasks: { total: overdueTasks.length, items: overdueTasks.slice(0, 2) },
   nextMeeting: { ...meeting, startsInMinutes: 30 },
   todayMeetings: [meeting],
   recentActivity: [
@@ -128,7 +157,11 @@ browser.fetch = (input, init) => {
   const reply = (value: unknown, status = 200) =>
     Promise.resolve(Response.json(value, { status }));
   const path = url.pathname;
+  const method =
+    init?.method ?? (input instanceof Request ? input.method : "GET");
   switch (path) {
+    case "/api/home/tasks":
+      return reply(previewTaskPage(url.searchParams));
     case "/health":
       return reply({ ok: true });
     case "/auth/get-session":
@@ -145,9 +178,7 @@ browser.fetch = (input, init) => {
           : null
       );
     case "/auth/preview-session":
-      if (
-        (init?.method ?? (input instanceof Request && input.method)) !== "POST"
-      ) {
+      if (method !== "POST") {
         return reply({ message: "Method not allowed" }, 405);
       }
       signedIn = true;
@@ -166,8 +197,6 @@ browser.fetch = (input, init) => {
       hasOrg = true;
       return reply({ success: true, data: org });
     default: {
-      const method =
-        init?.method ?? (input instanceof Request ? input.method : "GET");
       if (method === "GET" && fixtures.has(path)) {
         return reply({ success: true, data: fixtures.get(path) });
       }

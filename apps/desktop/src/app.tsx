@@ -26,6 +26,26 @@ function App() {
 
   useNotifications(session.user?.id, session.data?.session?.token);
 
+  async function signOutOfWorkspace() {
+    try {
+      await signOut();
+    } finally {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await clearStoredSessionToken();
+      navigate("/login");
+    }
+  }
+
+  if (location.pathname === "/home") {
+    return (
+      <>
+        <TitleBar portrait />
+        <Outlet context={signOutOfWorkspace} />
+      </>
+    );
+  }
+
   const navLinkClass = (path: string) =>
     cx(
       "text-[11px] font-medium leading-none no-underline transition-colors duration-150 [-webkit-app-region:no-drag] [app-region:no-drag]",
@@ -47,16 +67,7 @@ function App() {
         !matchPath("/meeting/:sessionId", location.pathname) ? (
           <button
             className="ml-auto font-medium text-[11px] text-[rgba(161,161,161,0.5)] leading-none transition-colors duration-150 [-webkit-app-region:no-drag] [app-region:no-drag] hover:text-neutral-900 dark:hover:text-[rgba(237,237,237,0.8)]"
-            onClick={async () => {
-              try {
-                await signOut();
-              } finally {
-                await queryClient.cancelQueries();
-                queryClient.clear();
-                await clearStoredSessionToken();
-                navigate("/login");
-              }
-            }}
+            onClick={signOutOfWorkspace}
             type="button"
           >
             Sign Out

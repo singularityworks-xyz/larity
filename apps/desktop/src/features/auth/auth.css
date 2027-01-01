@@ -1,21 +1,3 @@
-@font-face {
-  font-family: "Space Grotesk";
-  font-weight: 500;
-  src: url("/fonts/auth/space-grotesk.woff2") format("woff2");
-  font-display: swap;
-}
-@font-face {
-  font-family: "Lora";
-  font-weight: 400;
-  src: url("/fonts/auth/lora.woff2") format("woff2");
-  font-display: swap;
-}
-@font-face {
-  font-family: "DM Sans";
-  font-weight: 400;
-  src: url("/fonts/auth/dm-sans.woff2") format("woff2");
-  font-display: swap;
-}
 .auth-shell canvas,
 .auth-shell .shade {
   position: absolute;
