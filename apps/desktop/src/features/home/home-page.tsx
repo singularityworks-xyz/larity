@@ -8,16 +8,12 @@ import {
   Search,
   Sunrise,
 } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
-import {
-  defaultAppearance,
-  palettes,
-  readAppearance,
-} from "../auth/appearance";
+import { defaultAppearance, readAppearance } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
 import { useClients } from "../clients/use-clients";
-import { useOrgInvites } from "../org-invites/use-org-invites";
+import { TeamInvites } from "../org-invites/team-invites";
 import { useOrg } from "../orgs/use-org";
 import { Agenda, MeetingPill, meetingTime } from "./dashboard-meetings";
 import {
@@ -26,9 +22,10 @@ import {
   Recaps,
   TaskQueueDialog,
 } from "./dashboard-queues";
-import { headerGradients } from "./header-gradients";
 import { HomeDialog } from "./home-dialog";
 import type { HomeData } from "./types";
+import { useWorkspaceSidebar } from "./use-workspace-sidebar";
+import { workspaceThemeStyle } from "./workspace-theme";
 import "./workspace-appearance.css";
 import { useHome } from "./use-home";
 import { WorkspaceSidebar } from "./workspace-sidebar";
@@ -42,7 +39,6 @@ const fieldStyle =
   "w-full rounded-lg border border-(--workspace-line) bg-(--workspace-tint) px-3 py-2 text-sm";
 const dialogButton =
   "rounded-lg bg-(--workspace-strong) px-3 py-1.5 font-semibold text-(color:--workspace-on-strong) text-xs hover:brightness-110 disabled:opacity-60";
-const sidebarPreferenceKey = "larity.sidebarCollapsed";
 const nameSeparator = /\s+/;
 
 type Dialog = "search" | "invite" | QueueKind;
@@ -267,87 +263,6 @@ function WorkspaceSearch({
   );
 }
 
-function InviteDialog({
-  onClose,
-  user,
-}: {
-  onClose: () => void;
-  user: unknown;
-}) {
-  const { createInvite, invitesQuery, revokeInvite } = useOrgInvites(user);
-  const [feedback, setFeedback] = useState("");
-  async function copyCode(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-      setFeedback("Invite code copied.");
-    } catch {
-      setFeedback(`Copy this invite code: ${code}`);
-    }
-  }
-  return (
-    <HomeDialog onClose={onClose} title="Team invites">
-      <button
-        className={dialogButton}
-        disabled={createInvite.isPending}
-        onClick={() =>
-          createInvite.mutate(
-            { role: "MEMBER" },
-            { onSuccess: (invite) => copyCode(invite.code) }
-          )
-        }
-        type="button"
-      >
-        Generate invite code
-      </button>
-      <p className="mt-2 text-xs" role="status">
-        {feedback}
-      </p>
-      {(createInvite.error || revokeInvite.error || invitesQuery.error) && (
-        <p
-          className="text-(color:--workspace-warning-text) mt-2 text-xs"
-          role="alert"
-        >
-          {
-            (createInvite.error ?? revokeInvite.error ?? invitesQuery.error)
-              ?.message
-          }
-        </p>
-      )}
-      <ul className="mt-2 grid gap-2">
-        {invitesQuery.data?.map((invite) => (
-          <li
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-(--workspace-tint) p-2 text-xs"
-            key={invite.id}
-          >
-            <code className="mr-auto">{invite.code}</code>
-            <time
-              className="text-(color:--workspace-secondary)"
-              dateTime={invite.expiresAt}
-            >
-              Expires {new Date(invite.expiresAt).toLocaleDateString()}
-            </time>
-            <button
-              className="rounded px-1.5 py-1 hover:bg-(--workspace-card)"
-              onClick={() => copyCode(invite.code)}
-              type="button"
-            >
-              Copy
-            </button>
-            <button
-              className="text-(color:--workspace-warning-text) rounded px-1.5 py-1 hover:bg-(--workspace-card)"
-              disabled={revokeInvite.isPending}
-              onClick={() => revokeInvite.mutate(invite.id)}
-              type="button"
-            >
-              Revoke
-            </button>
-          </li>
-        ))}
-      </ul>
-    </HomeDialog>
-  );
-}
-
 export function HomePage() {
   const signOut = useOutletContext<() => Promise<void>>();
   const { user } = useAuthSession();
@@ -356,23 +271,7 @@ export function HomePage() {
   const clients = useClients();
   const home = useHome();
   const [dialog, setDialog] = useState<Dialog>();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(sidebarPreferenceKey) === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  function toggleSidebar() {
-    const next = !sidebarCollapsed;
-    setSidebarCollapsed(next);
-    try {
-      localStorage.setItem(sidebarPreferenceKey, String(next));
-    } catch {
-      // The sidebar remains usable if storage is unavailable.
-    }
-  }
+  const { sidebarCollapsed, toggleSidebar } = useWorkspaceSidebar();
 
   const activeClients =
     clients.data?.filter((client) => client.status === "ACTIVE") ?? [];
@@ -391,22 +290,12 @@ export function HomePage() {
   const data = home.data;
   const { state } = useLocation();
   const appearance = readAppearance()?.appearance ?? defaultAppearance;
-  const [paper, highlight, accent, pigment, ink] = palettes[appearance.palette];
-  const themeStyle = {
-    "--workspace-header-gradient": headerGradients[appearance.palette],
-    "--workspace-hero-strength": appearance.gradient / 100,
-    "--workspace-paper": `#${paper}`,
-    "--workspace-pigment": `#${pigment}`,
-    "--workspace-accent": `#${accent}`,
-    "--workspace-highlight": `#${highlight}`,
-    "--workspace-ink-pigment": `#${ink}`,
-  } as CSSProperties;
   return (
     <div
       className="workspace-shell grid min-h-dvh grid-cols-[var(--workspace-sidebar-width)_minmax(0,1fr)] font-['DM_Sans']"
       data-appearance-handoff={state?.appearanceHandoff || undefined}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
-      style={themeStyle}
+      style={workspaceThemeStyle(appearance)}
     >
       <WorkspaceSidebar
         canManage={canManage}
@@ -483,7 +372,9 @@ export function HomePage() {
         />
       )}
       {dialog === "invite" && canManage && (
-        <InviteDialog onClose={() => setDialog(undefined)} user={user} />
+        <HomeDialog onClose={() => setDialog(undefined)} title="Team invites">
+          <TeamInvites user={user} />
+        </HomeDialog>
       )}
       {(dialog === "upcoming" || dialog === "overdue") && (
         <TaskQueueDialog kind={dialog} onClose={() => setDialog(undefined)} />

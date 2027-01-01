@@ -9,7 +9,7 @@ import {
   Settings,
   Users,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { getInitials } from "../../components/avatar";
 import { cx } from "../../lib/ui";
 import type { Client } from "../clients/types";
@@ -109,24 +109,23 @@ export function WorkspaceSidebar({
         Workspace
       </p>
       <nav aria-label="Home navigation" className="grid gap-0.5">
-        <Link
-          aria-current="page"
-          className={link}
-          title={tooltip("Today")}
-          to="/home"
-        >
+        <NavLink className={link} title={tooltip("Today")} to="/home">
           <CalendarDays aria-hidden /> <span className={label}>Today</span>
-        </Link>
-        <a className={link} href="#home-recaps" title={tooltip("Meetings")}>
-          <NotebookText aria-hidden /> <span className={label}>Meetings</span>
-        </a>
-        <a
+        </NavLink>
+        <Link
           className={link}
-          href="#home-followups"
+          title={tooltip("Meetings")}
+          to="/home#home-recaps"
+        >
+          <NotebookText aria-hidden /> <span className={label}>Meetings</span>
+        </Link>
+        <Link
+          className={link}
           title={tooltip("Follow-ups")}
+          to="/home#home-followups"
         >
           <CircleCheck aria-hidden /> <span className={label}>Follow-ups</span>
-        </a>
+        </Link>
         <Link className={link} title={tooltip("Clients")} to="/clients">
           <Users aria-hidden /> <span className={label}>Clients</span>
         </Link>
@@ -193,9 +192,9 @@ export function WorkspaceSidebar({
               </button>
             </>
           )}
-          <Link className={link} title={tooltip("Settings")} to="/settings">
+          <NavLink className={link} title={tooltip("Settings")} to="/settings">
             <Settings aria-hidden /> <span className={label}>Settings</span>
-          </Link>
+          </NavLink>
         </nav>
         <div
           className={cx(
