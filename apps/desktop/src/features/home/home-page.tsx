@@ -42,6 +42,7 @@ const fieldStyle =
   "w-full rounded-lg border border-(--workspace-line) bg-(--workspace-tint) px-3 py-2 text-sm";
 const dialogButton =
   "rounded-lg bg-(--workspace-strong) px-3 py-1.5 font-semibold text-(color:--workspace-on-strong) text-xs hover:brightness-110 disabled:opacity-60";
+const sidebarPreferenceKey = "larity.sidebarCollapsed";
 const nameSeparator = /\s+/;
 
 type Dialog = "search" | "invite" | QueueKind;
@@ -355,6 +356,24 @@ export function HomePage() {
   const clients = useClients();
   const home = useHome();
   const [dialog, setDialog] = useState<Dialog>();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(sidebarPreferenceKey) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try {
+      localStorage.setItem(sidebarPreferenceKey, String(next));
+    } catch {
+      // The sidebar remains usable if storage is unavailable.
+    }
+  }
+
   const activeClients =
     clients.data?.filter((client) => client.status === "ACTIVE") ?? [];
 
@@ -384,16 +403,19 @@ export function HomePage() {
   } as CSSProperties;
   return (
     <div
-      className="workspace-shell grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] font-['DM_Sans'] min-[760px]:grid-cols-[162px_minmax(0,1fr)]"
+      className="workspace-shell grid min-h-dvh grid-cols-[var(--workspace-sidebar-width)_minmax(0,1fr)] font-['DM_Sans']"
       data-appearance-handoff={state?.appearanceHandoff || undefined}
+      data-sidebar-collapsed={sidebarCollapsed || undefined}
       style={themeStyle}
     >
       <WorkspaceSidebar
         canManage={canManage}
         clients={activeClients}
+        collapsed={sidebarCollapsed}
         name={user?.name || "Account"}
         onInvite={() => setDialog("invite")}
         onSignOut={signOut}
+        onToggle={toggleSidebar}
         orgName={organization.data?.name ?? "Workspace"}
       />
       <main className="workspace-content @container relative isolate flex min-w-0 flex-col rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">

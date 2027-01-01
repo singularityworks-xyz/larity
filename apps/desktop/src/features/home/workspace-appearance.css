@@ -1,4 +1,5 @@
 .workspace-shell {
+  --workspace-sidebar-width: 124px;
   --workspace-ink: color-mix(
     in srgb,
     var(--workspace-ink-pigment) 44%,
@@ -51,6 +52,14 @@
       transparent
     ),
     linear-gradient(160deg, var(--workspace-sidebar), var(--workspace-main) 85%);
+}
+@media (min-width: 760px) {
+  .workspace-shell {
+    --workspace-sidebar-width: 162px;
+  }
+}
+.workspace-shell[data-sidebar-collapsed] {
+  --workspace-sidebar-width: 56px;
 }
 .workspace-content {
   background: var(--workspace-main);
