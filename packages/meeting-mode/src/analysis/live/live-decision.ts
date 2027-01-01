@@ -433,6 +433,8 @@ function groupedPrompt(
         pendingReview: ember && followUp?.ref === ref ? true : undefined,
         kind: constraint?.type ?? id.split(":")[0],
         speaker: author ? alias(author) : undefined,
+        speakerAttribution:
+          paired && author && !attributable(author) ? "unverified" : undefined,
         sourceRef,
         ...(sourceRef ? {} : historyText(text, paired)),
       };
@@ -467,6 +469,8 @@ function groupedPrompt(
       : undefined,
     CURRENT: {
       speaker,
+      speakerAttribution:
+        paired && !attributable(context.speaker) ? "unverified" : undefined,
       clauses: spans.map(({ index, text }) => ({ index, text })),
     },
   });

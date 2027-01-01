@@ -750,3 +750,32 @@ describe("effective periods in raw contradiction evidence", () => {
     }
   });
 });
+
+test("paired prompts identify fallback attribution without exposing the host account", async () => {
+  const ctx = context();
+  ctx.speaker = { ...ctx.speaker, diarizationIndices: [999] };
+  let payload = "";
+  const analyzer = new LiveDecisionAnalyzer({
+    grouped: true,
+    paired: true,
+    provider: "meta",
+    invoke: (prompt) => {
+      payload = prompt;
+      return Promise.resolve({
+        text: '{"risks":[]}',
+        promptTokens: 1,
+        completionTokens: 1,
+      });
+    },
+  });
+  await analyzer.analyze(
+    ctx,
+    { utterance: ctx.utterance, speaker: ctx.speaker, recentSameSpeaker: [] },
+    new AbortController().signal
+  );
+  expect(JSON.parse(payload).CURRENT).toMatchObject({
+    speaker: "TEAM1",
+    speakerAttribution: "unverified",
+  });
+  expect(payload).not.toContain(ctx.speaker.userId ?? "missing-account");
+});

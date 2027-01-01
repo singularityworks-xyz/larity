@@ -10,6 +10,12 @@ A different mode cannot take over a pinned recording. Recovery filters by contra
 
 Baseline and shadow retain v1 behavior. Grouped deployments bind the five switches and release ID to the recording. The release ID covers application images and the deployment settings used for approval. Even a build change with identical switch values requires draining. Keep the corresponding build, secrets and settings available for retries and rollback. The disposable service test exercises conflicting ownership and summary reads, matching recovery and database restore. A mixed-version production rollback remains unverified.
 
+### Desktop compatibility for reconnect and visibility
+
+Update realtime before distributing the desktop build that waits for the `audio_ready` cursor. Older desktops can continue to use the existing per-channel recording receipts. The new desktop uses the cursor before assigning fresh frames and keeps the preceding sequence numbers for retained frames.
+
+Qualify the grouped candidate with `LIVE_ALERT_DUAL_URGENT=true` for the critical and high alert layout. The queue acknowledgment records acceptance. A separate receipt records the warning reason painted on the active desktop surface. Compare speech to the last required viewer using the existing scorer and keep missing viewers and failed recordings in the denominator. The trace reports decision request and local response validation independently from delivery and background classification. Use the candidate and the frozen `15bfcae9` baseline with identical provider settings and labels. Treat the two-second bucket in older reports as descriptive.
+
 ### Grouped candidate configuration
 
 All switches default to false. Keep them disabled pending release evidence. For a candidate, record each boolean under `languages.en.alertProfile` in the signed report and set the matching environment variables to `true` or `false`. Control, realtime and workers receive the same settings and release ID. Changing any value requires fresh evidence. A matching ID alone cannot establish that the observations came from the selected profile.
