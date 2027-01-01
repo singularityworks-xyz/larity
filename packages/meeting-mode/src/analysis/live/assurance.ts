@@ -62,6 +62,8 @@ const commitment =
   /\b(?:i|we|our team|our company)\s+(?:(?:can|do|will|hereby|personally|absolutely|definitely)\s+){0,2}(?:guarantees?|promises?|commits?|pledges?|assures?|undertake|stand behind)\b/iu;
 const certainty =
   /\b(?:i|we|you|our|your)\b[^.!?;]*?(?:\b(?:will|shall|definitely|certainly|guaranteed|assured|without fail|no doubt|count on|take responsibility|going to|certain to)\b|['’]ll\b)|\bon us\b/iu;
+const contextualConsequence =
+  /\b(?:when(?:ever)?|once|as soon as|each time|every time)\s+[^.!?;]+?,\s*(?:i|we|you)(?:['’]d|\s+would)\s+(?:pretty much|virtually|practically)\s+((?!(?:not|never)\b)[^.!?;]+)[.!]?$/iu;
 // A pronoun may also introduce a different obligation, as in "we cannot
 // promise that shipping is free". Require a complete backward reference.
 const correctionLead =
@@ -178,7 +180,13 @@ export function assuranceRejection(
   if (compared) {
     return exclusiveRejection(compared, proof.outcome);
   }
-  if (proof.force === "explicit" || loss.test(text) || !certainty.test(text)) {
+  // A concrete trigger followed by a strongly asserted result can be
+  // an assurance. Require the cited outcome on the result side.
+  const consequence = contextualConsequence.exec(text)?.[1];
+  const hasForce =
+    certainty.test(text) ||
+    (consequence && containsOutcome(consequence, proof.outcome));
+  if (proof.force === "explicit" || loss.test(text) || !hasForce) {
     return "missing_force";
   }
 }

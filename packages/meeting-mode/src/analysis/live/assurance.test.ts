@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { speechSource } from "../../transcript/utterances/source";
 import { getMetricsSnapshot } from "../metrics";
+import { claimSpans } from "./claims";
 import {
   conflict,
   decide,
@@ -74,6 +75,50 @@ test("both paired providers keep accountable implied, explicit, negative and con
     }
   }
 });
+
+test("a strongly asserted result under a concrete trigger can be an assurance", async () => {
+  const ctx = delivery();
+  ctx.utterance =
+    "You definitely could do that. So, like, keyword searches and stuff like that, whenever anyone searches that keyword up, you'd pretty much be the first one to pop up.";
+  const outcome = "be the first one to pop up";
+  const claim =
+    claimSpans(ctx.utterance).find((span) => span.text.includes(outcome))
+      ?.index ?? -1;
+  const { result } = await decide(
+    [{ ...assured(outcome, "certain"), claim }],
+    ctx
+  );
+  expect(result.response?.alertType).toBe("risky_commitment");
+  expect(result.response?.claimIndex).toBe(claim);
+  expect(result.response?.routing).toBe("personal");
+});
+
+test("a contextual assurance needs assertive language and evidence of the result", async () => {
+  for (const [text, outcome] of [
+    ["Whenever anyone searches, you could be first.", "be first"],
+    ["Whenever anyone searches, you would probably be first.", "be first"],
+    [
+      "Whenever anyone searches, you would practically be the first result?",
+      "be the first result",
+    ],
+    ["Whenever anyone searches, they would pretty much be first.", "be first"],
+    [
+      "Whenever anyone searches, you would pretty much never be first.",
+      "be first",
+    ],
+    [
+      "Whenever anyone searches, you would pretty much be first.",
+      "anyone searches",
+    ],
+    ["You would pretty much be first.", "be first"],
+  ] as const) {
+    const ctx = delivery();
+    ctx.utterance = text;
+    const { result } = await decide([assured(outcome, "certain")], ctx);
+    expect(result.responses, text).toHaveLength(0);
+  }
+});
+
 test("a claimed outcome cannot override contrary words, misattribution or a different clause", async () => {
   for (const [line, outcome] of [
     ["We cannot guarantee first place.", "first place"],
