@@ -1,6 +1,6 @@
 import type { ClaimRevision } from "../../commitment/types";
 import type { Utterance } from "../../transcript/utterances/types";
-import { claimSpans } from "./claims";
+import { type ClaimSpan, claimSpans } from "./claims";
 
 export interface ClaimReference {
   claimIndex: number;
@@ -53,8 +53,35 @@ const dimensions: [string, RegExp][] = [
   ],
 ];
 
+const explicitAmountReplacement =
+  /\b\d+(?:[.,]\d+)?\s*(?:%|dollars?|usd|rupees?)?\s*,\s*not\s+(?:[$€£₹]\s*)?\d+(?:[.,]\d+)?/iu;
+
+const standaloneRevisionCue =
+  /^(?:correction|sorry(?:,? I misspoke)?|I misspoke|let me clarify)[,.:!]?$/iu;
+
+export function revisionClauses(spans: ClaimSpan[]) {
+  const clauses = new Set<number>();
+  for (const span of spans) {
+    if (
+      !question.test(span.text) &&
+      (revisionCue.test(span.text) || explicitAmountReplacement.test(span.text))
+    ) {
+      clauses.add(span.index);
+      const next = spans[span.index + 1];
+      if (
+        standaloneRevisionCue.test(span.text) &&
+        next &&
+        !question.test(next.text)
+      ) {
+        clauses.add(next.index);
+      }
+    }
+  }
+  return clauses;
+}
+
 export function explicitRevision(text: string) {
-  return revisionCue.test(text) && !question.test(text);
+  return revisionClauses(claimSpans(text)).size > 0;
 }
 
 function owner(turn: Utterance, speaker = turn.speaker) {
@@ -233,12 +260,17 @@ export class ClaimIndex {
   }
   candidates(turn: Utterance): ClaimReference[] {
     const identity = owner(turn);
-    if (!(identity && explicitRevision(turn.text))) {
+    const spans = claimSpans(turn.text);
+    const edits = revisionClauses(spans);
+    if (!(identity && edits.size)) {
       return [];
     }
     const anchor = repairAnchor(turn.text);
     const result = new Set<RecordEntry>();
-    for (const span of claimSpans(turn.text)) {
+    for (const span of spans) {
+      if (question.test(span.text)) {
+        continue;
+      }
       const scores = this.scores(span.text, identity, turn.timestamp);
       const best = uniqueBest(scores);
       if (

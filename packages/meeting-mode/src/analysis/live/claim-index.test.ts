@@ -266,3 +266,18 @@ test("a lone matching unit cannot override an explicit destination for the repla
     }
   }
 });
+
+test("a follow-up question does not hide a preceding explicit correction", () => {
+  const index = new ClaimIndex();
+  const offer = "We can offer the hotel 15%.";
+  index.remember(turn(1, offer));
+  for (const text of [
+    "Correction. I meant 5% for the hotel. Is that clear?",
+    "The hotel discount is 5%, not 15%.",
+  ]) {
+    expect(index.candidates(turn(2, text)).map((item) => item.text)).toEqual([
+      offer,
+    ]);
+  }
+  expect(index.candidates(turn(3, "Did you mean 5%, not 15%?"))).toEqual([]);
+});

@@ -33,6 +33,7 @@ import {
   supportedTerm,
 } from "./amounts";
 import { assuranceRejection, mismatchedRefusal } from "./assurance";
+import { revisionClauses } from "./claim-index";
 import {
   type ClaimSpan,
   claimSpans,
@@ -955,7 +956,8 @@ function readGroupedBatch(
       return response;
     },
     context.correctionCandidates,
-    paired
+    paired,
+    context.correctionCandidates?.length ? revisionClauses(spans) : undefined
   );
   if (
     paired &&
@@ -991,7 +993,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
   private readonly ember: boolean;
   private readonly paired: boolean;
   private readonly invoke: DecisionInvoke;
-  private readonly timeoutMs: number;
+  readonly timeoutMs: number;
   private readonly requests = new DecisionRequests();
 
   constructor(

@@ -162,6 +162,7 @@ export function distinctRisks(valid: Tier4Response[]) {
       response.claimIndex,
       response.guardrail?.id ?? response.alertType,
       response.evidenceId,
+      response.evidenceClause,
     ]);
     const prior = distinct.get(key);
     // Continuation pages can classify the same rule twice. Prefer the
@@ -237,7 +238,7 @@ function evaluateCandidates(
   paired: boolean
 ) {
   let invalid = false;
-  let uncertain = false;
+  const uncertain = new Set<number>();
   const reviewed: ReviewedRisk[] = [];
   const valid: Tier4Response[] = [];
   const schema = paired ? pairedSchema : riskSchema;
@@ -259,7 +260,7 @@ function evaluateCandidates(
       continue;
     }
     if (!shouldTier4Respond(response)) {
-      uncertain = true;
+      uncertain.add(claim);
       continue;
     }
     // An absent private recipient rejects the private response above.
@@ -276,7 +277,8 @@ export function readBatch(
   raw: unknown,
   build: BuildRisk,
   candidates: ClaimReference[] = [],
-  paired = false
+  paired = false,
+  editClauses?: ReadonlySet<number>
 ): Pick<
   LiveAnalysis,
   "response" | "responses" | "incomplete" | "corrections" | "more"
@@ -302,11 +304,15 @@ export function readBatch(
   if (!targets) {
     incomplete = true;
   }
+  const competingRisk =
+    uncertain.size > 0 &&
+    (!editClauses?.size ||
+      [...uncertain].some((claim) => editClauses.has(claim)));
   const corrections =
-    !(incomplete || uncertain) && targets?.length ? targets : undefined;
+    !(incomplete || competingRisk) && targets?.length ? targets : undefined;
   const more =
     targets &&
-    !uncertain &&
+    !uncertain.size &&
     risks.length >= MAX_LIVE_RISKS &&
     reviewed.length === MAX_LIVE_RISKS
       ? reviewed
