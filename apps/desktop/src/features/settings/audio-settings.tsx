@@ -378,13 +378,14 @@ export function AudioSettings() {
             </span>
             <div>
               <h3 id="system-audio-heading">System audio</h3>
-              <p className="settings-muted" role="status">
-                {systemCheck ||
-                  "Plays a short tone and checks whether Larity can hear it."}
+              <p className="settings-muted" id="system-audio-notice">
+                Larity will play a short sound to check if it can capture system
+                audio.
               </p>
             </div>
           </div>
           <button
+            aria-describedby="system-audio-notice"
             className={`${settingsAction} audio-action`}
             disabled={
               !onDesktop ||
@@ -398,6 +399,11 @@ export function AudioSettings() {
           >
             {isCheckingSystem ? "Checking…" : "Check system audio"}
           </button>
+        </div>
+        <div role="status">
+          {systemCheck && (
+            <p className="settings-muted mt-2 text-xs">{systemCheck}</p>
+          )}
         </div>
       </section>
       <details className="settings-details">
