@@ -1,6 +1,8 @@
 // biome-ignore-all lint/suspicious/noBitwiseOperators: Preserve the preview's seeded grain and allocation-free pixel indexing.
 // Fixed sampling grid keeps the grain stationary during native window resizes.
 // Only the column coordinates and the brief ripple profile change each frame.
+import { type Appearance, defaultAppearance, palettes } from "./appearance";
+
 export function createEucalyptus(
   scene: HTMLElement,
   glass: HTMLCanvasElement,
@@ -13,6 +15,8 @@ export function createEucalyptus(
   let gpu: ((field: Float32Array, live: boolean, lift: number) => void) | null =
     null;
   let progress = 0;
+  let replaceGpuPalette: ((value: Float32Array) => void) | undefined;
+  let grainStrength: WebGLUniformLocation | null;
   let release: () => void = () => undefined;
   function accelerated(
     canvas: HTMLCanvasElement,
@@ -61,7 +65,7 @@ gl_Position=vec4(gl_VertexID==1?3.0:-1.0,gl_VertexID==2?3.0:-1.0,0.,1.);
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D grainMap,colorsMap,columns,rings;
-uniform float lift;
+uniform float lift, grainStrength;
 uniform bool live;
 out vec4 color;
 void main(){
@@ -74,9 +78,9 @@ y+=texelFetch(rings,ivec2(int(texel.z),0),0).r+lift;
 glint=texelFetch(rings,ivec2(int(texel.z),1),0).r;
 }
 float m=(y-1920.)*.0031;
-int j=int(clamp(y+texel.y*(21.+30./(1.+m*m)),0.,4095.));
+int j=int(clamp(y+texel.y*grainStrength*(21.+30./(1.+m*m)),0.,4095.));
 vec4 c=texelFetch(colorsMap,ivec2(j%256,j/256),0);
-vec3 base=clamp(roundEven(c.rgb+texel.x*c.a),0.,255.);
+vec3 base=clamp(roundEven(c.rgb+texel.x*grainStrength*c.a),0.,255.);
 color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
 }`
     );
@@ -120,6 +124,21 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     }
     set(0, "grainMap", w, h, fixed, true);
     set(1, "colorsMap", 256, 16, lut, true);
+    replaceGpuPalette = (value) => {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        256,
+        16,
+        gl.RGBA,
+        gl.FLOAT,
+        value
+      );
+    };
+    grainStrength = gl.getUniformLocation(prog, "grainStrength");
     set(2, "columns", w, 2, null, false);
     set(3, "rings", 1200, 2, null, false);
     const l = gl.getUniformLocation(prog, "lift"),
@@ -163,6 +182,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
           glow
         );
       }
+      gl.uniform1f(grainStrength, options.grain / 100);
       gl.uniform1i(active, live ? 1 : 0);
       gl.uniform1f(l, lift * 135);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -175,6 +195,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     art.replaceWith(replacement);
     art = replacement;
     gpu = null;
+    replaceGpuPalette = undefined;
     ctx = art.getContext("2d", { alpha: false }) ?? undefined;
     if (!ctx) {
       return;
@@ -183,7 +204,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     buffer = image;
     sourcePixels = new Uint32Array(image.data.buffer);
   }
-  const colors = ["F4F3E3", "C9E674", "458C56", "1E9796", "092A28"];
+  let boostStart = Number.NEGATIVE_INFINITY;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let playing = !paused,
     t = 2.5,
@@ -195,10 +216,15 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     offset: Float32Array,
     table: Float32Array;
   const options = { grain: 100, speed: 0.85, width: 100, swell: 100 };
-  function palette() {
-    const col = colors.map((h) =>
+  function palette(appearance = defaultAppearance) {
+    const col = palettes[appearance.palette].map((h) =>
       [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
     );
+    const base = appearance.mode === "dark" ? [16, 17, 19] : [251, 251, 248];
+    const prominence = appearance.gradient / 100;
+    if (appearance.mode === "dark") {
+      col[0] = base;
+    }
     const stops = [
       [-1, 0],
       [-0.46, 0],
@@ -222,9 +248,11 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
         f = u * (0.45 + 0.55 * u * (3 - 2 * u));
       const veil = 0.12 + 0.18 * Math.exp(-(((p + 0.015) / 0.1) ** 2));
       for (let c = 0; c < 3; c++) {
-        lut[k * 4 + c] =
+        const pigment =
           ((col[l]?.[c] ?? 0) * (1 - f) + (col[r]?.[c] ?? 0) * f) * (1 - veil) +
           (col[0]?.[c] ?? 0) * veil;
+        const background = base[c] ?? 0;
+        lut[k * 4 + c] = background + (pigment - background) * prominence;
       }
       lut[k * 4 + 3] = 5 + 12 * Math.exp(-(((p + 0.075) / 0.15) ** 2));
     }
@@ -465,7 +493,9 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       return;
     }
     if (now - previous >= 15) {
-      t += Math.min(now - previous, 80) * 0.000_65 * options.speed;
+      const age = now - boostStart;
+      const speed = 1 + 1.42 * (1 - Math.exp(-age / 65)) * Math.exp(-age / 680);
+      t += Math.min(now - previous, 80) * 0.000_65 * options.speed * speed;
       previous = now;
       draw();
     }
@@ -492,6 +522,29 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     signal: controller.signal,
   });
   return {
+    setAppearance(value: Appearance, boost: boolean) {
+      if (boost && !reduced.matches) {
+        boostStart = performance.now();
+      }
+      options.grain = value.grain * 2;
+      table = palette(value);
+      replaceGpuPalette?.(table);
+      draw();
+    },
+    capture() {
+      cancelAnimationFrame(frame);
+      playing = false;
+      draw();
+      const still = document.createElement("canvas");
+      still.width = art.width;
+      still.height = art.height;
+      const context = still.getContext("2d");
+      if (!context) {
+        return;
+      }
+      context.drawImage(art, 0, 0);
+      return still.toDataURL("image/webp", 0.9);
+    },
     setProgress(v: number) {
       const hidden = progress >= 0.34;
       progress = v;
