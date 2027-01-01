@@ -89,7 +89,7 @@ function handleControlMessage(
   },
   ts: number
 ): void {
-  if (payload.type === "alert_ack") {
+  if (payload.type === "alert_ack" || payload.type === "alert_visible") {
     acknowledgeAlert(ws, payload);
     return;
   }
@@ -175,7 +175,8 @@ function handleBinaryFrame(
   message: Buffer | Uint8Array,
   sessionId: string,
   ts: number,
-  sequence: number
+  sequence: number,
+  capturedAtMs: number
 ): void {
   updateLastFrameTs(sessionId, ts);
   // P4.10: zero-copy view — `Buffer.from(u8)` copies, while
@@ -189,7 +190,7 @@ function handleBinaryFrame(
       );
   const recvTs = ts;
   try {
-    sessionManager.sendAudio(sessionId, frame, sequence);
+    sessionManager.sendAudio(sessionId, frame, sequence, capturedAtMs);
   } catch (err) {
     log.error({ err, sessionId }, "Failed to relay frame to Deepgram");
   }
@@ -268,6 +269,12 @@ function handleSequencedAudio(
     const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
     tagged[0] = packet.channel;
     tagged.set(packet.pcm, 1);
-    handleBinaryFrame(tagged, sessionId, ts, packet.sequence);
+    handleBinaryFrame(
+      tagged,
+      sessionId,
+      ts,
+      packet.sequence,
+      packet.capturedAtMs
+    );
   }
 }

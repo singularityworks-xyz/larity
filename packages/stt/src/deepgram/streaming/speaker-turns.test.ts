@@ -36,6 +36,21 @@ test("single-speaker smart formatting stays intact", () => {
   ).toBe("₹5,000");
 });
 
+test("single-speaker timing excludes provider padding", () => {
+  const [turn] = speakerTurns(
+    {
+      transcript: "Proceed.",
+      confidence: 0.99,
+      words: [
+        { word: "proceed", start: 1, end: 1.5, speaker: 0, confidence: 0.99 },
+      ],
+    },
+    0,
+    3.2
+  );
+  expect(turn).toMatchObject({ start: 1, duration: 0.5, text: "Proceed." });
+});
+
 test("the English-only verification profile changes language on both streams and leaves diarization intact", () => {
   for (const channel of [0, 1]) {
     expect(streamingOptions(channel, "en")).toEqual({

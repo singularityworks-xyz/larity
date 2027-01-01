@@ -7,7 +7,11 @@ export interface DualChannelSession {
   close: () => Promise<void>;
   preconnect: () => void;
   reserveRemoteSpeakers: (count: number) => void;
-  sendAudio: (audioBuffer: Buffer, sequence?: number) => void;
+  sendAudio: (
+    audioBuffer: Buffer,
+    sequence?: number,
+    capturedAtMs?: number
+  ) => void;
   setAudioStreamStart: (serverAudioStartTs: number) => void;
 }
 
@@ -24,7 +28,11 @@ export function createDualChannelSession(
       sys.preconnect();
     },
 
-    sendAudio(audioBuffer: Buffer, sequence?: number): void {
+    sendAudio(
+      audioBuffer: Buffer,
+      sequence?: number,
+      capturedAtMs?: number
+    ): void {
       if (audioBuffer.length < 2) {
         return;
       }
@@ -32,9 +40,9 @@ export function createDualChannelSession(
       const pcm = audioBuffer.subarray(1);
 
       if (tag === WS_AUDIO_TAG_MIC) {
-        mic.sendAudio(pcm, sequence);
+        mic.sendAudio(pcm, sequence, capturedAtMs);
       } else if (tag === WS_AUDIO_TAG_SYS) {
-        sys.sendAudio(pcm, sequence);
+        sys.sendAudio(pcm, sequence, capturedAtMs);
       }
     },
 

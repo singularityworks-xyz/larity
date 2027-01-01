@@ -16,7 +16,18 @@ export function speakerTurns(
   const { words, transcript } = alternative;
   const speaker = words?.[0]?.speaker ?? -1;
   if (!words?.some((w) => (w.speaker ?? -1) !== speaker)) {
-    return [{ words, text: transcript.trim(), speaker, start, duration }];
+    const first = words?.[0];
+    const last = words?.at(-1);
+    return [
+      {
+        words,
+        text: transcript.trim(),
+        speaker,
+        start: first?.start ?? start,
+        duration:
+          first && last ? Math.max(0, last.end - first.start) : duration,
+      },
+    ];
   }
   return groupWords(words).map(({ text, speaker, start, end, words }) => ({
     words,

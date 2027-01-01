@@ -107,6 +107,7 @@ export class DeepgramConnection {
   private readonly transcript = new TranscriptAccumulator();
 
   private retryCount = 0;
+  private retryState: "idle" | "backoff" | "exhausted" = "idle";
   private readonly maxRetries = 5;
 
   private lastAudioSendMs = 0;
@@ -114,7 +115,11 @@ export class DeepgramConnection {
   private readonly baseDelay = 100;
 
   private samples = new SampleClock();
-  private readonly pendingFrames: { pcm: Buffer; sequence?: number }[] = [];
+  private readonly pendingFrames: {
+    pcm: Buffer;
+    sequence?: number;
+    capturedAtMs?: number;
+  }[] = [];
   private static readonly MAX_PENDING_FRAMES = 64;
   // Eight seconds of 32 ms PCM at cold start. Keep the shorter reconnect backlog.
   private static readonly STARTUP_FRAMES = 256;
@@ -179,12 +184,18 @@ export class DeepgramConnection {
   }
 
   private async connect(): Promise<void> {
-    if (this.isClosed || this.isConnecting || this.isConnected) {
+    if (
+      this.isClosed ||
+      this.isConnecting ||
+      this.isConnected ||
+      this.retryState !== "idle"
+    ) {
       return;
     }
 
     this.isConnecting = true;
     this.connectStartMs = Date.now();
+    const generation = this.connectionGeneration;
 
     try {
       const client = getDeepgramClient();
@@ -202,6 +213,9 @@ export class DeepgramConnection {
       this.connection.connect();
       await this.connection.waitForOpen();
     } catch (error) {
+      if (generation !== this.connectionGeneration) {
+        return;
+      }
       log.error(
         error as Error,
         `Failed to create connection for ${this.sessionId}`
@@ -369,14 +383,17 @@ export class DeepgramConnection {
    *
    * Each live connection is mono (see dual-channel session on the server).
    */
-  sendAudio(buffer: Buffer, sequence?: number): void {
+  sendAudio(buffer: Buffer, sequence?: number, capturedAtMs?: number): void {
     if (this.isClosed) {
       return;
     }
 
-    this.enqueueFrame(buffer, sequence);
+    this.enqueueFrame(buffer, sequence, capturedAtMs);
 
-    if (!(this.isConnected || this.isConnecting)) {
+    if (
+      !(this.isConnected || this.isConnecting) &&
+      this.retryState === "idle"
+    ) {
       log.info(`Lazy connecting for ${this.sessionId} (first audio received)`);
       this.connect();
     }
@@ -384,7 +401,11 @@ export class DeepgramConnection {
     this.flushPendingFrames();
   }
 
-  private enqueueFrame(buffer: Buffer, sequence?: number): void {
+  private enqueueFrame(
+    buffer: Buffer,
+    sequence?: number,
+    capturedAtMs?: number
+  ): void {
     if (this.genFirstEnqueueMs === 0) {
       this.genFirstEnqueueMs = Date.now();
     }
@@ -398,7 +419,7 @@ export class DeepgramConnection {
       this.droppedBytesTotal += droppedBytes;
       incrementCounter("ingest.frames_dropped_connecting_total");
     }
-    this.pendingFrames.push({ pcm: buffer, sequence });
+    this.pendingFrames.push({ pcm: buffer, sequence, capturedAtMs });
   }
 
   private snapshotGenerationAnchor(): void {
@@ -487,7 +508,11 @@ export class DeepgramConnection {
       try {
         this.snapshotGenerationAnchor();
         socket.sendMedia(DeepgramConnection.toByteView(frame.pcm));
-        this.samples.sentFrame(frame.sequence, frame.pcm.length / 2);
+        this.samples.sentFrame(
+          frame.sequence,
+          frame.pcm.length / 2,
+          frame.capturedAtMs
+        );
         this.lastAudioSendMs = Date.now();
       } catch (error) {
         // Keep the frame queued so a transient send failure loses no audio;
@@ -575,7 +600,8 @@ export class DeepgramConnection {
       channel: this.logicalChannel,
       ...range,
       ts: Date.now(),
-      speechTimestamp: anchorBaseMs + range.start * 1000,
+      speechTimestamp:
+        this.samples.captureTime(start) ?? anchorBaseMs + range.start * 1000,
       type: "stt_partial",
     };
     const diarizeSummary = log.isLevelEnabled("debug")
@@ -749,7 +775,8 @@ export class DeepgramConnection {
       channel: this.logicalChannel,
       ...range,
       ts: Date.now(),
-      speechTimestamp: anchorBaseMs + range.start * 1000,
+      speechTimestamp:
+        this.samples.captureTime(start) ?? anchorBaseMs + range.start * 1000,
       type: "stt_final",
     };
 
@@ -758,7 +785,12 @@ export class DeepgramConnection {
         `capture_ch=${this.logicalChannel} ` +
         `dg_speaker=${diarizationIndex}`
     );
-    this.recordAudioEndToFinal(anchorBaseMs, range.start, range.duration);
+    this.recordAudioEndToFinal(
+      anchorBaseMs,
+      range.start,
+      range.duration,
+      this.samples.captureTime(start + flushDuration, true)
+    );
     const evidence = this.evidence?.snapshot();
     if (evidence) {
       this.evidence = new SpeechEvidenceBuffer();
@@ -808,12 +840,14 @@ export class DeepgramConnection {
   private recordAudioEndToFinal(
     anchorBaseMs: number,
     start: number,
-    duration: number
+    duration: number,
+    capturedEndMs?: number
   ): void {
     if (!(anchorBaseMs > 0)) {
       return;
     }
-    const delayMs = Date.now() - (anchorBaseMs + (start + duration) * 1000);
+    const delayMs =
+      Date.now() - (capturedEndMs ?? anchorBaseMs + (start + duration) * 1000);
     if (Number.isFinite(delayMs) && delayMs >= 0) {
       recordHistogram("stt.audio_end_to_final_ms", delayMs);
     }
@@ -839,11 +873,24 @@ export class DeepgramConnection {
   }
 
   private async reconnect(): Promise<void> {
-    if (this.isClosed) {
+    if (this.isClosed || this.retryState !== "idle") {
       return;
     }
 
+    this.retryState = "backoff";
+    const stale = this.connection;
+    this.connection = null;
+    this.connectionGeneration += 1;
+    if (stale) {
+      try {
+        stale.close();
+      } catch {
+        // The old socket is already unavailable.
+      }
+    }
+
     if (this.retryCount >= this.maxRetries) {
+      this.retryState = "exhausted";
       log.error(`Max retries exceeded for ${this.sessionId}`);
       publishSystemEvent(this.sessionId, {
         source: "deepgram",
@@ -859,17 +906,6 @@ export class DeepgramConnection {
     this.retryCount++;
     incrementCounter("stt.reconnects_total");
 
-    const stale = this.connection;
-    this.connection = null;
-    this.connectionGeneration += 1;
-    if (stale) {
-      try {
-        stale.close();
-      } catch {
-        // Already dead; the replacement proceeds regardless.
-      }
-    }
-
     log.info(
       `Reconnecting ${this.sessionId} in ${delay}ms (attempt ${this.retryCount})`
     );
@@ -882,6 +918,7 @@ export class DeepgramConnection {
     }).catch(() => undefined);
 
     await sleep(delay);
+    this.retryState = "idle";
     await this.connect();
   }
 
@@ -952,6 +989,20 @@ export class DeepgramConnection {
     }
 
     clearTimeout(timer);
+    if (this.pendingFrames.length) {
+      const lost = this.pendingFrames.splice(0);
+      incrementCounter("stt.frames_dropped_drain_total", lost.length);
+      log.warn(
+        {
+          sessionId: this.sessionId,
+          channel: this.logicalChannel,
+          frames: lost.length,
+          firstSequence: lost[0]?.sequence,
+          lastSequence: lost.at(-1)?.sequence,
+        },
+        "Speech-to-text closed with unsent audio"
+      );
+    }
     this.isConnected = false;
     this.isConnecting = false;
 
