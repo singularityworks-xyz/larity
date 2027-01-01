@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Tier4Context } from "../types";
+import { checkpointSchema } from "./checkpoints";
 import { LiveDecisionAnalyzer } from "./live-decision";
 import { context } from "./live-decision.fixture";
 import { reviewDecision } from "./review-decision";
@@ -320,6 +321,87 @@ describe("bounded background checks", () => {
       Array.from({ length: 10 }, (_, i) => `r${i}`)
     );
   });
+  test("resumes after six requests from a persisted checkpoint without losing validated decisions", async () => {
+    const { ctx, input, signal } = setup();
+    const rules = [
+      ...ctx.relevantConstraints,
+      ...(ctx.deferredGuardrails?.[0] ?? []),
+    ];
+    ctx.relevantConstraints = rules.slice(0, 1);
+    ctx.deferredGuardrails = rules.slice(1).map((rule) => [rule]);
+    const before: string[] = [];
+    const partial = await reviewDecision(
+      fake(
+        Array.from({ length: 6 }, () => [violation(1)]),
+        before
+      ),
+      ctx,
+      input,
+      signal
+    );
+    expect(partial.incomplete).toBe(true);
+    expect(partial.responses).toBeUndefined();
+    const row = checkpointSchema.parse(
+      JSON.parse(
+        JSON.stringify({
+          version: 1,
+          attempt: 2,
+          state: "deferred",
+          reason: "policy_page",
+          reviewProgress: partial.reviewProgress,
+        })
+      )
+    );
+    expect(row.reviewProgress?.page).toBe(6);
+    const after: string[] = [];
+    const final = await reviewDecision(
+      fake(
+        Array.from({ length: 4 }, () => [violation(1)]),
+        after
+      ),
+      JSON.parse(JSON.stringify(ctx)),
+      input,
+      signal,
+      undefined,
+      row.reviewProgress
+    );
+    expect(before).toHaveLength(6);
+    expect(after).toHaveLength(4);
+    expect(after[0]).toContain("approval 6");
+    expect(after[0]).not.toContain("approval 0");
+    expect(final.incomplete).toBe(false);
+    expect(final.responses?.map((r) => r.guardrail?.id)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `r${i}`)
+    );
+    expect(final.promptTokens).toBe(4 * 13);
+
+    const changedPolicy = {
+      ...ctx,
+      relevantConstraints: ctx.relevantConstraints.map((rule) => ({
+        ...rule,
+        value: "Updated policy after the checkpoint",
+      })),
+    };
+    for (const changed of [
+      changedPolicy,
+      { ...ctx, speaker: { ...ctx.speaker, userId: "other" } },
+      { ...ctx, utterance: "Revised speech invalidates prior findings" },
+    ]) {
+      const prompts: string[] = [];
+      const revised = await reviewDecision(
+        fake([[]], prompts),
+        changed,
+        input,
+        signal,
+        undefined,
+        row.reviewProgress
+      );
+      expect(prompts[0]).not.toContain("approval 6");
+      expect(revised.reviewProgress?.page).toBe(1);
+      expect(revised.reviewProgress?.responses).toEqual([]);
+    }
+  });
+
   test("a repeated full page, invalid page or exhausted request budget stays unresolved", async () => {
     for (const pages of [
       [first, first],

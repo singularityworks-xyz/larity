@@ -411,7 +411,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       alerts,
       delayMs: this.recoveryDelayMs,
       cooldownMs: () => analyzer.cooldownMs?.(sessionId) ?? 0,
-      analyze: async (pending, retryClaims) => {
+      analyze: async (pending, retryClaims, reviewProgress) => {
         const turn = this.currentSpeaker(pending);
         if (signal.aborted) {
           return;
@@ -440,7 +440,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           prepared.context,
           prepared.input,
           signal,
-          (request) => recordDecisionCost(this.costManager, sessionId, request)
+          (request) => recordDecisionCost(this.costManager, sessionId, request),
+          reviewProgress
         );
         return {
           analysis,

@@ -3,7 +3,7 @@ import { continuousVoice } from "../../transcript/utterances/endpoint";
 import { joinSources, speechSource } from "../../transcript/utterances/source";
 import type { Utterance } from "../../transcript/utterances/types";
 import { incrementCounter, recordHistogram } from "../metrics";
-import type { RetryClaims } from "./checkpoints";
+import type { RetryClaims, ReviewProgress } from "./checkpoints";
 import { explicitRevision } from "./claim-index";
 import { claimSpans } from "./claims";
 import { MAX_LIVE_RISKS } from "./risk-batch";
@@ -15,6 +15,7 @@ export const LAST_ATTEMPT = 3;
 export interface DeferredTurn {
   attempt: number;
   retryClaims?: RetryClaims;
+  reviewProgress?: ReviewProgress;
   sourceTextChanged?: boolean;
   utterance: Utterance;
 }
@@ -172,6 +173,7 @@ export class LiveRecovery {
       },
       attempt,
       retryClaims: item.retryClaims,
+      reviewProgress: item.reviewProgress,
       sourceTextChanged: item.sourceTextChanged,
     });
     if (this.paused && this.options.offline?.(item)) {

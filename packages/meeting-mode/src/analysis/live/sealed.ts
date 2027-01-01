@@ -338,7 +338,9 @@ export async function settleAnalysis({
         utterance: turn.text,
         recentSameSpeaker: [],
       },
-      signal
+      signal,
+      undefined,
+      row.checkpoint.reviewProgress
     );
     usage.promptTokens += analysis.promptTokens;
     usage.completionTokens += analysis.completionTokens;

@@ -35,7 +35,8 @@ interface Options {
   alerts: Tier4AlertsPublisher;
   analyze: (
     utterance: Utterance,
-    retryClaims?: DeferredTurn["retryClaims"]
+    retryClaims?: DeferredTurn["retryClaims"],
+    reviewProgress?: DeferredTurn["reviewProgress"]
   ) => Promise<
     | {
         analysis: LiveAnalysis;
@@ -93,6 +94,20 @@ function mapResponses(batch: RecoveryBatch, analysis: LiveAnalysis) {
   return mapped;
 }
 
+function commonProgress(turns: DeferredTurn[]) {
+  const progress = turns[0]?.reviewProgress;
+  if (
+    progress &&
+    turns.every(
+      (item) =>
+        item.reviewProgress?.context === progress.context &&
+        item.reviewProgress.page === progress.page
+    )
+  ) {
+    return progress;
+  }
+}
+
 export class RecoverySession {
   private readonly options: Options;
   private readonly lane: LiveRecovery;
@@ -139,6 +154,7 @@ export class RecoverySession {
             utterance,
             attempt: Math.max(1, checkpoint.attempt),
             retryClaims: checkpoint.retryClaims,
+            reviewProgress: checkpoint.reviewProgress,
           }));
       },
     });
@@ -176,6 +192,7 @@ export class RecoverySession {
           utterance,
           attempt: Math.max(1, checkpoint.attempt),
           retryClaims: checkpoint.retryClaims,
+          reviewProgress: checkpoint.reviewProgress,
         });
       }
     }
@@ -322,7 +339,7 @@ export class RecoverySession {
   }
 
   private async save(
-    { utterance, attempt, retryClaims }: DeferredTurn,
+    { utterance, attempt, retryClaims, reviewProgress }: DeferredTurn,
     state: Checkpoint["state"],
     reason?: string,
     findings?: Finding[]
@@ -332,6 +349,10 @@ export class RecoverySession {
     }
     const checkpoint: Checkpoint = {
       version: 1,
+      reviewProgress:
+        state === "deferred" || reason === "retry_limit"
+          ? reviewProgress
+          : undefined,
       retryClaims:
         state === "deferred" || reason === "retry_limit"
           ? retryClaims
@@ -468,12 +489,16 @@ export class RecoverySession {
     if (retryClaims?.some((r) => !batch.claims[r.claimIndex])) {
       return batch.turns;
     }
-    const decision = await analyze(batch.utterance, retryClaims);
+    const decision = await analyze(
+      batch.utterance,
+      retryClaims,
+      commonProgress(batch.turns)
+    );
     if (signal.aborted) {
       return [];
     }
     if (!decision || decision.analysis.incomplete) {
-      return batch.turns;
+      return this.saveProgress(batch, decision?.analysis.reviewProgress);
     }
     const { analysis, candidates } = decision;
     const mapped = mapResponses(batch, analysis);
@@ -510,6 +535,26 @@ export class RecoverySession {
       }
     }
     return failed;
+  }
+
+  private saveProgress(
+    batch: RecoveryBatch,
+    reviewProgress?: DeferredTurn["reviewProgress"]
+  ) {
+    if (!reviewProgress) {
+      return batch.turns;
+    }
+    return Promise.all(
+      batch.turns.map(async (item) => {
+        const next = { ...item, reviewProgress };
+        const saved = await this.save(
+          { ...next, attempt: item.attempt + 1 },
+          "deferred",
+          "policy_page"
+        );
+        return saved ? next : item;
+      })
+    );
   }
 
   private async settleTurn(

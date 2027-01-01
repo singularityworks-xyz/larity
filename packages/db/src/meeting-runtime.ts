@@ -452,6 +452,7 @@ export interface TurnCheckpoint {
     category: string;
     targetUserId?: string;
   }[];
+  reviewProgress?: Prisma.InputJsonObject;
   state: "deferred" | "filtered" | "complete" | "recovered" | "unresolved";
 }
 
@@ -644,7 +645,9 @@ export async function saveTurnAnalysis(
     checkpoint.state === "recovered" ||
     checkpoint.state === "unresolved" ||
     (checkpoint.state === "deferred" &&
-      (checkpoint.reason === "delivery" || checkpoint.reason === "withdrawal"));
+      (checkpoint.reason === "delivery" ||
+        checkpoint.reason === "withdrawal" ||
+        checkpoint.reason === "policy_page"));
   const snapshot = JSON.stringify({
     ...checkpoint,
     version: 1,
@@ -665,7 +668,7 @@ export async function saveTurnAnalysis(
       AND ((t.analysis->>'attempt')::integer < ${checkpoint.attempt}
         OR (${settleReservation} AND t.analysis->>'state'='deferred'
           AND (t.analysis->>'reason'='recovering'
-            OR (t.analysis->>'reason'='revised_source'
+            OR (t.analysis->>'reason' IN ('revised_source', 'policy_page')
               AND ${checkpoint.state === "unresolved" && checkpoint.reason === "retry_limit"}))
           AND (t.analysis->>'attempt')::integer = ${checkpoint.attempt}))
     ))`;

@@ -15,7 +15,7 @@ import {
   createDisputedSpeaker,
   type Utterance,
 } from "../../transcript/utterances/types";
-import { tier4AlertTypeLiterals } from "../types";
+import { tier4AlertTypeLiterals, tier4ResponseSchema } from "../types";
 
 const space = /\s+/u;
 const address = z.number().int().nonnegative();
@@ -45,6 +45,32 @@ const speakerSignal = z.object({
   delivered: z.boolean(),
 });
 export type SpeakerSignal = z.infer<typeof speakerSignal>;
+const reviewResponse = tier4ResponseSchema.safeExtend({
+  claimIndex: address.optional(),
+  clarityTopicId: z.string().optional(),
+  evidenceId: z.string().optional(),
+  evidenceClause: address.optional(),
+  guardrail: z
+    .object({
+      clientId: z.string().nullable(),
+      id: z.string(),
+      name: z.string(),
+      ruleType: z.string(),
+      scope: z.enum(["organization", "client"]),
+      severity: z.enum(["BLOCK", "WARNING", "INFO"]),
+    })
+    .optional(),
+  issue: receipt.shape.issue,
+  recheckTrigger: z.boolean().optional(),
+});
+export const reviewProgressSchema = z.object({
+  context: z.hash("sha256"),
+  page: z.number().int().positive(),
+  responses: z.array(reviewResponse).max(144),
+  corrections: z.array(correction).max(4),
+  recheckSilence: z.boolean().optional(),
+});
+export type ReviewProgress = z.infer<typeof reviewProgressSchema>;
 export const checkpointSchema = z.object({
   version: z.literal(1),
   state: z.enum([
@@ -62,6 +88,7 @@ export const checkpointSchema = z.object({
     )
     .min(1)
     .optional(),
+  reviewProgress: reviewProgressSchema.optional().catch(undefined),
   signals: z.record(z.string().min(1), speakerSignal).optional(),
   reason: z.string().optional(),
   outcome: z
@@ -206,6 +233,7 @@ export function analysisStore(lease: Lease, sessionId: string): AnalysisStore {
         {
           state,
           retryClaims: checkpoint.retryClaims,
+          reviewProgress: checkpoint.reviewProgress,
           attempt,
           reason,
           outcome,
