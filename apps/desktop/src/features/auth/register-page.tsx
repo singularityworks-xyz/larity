@@ -19,7 +19,11 @@ const accountSchema = z
     path: ["confirmPassword"],
   });
 
-export function RegisterPage() {
+export function RegisterPage({
+  onWorkspaceStep,
+}: {
+  onWorkspaceStep: (visible: boolean) => void;
+}) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -41,6 +45,7 @@ export function RegisterPage() {
       return;
     }
     setError("");
+    onWorkspaceStep(true);
     setNext(true);
   }
   async function createAccount() {
@@ -61,9 +66,13 @@ export function RegisterPage() {
           createAccount={createAccount}
           onAccountError={(message) => {
             setError(message);
+            onWorkspaceStep(false);
             setNext(false);
           }}
-          onBack={() => setNext(false)}
+          onBack={() => {
+            onWorkspaceStep(false);
+            setNext(false);
+          }}
           onComplete={() => navigate("/onboarding", { replace: true })}
         />
       ) : (

@@ -747,7 +747,7 @@ body:has(.auth-shell) {
     var(--appearance-accent) 0%,
     transparent 89%
   ) !important;
-  opacity: 0.72;
+  opacity: calc(var(--appearance-strength) * 0.72);
 }
 
 .auth-shell[data-appearance] .login :is(h2, .field, .desc, small) {
@@ -891,4 +891,8 @@ body:has(.auth-shell) {
 .auth-shell .appearance-step fieldset {
   min-width: 0;
   border: 0;
+}
+
+.auth-shell[data-appearance] .identity svg path {
+  fill: var(--appearance-logo);
 }

@@ -45,7 +45,10 @@ export function AuthLayout() {
   const [appearance, setAppearance] = useState(
     () => readAppearance()?.appearance ?? defaultAppearance
   );
-  const appearanceActive = useRef(pathname === "/onboarding");
+  const [workspaceStep, setWorkspaceStep] = useState(false);
+  const showingSetup =
+    pathname === "/onboarding" || (pathname === "/register" && workspaceStep);
+  const appearanceActive = useRef(showingSetup);
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches
   );
@@ -141,11 +144,18 @@ export function AuthLayout() {
   }, [intro]);
 
   useLayoutEffect(() => {
-    if (pathname === "/onboarding") {
-      appearanceActive.current = true;
-      renderer.current?.setAppearance(appearanceRef.current, false);
+    if (pathname !== "/register" && workspaceStep) {
+      setWorkspaceStep(false);
     }
-  }, [pathname]);
+  }, [pathname, workspaceStep]);
+
+  useLayoutEffect(() => {
+    appearanceActive.current = showingSetup;
+    renderer.current?.setAppearance(
+      showingSetup ? appearanceRef.current : defaultAppearance,
+      false
+    );
+  }, [showingSetup]);
 
   function changeAppearance(patch: Partial<Appearance>, boost = false) {
     const value = { ...appearanceRef.current, ...patch };
@@ -172,7 +182,7 @@ export function AuthLayout() {
   let content = intro ? null : <LoginPage />;
   if (pathname === "/register") {
     step = 1;
-    content = <RegisterPage />;
+    content = <RegisterPage onWorkspaceStep={setWorkspaceStep} />;
   } else if (pathname === "/onboarding") {
     step = 2;
     content = (
@@ -187,10 +197,15 @@ export function AuthLayout() {
   return (
     <div
       className="auth-shell"
-      data-appearance={pathname === "/onboarding" ? appearance.mode : undefined}
+      data-appearance={showingSetup ? appearance.mode : undefined}
       data-intro={intro || undefined}
       style={
         {
+          "--appearance-strength": appearance.gradient / 100,
+          "--appearance-logo":
+            appearance.mode === "dark" || appearance.gradient >= 42
+              ? "#fffff6"
+              : "#17211e",
           "--appearance-accent": `#${palettes[appearance.palette][4]}`,
           "--appearance-highlight": `#${palettes[appearance.palette][1]}`,
         } as CSSProperties
