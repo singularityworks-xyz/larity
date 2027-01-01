@@ -82,6 +82,9 @@ mock.module("@tauri-apps/api/core", () => ({
     return name === "audio_capture_status" ? { active } : [];
   },
 }));
+mock.module("@tauri-apps/api/event", () => ({
+  listen: () => Promise.resolve(() => undefined),
+}));
 mock.module("../../overlay/window", () => ({
   createOverlayWindow: () => Promise.resolve(),
   closeOverlayWindow: () => Promise.resolve(),

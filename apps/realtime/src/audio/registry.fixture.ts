@@ -4,6 +4,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { encodeAudio, frameBytes } from "@larity/contracts/audio";
 
 import { redisKeys } from "@larity/db/redis/keys";
+import { TTL } from "@larity/db/redis/ttl";
 import type { RealtimeSocket } from "../transport/types";
 
 const scenario = process.argv[2];
@@ -40,6 +41,7 @@ let cacheResult: number | Error | Promise<number> = 1;
 const cacheKeys: string[] = [];
 const sessionKey = redisKeys.meetingSession(id);
 mock.module("@larity/db/redis", () => ({
+  TTL,
   redis: {
     eval(
       _script: string,
