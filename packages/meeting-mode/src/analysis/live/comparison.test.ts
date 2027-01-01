@@ -980,6 +980,35 @@ test("a refusal needs the same guaranteed outcome even when the model asserts in
   }
 });
 
+test("a broad disclaimer and a possible outcome cannot establish a repudiated agreement", async () => {
+  for (const [prior, current] of [
+    [
+      "All three or four of the leads that you bring in every month you can close all three or four of them.",
+      "Nothing is guaranteed in real estate.",
+    ],
+    [
+      "We guarantee a referral for this campaign.",
+      "There are no guarantees in this line of work.",
+    ],
+    [
+      "You could close all the leads.",
+      "We cannot guarantee you close all the leads.",
+    ],
+  ] as const) {
+    const { result } = await decide(
+      [
+        {
+          ...conflict,
+          comparison: { ...proof, attribute: "other", priorClause: 0 },
+        },
+      ],
+      pricePair(prior, current)
+    );
+    expect(result.responses, current).toEqual([]);
+    expect(result.incomplete, current).toBe(false);
+  }
+});
+
 test("an earlier inability to guarantee is insufficient proof of a settled obligation, but the new promise still stands", async () => {
   for (const [prior, current, outcome] of [
     [

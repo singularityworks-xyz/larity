@@ -82,6 +82,20 @@ export function indexedClauses(text: string) {
   }));
 }
 
+const possibleOutcome = /\b(?:could|might)\s+(?!(?:not|only)\b)\p{L}/iu;
+const bindingLanguage =
+  /\b(?:guarantee[ds]?|promise[ds]?|commit(?:s|ted)?|agreed|signed|entitled|must|shall|will)\b/iu;
+const generalGuaranteeDisclaimer =
+  /^(?:nothing (?:is|can be) guaranteed(?:\s+in\s+[^.!?;]+)?|there are no guarantees\s+in\s+[^.!?;]+)[.!]?$/iu;
+
+export function compatibleClaimForce(prior: string, current: string) {
+  return (
+    // A broad statement about uncertainty does not address a specific outcome.
+    generalGuaranteeDisclaimer.test(current.trim()) ||
+    (possibleOutcome.test(prior) && !bindingLanguage.test(prior))
+  );
+}
+
 export function assessComparison(proof: Comparison, history: string) {
   const prior = claimSpans(history)[proof.priorClause];
   if (
