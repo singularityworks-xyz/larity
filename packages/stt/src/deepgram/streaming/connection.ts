@@ -950,9 +950,11 @@ export class DeepgramConnection {
     this.isClosed = true;
     this.cue?.revokeSilence();
     this.stopKeepAlive();
+    let finalizationTimedOut = false;
     if (this.isConnected || (this.isConnecting && this.pendingFrames.length)) {
       await new Promise<void>((resolve) => {
         const timeout = setTimeout(() => {
+          finalizationTimedOut = true;
           incrementCounter("stt.close_stream_timeout_total");
           this.finishDrain?.();
         }, 3000);
@@ -989,6 +991,19 @@ export class DeepgramConnection {
     }
 
     clearTimeout(timer);
+    if (
+      this.droppedBytesTotal ||
+      this.pendingFrames.length ||
+      finalizationTimedOut
+    ) {
+      incrementCounter("stt.incomplete_stream_total");
+      publishSystemEvent(this.sessionId, {
+        source: "deepgram",
+        severity: "warning",
+        code: "DEEPGRAM_INCOMPLETE",
+        message: "Some recorded audio may be missing from the transcript.",
+      }).catch(() => undefined);
+    }
     if (this.pendingFrames.length) {
       const lost = this.pendingFrames.splice(0);
       incrementCounter("stt.frames_dropped_drain_total", lost.length);
