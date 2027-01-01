@@ -8,6 +8,7 @@ import {
   adjacentContinuation,
   continuationText,
   continuousVoice,
+  materiallyQualifies,
 } from "./endpoint";
 import type { Utterance } from "./types";
 
@@ -53,6 +54,20 @@ export class UtteranceMerger {
 
   peekPending(): Utterance | null {
     return this.pending;
+  }
+
+  qualifyPublished(prior: Utterance, next: Utterance) {
+    if (
+      !this.commercial ||
+      this.pending ||
+      !prior.revision ||
+      !(prior.speaker.confidence > 0) ||
+      !materiallyQualifies(prior.text, next.text) ||
+      !this.shouldMerge(prior, next)
+    ) {
+      return;
+    }
+    return { ...this.merge(prior, next), revision: prior.revision };
   }
 
   private shouldMerge(prev: Utterance, next: Utterance): boolean {

@@ -53,7 +53,7 @@ export type RetroactiveUpdateHandler = (
 ) => Promise<void>;
 
 export interface UtterancePublishOptions {
-  republish?: "reidentified" | "role_change" | "echo";
+  republish?: "reidentified" | "role_change" | "echo" | "qualification";
 }
 
 export type UtterancePublishedHandler = (
@@ -366,6 +366,13 @@ export class UtteranceFinalizer {
     // P2.1: push to the merger and publish BEFORE topic assignment — the
     // transcript must not wait on the embedding round trip.
     const merger = this.getOrCreateMerger(sessionId);
+    const latest = this.ringBuffers.get(sessionId)?.getRecent(1).at(0);
+    const qualified = latest && merger.qualifyPublished(latest, utterance);
+    if (qualified) {
+      this.publishTrack.delete(utterance.utteranceId);
+      await this.publishUtterance(qualified, { republish: "qualification" });
+      return;
+    }
     const toPublish = merger.push(utterance);
 
     const pendingAfterPush = merger.peekPending();
@@ -858,6 +865,9 @@ export class UtteranceFinalizer {
         );
         throw error;
       }
+    }
+    if (options?.republish === "qualification") {
+      this.ringBuffers.get(utterance.sessionId)?.push(utterance);
     }
     if (!options?.republish) {
       this.enqueueTopic(utterance);

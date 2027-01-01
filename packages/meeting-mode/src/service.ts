@@ -323,7 +323,10 @@ export function startMeetingModeService(
   });
 
   finalizer.onUtterancePublished((utterance, options) => {
-    if (pipelineEngine && options?.republish === "echo") {
+    if (
+      pipelineEngine &&
+      (options?.republish === "echo" || options?.republish === "qualification")
+    ) {
       return pipelineEngine.resumeRevisedTurn(utterance);
     }
     if (!pipelineEngine || options?.republish) {

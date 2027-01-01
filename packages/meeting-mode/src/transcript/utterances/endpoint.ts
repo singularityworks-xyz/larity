@@ -112,6 +112,23 @@ export function adjacentContinuation(
   );
 }
 
+const lateQualification =
+  /^(?:unless|except(?: for| when| if)?|only if|subject to|provided that|as long as)\s+[^?.!,;]+[.!]?$/iu;
+const singleStatement = /^[^?!;]+[.!]$/u;
+const extraStatement = /[.!?]\s+\S|\b(?:and|or|also|plus|but)\b|,/iu;
+const pricingTerm = /\b(?:discount|offer|price|cost|rate|fee)\b/iu;
+
+export function materiallyQualifies(prior: string, next: string) {
+  return (
+    lateQualification.test(next.trim()) &&
+    singleStatement.test(prior.trim()) &&
+    !extraStatement.test(prior) &&
+    (promiseFragment.test(prior) ||
+      commercialVerb.test(prior) ||
+      (amount.test(prior) && pricingTerm.test(prior)))
+  );
+}
+
 export function continuationText(
   turn: Utterance,
   text: string,

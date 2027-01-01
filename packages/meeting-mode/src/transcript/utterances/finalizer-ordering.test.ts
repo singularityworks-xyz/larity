@@ -724,3 +724,116 @@ test.each([
     `${range} ${tail}`,
   ]);
 });
+
+async function collectLateQualification(
+  prefix: string,
+  next: Partial<SttResult>,
+  elapsedMs: number,
+  intervening = false
+) {
+  jest.useFakeTimers();
+  const written: string[] = [];
+  const emitted: [string, number, string, string | undefined][] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      persist: (turn) => {
+        written.push(`${turn.utteranceId}:${turn.revision}`);
+        return Promise.resolve();
+      },
+      dependencies: {
+        ...finalizerDependencies,
+        profile: () => ({ commercialCues: true }),
+        embedder: { embed: async () => [1] },
+      },
+    }
+  );
+  const id = new SpeakerIdentifier("test-session");
+  id.registerTeamMember("owner", "Host", "host");
+  finalizer.registerSpeakerIdentifier("test-session", id);
+  const firstPublication = Promise.withResolvers<void>();
+  finalizer.onUtterancePublished((turn, options) => {
+    emitted.push([
+      turn.utteranceId,
+      turn.revision ?? 0,
+      turn.text,
+      options?.republish,
+    ]);
+    firstPublication.resolve();
+    return Promise.resolve();
+  });
+  try {
+    const at = Date.now();
+    await finalizer.process(makeFinal(0, prefix, at));
+    if (elapsedMs) {
+      jest.advanceTimersByTime(elapsedMs);
+      await firstPublication.promise;
+    }
+    if (intervening) {
+      await finalizer.process({
+        ...makeFinal(1001, "I have another question.", at + 1050),
+        channel: 1,
+        start: 1.05,
+      });
+    }
+    const before = emitted.slice();
+    await finalizer.process({
+      ...makeFinal(0, "Unless the order changes.", at + 1230),
+      start: 1.23,
+      ...next,
+    });
+    await finalizer.closeSession("test-session");
+    return {
+      written,
+      before,
+      emitted,
+    };
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
+test("a late qualification persists a revision of the same utterance without delaying its first publication", async () => {
+  const prefix = "We guarantee Friday delivery.";
+  const late = await collectLateQualification(prefix, {}, 2000);
+  expect(late.before).toEqual([["test-session:0", 1, prefix, undefined]]);
+  expect(late.written).toEqual(["test-session:0:1", "test-session:0:2"]);
+  expect(late.emitted).toEqual([
+    ["test-session:0", 1, prefix, undefined],
+    [
+      "test-session:0",
+      2,
+      `${prefix} Unless the order changes.`,
+      "qualification",
+    ],
+  ]);
+  const open = await collectLateQualification(prefix, {}, 0);
+  expect(open.written).toEqual(["test-session:0:1"]);
+  expect(open.emitted).toEqual([
+    ["test-session:0", 1, `${prefix} Unless the order changes.`, undefined],
+  ]);
+});
+
+test("a late qualification does not revise ambiguous, interrupted or nonadjacent speech", async () => {
+  const prefix = "We guarantee Friday delivery.";
+  for (const [prior, next, intervening] of [
+    [prefix, { start: 6 }, false],
+    [prefix, { channel: 1, diarizationIndex: 1001 }, false],
+    [
+      prefix,
+      { transcript: "Unless the order changes, we will need a new quote." },
+      false,
+    ],
+    [prefix, {}, true],
+    ["We guarantee Friday delivery and we promise a refund.", {}, false],
+  ] as const) {
+    const { emitted } = await collectLateQualification(
+      prior,
+      next,
+      2000,
+      intervening
+    );
+    expect(emitted.length).toBeGreaterThan(1);
+    expect(emitted.every((entry) => entry[1] === 1)).toBe(true);
+  }
+});
