@@ -829,7 +829,7 @@ function buildRisk(
 }
 
 const unresolvedOutcomeRef =
-  /^(?:(?:this|that|the|same|those|these|it)\s+)*(?:result|outcome|target|number|goal|benefit|term|promise)s?$/iu;
+  /^(?:(?:this|that|the|same|those|these|it|all|is|s|are|was|were|be|guarantee[ds]?|promis(?:e[ds]?|ing)|assured?|results?|outcomes?|targets?|numbers?|goals?|benefits?|terms?)\b[\s\p{P}]*)+$/iu;
 
 function groundedAssurance(
   result: Tier4Response,

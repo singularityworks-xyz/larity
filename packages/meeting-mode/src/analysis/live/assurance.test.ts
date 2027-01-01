@@ -561,23 +561,21 @@ test("a split promise cites the earlier outcome and retains its private recipien
   earlier.speaker = { ...earlier.speaker, userId: "other-seller" };
   expect((await decide([nomination], ctx)).result.responses).toHaveLength(0);
   earlier.speaker = ctx.speaker;
-  expect(
-    (
-      await decide(
-        [
-          {
-            ...nomination,
-            assurance: {
-              ...nomination.assurance,
-              outcomeRef: 0,
-              outcome: "that result",
-            },
-          },
-        ],
-        ctx
-      )
-    ).result.responses
-  ).toHaveLength(0);
+  for (const outcome of ["that result", "that result.", "all guaranteed"]) {
+    const currentClause = ctx.utterance;
+    ctx.utterance = `We guarantee ${outcome}.`;
+    const { result: incomplete } = await decide(
+      [
+        {
+          ...nomination,
+          assurance: { ...nomination.assurance, outcomeRef: 0, outcome },
+        },
+      ],
+      ctx
+    );
+    expect(incomplete.responses).toHaveLength(0);
+    ctx.utterance = currentClause;
+  }
   expect(
     (
       await decide(
