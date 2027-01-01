@@ -155,6 +155,8 @@ export interface PipelineEvaluationResult {
     preFilterMs: number;
     retrievalMs?: number;
     analysisMs?: number;
+    decisionRequestMs?: number;
+    validationMs?: number;
     queueMs?: number;
     deliveryMs?: number;
     tier1Ms?: number;

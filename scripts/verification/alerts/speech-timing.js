@@ -38,6 +38,8 @@ function observations(trace) {
     queueMs: trace.ms?.queue,
     classificationMs: trace.ms?.tier2,
     deliveryMs: trace.ms?.delivery,
+    decisionRequestMs: trace.ms?.decisionRequest,
+    validationMs: trace.ms?.validation,
     decisionInputTokens: trace.decisionTokens?.input,
     decisionOutputTokens: trace.decisionTokens?.output,
   };

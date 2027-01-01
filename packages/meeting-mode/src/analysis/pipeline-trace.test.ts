@@ -7,7 +7,13 @@ import {
 } from "./pipeline-trace";
 
 test("a queued decision reports queue and delivery time independently from model token counts", async () => {
-  const { engine } = fixture({ analyze: () => Promise.resolve(analysis()) });
+  const { engine } = fixture({
+    analyze: () =>
+      Promise.resolve({
+        ...analysis(),
+        timing: { requestMs: 200, validationMs: 2 },
+      }),
+  });
   const done = deferred<PipelineTracePayload>();
   engine.evaluateUtteranceQueued(utterance(0), (turn, result) => {
     done.resolve(buildPipelineTracePayload(turn, result));
@@ -17,6 +23,7 @@ test("a queued decision reports queue and delivery time independently from model
   expect(data.tier4?.surfaced).toBe(true);
   expect(data.latencyMs?.queue).toBeGreaterThanOrEqual(0);
   expect(data.latencyMs?.delivery).toBeGreaterThanOrEqual(0);
+  expect(data.latencyMs).toMatchObject({ decisionRequest: 200, validation: 2 });
   expect(data.tier4?.tokens).toEqual({ input: 100, output: 50 });
   engine.closeAll();
 });

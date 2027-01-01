@@ -21,6 +21,8 @@ export interface PipelineTracePayload {
     queue?: number;
     delivery?: number;
     analysis?: number;
+    decisionRequest?: number;
+    validation?: number;
     gate?: number;
     tier4?: number;
     total?: number;
@@ -126,6 +128,8 @@ function latencySnapshotFromResult(result: PipelineEvaluationResult) {
     queue: result.latencies.queueMs,
     delivery: result.latencies.deliveryMs,
     analysis: result.latencies.analysisMs,
+    decisionRequest: result.latencies.decisionRequestMs,
+    validation: result.latencies.validationMs,
     tier2: result.latencies.tier2Ms,
     gate: result.latencies.gateMs,
     tier4:

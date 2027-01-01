@@ -1150,6 +1150,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
           !!followUp,
           handoff
         );
+      const requestedAt = performance.now();
       const result = await Promise.race([
         aborted,
         this.ember && this.grouped
@@ -1162,6 +1163,11 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
             )
           : invoke(),
       ]);
+      const receivedAt = performance.now();
+      const timing = () => ({
+        requestMs: receivedAt - requestedAt,
+        validationMs: performance.now() - receivedAt,
+      });
       usage = result;
       if (spans) {
         const batch = readGroupedBatch(
@@ -1175,6 +1181,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         );
         return {
           ...batch,
+          timing: timing(),
           recheckSilence: this.paired,
           followUpTrace,
           ...(context.deferredGuardrails?.length
@@ -1186,7 +1193,8 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
         };
       }
       const value: unknown = JSON.parse(result.text);
-      return this.singleDecision(value, result, evidence, context);
+      const decision = this.singleDecision(value, result, evidence, context);
+      return { ...decision, timing: timing() };
     } catch {
       if (!signal.aborted) {
         incrementCounter(

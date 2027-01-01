@@ -48,6 +48,7 @@ export interface LiveAnalysis {
   response: Tier4Response | null;
   responses?: Tier4Response[];
   retryClaims?: RetryClaims;
+  timing?: { requestMs: number; validationMs: number };
 }
 
 export interface LiveAnalyzer {

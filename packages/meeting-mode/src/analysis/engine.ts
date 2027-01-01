@@ -847,6 +847,8 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           preFilterMs: preFilter.preFilterMs,
           retrievalMs,
           analysisMs,
+          decisionRequestMs: raw.timing?.requestMs,
+          validationMs: raw.timing?.validationMs,
           tier2Ms,
           deliveryMs: deliveries.length || changed ? deliveryMs : undefined,
           tier4Ms: runAnalysis ? analysisMs : undefined,
