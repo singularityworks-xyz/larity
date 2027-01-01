@@ -50,7 +50,6 @@ export function AuthLayout() {
   const [workspaceStep, setWorkspaceStep] = useState(false);
   const showingSetup =
     pathname === "/onboarding" || (pathname === "/register" && workspaceStep);
-  const appearanceActive = useRef(showingSetup);
   const setupSize = useRef(showingSetup);
   const container = useRef<HTMLElement>(null);
   const renderer = useRef<ReturnType<typeof createEucalyptus> | null>(null);
@@ -74,9 +73,7 @@ export function AuthLayout() {
       const engine = createEucalyptus(scene, glass, reduced.matches);
       renderer.current = engine;
       engine.setProgress(progress.current);
-      if (appearanceActive.current) {
-        engine.setAppearance(appearanceRef.current, false);
-      }
+      engine.setAppearance(appearanceRef.current, false);
     });
     sizeAuthWindow(progress.current, true, true, setupSize.current);
     return () => {
@@ -149,14 +146,6 @@ export function AuthLayout() {
   }, [pathname, workspaceStep]);
 
   useLayoutEffect(() => {
-    appearanceActive.current = showingSetup;
-    renderer.current?.setAppearance(
-      showingSetup ? appearanceRef.current : defaultAppearance,
-      false
-    );
-  }, [showingSetup]);
-
-  useLayoutEffect(() => {
     if (setupSize.current !== showingSetup) {
       setupSize.current = showingSetup;
       if (progress.current === 1 && !intro) {
@@ -168,7 +157,6 @@ export function AuthLayout() {
   function changeAppearance(patch: Partial<Appearance>, boost = false) {
     const value = { ...appearanceRef.current, ...patch };
     appearanceRef.current = value;
-    appearanceActive.current = true;
     setAppearance(value);
     renderer.current?.setAppearance(value, boost);
   }
@@ -206,8 +194,9 @@ export function AuthLayout() {
   return (
     <div
       className="auth-shell"
-      data-appearance={showingSetup ? appearance.mode : undefined}
+      data-appearance={appearance.mode}
       data-intro={intro || undefined}
+      data-setup={showingSetup || undefined}
       style={
         {
           "--appearance-strength": appearance.gradient / 100,
@@ -221,26 +210,24 @@ export function AuthLayout() {
       }
     >
       <TitleBar portrait>
-        {showingSetup && (
-          <fieldset aria-label="Color mode" className="appearance-modes">
-            <button
-              aria-label="Light mode"
-              aria-pressed={appearance.mode === "light"}
-              onClick={() => changeAppearance({ mode: "light" }, true)}
-              type="button"
-            >
-              <Sun size={14} />
-            </button>
-            <button
-              aria-label="Dark mode"
-              aria-pressed={appearance.mode === "dark"}
-              onClick={() => changeAppearance({ mode: "dark" }, true)}
-              type="button"
-            >
-              <Moon size={14} />
-            </button>
-          </fieldset>
-        )}
+        <fieldset aria-label="Color mode" className="appearance-modes">
+          <button
+            aria-label="Light mode"
+            aria-pressed={appearance.mode === "light"}
+            onClick={() => changeAppearance({ mode: "light" }, true)}
+            type="button"
+          >
+            <Sun size={14} />
+          </button>
+          <button
+            aria-label="Dark mode"
+            aria-pressed={appearance.mode === "dark"}
+            onClick={() => changeAppearance({ mode: "dark" }, true)}
+            type="button"
+          >
+            <Moon size={14} />
+          </button>
+        </fieldset>
       </TitleBar>
       <main ref={container}>
         <div aria-hidden="true" className="scene">

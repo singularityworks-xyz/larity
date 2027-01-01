@@ -700,15 +700,20 @@ body:has(.auth-shell) {
   --appearance-ink: #f3f2ef;
   --appearance-muted: #babac0;
   --appearance-base: #101113;
+  --appearance-surface: #25272b;
+  --appearance-border: #64696c;
   color-scheme: dark;
 }
 
 .auth-shell[data-appearance] .identity {
-  margin-top: 36px;
   color: #fffff6;
 }
 
-.auth-shell[data-appearance] .forms {
+.auth-shell[data-setup] .identity {
+  margin-top: 36px;
+}
+
+.auth-shell[data-setup] .forms {
   width: min(432px, calc(100% - 56px));
   margin-top: 224px;
 }
@@ -897,9 +902,8 @@ body:has(.auth-shell) {
   color: var(--appearance-ink);
 }
 
-.auth-shell[data-appearance="dark"]
-  .login
-  :is(.line, .field input::placeholder) {
+.auth-shell[data-appearance="dark"] .login :is(.line, .foot),
+.auth-shell[data-appearance="dark"] .login .field input::placeholder {
   color: var(--appearance-muted);
 }
 
@@ -938,10 +942,10 @@ body:has(.auth-shell) {
 }
 
 @media (max-height: 700px) {
-  .auth-shell[data-appearance] .forms {
+  .auth-shell[data-setup] .forms {
     margin-top: 180px;
   }
-  .auth-shell[data-appearance] .identity {
+  .auth-shell[data-setup] .identity {
     margin-top: 14px;
   }
 }
@@ -951,7 +955,7 @@ body:has(.auth-shell) {
     padding-bottom: 12px;
     margin-top: 145px;
   }
-  .auth-shell[data-appearance] .identity {
+  .auth-shell[data-setup] .identity {
     margin-top: 0;
   }
   .auth-shell[data-appearance] .appearance-swatches {
@@ -964,4 +968,45 @@ body:has(.auth-shell) {
   .auth-shell .appearance-actions {
     margin-top: 14px;
   }
+}
+
+.auth-shell[data-appearance="dark"] .login :is(.social, .provider-row) button {
+  color: var(--appearance-ink);
+  background: var(--appearance-surface);
+  border-color: var(--appearance-border);
+}
+
+.auth-shell[data-appearance="dark"]
+  .login
+  :is(.social, .provider-row)
+  button:enabled:hover {
+  background: #34383c;
+}
+
+.auth-shell[data-appearance="dark"] .login .field input {
+  border-color: var(--appearance-border);
+}
+
+.auth-shell[data-appearance="dark"] .login .line::before,
+.auth-shell[data-appearance="dark"] .login .line::after {
+  background: var(--appearance-border);
+}
+
+.auth-shell[data-appearance="dark"] .step i {
+  background: var(--appearance-border);
+}
+
+.auth-shell[data-appearance="dark"] .step i.active {
+  background: var(--appearance-highlight);
+}
+
+.auth-shell[data-appearance="dark"]
+  header
+  .appearance-modes
+  button:focus-visible {
+  outline-color: var(--appearance-highlight);
+}
+
+.auth-shell[data-appearance="dark"] header .appearance-modes button:hover {
+  background: #34383c;
 }
