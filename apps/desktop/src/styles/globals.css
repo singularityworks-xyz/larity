@@ -163,6 +163,11 @@
     min-height: 100vh;
   }
 
+  html:has(.desktop-window),
+  body:has(.desktop-window) {
+    background: transparent;
+  }
+
   :where(a):focus-visible,
   :where(button):focus-visible,
   :where(input):focus-visible,

@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import {
   Link,
   matchPath,
@@ -19,10 +19,16 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const session = useAuthSession();
+  const frame = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     sizeAuthWindow(null);
   }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Each route opens at the top of the shared scroll frame.
+  useLayoutEffect(() => {
+    frame.current?.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useNotifications(session.user?.id, session.data?.session?.token);
 
@@ -37,12 +43,14 @@ function App() {
     }
   }
 
+  const windowClass =
+    "desktop-window h-dvh overflow-y-auto rounded-[14px] [clip-path:inset(0_round_14px)]";
   if (location.pathname === "/home") {
     return (
-      <>
+      <div className={windowClass} ref={frame}>
         <TitleBar portrait />
         <Outlet context={signOutOfWorkspace} />
-      </>
+      </div>
     );
   }
 
@@ -55,7 +63,7 @@ function App() {
     );
 
   return (
-    <div className="min-h-screen bg-bg font-sans text-fg">
+    <div className={cx(windowClass, "bg-bg font-sans text-fg")} ref={frame}>
       <TitleBar>
         <Link className={navLinkClass("/home")} to="/home">
           Home

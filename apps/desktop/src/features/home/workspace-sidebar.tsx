@@ -95,20 +95,22 @@ export function WorkspaceSidebar({
           ))}
         </div>
       )}
-      {canManage && (
-        <div className="mt-2 grid">
-          <Link className={link} to="/clients/add">
-            <Plus /> Add client
-          </Link>
-          <button className={link} onClick={onInvite} type="button">
-            <Users /> Invite team
-          </button>
-        </div>
-      )}
       <div className="mt-auto pt-6">
-        <Link className={link} to="/settings">
-          <Settings /> Settings
-        </Link>
+        <nav aria-label="Workspace settings" className="grid gap-0.5">
+          {canManage && (
+            <>
+              <Link className={link} to="/clients/add">
+                <Plus /> Add client
+              </Link>
+              <button className={link} onClick={onInvite} type="button">
+                <Users /> Invite team
+              </button>
+            </>
+          )}
+          <Link className={link} to="/settings">
+            <Settings /> Settings
+          </Link>
+        </nav>
         <div className="mt-1.5 flex items-center gap-2 border-[#365343]/25 border-t px-1 pt-2">
           <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#d9e6d9] font-semibold text-[#183b2b] text-[10px]">
             {getInitials(name)}

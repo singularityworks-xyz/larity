@@ -328,7 +328,7 @@ export function HomePage() {
         onSignOut={signOut}
         orgName={organization.data?.name ?? "Workspace"}
       />
-      <main className="@container flex min-w-0 flex-col rounded-l-[22px] bg-[#f2f3ee] px-3 pt-12 pb-5 shadow-[-1px_0_5px_#23382a15] min-[760px]:px-6">
+      <main className="@container flex min-w-0 flex-col rounded-l-[22px] bg-linear-125 from-[#faf2e3] via-34% via-[#f7f5ee] to-76% to-[#f0f2ed] px-3 pt-12 pb-5 shadow-[-1px_0_5px_#23382a15] min-[760px]:px-6">
         <DashboardHeader
           name={user?.name.trim().split(nameSeparator)[0]}
           onSearch={() => setDialog("search")}
