@@ -1,5 +1,6 @@
 import {
   type AlertGuardrail,
+  alertAcknowledgement,
   alertPriority,
   parseAlertIssue,
   personalCategory,
@@ -194,6 +195,7 @@ export function mapBackendAlertToMeetingAlert(
   return {
     id,
     category: rawCategory as AlertCategory,
+    deliveryId: alertAcknowledgement(data)?.deliveryId,
     dualUrgent: data.grouped === true && data.dualUrgent === true,
     grouped: data.grouped === true,
     issue: data.grouped === true ? parseAlertIssue(data.issue) : undefined,

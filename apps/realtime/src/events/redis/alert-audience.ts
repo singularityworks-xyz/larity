@@ -36,8 +36,52 @@ interface Room {
   untracked?: boolean;
   voiceRevisions?: ReadonlyMap<number, symbol>;
   waiting?: Batch;
+  withdrawals?: Map<string, { id: string; recipient?: string }>;
 }
 const rooms = new WeakMap<SessionEntry, Room>();
+const withdrawalLimit = 256;
+
+function rememberWithdrawal(
+  session: SessionEntry,
+  id: string,
+  recipient?: string
+) {
+  const room = rooms.get(session) ?? {};
+  rooms.set(session, room);
+  const withdrawals = room.withdrawals ?? new Map();
+  room.withdrawals = withdrawals;
+  const key = JSON.stringify([id, recipient]);
+  withdrawals.delete(key);
+  withdrawals.set(key, { id, recipient });
+  if (withdrawals.size > withdrawalLimit) {
+    const oldest = withdrawals.keys().next().value;
+    if (oldest !== undefined) {
+      withdrawals.delete(oldest);
+    }
+  }
+}
+
+export function reconcileWithdrawals(connection: SessionConnection) {
+  const { socket, userId } = connection;
+  const session = getSession(socket.data.sessionId);
+  if (
+    !session ||
+    session.connections.get(userId) !== connection ||
+    socket.data.membershipCheck
+  ) {
+    return;
+  }
+  for (const { id, recipient } of rooms.get(session)?.withdrawals?.values() ??
+    []) {
+    if (!recipient || recipient === userId) {
+      sendSocketMessage(
+        socket,
+        JSON.stringify({ type: "alert_retracted", id }),
+        "other"
+      );
+    }
+  }
+}
 
 // A roster SELECT may have taken its snapshot before a host changed a voice.
 // Mark only the edited slots. Snapshots are shared until the next manual edit.
@@ -296,6 +340,9 @@ export async function deliverGrouped(
 ) {
   const session = getSession(sessionId);
   const targets = session && viewers(session, recipient);
+  if (session && message.type === "alert_retracted") {
+    rememberWithdrawal(session, message.id, recipient);
+  }
   if (!(session && targets?.length)) {
     incrementCounter("realtime.alert_no_viewer_total");
     throw new Error("No active alert viewer");

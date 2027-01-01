@@ -163,7 +163,11 @@ export function MeetingPage() {
   } = useAudioCapture({ role, sessionId, setWarning, streamingClient });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
-  const alertQueue = useAlertQueue({ sessionId, userId });
+  const alertQueue = useAlertQueue({
+    sessionId,
+    userId,
+    disableExpiry: alertsMuted,
+  });
   const {
     activeTopicId,
     ambientTopic,
@@ -258,6 +262,31 @@ export function MeetingPage() {
     streamingClient.setIdentity(userId, role, displayName);
   }, [role, streamingClient, userId, displayName]);
 
+  const reportAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      if (sessionId) {
+        streamingClient.reportAlertVisible(sessionId, id, deliveryId);
+      }
+    },
+    [sessionId, streamingClient]
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const stop = listen<{ sessionId: string; id: string; deliveryId: string }>(
+      "overlay:alert-visible",
+      ({ payload }) => {
+        if (!disposed && payload.sessionId === sessionId) {
+          reportAlertVisible(payload.id, payload.deliveryId);
+        }
+      }
+    );
+    return () => {
+      disposed = true;
+      stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, [reportAlertVisible, sessionId]);
+
   const leaveMeeting = useCallback(async () => {
     if (!sessionId) {
       navigate("/home");
@@ -272,10 +301,33 @@ export function MeetingPage() {
         if (!complete) {
           setWarning(streamingClient.getWarning());
         }
-        await api.post("/meeting-session/end", {
-          sessionId,
-          reason: "user_ended",
+        const finalized = Promise.withResolvers<boolean>();
+        const unsubscribe = streamingClient.subscribe("*", (message) => {
+          if (
+            message.type === "session_finalized" &&
+            message.sessionId === sessionId
+          ) {
+            finalized.resolve(true);
+          }
         });
+        const deadline = window.setTimeout(
+          () => finalized.resolve(false),
+          20_000
+        );
+        try {
+          await api.post("/meeting-session/end", {
+            sessionId,
+            reason: "user_ended",
+          });
+          if (!(await finalized.promise)) {
+            setWarning(
+              "The meeting is still finalizing. Check the meeting review."
+            );
+          }
+        } finally {
+          window.clearTimeout(deadline);
+          unsubscribe();
+        }
       }
     } catch (error) {
       setWarning(
@@ -511,6 +563,7 @@ export function MeetingPage() {
               onDismiss={alertQueue.dismissAlert}
               onToggleExpand={setExpandedAlertId}
               onToggleGroup={alertQueue.toggleGroup}
+              onVisible={reportAlertVisible}
               visibleAlerts={alertQueue.visibleAlerts}
             />
           </div>

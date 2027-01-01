@@ -13,6 +13,7 @@ export type AlertRouting = "shared" | "personal" | "both";
 export interface MeetingAlert {
   category: AlertCategory;
   confidence: number;
+  deliveryId?: string;
   dualUrgent?: boolean;
   evidence?: {
     utterance: string;

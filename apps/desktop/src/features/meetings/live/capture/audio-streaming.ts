@@ -492,6 +492,22 @@ export class AudioStreamingClient {
     };
   }
 
+  reportAlertVisible(sessionId: string, id: string, deliveryId: string) {
+    if (
+      sessionId !== this.currentSessionId ||
+      this.socket?.readyState !== WebSocket.OPEN
+    ) {
+      return;
+    }
+    try {
+      this.socket.send(
+        JSON.stringify({ type: "alert_visible", id, deliveryId })
+      );
+    } catch {
+      // Display reporting is best effort.
+    }
+  }
+
   async drain(timeoutMs = 3000) {
     const sessionId = this.currentSessionId;
     const recording = this.recording;

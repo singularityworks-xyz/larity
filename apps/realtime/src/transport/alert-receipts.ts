@@ -11,7 +11,7 @@ interface Pending {
 }
 interface Receiver {
   closed: boolean;
-  confirmed: Set<string>;
+  confirmed: Map<string, { deliveryId: string; started: number } | null>;
   pending: Map<string, Pending>;
 }
 
@@ -21,10 +21,35 @@ const recentLimit = 256;
 function receiver(connection: SessionConnection) {
   let state = receivers.get(connection);
   if (!state) {
-    state = { closed: false, confirmed: new Set(), pending: new Map() };
+    state = { closed: false, confirmed: new Map(), pending: new Map() };
     receivers.set(connection, state);
   }
   return state;
+}
+
+export function receiveAlertVisibility(
+  connection: SessionConnection,
+  receipt: AlertAcknowledgement
+) {
+  const state = receivers.get(connection);
+  const key = `alert:${receipt.id}`;
+  const confirmation = state?.confirmed.get(key);
+  if (
+    !state ||
+    state.closed ||
+    connection.socket.data.membershipCheck ||
+    confirmation?.deliveryId !== receipt.deliveryId ||
+    state.confirmed.has(`alert_retracted:${receipt.id}`) ||
+    state.pending.has(`alert_retracted:${receipt.id}`)
+  ) {
+    return;
+  }
+  state.confirmed.set(key, null);
+  incrementCounter("realtime.alert_visible_total");
+  recordHistogram(
+    "realtime.alert_visible_ms",
+    performance.now() - confirmation.started
+  );
 }
 
 export function closeAlertReceipts(connection?: SessionConnection) {
@@ -61,10 +86,14 @@ export interface AlertMessage {
   type: "alert" | "alert_retracted";
 }
 
-function remember(state: Receiver, key: string) {
-  state.confirmed.add(key);
+function remember(
+  state: Receiver,
+  key: string,
+  display: { deliveryId: string; started: number } | null
+) {
+  state.confirmed.set(key, display);
   if (state.confirmed.size > recentLimit) {
-    const oldest = state.confirmed.values().next().value;
+    const oldest = state.confirmed.keys().next().value;
     if (oldest) {
       state.confirmed.delete(oldest);
     }
@@ -107,7 +136,11 @@ export function offerAlert(
     clearTimeout(timer);
     state.pending.delete(key);
     if (result === "accepted") {
-      remember(state, key);
+      remember(
+        state,
+        key,
+        message.type === "alert" ? { deliveryId, started } : null
+      );
       incrementCounter("realtime.alert_ack_total");
       recordHistogram("realtime.alert_ack_ms", performance.now() - started);
     } else if (result === "timeout") {

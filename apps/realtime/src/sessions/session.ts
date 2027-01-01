@@ -3,6 +3,7 @@ import { createRealtimeLogger } from "../logger";
 import {
   closeAlertReceipts,
   receiveAlertReceipt,
+  receiveAlertVisibility,
 } from "../transport/alert-receipts";
 import { type OutboundKind, sendSocketMessage } from "../transport/outbound";
 import type {
@@ -187,7 +188,10 @@ export function acknowledgeAlert(
   socket: RealtimeSocket,
   payload: Record<string, unknown>
 ) {
-  if (payload.type !== "alert_ack" || Object.keys(payload).length !== 3) {
+  if (
+    (payload.type !== "alert_ack" && payload.type !== "alert_visible") ||
+    Object.keys(payload).length !== 3
+  ) {
     return;
   }
   const { sessionId, userId } = socket.data;
@@ -198,6 +202,10 @@ export function acknowledgeAlert(
     ack &&
     socketIdentity(current.socket) === socketIdentity(socket)
   ) {
-    receiveAlertReceipt(current, ack);
+    if (payload.type === "alert_ack") {
+      receiveAlertReceipt(current, ack);
+    } else {
+      receiveAlertVisibility(current, ack);
+    }
   }
 }

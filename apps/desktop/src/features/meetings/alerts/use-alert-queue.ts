@@ -52,7 +52,8 @@ export function useAlertQueue({
 
   useEffect(() => {
     const expiries = timers.current;
-    const active = new Set(queue.active.map((a) => a.id));
+    const eligible = view.groupSize ? view.visibleAlerts : queue.active;
+    const active = new Set(eligible.map((a) => a.id));
     for (const [id, timer] of expiries) {
       if (!active.has(id) || disableExpiry || view.expanded) {
         window.clearTimeout(timer);
@@ -62,7 +63,7 @@ export function useAlertQueue({
     if (disableExpiry || view.expanded) {
       return;
     }
-    for (const alert of queue.active) {
+    for (const alert of eligible) {
       if (expiries.has(alert.id)) {
         continue;
       }
@@ -72,7 +73,7 @@ export function useAlertQueue({
         window.setTimeout(() => dismissAlert(alert.id), ms)
       );
     }
-  }, [queue, disableExpiry, dismissAlert, view.expanded]);
+  }, [queue, disableExpiry, dismissAlert, view]);
   useEffect(() => {
     const expiries = timers.current;
     return () => {

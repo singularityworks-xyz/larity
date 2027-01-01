@@ -10,6 +10,7 @@ export interface AlertGroupProps {
   onDismiss: (id: string) => void;
   onToggleExpand: (id: string | null) => void;
   onToggleGroup: () => void;
+  onVisible?: (id: string, deliveryId: string) => void;
   visibleAlerts: MeetingAlert[];
 }
 
@@ -21,6 +22,7 @@ export function AlertGroup({
   onDismiss,
   onToggleExpand,
   onToggleGroup,
+  onVisible,
 }: AlertGroupProps) {
   const list = useRef<HTMLDivElement>(null);
   const leading = visibleAlerts[0];
@@ -30,6 +32,55 @@ export function AlertGroup({
       list.current.scrollTop = 0;
     }
   }, [leaderId]);
+  useEffect(() => {
+    if (!(list.current && onVisible)) {
+      return;
+    }
+    const deliveries = new Map(
+      visibleAlerts.map((alert) => [alert.id, alert.deliveryId])
+    );
+    const reasons = new Map<Element, string>();
+    for (const card of list.current.querySelectorAll<HTMLElement>(
+      "[data-live-alert-id]"
+    )) {
+      const id = card.dataset.liveAlertId;
+      const reason = card.querySelector("[data-alert-reason]");
+      if (id && reason && deliveries.get(id)) {
+        reasons.set(reason, id);
+      }
+    }
+    if (!reasons.size) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (document.visibilityState !== "visible") {
+          return;
+        }
+        for (const entry of entries) {
+          const id = reasons.get(entry.target);
+          const deliveryId = id && deliveries.get(id);
+          if (id && deliveryId && entry.intersectionRatio === 1) {
+            observer.unobserve(entry.target);
+            onVisible(id, deliveryId);
+          }
+        }
+      },
+      { threshold: 1 }
+    );
+    const observe = () => {
+      observer.disconnect();
+      for (const reason of reasons.keys()) {
+        observer.observe(reason);
+      }
+    };
+    observe();
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, [onVisible, visibleAlerts]);
   if (!leading) {
     return null;
   }

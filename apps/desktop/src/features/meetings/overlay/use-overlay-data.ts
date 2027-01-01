@@ -68,13 +68,13 @@ export function useOverlayData() {
   const [isMicActive, setIsMicActive] = useState(false);
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [identityGuesses, setIdentityGuesses] = useState<IdentityGuess[]>([]);
-  const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(false);
+  const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(true);
 
   const alertQueue = useAlertQueue({
     sessionId: params.sessionId,
     userId: params.userId,
     chronological: true,
-    disableExpiry: !autoExpiryEnabled,
+    disableExpiry: !autoExpiryEnabled || alertsMuted,
   });
 
   const visibleAlerts = useMemo(() => {

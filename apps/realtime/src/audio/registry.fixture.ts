@@ -228,6 +228,7 @@ async function sendAudioEnd(complete = true, nextSequence = [1, 1]) {
   assert(await admitHost(id, scope));
   const closed: (number | undefined)[] = [];
   const recorded: number[] = [];
+  const finalized: string[] = [];
   const ws: RealtimeSocket = {
     data: {
       userId: "host",
@@ -241,6 +242,11 @@ async function sendAudioEnd(complete = true, nextSequence = [1, 1]) {
     close: (code) => closed.push(code),
     send(raw) {
       const ack = JSON.parse(String(raw));
+      if (ack.type === "session_finalized") {
+        assert.equal(sealed, 1);
+        finalized.push(ack.sessionId);
+        return;
+      }
       assert.equal(ack.type, "audio_recorded");
       recorded[ack.channel] = ack.nextSequence;
     },
@@ -259,6 +265,7 @@ async function sendAudioEnd(complete = true, nextSequence = [1, 1]) {
   return {
     closed,
     recorded,
+    finalized,
     frame,
     end: (nextSequence: number[]) =>
       onMessage(ws, { type: "audio_end", nextSequence, complete: true }),
@@ -496,22 +503,24 @@ switch (scenario) {
   }
   case "successful audio end":
   case "late audio during end": {
-    const { closed, recorded, frame } = await sendAudioEnd();
+    const { closed, recorded, finalized, frame } = await sendAudioEnd();
     const late = scenario === "late audio during end";
     if (late) {
       frame(0, 1);
     }
-    const leaving = late ? closeRecording(id) : undefined;
+    if (!late) {
+      tick();
+      await nextTurn();
+      assert.deepEqual(closed, []);
+      assert.deepEqual(finalized, []);
+    }
+    const leaving = closeRecording(id);
     assert.equal(destroyed, 0);
     release.resolve();
-    await nextTurn();
-    if (!late) {
-      assert(getRecording(id));
-      assert.equal(sealed, 0);
-    }
-    await (leaving ?? closeRecording(id));
+    await leaving;
     assert.deepEqual(recorded, [late ? 2 : 1, 1]);
     assert.deepEqual(closed, []);
+    assert.deepEqual(finalized, [id]);
     assert.equal(destroyed, 1);
     assert.equal(sealed, 1);
     break;

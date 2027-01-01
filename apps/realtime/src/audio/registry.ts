@@ -18,7 +18,7 @@ import {
 } from "meeting-mode";
 import { createMembershipSweep } from "../events/redis/membership-sweep";
 import { createRealtimeLogger } from "../logger";
-import { getSession } from "../sessions/session";
+import { broadcast, getSession } from "../sessions/session";
 import { openRecording } from "./durable-recording";
 import { finalizeSession } from "./finalize";
 import { refreshSessionCache } from "./session-cache";
@@ -178,7 +178,6 @@ async function heartbeat(id: string, item: Active) {
       refreshCache(id, item, start);
     }
     if (state === "DRAINING" && !item.closing && !starting.get(id)?.drain) {
-      host(id)?.close(1000, "Meeting ended");
       // Keep renewing while delayed writes or transcript finalization drain.
       closeRecording(id).catch((err) =>
         log.error({ err, sessionId: id }, "Recording drain failed")
@@ -373,7 +372,15 @@ export function closeRecording(id: string) {
 
 function finish(id: string, item: Active) {
   item.closing ??= seal(id, item)
-    .then(() => releaseCommitments(id))
+    .then(() => {
+      if (getSession(id)) {
+        broadcast(
+          id,
+          JSON.stringify({ type: "session_finalized", sessionId: id })
+        );
+      }
+      return releaseCommitments(id);
+    })
     .finally(() => release(id, item));
   return item.closing;
 }

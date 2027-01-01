@@ -14,7 +14,7 @@ import {
   publishGroupedAlert,
 } from "./meeting-forwarding";
 import { createMembershipSweep } from "./membership-sweep";
-import { pauseParticipants } from "./participant-access";
+import { confirmConnection, pauseParticipants } from "./participant-access";
 
 const channel = "meeting.alert.room.shared";
 const message = JSON.stringify({
@@ -81,6 +81,31 @@ test("every authorized viewer must confirm the exact event, separately from its 
   expect(own.events.map((p) => p.type)).toEqual(["alert", "alert_retracted"]);
   expect(own.events[0]?.deliveryId).not.toBe(own.events[1]?.deliveryId);
   expect(getMetricsSnapshot().counters["realtime.alert_ack_total"]).toBe(4);
+});
+
+test("visibility requires the queued delivery for the same socket and counts only once", async () => {
+  resetMetrics();
+  const own = connect("host");
+  const other = connect("peer");
+  await send();
+  const receipt = {
+    type: "alert_visible",
+    id: "item",
+    deliveryId: own.events[0]?.deliveryId,
+  };
+  acknowledgeAlert(other.ws, receipt);
+  expect(
+    getMetricsSnapshot().counters["realtime.alert_visible_total"]
+  ).toBeUndefined();
+  acknowledgeAlert(own.ws, receipt);
+  acknowledgeAlert(own.ws, receipt);
+  expect(getMetricsSnapshot().counters["realtime.alert_visible_total"]).toBe(1);
+  await publishGroupedAlert(channel, removal, all, 10);
+  acknowledgeAlert(other.ws, {
+    ...receipt,
+    deliveryId: other.events[0]?.deliveryId,
+  });
+  expect(getMetricsSnapshot().counters["realtime.alert_visible_total"]).toBe(1);
 });
 test("an unconfirmed shared delivery retries once after reauthorization, then fails without duplicating confirmed viewers", async () => {
   const own = connect("host"),
@@ -283,6 +308,39 @@ const detached = {
   ...peer,
   speakerMappings: { 1000: { speaker: { type: "EXTERNAL" } } },
 };
+
+test("reconnect replays withdrawals only after authorization and only to their audience", async () => {
+  const own = connect("host");
+  const other = connect("peer");
+  expect(await send()).toBe(2);
+  removeConnection("room", "peer", other.ws);
+  expect(await publishGroupedAlert(channel, removal, all, 10)).toBe(1);
+  await expect(
+    publishGroupedAlert(
+      peerRoute,
+      JSON.stringify({ type: "alert_retracted", id: "private-item" }),
+      all,
+      10
+    )
+  ).rejects.toThrow();
+
+  const denied = connect("peer");
+  await confirmConnection(denied.ws, Promise.resolve(), async () => [host]);
+  expect(denied.events).toEqual([]);
+  const peerRejoined = connect("peer");
+  const hostRejoined = connect("host");
+  await confirmConnection(peerRejoined.ws, Promise.resolve(), all);
+  await confirmConnection(hostRejoined.ws, Promise.resolve(), all);
+  expect(peerRejoined.events.map((item) => item.id)).toEqual([
+    "item",
+    "private-item",
+  ]);
+  expect(hostRejoined.events.map((item) => item.id)).toEqual(["item"]);
+  expect(own.events.map((item) => item.type)).toEqual([
+    "alert",
+    "alert_retracted",
+  ]);
+});
 
 test("a detached voice cannot deliver a queued personal warning to a member who still has room access", async () => {
   const own = connect("host");

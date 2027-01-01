@@ -9,7 +9,12 @@ import type {
   SessionConnection,
   SocketData,
 } from "../../transport/types";
-import { audience, type ReadAudience, type Viewer } from "./alert-audience";
+import {
+  audience,
+  type ReadAudience,
+  reconcileWithdrawals,
+  type Viewer,
+} from "./alert-audience";
 
 const closed = Symbol("closed");
 export const disconnected = Symbol("disconnected");
@@ -147,6 +152,9 @@ export async function confirmConnection(
     socket.data.membershipCheck = check;
     const grants = await audience(session, sessionId, load);
     enforceGrant(connection, check, grants?.get(userId), !grants);
+    if (grants && ![...grants.values()].some((grant) => grant.alertsStopped)) {
+      reconcileWithdrawals(connection);
+    }
   } catch {
     enforceGrant(connection, check, undefined, true);
   } finally {
