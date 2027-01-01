@@ -16,7 +16,8 @@ const date = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-export const boardClass = "min-w-0 rounded-2xl p-3.5";
+export const boardClass =
+  "min-w-0 rounded-2xl border border-(--workspace-card-border) p-3.5";
 const sectionTitle =
   "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-(color:--workspace-secondary)";
 const moreClass =
