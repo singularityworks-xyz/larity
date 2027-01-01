@@ -114,7 +114,7 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Assigned to you",
       Icon: CircleAlert,
       target: "home-overdue",
-      color: "border-[#eed9b6] bg-linear-to-br from-[#faefd5] to-[#f1d5ac]",
+      color: "bg-linear-to-br from-[#faefd5] to-[#f1d5ac]",
     },
     {
       label: "Meetings today",
@@ -122,7 +122,7 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Schedule and briefs",
       Icon: CalendarDays,
       target: "home-agenda",
-      color: "border-[#d5e5d1] bg-linear-to-br from-[#e9f2d5] to-[#c4dfc4]",
+      color: "bg-linear-to-br from-[#e9f2d5] to-[#c4dfc4]",
     },
   ];
   return (
@@ -130,7 +130,7 @@ function Overview({ data }: { data: HomeData }) {
       {stats.map(({ label, value, hint, Icon, target, color }) => (
         <a
           className={cx(
-            "grid min-w-0 gap-1 rounded-[14px] border border-[#e9ebe4] p-3 hover:ring-1 hover:ring-[#76977b]",
+            "grid min-w-0 gap-1 rounded-[14px] p-3 shadow-dashboard-card hover:shadow-dashboard-card-hover motion-safe:transition-shadow",
             color
           )}
           href={`#${target}`}

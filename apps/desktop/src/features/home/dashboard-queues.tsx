@@ -16,7 +16,7 @@ const date = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-export const boardClass = "min-w-0 rounded-2xl border p-3.5";
+export const boardClass = "min-w-0 rounded-2xl p-3.5 shadow-dashboard-card";
 const sectionTitle =
   "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-[#42644e]";
 const moreClass =
@@ -26,10 +26,7 @@ const emptyClass = "py-2 text-[#59665d] text-xs";
 export function Recaps({ items }: { items: RecentActivityItem[] }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <section
-      className={cx(boardClass, "border-[#e7ebe2] bg-white")}
-      id="home-recaps"
-    >
+    <section className={cx(boardClass, "bg-white")} id="home-recaps">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <h2 className={sectionTitle}>
           <FileText /> Recent recaps
@@ -144,9 +141,7 @@ export function FollowUps({
     <section
       className={cx(
         boardClass,
-        overdue
-          ? "border-[#ead9bb] bg-linear-to-br from-[#faefd9] to-[#f3dfbc]"
-          : "border-[#e7ebe2] bg-white"
+        overdue ? "bg-linear-to-br from-[#faefd9] to-[#f3dfbc]" : "bg-white"
       )}
       id={overdue ? "home-overdue" : "home-followups"}
     >

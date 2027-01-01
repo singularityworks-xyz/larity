@@ -151,10 +151,7 @@ export function Agenda({
   }
 
   return (
-    <section
-      className={cx(boardClass, "border-[#dce9d9] bg-[#e5efe3]")}
-      id="home-agenda"
-    >
+    <section className={cx(boardClass, "bg-[#e5efe3]")} id="home-agenda">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 font-semibold text-sm">
           <CalendarClock className="text-[#42644e]" size={15} /> Up next
