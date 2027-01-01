@@ -12,13 +12,11 @@ export const palettes = {
 export interface Appearance {
   gradient: number;
   grain: number;
-  mode: "light" | "dark";
   palette: keyof typeof palettes;
 }
 
 export const defaultAppearance: Appearance = {
   palette: "Eucalyptus",
-  mode: "light",
   gradient: 100,
   grain: 50,
 };
@@ -36,12 +34,12 @@ export function readAppearance(): typeof current {
     if (
       appearance &&
       Object.keys(palettes).includes(appearance.palette) &&
-      ["light", "dark"].includes(appearance.mode) &&
       [appearance.gradient, appearance.grain].every(
         (n) => Number.isFinite(n) && n >= 0 && n <= 100
       )
     ) {
-      current = { appearance };
+      const { gradient, grain, palette } = appearance;
+      current = { appearance: { gradient, grain, palette } };
     }
   } catch {
     // A preference must never prevent authentication or opening Home.

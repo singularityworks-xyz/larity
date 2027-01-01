@@ -151,7 +151,7 @@ export function JoinMeetingPage() {
         </div>
 
         <div className="p-6 pt-5">
-          <div className="mb-6 flex w-full rounded-full border border-border/60 bg-bg-subtle/50 p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] backdrop-blur-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),inset_0_2px_4px_rgba(0,0,0,0.2)]">
+          <div className="mb-6 flex w-full rounded-full border border-border/60 bg-bg-subtle/50 p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] backdrop-blur-sm">
             <button
               aria-selected={activeTab === "active"}
               className={cx(
@@ -253,7 +253,7 @@ export function JoinMeetingPage() {
                     </div>
                     <div className="flex items-center">
                       <button
-                        className="flex items-center gap-2 rounded-full bg-gradient-to-b from-info to-info/90 px-6 py-2.5 font-semibold text-sm text-white shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 disabled:opacity-50 dark:ring-white/10"
+                        className="flex items-center gap-2 rounded-full bg-gradient-to-b from-info to-info/90 px-6 py-2.5 font-semibold text-sm text-white shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 disabled:opacity-50"
                         disabled={joinMeeting.isPending}
                         onClick={() => joinById(session.sessionId, session)}
                         type="button"
@@ -285,7 +285,7 @@ export function JoinMeetingPage() {
               </div>
               <div className="mt-2 flex justify-end border-border/40 border-t pt-5">
                 <button
-                  className="flex items-center gap-2 rounded-full bg-gradient-to-b from-info to-info/90 px-6 py-2.5 font-semibold text-sm text-white shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-50 dark:ring-white/10"
+                  className="flex items-center gap-2 rounded-full bg-gradient-to-b from-info to-info/90 px-6 py-2.5 font-semibold text-sm text-white shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-50"
                   disabled={joinMeeting.isPending}
                   type="submit"
                 >

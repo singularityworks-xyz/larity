@@ -351,7 +351,6 @@ export function HomePage() {
     <div
       className="workspace-shell grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] font-['DM_Sans'] min-[760px]:grid-cols-[162px_minmax(0,1fr)]"
       data-appearance-handoff={state?.appearanceHandoff || undefined}
-      data-workspace-mode={appearance.mode}
       style={themeStyle}
     >
       <WorkspaceSidebar

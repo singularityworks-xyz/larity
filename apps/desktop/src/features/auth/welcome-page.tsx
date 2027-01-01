@@ -1,7 +1,6 @@
-import { ArrowRight, Moon, Sun } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useTheme } from "../../components/theme-provider";
 import { TitleBar } from "../../components/title-bar";
 import { sizeAuthWindow } from "../../lib/window";
 import { OnboardingPage } from "../onboarding/onboarding-page";
@@ -42,7 +41,6 @@ function fade(v: number) {
 export function AuthLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { setTheme } = useTheme();
   const intro = pathname === "/welcome";
   const [appearance, setAppearance] = useState(
     () => readAppearance()?.appearance ?? defaultAppearance
@@ -163,7 +161,6 @@ export function AuthLayout() {
   function openWorkspace() {
     const selected = appearanceRef.current;
     saveAppearance(selected);
-    setTheme(selected.mode);
     navigate("/home", { replace: true, state: { appearanceHandoff: true } });
   }
 
@@ -186,41 +183,19 @@ export function AuthLayout() {
   return (
     <div
       className="auth-shell"
-      data-appearance={appearance.mode}
+      data-appearance="light"
       data-intro={intro || undefined}
       data-setup={showingSetup || undefined}
       style={
         {
           "--appearance-strength": appearance.gradient / 100,
           "--appearance-logo":
-            appearance.mode === "dark" || appearance.gradient >= 42
-              ? "#fffff6"
-              : "#17211e",
+            appearance.gradient >= 42 ? "#fffff6" : "#17211e",
           "--appearance-accent": `#${palettes[appearance.palette][4]}`,
-          "--appearance-highlight": `#${palettes[appearance.palette][1]}`,
         } as CSSProperties
       }
     >
-      <TitleBar portrait>
-        <fieldset aria-label="Color mode" className="appearance-modes">
-          <button
-            aria-label="Light mode"
-            aria-pressed={appearance.mode === "light"}
-            onClick={() => changeAppearance({ mode: "light" }, true)}
-            type="button"
-          >
-            <Sun size={14} />
-          </button>
-          <button
-            aria-label="Dark mode"
-            aria-pressed={appearance.mode === "dark"}
-            onClick={() => changeAppearance({ mode: "dark" }, true)}
-            type="button"
-          >
-            <Moon size={14} />
-          </button>
-        </fieldset>
-      </TitleBar>
+      <TitleBar portrait />
       <main ref={container}>
         <div aria-hidden="true" className="scene">
           <div className="shade" />

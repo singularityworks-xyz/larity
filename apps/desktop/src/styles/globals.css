@@ -12,8 +12,6 @@
 @import "@fontsource/share-tech-mono/latin-400.css";
 @import "./meeting-mode.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @font-face {
   font-family: "Space Grotesk";
   font-weight: 500;
@@ -102,37 +100,6 @@
 
     --ring: var(--accent);
     color-scheme: light;
-  }
-
-  .dark {
-    /* Dark Theme - Graphite & Signal */
-    --bg: #0b0c0e;
-    --bg-elevated: #141517;
-    --bg-overlay: #1c1e21;
-
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-
-    --text-primary: #f2f2f0;
-    --text-secondary: #9a9da3;
-    --text-tertiary: #6b6e73;
-
-    --accent: #a8d62e;
-    --accent-muted: rgba(168, 214, 46, 0.12);
-    --accent-fg: #1a2406;
-
-    --danger: #d9665a;
-    --warning: #d4a853;
-    --info: #7c9cb3;
-    --success: #8fae82;
-
-    --danger-bg: rgba(217, 102, 90, 0.1);
-    --warning-bg: rgba(212, 168, 83, 0.1);
-    --info-bg: rgba(124, 156, 179, 0.1);
-    --success-bg: rgba(143, 174, 130, 0.1);
-
-    --ring: var(--accent);
-    color-scheme: dark;
   }
 
   * {

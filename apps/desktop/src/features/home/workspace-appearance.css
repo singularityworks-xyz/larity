@@ -57,58 +57,6 @@
     ),
     linear-gradient(160deg, var(--workspace-sidebar), var(--workspace-main) 85%);
 }
-.workspace-shell[data-workspace-mode="dark"] {
-  --workspace-ink: var(--workspace-paper);
-  --workspace-secondary: color-mix(
-    in srgb,
-    var(--workspace-paper) 76%,
-    #777a82
-  );
-  --workspace-main: color-mix(
-    in srgb,
-    var(--workspace-ink-pigment) 13%,
-    #101114
-  );
-  --workspace-card: color-mix(
-    in srgb,
-    var(--workspace-ink-pigment) 18%,
-    #222327
-  );
-  --workspace-sidebar: color-mix(
-    in srgb,
-    var(--workspace-pigment) 21%,
-    var(--workspace-main)
-  );
-  --workspace-strong: color-mix(
-    in srgb,
-    var(--workspace-pigment) 36%,
-    var(--workspace-highlight)
-  );
-  --workspace-on-strong: #12151a;
-  --workspace-agenda: color-mix(
-    in srgb,
-    var(--workspace-accent) 15%,
-    var(--workspace-card)
-  );
-  --workspace-link: color-mix(
-    in srgb,
-    var(--workspace-strong) 68%,
-    var(--workspace-paper)
-  );
-  --workspace-warning-surface: #4e3226;
-  --workspace-warning-text: #ffbc91;
-  --workspace-feature-start: color-mix(
-    in srgb,
-    var(--workspace-accent) 24%,
-    var(--workspace-card)
-  );
-  --workspace-feature-end: color-mix(
-    in srgb,
-    var(--workspace-pigment) 32%,
-    var(--workspace-card)
-  );
-  color-scheme: dark;
-}
 .workspace-content {
   background: var(--workspace-main);
 }
@@ -145,9 +93,6 @@
 }
 .workspace-stat:hover {
   filter: brightness(0.96);
-}
-.workspace-shell[data-workspace-mode="dark"] .workspace-stat:hover {
-  filter: brightness(1.12);
 }
 .workspace-pill :focus-visible {
   outline-offset: -4px;

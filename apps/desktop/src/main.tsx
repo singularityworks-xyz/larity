@@ -8,7 +8,6 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./app";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { RouteErrorBoundary } from "./components/route-error-boundary";
-import { ThemeProvider } from "./components/theme-provider";
 
 const AuthLayout = React.lazy(async () => ({
   default: (await import("./features/auth/welcome-page")).AuthLayout,
@@ -231,11 +230,9 @@ async function start() {
       <AppErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <MotionConfig reducedMotion="user">
-            <ThemeProvider>
-              <React.Suspense fallback={<p role="status">Loading…</p>}>
-                <RouterProvider router={router} />
-              </React.Suspense>
-            </ThemeProvider>
+            <React.Suspense fallback={<p role="status">Loading…</p>}>
+              <RouterProvider router={router} />
+            </React.Suspense>
           </MotionConfig>
         </QueryClientProvider>
       </AppErrorBoundary>

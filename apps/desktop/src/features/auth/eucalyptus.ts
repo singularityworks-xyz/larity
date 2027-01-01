@@ -227,11 +227,8 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     const col = palettes[appearance.palette].map((h) =>
       [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
     );
-    const base = appearance.mode === "dark" ? [16, 17, 19] : [251, 251, 248];
+    const base = [251, 251, 248];
     const prominence = appearance.gradient / 100;
-    if (appearance.mode === "dark") {
-      col[0] = base;
-    }
     const stops = [
       [-1, 0],
       [-0.46, 0],

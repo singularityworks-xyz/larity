@@ -12,7 +12,6 @@ import {
 import { motion } from "motion/react";
 import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useTheme } from "../../../components/theme-provider";
 import { cx } from "../../../lib/ui";
 import type { AudioDevice } from "../live/capture/use-audio-capture";
 import type { AgendaItem } from "../types";
@@ -24,7 +23,6 @@ export function WaitingRoomPage() {
   const { sessionId = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { theme } = useTheme();
   const { data: sessionStatus } = useMeetingSessionStatus(sessionId);
   const meetingId = location.state?.meetingId || sessionStatus?.meetingId;
 
@@ -106,12 +104,7 @@ export function WaitingRoomPage() {
             backgroundImage: "url(/images/larity-banner-full.webp)",
           }}
         />
-        {theme === "dark" && (
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg/95 via-bg/60 to-bg/95" />
-        )}
-        {!theme || theme === "light" ? (
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg/95 via-bg/80 to-bg/95" />
-        ) : null}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg/95 via-bg/80 to-bg/95" />
 
         <div className="relative z-10 flex items-center gap-4">
           <button
@@ -135,7 +128,7 @@ export function WaitingRoomPage() {
           </div>
         </div>
         <button
-          className="relative z-10 rounded-xl bg-gradient-to-b from-accent to-accent/90 px-6 py-2.5 font-semibold text-accent-fg text-sm shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 dark:ring-white/10"
+          className="relative z-10 rounded-xl bg-gradient-to-b from-accent to-accent/90 px-6 py-2.5 font-semibold text-accent-fg text-sm shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95"
           onClick={handleJoin}
           type="button"
         >

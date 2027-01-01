@@ -696,15 +696,6 @@ body:has(.auth-shell) {
   background: var(--appearance-base);
 }
 
-.auth-shell[data-appearance="dark"] {
-  --appearance-ink: #f3f2ef;
-  --appearance-muted: #babac0;
-  --appearance-base: #101113;
-  --appearance-surface: #25272b;
-  --appearance-border: #64696c;
-  color-scheme: dark;
-}
-
 .auth-shell[data-appearance] .identity {
   color: #fffff6;
 }
@@ -763,14 +754,6 @@ body:has(.auth-shell) {
   border-radius: 99px;
 }
 
-.auth-shell[data-appearance="dark"] .login .submit {
-  background: color-mix(
-    in srgb,
-    var(--appearance-base),
-    var(--appearance-highlight) 17%
-  );
-}
-
 .auth-shell[data-appearance] .login .submit::before {
   background: color-mix(in srgb, var(--appearance-accent), white 12%);
 }
@@ -778,39 +761,6 @@ body:has(.auth-shell) {
 .auth-shell .appearance-step {
   color: var(--appearance-ink);
   text-align: center;
-}
-.auth-shell header .appearance-modes {
-  display: flex;
-  gap: 3px;
-  margin-inline-start: auto;
-  margin-inline-end: 12px;
-  padding: 3px;
-  background: color-mix(in srgb, var(--appearance-base) 85%, transparent);
-  border: 0;
-  border-radius: 32px;
-  app-region: no-drag;
-  -webkit-app-region: no-drag;
-}
-.auth-shell header .appearance-modes button {
-  display: grid;
-  width: 32px;
-  height: 28px;
-  padding: 0;
-  place-items: center;
-  color: var(--appearance-ink);
-  border-radius: 99px;
-  app-region: no-drag;
-  -webkit-app-region: no-drag;
-}
-.auth-shell[data-appearance]
-  header
-  .appearance-modes
-  button[aria-pressed="true"] {
-  background: color-mix(
-    in srgb,
-    var(--appearance-base),
-    var(--appearance-ink) 12%
-  );
 }
 .auth-shell .appearance-swatches {
   display: grid;
@@ -853,9 +803,6 @@ body:has(.auth-shell) {
   width: 100%;
   accent-color: var(--appearance-accent);
 }
-.auth-shell[data-appearance="dark"] .login .appearance-slider input {
-  accent-color: var(--appearance-highlight);
-}
 .auth-shell .appearance-actions {
   display: grid;
   justify-items: stretch;
@@ -879,66 +826,8 @@ body:has(.auth-shell) {
   fill: var(--appearance-logo);
 }
 
-.auth-shell[data-appearance="dark"] .permissions .permission-row {
-  color: var(--appearance-ink);
-  background: color-mix(in srgb, var(--appearance-base), white 8%);
-  border-color: color-mix(in srgb, var(--appearance-ink), transparent 80%);
-}
-
-.auth-shell[data-appearance="dark"] .login .permissions .permission-row small {
-  color: var(--appearance-muted);
-}
-
-.auth-shell[data-appearance="dark"] .login .permissions .text-success-fg {
-  color: #b5e1b8;
-}
-
 .auth-shell[data-appearance] .login {
   color: var(--appearance-ink);
-}
-
-.auth-shell[data-appearance="dark"] header button:has(svg),
-.auth-shell[data-appearance="dark"] .login :is(.back, .link) {
-  color: var(--appearance-ink);
-}
-
-.auth-shell[data-appearance="dark"] .login :is(.line, .foot),
-.auth-shell[data-appearance="dark"] .login .field input::placeholder {
-  color: var(--appearance-muted);
-}
-
-.auth-shell[data-appearance="dark"] .login :is([role="alert"], .text-danger) {
-  color: #ffb4a7;
-}
-
-.auth-shell[data-appearance="dark"]
-  .login
-  :is(.tabs, .permission-row button):not(.submit) {
-  color: var(--appearance-ink);
-  background: color-mix(
-    in srgb,
-    var(--appearance-ink) 8%,
-    var(--appearance-base)
-  );
-}
-
-.auth-shell[data-appearance="dark"]
-  .login
-  .permission-row
-  :is(.text-fg, .text-fg-subtle) {
-  color: var(--appearance-ink);
-}
-
-.auth-shell[data-appearance="dark"] .login .submit::before {
-  background: color-mix(
-    in srgb,
-    var(--appearance-highlight) 24%,
-    var(--appearance-base)
-  );
-}
-
-.auth-shell[data-appearance="dark"] .login :is(button, a, input):focus-visible {
-  outline-color: var(--appearance-highlight);
 }
 
 @media (max-height: 700px) {
@@ -968,45 +857,4 @@ body:has(.auth-shell) {
   .auth-shell .appearance-actions {
     margin-top: 14px;
   }
-}
-
-.auth-shell[data-appearance="dark"] .login :is(.social, .provider-row) button {
-  color: var(--appearance-ink);
-  background: var(--appearance-surface);
-  border-color: var(--appearance-border);
-}
-
-.auth-shell[data-appearance="dark"]
-  .login
-  :is(.social, .provider-row)
-  button:enabled:hover {
-  background: #34383c;
-}
-
-.auth-shell[data-appearance="dark"] .login .field input {
-  border-color: var(--appearance-border);
-}
-
-.auth-shell[data-appearance="dark"] .login .line::before,
-.auth-shell[data-appearance="dark"] .login .line::after {
-  background: var(--appearance-border);
-}
-
-.auth-shell[data-appearance="dark"] .step i {
-  background: var(--appearance-border);
-}
-
-.auth-shell[data-appearance="dark"] .step i.active {
-  background: var(--appearance-highlight);
-}
-
-.auth-shell[data-appearance="dark"]
-  header
-  .appearance-modes
-  button:focus-visible {
-  outline-color: var(--appearance-highlight);
-}
-
-.auth-shell[data-appearance="dark"] header .appearance-modes button:hover {
-  background: #34383c;
 }

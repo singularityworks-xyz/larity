@@ -1,8 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Moon, Square, Sun, X } from "lucide-react";
+import { Minus, Square, X } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { cx } from "../lib/ui";
-import { useTheme } from "./theme-provider";
 
 async function minimize() {
   try {
@@ -61,9 +60,7 @@ export function TitleBar({
     return () => window.removeEventListener("keydown", shortcut);
   }, [mac]);
   const titleBarButtonClass =
-    "flex h-full w-[46px] cursor-pointer items-center justify-center rounded-none border-0 bg-transparent p-0 text-neutral-700 dark:text-neutral-400 transition-colors duration-[140ms] ease-in [-webkit-app-region:no-drag] [app-region:no-drag] hover:bg-black/5 hover:text-neutral-900 dark:hover:bg-white/6 dark:hover:text-neutral-100 active:bg-black/4 dark:active:bg-white/4";
-
-  const { theme, toggleTheme } = useTheme();
+    "flex h-full w-[46px] cursor-pointer items-center justify-center rounded-none border-0 bg-transparent p-0 text-neutral-700 transition-colors duration-[140ms] ease-in [-webkit-app-region:no-drag] [app-region:no-drag] hover:bg-black/5 hover:text-neutral-900 active:bg-black/4";
 
   return (
     <header
@@ -94,7 +91,7 @@ export function TitleBar({
       )}
       <div className="flex flex-1 items-center gap-3" data-tauri-drag-region>
         {!portrait && (
-          <span className="font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-neutral-700 text-xs tracking-[0.22em] dark:text-neutral-400">
+          <span className="font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-neutral-700 text-xs tracking-[0.22em]">
             LARITY
           </span>
         )}
@@ -102,20 +99,6 @@ export function TitleBar({
       </div>
 
       <div className="flex h-full items-stretch">
-        {!portrait && (
-          <button
-            aria-label="Toggle Theme"
-            className={titleBarButtonClass}
-            onClick={toggleTheme}
-            type="button"
-          >
-            {theme === "dark" ? (
-              <Sun size={11} strokeWidth={1.5} />
-            ) : (
-              <Moon size={11} strokeWidth={1.5} />
-            )}
-          </button>
-        )}
         {!mac && (
           <>
             <button
