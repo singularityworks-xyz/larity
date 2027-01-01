@@ -1,5 +1,9 @@
 import type { Alert } from "../alerts/types";
-import type { ClaimRevision, Commitment } from "../commitment/types";
+import type {
+  ClaimRevision,
+  Commitment,
+  CommitmentInsertInput,
+} from "../commitment/types";
 import type { Constraint, PreloadedContextPayload } from "../constraint/types";
 import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
@@ -64,29 +68,7 @@ export interface ConstraintManagerAdapter {
 export interface CommitmentManagerAdapter {
   addCommitment(
     sessionId: string,
-    input: {
-      statement: string;
-      normalizedStatement?: string;
-      speaker: Utterance["speaker"];
-      topicId: string;
-      type:
-        | "timeline"
-        | "scope"
-        | "resource"
-        | "price"
-        | "capability"
-        | "general";
-      timestamp: number;
-      utteranceId: string;
-      embedding: number[];
-      extractedData?: {
-        deadline?: string;
-        quantity?: number;
-        scope?: string[];
-        amount?: number;
-        currency?: string;
-      };
-    }
+    input: CommitmentInsertInput
   ): Promise<unknown>;
   getAll(sessionId: string): Commitment[];
   hydrateSession(sessionId: string): Promise<unknown>;

@@ -142,11 +142,28 @@ function evidenceFor(
       text: c.text,
       speaker: c.speaker,
     })),
-    ...context.matchedCommitments.map(({ commitment: c }) => ({
-      id: `commitment:${c.id}`,
-      text: c.statement,
-      speaker: c.speaker,
-    })),
+    ...context.matchedCommitments.map(({ commitment: c }) => {
+      const source = c[speechSource];
+      const original = recent.find(
+        (turn) =>
+          turn.utteranceId === c.utteranceId &&
+          turn.text === c.statement &&
+          turn.speaker.speakerId === c.speaker.speakerId &&
+          turn.speaker.userId === c.speaker.userId
+      );
+      const savedProof =
+        source?.text === c.statement &&
+        source.sessionId === context.sessionId &&
+        source.utteranceId === c.utteranceId
+          ? source
+          : undefined;
+      return {
+        id: `commitment:${c.id}`,
+        text: c.statement,
+        speaker: c.speaker,
+        [speechSource]: original ? sourceFor(original) : savedProof,
+      };
+    }),
     ...context.matchedHistoricalItems.map((m) => ({
       id: `memory:${m.sourceId}`,
       text: m.item,
@@ -439,6 +456,8 @@ function groupedPrompt(
       : history,
     discussion,
     reviewed: context.reviewed,
+    memoryStatus:
+      context.memoryStatus === "unavailable" ? "unavailable" : undefined,
     retryClaims: context.retryClaims,
     candidates: candidates?.length ? candidates : undefined,
     topic: context.topicSummary || undefined,

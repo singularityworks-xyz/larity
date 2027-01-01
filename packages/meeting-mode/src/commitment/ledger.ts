@@ -5,6 +5,7 @@ import type { Redis } from "ioredis";
 import { LEDGER_SNAPSHOT_DEBOUNCE_MS } from "../env";
 import { ledgerChannel } from "../events/channels";
 import { createMeetingModeLogger } from "../logger";
+import { speechSource } from "../transcript/utterances/source";
 import { packEmbeddingToBase64, unpackEmbeddingFromBase64 } from "./encoding";
 import type {
   ClaimRevision,
@@ -94,6 +95,7 @@ export class CommitmentLedger {
     const commitment: Commitment = {
       id: input.id ?? this.idFactory(),
       statement: input.statement,
+      [speechSource]: input[speechSource],
       normalizedStatement:
         input.normalizedStatement ??
         normalizeCommitmentStatement(input.statement),
@@ -138,6 +140,7 @@ export class CommitmentLedger {
         this.vectorToCommitmentId.delete(vectorId);
       }
       commitment.embedding = [];
+      commitment[speechSource] = undefined;
       commitment.extractedData = undefined;
       if (remaining) {
         commitment.statement = remaining;

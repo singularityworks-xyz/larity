@@ -1,3 +1,4 @@
+import type { speechSource, TurnSource } from "../transcript/utterances/source";
 import type { SpeakerIdentity } from "../transcript/utterances/types";
 
 export const commitmentStatuses = [
@@ -45,6 +46,7 @@ export interface Commitment {
   topicId: string;
   type: CommitmentType;
   utteranceId: string;
+  [speechSource]?: TurnSource;
 }
 
 export interface CommitmentInsertInput {
@@ -62,6 +64,7 @@ export interface CommitmentInsertInput {
   topicId: string;
   type: CommitmentType;
   utteranceId: string;
+  [speechSource]?: TurnSource;
 }
 
 export interface CommitmentStatusUpdate {

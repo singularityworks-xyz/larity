@@ -1026,3 +1026,37 @@ test("an earlier inability to guarantee is insufficient proof of a settled oblig
     expect(result.incomplete).toBe(true);
   }
 });
+
+test("a verified ledger price keeps its original word evidence when speech falls out of recent history", async () => {
+  const ctx = pricePair(
+    "The price was $500 per month.",
+    "The price is $600 per month."
+  );
+  const [prior] = ctx.recentUtterances;
+  assert(prior);
+  const transcript = await decide([bid], ctx);
+  expect(transcript.result.responses).toHaveLength(1);
+  ctx.recentUtterances = [];
+  const commitment = {
+    id: "prior-price",
+    statement: prior.text,
+    normalizedStatement: prior.text,
+    timestamp: prior.timestamp,
+    utteranceId: prior.utteranceId,
+    speaker: prior.speaker,
+    embedding: [],
+    relatedCommitments: [],
+    status: "confirmed" as const,
+    topicId: "general",
+    type: "price" as const,
+    [speechSource]: prior[speechSource],
+  };
+  ctx.matchedCommitments = [{ commitment, similarity: null }];
+  const ledger = await decide([bid], ctx);
+  expect(ledger.result.responses).toHaveLength(1);
+  expect(ledger.prompt).not.toContain("startSample");
+  const source = commitment[speechSource];
+  assert(source);
+  commitment[speechSource] = { ...source, sessionId: "different" };
+  expect((await decide([bid], ctx)).result.responses).toHaveLength(0);
+});

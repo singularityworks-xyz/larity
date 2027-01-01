@@ -102,3 +102,30 @@ describe("empty memory fast path", () => {
     expect(probe).toHaveBeenCalledTimes(2);
   });
 });
+
+test("a held archive query returns unavailable without losing ledger results", async () => {
+  const started = Promise.withResolvers();
+  const query = Promise.withResolvers<[]>();
+  const abort = new AbortController();
+  const search = new Tier3SearchEngine({
+    queryMemory: () => {
+      started.resolve();
+      return query.promise;
+    },
+  });
+  const evaluation = search.evaluate(
+    { embedding: [1, 0], sessionId: "s" } as Utterance,
+    payload,
+    { search: () => [{ id: "prior", score: 0.91 }] },
+    [],
+    abort.signal
+  );
+  await started.promise;
+  abort.abort();
+  expect(await evaluation).toMatchObject({
+    memoryStatus: "unavailable",
+    memoryMatches: [],
+    ledgerMatches: [{ id: "prior", score: 0.91 }],
+  });
+  query.resolve([]);
+});

@@ -695,3 +695,48 @@ test("a review cancelled between the readiness check and reservation leaves no i
   expect((await result).pending).toBe(1);
   expect(row.checkpoint.state).toBe("pending");
 });
+
+test("sealed review includes relevant prior commitments outside recent speech", async () => {
+  const original = "Atlas support excludes weekend maintenance.";
+  const pending = entry(51, "Atlas support includes weekend maintenance.");
+  const prompts: string[] = [];
+  await settleAnalysis({
+    ...options,
+    payload: {
+      ...payload,
+      priorCommitments: [
+        { id: "prior-support", content: original, createdAt: 0 },
+      ],
+    },
+    rows: [
+      entry(1, original, "complete"),
+      ...Array.from({ length: 49 }, (_, i) =>
+        entry(i + 2, "An unrelated agenda item.", "complete")
+      ),
+      pending,
+    ],
+    analyzer: analyzer([{ risks: [] }], prompts),
+  });
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain(original);
+});
+
+test("sealed review uses earlier spoken constraints and excludes later ones", async () => {
+  const prior = "We cannot ship before Monday.";
+  const future = "We cannot share the draft before Friday.";
+  const prompts: string[] = [];
+  await settleAnalysis({
+    ...options,
+    rows: [
+      entry(1, prior, "complete"),
+      ...Array.from({ length: 49 }, (_, i) =>
+        entry(i + 2, "An unrelated agenda item.", "complete")
+      ),
+      entry(51, "We will ship the draft."),
+      entry(52, future, "complete"),
+    ],
+    analyzer: analyzer([{ risks: [] }], prompts),
+  });
+  expect(prompts[0]).toContain(prior);
+  expect(prompts[0]).not.toContain(future);
+});

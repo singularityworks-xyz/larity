@@ -5,6 +5,7 @@ import {
 import type { PreloadedContextPayload } from "../constraint/types";
 import { CostManager } from "../cost/manager";
 import { createMeetingModeLogger } from "../logger";
+import { sourceFor, speechSource } from "../transcript/utterances/source";
 import type { Utterance } from "../transcript/utterances/types";
 import type {
   CommitmentManagerAdapter,
@@ -205,6 +206,7 @@ export abstract class PipelineRuntime {
     try {
       await this.commitmentManager.addCommitment(utterance.sessionId, {
         statement: utterance.text,
+        [speechSource]: sourceFor(utterance),
         normalizedStatement: utterance.text,
         speaker: utterance.speaker,
         topicId: utterance.topicId ?? "general",

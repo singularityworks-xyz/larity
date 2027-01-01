@@ -1,6 +1,12 @@
 import type { ClaimRevision } from "../../commitment/types";
-import { buildPreloadedConstraintInputs } from "../../constraint/manager";
-import type { PreloadedContextPayload } from "../../constraint/types";
+import {
+  buildPreloadedConstraintInputs,
+  extractStructuralConstraintsFromUtterance,
+} from "../../constraint/manager";
+import type {
+  Constraint,
+  PreloadedContextPayload,
+} from "../../constraint/types";
 import type { Utterance } from "../../transcript/utterances/types";
 import { Tier1StructuralDetector } from "../tiers/tier1/tier1";
 import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
@@ -16,6 +22,7 @@ import {
 } from "./checkpoints";
 import { claimSpans } from "./claims";
 import { minimumAttemptMs, waitForDecisionDelay } from "./decision-requests";
+import { activeConstraints, preloadedEvidence } from "./evidence";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { reviewDecision, scopedResponses } from "./review-decision";
 import { LiveRevisions } from "./revisions";
@@ -231,7 +238,9 @@ export async function settleAnalysis({
   const edits = new Map<string, ClaimRevision>();
   const detector = new Tier1StructuralDetector();
   const context = matches(payload, scope) ? payload : null;
-  const constraints = context ? buildPreloadedConstraintInputs(context) : [];
+  const constraints: Constraint[] = context
+    ? buildPreloadedConstraintInputs(context)
+    : [];
   detector.seedContext(scope.sessionId, context);
   const history: Utterance[] = [];
   const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
@@ -276,12 +285,17 @@ export async function settleAnalysis({
       tier3: {
         forceTier4: true,
         ledgerMatches: [],
-        memoryMatches: [],
+        memoryMatches: preloadedEvidence(context, turn),
         noveltyScore: 0,
       },
       topicSummary: "",
       allCommitments: [],
-      allConstraints: constraints,
+      allConstraints: activeConstraints(
+        constraints,
+        turn,
+        recentUtterances,
+        revisions
+      ),
     });
     const retry = row.checkpoint.retryClaims;
     if (retry) {
@@ -344,6 +358,13 @@ export async function settleAnalysis({
         edits.set(edit.utteranceId, revision);
       }
     }
+    constraints.push(
+      ...extractStructuralConstraintsFromUtterance(turn).map((candidate) => ({
+        ...candidate,
+        id: `spoken:${turn.utteranceId}:${candidate.type}`,
+        topicIds: candidate.topicIds ?? [],
+      }))
+    );
     history.push(turn);
     if (history.length > 48) {
       history.shift();
