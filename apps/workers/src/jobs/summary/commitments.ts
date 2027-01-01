@@ -97,6 +97,9 @@ export async function getSessionLedger(
   const review = await settleSealedMeeting(
     { orgId, sessionId, meetingId, clientId: meeting.clientId, revision },
     {
+      commitmentUtteranceIds: new Set(
+        commitments.map((item) => item.utteranceId)
+      ),
       onCommitmentSource(turn, eligible) {
         sources.push({ turn, eligible });
       },

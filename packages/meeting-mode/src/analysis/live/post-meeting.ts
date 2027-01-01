@@ -38,6 +38,7 @@ export async function settleSealedMeeting(
   scope: SummaryScope,
   options: {
     analyzer?: LiveAnalyzer;
+    commitmentUtteranceIds?: ReadonlySet<string>;
     onCommitmentSource?: (
       turn: StoredAnalysis["utterance"],
       eligible: boolean
@@ -76,6 +77,7 @@ export async function settleSealedMeeting(
   const result = await settleAnalysis({
     deadline,
     scope,
+    commitmentUtteranceIds: options.commitmentUtteranceIds,
     rows,
     payload,
     signal,

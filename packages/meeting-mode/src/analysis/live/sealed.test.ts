@@ -740,3 +740,26 @@ test("sealed review uses earlier spoken constraints and excludes later ones", as
   expect(prompts[0]).toContain(prior);
   expect(prompts[0]).not.toContain(future);
 });
+
+test("sealed review uses stable commitments from the canonical transcript beyond the recent window", async () => {
+  const original = "Atlas support excludes weekend maintenance.";
+  const later = "Atlas support now includes holiday maintenance.";
+  const rows = [
+    entry(1, original, "complete"),
+    ...Array.from({ length: 49 }, (_, i) =>
+      entry(i + 2, "An unrelated agenda item.", "complete")
+    ),
+    entry(51, "Atlas support includes weekend maintenance."),
+    entry(52, later, "complete"),
+  ];
+  const prompts: string[] = [];
+  await settleAnalysis({
+    ...options,
+    rows,
+    commitmentUtteranceIds: new Set(["t1", "t52"]),
+    analyzer: analyzer([{ risks: [] }], prompts),
+  });
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain(original);
+  expect(prompts[0]).not.toContain(later);
+});

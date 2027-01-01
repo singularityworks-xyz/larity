@@ -1,4 +1,4 @@
-import type { ClaimRevision } from "../../commitment/types";
+import type { ClaimRevision, Commitment } from "../../commitment/types";
 import {
   buildPreloadedConstraintInputs,
   extractStructuralConstraintsFromUtterance,
@@ -22,13 +22,18 @@ import {
 } from "./checkpoints";
 import { claimSpans } from "./claims";
 import { minimumAttemptMs, waitForDecisionDelay } from "./decision-requests";
-import { activeConstraints, preloadedEvidence } from "./evidence";
+import {
+  activeCommitments,
+  activeConstraints,
+  preloadedEvidence,
+} from "./evidence";
 import type { LiveAnalysis, LiveAnalyzer } from "./live-analyzer";
 import { reviewDecision, scopedResponses } from "./review-decision";
 import { LiveRevisions } from "./revisions";
 
 interface Options {
   analyzer: LiveAnalyzer;
+  commitmentUtteranceIds?: ReadonlySet<string>;
   deadline?: number;
   payload: PreloadedContextPayload | null;
   rows: StoredAnalysis[];
@@ -230,6 +235,7 @@ export async function settleAnalysis({
   rows,
   payload,
   analyzer,
+  commitmentUtteranceIds,
   deadline = Number.POSITIVE_INFINITY,
   signal,
   save,
@@ -243,6 +249,7 @@ export async function settleAnalysis({
     : [];
   detector.seedContext(scope.sessionId, context);
   const history: Utterance[] = [];
+  const commitments: Commitment[] = [];
   const usage = { recovered: 0, promptTokens: 0, completionTokens: 0 };
   async function record(row: StoredAnalysis, next: Checkpoint) {
     if (!(await save(row.utterance, next))) {
@@ -289,7 +296,7 @@ export async function settleAnalysis({
         noveltyScore: 0,
       },
       topicSummary: "",
-      allCommitments: [],
+      allCommitments: activeCommitments(commitments, turn, revisions),
       allConstraints: activeConstraints(
         constraints,
         turn,
@@ -365,6 +372,26 @@ export async function settleAnalysis({
         topicIds: candidate.topicIds ?? [],
       }))
     );
+    if (
+      commitmentUtteranceIds?.has(turn.utteranceId) &&
+      permitsCommitmentRecovery(row) &&
+      turn.speaker.confidence > 0 &&
+      !turn.speaker.nameDisputed
+    ) {
+      commitments.push({
+        id: turn.utteranceId,
+        utteranceId: turn.utteranceId,
+        timestamp: turn.timestamp,
+        statement: turn.text,
+        normalizedStatement: turn.text,
+        status: "confirmed",
+        type: "general",
+        topicId: turn.topicId ?? "general",
+        speaker: turn.speaker,
+        embedding: [],
+        relatedCommitments: [],
+      });
+    }
     history.push(turn);
     if (history.length > 48) {
       history.shift();
