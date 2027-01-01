@@ -143,7 +143,7 @@ function SettingsNavigation({
               to={`/settings?tab=${id}`}
             >
               <Icon aria-hidden size={15} />
-              {tabLabel}
+              <span>{tabLabel}</span>
             </Link>
           ))}
         </div>
