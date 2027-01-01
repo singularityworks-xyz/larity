@@ -130,7 +130,7 @@ function Overview({ data }: { data: HomeData }) {
       {stats.map(({ label, value, hint, Icon, target, color }) => (
         <a
           className={cx(
-            "grid min-w-0 gap-1 rounded-[14px] p-3 shadow-dashboard-card hover:shadow-dashboard-card-hover motion-safe:transition-shadow",
+            "grid min-w-0 gap-1 rounded-[14px] p-3 hover:brightness-[0.98]",
             color
           )}
           href={`#${target}`}
@@ -328,7 +328,11 @@ export function HomePage() {
         onSignOut={signOut}
         orgName={organization.data?.name ?? "Workspace"}
       />
-      <main className="@container flex min-w-0 flex-col rounded-l-[22px] bg-linear-125 from-[#faf2e3] via-34% via-[#f7f5ee] to-76% to-[#f0f2ed] px-3 pt-12 pb-5 shadow-[-1px_0_5px_#23382a15] min-[760px]:px-6">
+      <main className="@container relative isolate flex min-w-0 flex-col rounded-l-[22px] bg-linear-125 from-[#faf2e3] via-34% via-[#f7f5ee] to-76% to-[#f0f2ed] px-3 pt-12 pb-5 min-[760px]:px-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[280px] rounded-tl-[22px] bg-[url('/images/eucalyptus-dashboard.webp')] bg-position-[center_32%] bg-size-[100%_145%] [mask-image:linear-gradient(to_bottom,#000b_0%,#0006_28%,#0002_57%,transparent_100%)]"
+        />
         <DashboardHeader
           name={user?.name.trim().split(nameSeparator)[0]}
           onSearch={() => setDialog("search")}

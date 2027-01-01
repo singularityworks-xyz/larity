@@ -16,7 +16,7 @@ const date = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-export const boardClass = "min-w-0 rounded-2xl p-3.5 shadow-dashboard-card";
+export const boardClass = "min-w-0 rounded-2xl p-3.5";
 const sectionTitle =
   "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-[#42644e]";
 const moreClass =

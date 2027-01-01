@@ -70,11 +70,6 @@
   --radius-button: 6px;
   --radius-pill: 9999px;
   --radius-sharp: 2px;
-
-  --shadow-dashboard-card:
-    0 1px 2px rgb(26 39 31 / 7%), 0 4px 12px -3px rgb(26 39 31 / 12%);
-  --shadow-dashboard-card-hover:
-    0 2px 4px rgb(26 39 31 / 8%), 0 6px 16px -4px rgb(26 39 31 / 17%);
 }
 
 @layer base {
