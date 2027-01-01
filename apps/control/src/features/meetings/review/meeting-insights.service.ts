@@ -18,9 +18,7 @@ export const MeetingInsightsService = {
           ReviewRow[]
         >`SELECT t."turnId", t.channel, t."offsetSamples", t.speaker, t.analysis, src."sourceRevoked"
          FROM canonical_turns t ${analysisSource}
-         WHERE t."meetingId"=${meetingId} AND t.revision=1 AND t.analysis IS NOT NULL
-           AND (t.analysis->>'state' NOT IN ('complete','filtered')
-             OR t.analysis->'outcome' ? 'corrections')`,
+         WHERE t."meetingId"=${meetingId} AND t.revision=1 AND t.analysis IS NOT NULL`,
         prisma.decision.findMany({
           where: { meetingId, ...records.read },
           orderBy: { createdAt: "desc" },
