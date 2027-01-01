@@ -16,6 +16,8 @@ import type {
 } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 
+type ObservedTone = Pick<Tier2Classification, "tone" | "confidence">;
+
 type TrackedAlert = SpeakerStateAlert & { key: string };
 
 export class SpeakerStateTracker {
@@ -31,7 +33,7 @@ export class SpeakerStateTracker {
   ingest(
     sessionId: string,
     utterance: Utterance,
-    tier2Classification: Tier2Classification
+    tier2Classification: ObservedTone = { tone: "neutral", confidence: 0 }
   ): void {
     const sessionStates = this.getOrCreateSession(sessionId);
     const { speaker } = utterance;
@@ -86,7 +88,8 @@ export class SpeakerStateTracker {
     utterance: Utterance,
     topics: TopicState[],
     agendaItems: string[],
-    isMeetingEnd: boolean
+    isMeetingEnd: boolean,
+    engagementOnly = false
   ): TrackedAlert[] {
     const alerts: TrackedAlert[] = [];
     const sessionStates = this.sessions.get(sessionId);
@@ -102,10 +105,10 @@ export class SpeakerStateTracker {
       state.speaker.userId === utterance.speaker.userId &&
       state.toneHistory.at(-1)?.utteranceId === utterance.utteranceId
     ) {
-      this.collectSpeakerAlerts(sessionId, state, alerts);
+      this.collectSpeakerAlerts(sessionId, state, alerts, engagementOnly);
     }
 
-    if (this.config.clarityFromTopicShift) {
+    if (!engagementOnly && this.config.clarityFromTopicShift) {
       this.collectClarityAlert(sessionId, topics, utterance, alerts);
     }
 
@@ -119,10 +122,11 @@ export class SpeakerStateTracker {
   private collectSpeakerAlerts(
     sessionId: string,
     state: SpeakerState,
-    alerts: TrackedAlert[]
+    alerts: TrackedAlert[],
+    engagementOnly: boolean
   ): void {
     const toneResult = analyzeToneTrajectory(state, this.config);
-    if (toneResult.alert) {
+    if (!engagementOnly && toneResult.alert) {
       const dedupeKey = `${sessionId}:tone_warning:${state.speakerId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
         alerts.push({ ...toneResult.alert, key: dedupeKey });
@@ -290,7 +294,7 @@ export class SpeakerStateTracker {
 function recordTurn(
   state: SpeakerState,
   turn: Utterance,
-  classification: Tier2Classification
+  classification: ObservedTone
 ) {
   const history = state.toneHistory;
   const index = history.findIndex((t) => t.utteranceId === turn.utteranceId);

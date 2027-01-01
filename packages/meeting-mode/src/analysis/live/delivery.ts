@@ -29,6 +29,7 @@ interface DeliveryOptions {
 }
 
 interface SpeakerDelivery {
+  engagementOnly?: boolean;
   signal?: AbortSignal;
   signals?: SignalJournal;
 }
@@ -188,7 +189,7 @@ export class AlertDelivery {
   async publishSpeakerAlerts(
     utterance: Utterance,
     isMeetingEnd = false,
-    { signal, signals }: SpeakerDelivery = {}
+    { engagementOnly, signal, signals }: SpeakerDelivery = {}
   ): Promise<number> {
     if (signal?.aborted) {
       return 0;
@@ -198,7 +199,8 @@ export class AlertDelivery {
       utterance,
       this.options.getTopics?.(utterance.sessionId) ?? [],
       this.options.getAgendaItems(utterance.sessionId),
-      isMeetingEnd
+      isMeetingEnd,
+      engagementOnly
     );
 
     if (alerts.length === 0 || !this.publisher) {

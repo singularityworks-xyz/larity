@@ -100,7 +100,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
     const recovery = this.recoveryFor(sessionId);
     const ticket = recovery?.accept(utterance);
     const early = recovery ? this.runPreFilter(utterance) : undefined;
-    if (early?.dropped) {
+    if (early?.dropped && early.reason !== "acknowledgement") {
       const result: PipelineEvaluationResult = {
         mode: "live",
         dropped: true,
@@ -118,7 +118,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       );
       return;
     }
-    if (early) {
+    if (early && !early.dropped) {
       this.revisions.get(sessionId)?.claims.remember(utterance);
     }
     const onDeferred = (reason: string) => {
@@ -674,6 +674,12 @@ export class MeetingPipelineEngine extends PipelineRuntime {
       },
     });
     if (preFilter.dropped) {
+      await this.recordFilteredTurn(
+        utterance,
+        preFilter.reason,
+        signal,
+        queuedAtMs
+      );
       return emptyResult();
     }
 
@@ -847,6 +853,35 @@ export class MeetingPipelineEngine extends PipelineRuntime {
           pipelineBudgetMs: performance.now() - start,
         },
       };
+    } finally {
+      commit.release();
+    }
+  }
+
+  private async recordFilteredTurn(
+    utterance: Utterance,
+    reason: PreFilterDecision["reason"],
+    signal: AbortSignal,
+    queuedAtMs?: number
+  ) {
+    if (reason !== "acknowledgement") {
+      return;
+    }
+    const { sessionId } = utterance;
+    const commit = this.liveCommitOrder.begin(sessionId);
+    try {
+      await commit.ready;
+      if (signal.aborted) {
+        return;
+      }
+      const current = this.currentSpeaker(utterance);
+      this.speakerStateTracker.ingest(sessionId, current);
+      const count = await this.delivery.publishSpeakerAlerts(current, false, {
+        engagementOnly: true,
+        signal,
+        signals: this.recoveries.get(sessionId)?.signals,
+      });
+      recordSpeakerAlertLatency(false, count, queuedAtMs);
     } finally {
       commit.release();
     }

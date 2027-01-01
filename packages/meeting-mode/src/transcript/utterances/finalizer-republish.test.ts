@@ -463,3 +463,36 @@ test("remote echo correction discards local speech evidence even if the new sour
     expect(channels).toEqual([0, hasWords ? 1 : undefined]);
   }
 });
+
+test("the next turn flushes on its own timer even if the previous write fails", async () => {
+  const published: string[] = [];
+  const finalizer = new UtteranceFinalizer(
+    { hset: async () => 0, publish: async () => 1 },
+    {
+      dependencies: finalizerDependencies,
+      mergerGapMs: 5,
+      persist: (turn) =>
+        turn.utteranceId === "test-session:0"
+          ? Promise.reject(new Error("first write failed"))
+          : Promise.resolve(),
+    }
+  );
+  const { promise, resolve } = Promise.withResolvers<void>();
+  finalizer.onUtterancePublished((turn) => {
+    published.push(turn.utteranceId);
+    resolve();
+    return Promise.resolve();
+  });
+  await finalizer.process(makeFinal(5, "An earlier promise."));
+  await expect(
+    finalizer.process({
+      ...makeFinal(6, "A later speaker."),
+      speechTimestamp: Date.now() - 1000,
+    })
+  ).rejects.toThrow("first write failed");
+  await promise;
+  expect(published).toEqual(["test-session:1"]);
+  await expect(finalizer.closeSession("test-session")).rejects.toThrow(
+    "first write failed"
+  );
+});

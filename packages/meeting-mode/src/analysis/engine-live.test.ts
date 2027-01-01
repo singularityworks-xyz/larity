@@ -10,6 +10,7 @@ import type { LiveAnalysis } from "./live/live-analyzer";
 import { createLiveTier2Enricher } from "./live/tier2-enrichment";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
 import { PreFilter } from "./pre-filter";
+import { Tier1StructuralDetector } from "./tiers/tier1/tier1";
 import type { Tier2InvokeResult } from "./tiers/tier2/tier2";
 
 describe("single-call live pipeline", () => {
@@ -424,5 +425,55 @@ test("a personal decision cannot name another user or fall back to shared", asyn
   missing.speaker.userId = undefined;
   await f.engine.evaluateUtterance(missing);
   expect(f.alerts).toHaveLength(0);
+  f.engine.closeAll();
+});
+
+test("pricing admits equivalent forms and lexical matching respects word boundaries", () => {
+  const detector = new Tier1StructuralDetector();
+  detector.seedContext("live-test", {
+    version: 1,
+    clientId: "client",
+    meetingId: "meeting",
+    orgId: "org",
+    sessionId: "live-test",
+    loadedAt: 1,
+    activePolicyGuardrails: [],
+    calendarAgendaItems: [],
+    knownConstraints: [],
+    openDecisions: [],
+    priorCommitments: [],
+    clientNameList: ["Ann"],
+    keywordBlocklists: ["गोपनीय"],
+  });
+  for (const text of ["15% off", "15 dollars off", "$15 off"]) {
+    expect(detector.detect(utterance(1, text)).pricingHit).toBe(true);
+  }
+  expect(detector.detect(utterance(2, "Annual fee")).blocklistHit).toBe(false);
+  expect(detector.detect(utterance(3, "यह गोपनीय है")).blocklistHit).toBe(true);
+});
+
+test("short acknowledgements inform engagement without invoking Muse", async () => {
+  const analyze = mock(async () => analysis());
+  const f = fixture({ grouped: true, analyze });
+  const speaker = {
+    ...utterance(0).speaker,
+    type: "EXTERNAL" as const,
+    userId: undefined,
+    isCurrentUser: false,
+  };
+  for (const [i, text] of [
+    "We reviewed the proposal this morning.",
+    "Okay.",
+    "Sure.",
+    "Yeah.",
+    "Right.",
+  ].entries()) {
+    f.engine.evaluateUtteranceQueued({ ...utterance(i, text), speaker });
+    await f.engine.waitForIdle("live-test");
+  }
+  expect(analyze).toHaveBeenCalledTimes(1);
+  expect(f.alerts.map((item) => item.category)).toContain(
+    "client_disengagement"
+  );
   f.engine.closeAll();
 });
