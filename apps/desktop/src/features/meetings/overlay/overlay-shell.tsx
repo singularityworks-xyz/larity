@@ -139,11 +139,18 @@ export function OverlayShell() {
           onToggleExpand={data.setExpandedAlertId}
           onToggleGroup={data.toggleGroup}
           onVisible={(id, deliveryId) => {
-            emit("overlay:alert-visible", {
-              sessionId: data.sessionId,
-              id,
-              deliveryId,
-            }).catch(() => undefined);
+            getCurrentWindow()
+              .isVisible()
+              .then((visible) => {
+                if (visible) {
+                  return emit("overlay:alert-visible", {
+                    sessionId: data.sessionId,
+                    id,
+                    deliveryId,
+                  });
+                }
+              })
+              .catch(() => undefined);
           }}
           visibleAlerts={data.visibleAlerts}
         />

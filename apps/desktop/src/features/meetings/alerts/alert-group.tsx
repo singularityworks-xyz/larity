@@ -52,15 +52,21 @@ export function AlertGroup({
     if (!reasons.size) {
       return;
     }
+    let mounted = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (document.visibilityState !== "visible") {
+        if (!mounted || document.visibilityState !== "visible") {
           return;
         }
         for (const entry of entries) {
           const id = reasons.get(entry.target);
           const deliveryId = id && deliveries.get(id);
-          if (id && deliveryId && entry.intersectionRatio === 1) {
+          if (
+            id &&
+            deliveryId &&
+            entry.target.isConnected &&
+            entry.intersectionRatio === 1
+          ) {
             observer.unobserve(entry.target);
             onVisible(id, deliveryId);
           }
@@ -77,6 +83,7 @@ export function AlertGroup({
     observe();
     document.addEventListener("visibilitychange", observe);
     return () => {
+      mounted = false;
       observer.disconnect();
       document.removeEventListener("visibilitychange", observe);
     };

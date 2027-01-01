@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../../lib/api";
@@ -270,6 +271,19 @@ export function MeetingPage() {
       }
     },
     [sessionId, streamingClient]
+  );
+  const reportMainAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      getCurrentWindow()
+        .isVisible()
+        .then((visible) => {
+          if (visible) {
+            reportAlertVisible(id, deliveryId);
+          }
+        })
+        .catch(() => undefined);
+    },
+    [reportAlertVisible]
   );
 
   useEffect(() => {
@@ -564,7 +578,7 @@ export function MeetingPage() {
               onDismiss={alertQueue.dismissAlert}
               onToggleExpand={setExpandedAlertId}
               onToggleGroup={alertQueue.toggleGroup}
-              onVisible={reportAlertVisible}
+              onVisible={reportMainAlertVisible}
               visibleAlerts={alertQueue.visibleAlerts}
             />
           </div>
