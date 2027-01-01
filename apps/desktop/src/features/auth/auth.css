@@ -79,25 +79,6 @@
   left: calc(50% - 72px);
   width: 144px;
 }
-.auth-shell .motion {
-  position: absolute;
-  right: 5px;
-  bottom: 6px;
-  width: 44px;
-  color: #082722;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.auth-shell .motion svg {
-  box-sizing: content-box;
-  padding: 7px;
-  background: #f4f3e3bd;
-  border-radius: 50%;
-}
-.auth-shell .motion:hover {
-  background: #ffffff26;
-}
 @keyframes auth-reveal {
   from {
     opacity: 0;
@@ -507,7 +488,6 @@
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .auth-shell .identity {
   pointer-events: none;
@@ -519,19 +499,10 @@
     serif;
   letter-spacing: 0;
 }
-.auth-shell .motion {
-  position: static;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  color: #082722;
-  cursor: pointer;
-  background: none;
-}
-.auth-shell header button:not(.motion):has(svg) {
+.auth-shell header button:has(svg) {
   color: #153e35;
 }
-.auth-shell header button:not(.motion):has(svg):hover {
+.auth-shell header button:has(svg):hover {
   background: #ffffff55;
 }
 .auth-shell .scene {
@@ -540,7 +511,7 @@
 }
 .auth-shell .forms {
   position: relative;
-  width: min(324px, calc(100% - 48px));
+  width: min(380px, calc(100% - 48px));
   padding-bottom: 24px;
   margin: 190px auto 0;
 }
@@ -738,7 +709,8 @@ body:has(.auth-shell) {
 }
 
 .auth-shell[data-appearance] .forms {
-  margin-top: 229px;
+  width: min(432px, calc(100% - 56px));
+  margin-top: 224px;
 }
 
 .auth-shell[data-appearance] .shade {
@@ -804,7 +776,7 @@ body:has(.auth-shell) {
 }
 .auth-shell .appearance-modes {
   position: absolute;
-  top: -200px;
+  top: -206px;
   right: 0;
   display: flex;
   gap: 3px;
@@ -834,8 +806,8 @@ body:has(.auth-shell) {
 .auth-shell .appearance-swatches {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-  margin: 20px 0 12px;
+  gap: 10px;
+  margin: 24px 0 16px;
 }
 .auth-shell[data-appearance] .login .appearance-swatches button {
   width: 100%;
@@ -857,9 +829,10 @@ body:has(.auth-shell) {
 }
 .auth-shell .appearance-slider {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) 36px;
+  grid-template-columns: 68px minmax(0, 1fr) 38px;
   gap: 10px;
   align-items: center;
+  min-height: 34px;
   margin-top: 12px;
   text-align: left;
 }
@@ -877,7 +850,7 @@ body:has(.auth-shell) {
 .auth-shell .appearance-actions {
   display: grid;
   justify-items: stretch;
-  margin-top: 18px;
+  margin-top: 23px;
 }
 .auth-shell[data-appearance] .login .permissions .device-check-back {
   min-height: 30px;
@@ -909,4 +882,88 @@ body:has(.auth-shell) {
 
 .auth-shell[data-appearance="dark"] .login .permissions .text-success-fg {
   color: #b5e1b8;
+}
+
+.auth-shell[data-appearance] .login {
+  color: var(--appearance-ink);
+}
+
+.auth-shell[data-appearance="dark"] header button:has(svg),
+.auth-shell[data-appearance="dark"] .login :is(.back, .link) {
+  color: var(--appearance-ink);
+}
+
+.auth-shell[data-appearance="dark"]
+  .login
+  :is(.line, .field input::placeholder) {
+  color: var(--appearance-muted);
+}
+
+.auth-shell[data-appearance="dark"] .login :is([role="alert"], .text-danger) {
+  color: #ffb4a7;
+}
+
+.auth-shell[data-appearance="dark"]
+  .login
+  :is(.tabs, .permission-row button):not(.submit) {
+  color: var(--appearance-ink);
+  background: color-mix(
+    in srgb,
+    var(--appearance-ink) 8%,
+    var(--appearance-base)
+  );
+}
+
+.auth-shell[data-appearance="dark"]
+  .login
+  .permission-row
+  :is(.text-fg, .text-fg-subtle) {
+  color: var(--appearance-ink);
+}
+
+.auth-shell[data-appearance="dark"] .login .submit::before {
+  background: color-mix(
+    in srgb,
+    var(--appearance-highlight) 24%,
+    var(--appearance-base)
+  );
+}
+
+.auth-shell[data-appearance="dark"] .login :is(button, a, input):focus-visible {
+  outline-color: var(--appearance-highlight);
+}
+
+@media (max-height: 700px) {
+  .auth-shell[data-appearance] .forms {
+    margin-top: 180px;
+  }
+  .auth-shell[data-appearance] .identity {
+    margin-top: 14px;
+  }
+  .auth-shell[data-appearance] .appearance-modes {
+    top: -162px;
+  }
+}
+
+@media (max-height: 625px) {
+  .auth-shell:not([data-intro]) .forms {
+    padding-bottom: 12px;
+    margin-top: 145px;
+  }
+  .auth-shell[data-appearance] .identity {
+    margin-top: 0;
+  }
+  .auth-shell[data-appearance] .appearance-modes {
+    top: -127px;
+  }
+  .auth-shell[data-appearance] .appearance-swatches {
+    margin-block: 14px 10px;
+  }
+  .auth-shell .appearance-slider {
+    min-height: 0;
+    margin-top: 7px;
+  }
+  .auth-shell .appearance-actions {
+    margin-top: 14px;
+  }
 }

@@ -7,7 +7,8 @@ import {
 } from "@tauri-apps/api/window";
 
 const intro = new LogicalSize(360, 460);
-const auth = new LogicalSize(400, 640);
+const auth = new LogicalSize(460, 700);
+const setup = new LogicalSize(520, 760);
 const workspace = new LogicalSize(1200, 750);
 const workspaceMinimum = new LogicalSize(640, 480);
 
@@ -33,7 +34,7 @@ export function anchoredPosition(
 }
 
 let pending:
-  | { progress: number | null; initial: boolean; done: boolean }
+  | { progress: number | null; initial: boolean; done: boolean; setup: boolean }
   | undefined;
 let resizing = false;
 let portrait = true;
@@ -44,12 +45,18 @@ let lastSize: LogicalSize | undefined;
 export function sizeAuthWindow(
   progress: number | null,
   initial = false,
-  done = true
+  done = true,
+  showingSetup = false
 ) {
   if (!isTauri()) {
     return;
   }
-  pending = { progress, initial: initial || Boolean(pending?.initial), done };
+  pending = {
+    progress,
+    initial: initial || Boolean(pending?.initial),
+    done,
+    setup: showingSetup,
+  };
   if (!resizing) {
     flushWindowSize();
   }
@@ -60,10 +67,10 @@ async function flushWindowSize() {
   const win = getCurrentWindow();
   try {
     while (pending) {
-      const { progress, initial, done } = pending;
+      const { progress, initial, done, setup: showingSetup } = pending;
       pending = undefined;
       try {
-        await resizeWindow(win, progress, initial, done);
+        await resizeWindow(win, progress, initial, done, showingSetup);
       } catch (error) {
         console.warn("Could not resize the Larity window", error);
       }
@@ -77,22 +84,11 @@ async function resizeWindow(
   win: ReturnType<typeof getCurrentWindow>,
   progress: number | null,
   initial: boolean,
-  done: boolean
+  done: boolean,
+  showingSetup: boolean
 ) {
   if (progress === null) {
-    if (portrait) {
-      if (lastSize) {
-        await expandToWorkspace(win, lastSize);
-      } else {
-        await win.setSize(workspace);
-        await win.center().catch(() => undefined);
-      }
-      portrait = false;
-      anchor = undefined;
-      captureAnchor = true;
-      lastSize = undefined;
-      await win.setMinSize(workspaceMinimum);
-    }
+    await openWorkspaceWindow(win);
     return;
   }
 
@@ -104,14 +100,16 @@ async function resizeWindow(
     await win.setMinSize(intro);
     portrait = true;
   }
+  const requested = showingSetup ? setup : auth;
   const size = new LogicalSize(
-    Math.round(intro.width + (auth.width - intro.width) * progress),
-    Math.round(intro.height + (auth.height - intro.height) * progress)
+    Math.round(intro.width + (requested.width - intro.width) * progress),
+    Math.round(intro.height + (requested.height - intro.height) * progress)
   );
   if (initial || entering) {
     anchor = undefined;
     captureAnchor = true;
-    await win.setSize(size);
+    lastSize = await fitToMonitor(size);
+    await win.setSize(lastSize);
     if (entering || progress !== 0) {
       await win.center().catch(() => undefined);
     }
@@ -119,38 +117,88 @@ async function resizeWindow(
     size.width !== lastSize?.width ||
     size.height !== lastSize.height
   ) {
-    await applyAuthFrame(win, size);
+    if (done && lastSize && progress === 1) {
+      lastSize = await animateFrame(
+        win,
+        lastSize,
+        await fitToMonitor(size),
+        300
+      );
+    } else {
+      lastSize = await applyAuthSize(win, size, done);
+    }
   }
-  lastSize = size;
   if (done) {
     anchor = undefined;
     captureAnchor = true;
   }
 }
 
+async function openWorkspaceWindow(win: ReturnType<typeof getCurrentWindow>) {
+  if (!portrait) {
+    return;
+  }
+  if (lastSize) {
+    await expandToWorkspace(win, lastSize);
+  } else {
+    await win.setSize(await fitToMonitor(workspace));
+    await win.center().catch(() => undefined);
+  }
+  portrait = false;
+  anchor = undefined;
+  captureAnchor = true;
+  lastSize = undefined;
+  await win.setMinSize(workspaceMinimum);
+}
+
+let authWorkArea: LogicalSize | undefined;
+
+async function readMonitorBounds() {
+  const monitor = await currentMonitor().catch(() => null);
+  if (!monitor) {
+    return;
+  }
+  return new LogicalSize(
+    Math.floor(monitor.workArea.size.width / monitor.scaleFactor),
+    Math.floor(monitor.workArea.size.height / monitor.scaleFactor)
+  );
+}
+
+function fitSize(size: LogicalSize, bounds?: LogicalSize) {
+  return new LogicalSize(
+    Math.min(size.width, bounds?.width ?? size.width),
+    Math.min(size.height, bounds?.height ?? size.height)
+  );
+}
+
+async function fitToMonitor(size: LogicalSize) {
+  authWorkArea = await readMonitorBounds();
+  return fitSize(size, authWorkArea);
+}
+
+async function applyAuthSize(
+  win: ReturnType<typeof getCurrentWindow>,
+  size: LogicalSize,
+  done: boolean
+) {
+  const target = done ? await fitToMonitor(size) : fitSize(size, authWorkArea);
+  await applyAuthFrame(win, target);
+  return target;
+}
+
 async function expandToWorkspace(
   win: ReturnType<typeof getCurrentWindow>,
   from: LogicalSize
 ) {
-  const monitor = await currentMonitor().catch(() => null);
-  const area = monitor?.workArea;
-  const scale = monitor?.scaleFactor ?? 1;
-  const target = new LogicalSize(
-    Math.max(
-      from.width,
-      Math.min(
-        workspace.width,
-        Math.floor((area?.size.width ?? workspace.width * scale) / scale)
-      )
-    ),
-    Math.max(
-      from.height,
-      Math.min(
-        workspace.height,
-        Math.floor((area?.size.height ?? workspace.height * scale) / scale)
-      )
-    )
-  );
+  await animateFrame(win, from, await fitToMonitor(workspace), 460);
+}
+
+async function animateFrame(
+  win: ReturnType<typeof getCurrentWindow>,
+  from: LogicalSize,
+  target: LogicalSize,
+  duration: number
+) {
   anchor = undefined;
   captureAnchor = true;
   if (
@@ -158,28 +206,27 @@ async function expandToWorkspace(
     !navigator.platform.startsWith("Mac")
   ) {
     await applyAuthFrame(win, target);
-    return;
+    return target;
   }
   const start = performance.now();
-  let lastWidth = from.width;
-  let lastHeight = from.height;
-  while (!pending || pending.progress === null) {
+  let current = from;
+  while (!pending || (pending.progress === null && duration === 460)) {
     const now = await new Promise<number>(requestAnimationFrame);
-    const fraction = Math.min(1, (now - start) / 460);
+    const fraction = Math.min(1, (now - start) / duration);
     const eased = 1 - (1 - fraction) ** 3;
     const width = Math.round(from.width + (target.width - from.width) * eased);
     const height = Math.round(
       from.height + (target.height - from.height) * eased
     );
-    if (width !== lastWidth || height !== lastHeight) {
-      await applyAuthFrame(win, new LogicalSize(width, height));
-      lastWidth = width;
-      lastHeight = height;
+    if (width !== current.width || height !== current.height) {
+      current = new LogicalSize(width, height);
+      await applyAuthFrame(win, current);
     }
     if (fraction === 1) {
-      return;
+      break;
     }
   }
+  return current;
 }
 
 async function applyAuthFrame(

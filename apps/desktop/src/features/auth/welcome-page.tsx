@@ -1,6 +1,7 @@
-import { ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useTheme } from "../../components/theme-provider";
 import { TitleBar } from "../../components/title-bar";
 import { sizeAuthWindow } from "../../lib/window";
 import { OnboardingPage } from "../onboarding/onboarding-page";
@@ -41,6 +42,7 @@ function fade(v: number) {
 export function AuthLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { setTheme } = useTheme();
   const intro = pathname === "/welcome";
   const [appearance, setAppearance] = useState(
     () => readAppearance()?.appearance ?? defaultAppearance
@@ -49,9 +51,7 @@ export function AuthLayout() {
   const showingSetup =
     pathname === "/onboarding" || (pathname === "/register" && workspaceStep);
   const appearanceActive = useRef(showingSetup);
-  const [paused, setPaused] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  const setupSize = useRef(showingSetup);
   const container = useRef<HTMLElement>(null);
   const renderer = useRef<ReturnType<typeof createEucalyptus> | null>(null);
   const progress = useRef(intro ? 0 : 1);
@@ -61,7 +61,6 @@ export function AuthLayout() {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
       renderer.current?.setPaused(reduced.matches);
-      setPaused(reduced.matches);
     };
     reduced.addEventListener("change", sync);
     const el = container.current;
@@ -79,7 +78,7 @@ export function AuthLayout() {
         engine.setAppearance(appearanceRef.current, false);
       }
     });
-    sizeAuthWindow(progress.current, true);
+    sizeAuthWindow(progress.current, true, true, setupSize.current);
     return () => {
       cancelAnimationFrame(frame);
       renderer.current?.dispose();
@@ -132,7 +131,7 @@ export function AuthLayout() {
         : 1;
       const v = from + (to - from) * (1 - (1 - p) ** 3);
       if (progress.current !== v) {
-        sizeAuthWindow(v, false, p === 1);
+        sizeAuthWindow(v, false, p === 1, setupSize.current);
       }
       progress.current = v;
       renderer.current?.setProgress(v);
@@ -157,6 +156,15 @@ export function AuthLayout() {
     );
   }, [showingSetup]);
 
+  useLayoutEffect(() => {
+    if (setupSize.current !== showingSetup) {
+      setupSize.current = showingSetup;
+      if (progress.current === 1 && !intro) {
+        sizeAuthWindow(1, false, true, showingSetup);
+      }
+    }
+  }, [intro, showingSetup]);
+
   function changeAppearance(patch: Partial<Appearance>, boost = false) {
     const value = { ...appearanceRef.current, ...patch };
     appearanceRef.current = value;
@@ -175,6 +183,7 @@ export function AuthLayout() {
       // The dashboard has a static fallback when capture is unavailable.
     }
     saveAppearance(selected, still);
+    setTheme(selected.mode);
     navigate("/home", { replace: true, state: { appearanceHandoff: true } });
   }
 
@@ -211,23 +220,7 @@ export function AuthLayout() {
         } as CSSProperties
       }
     >
-      <TitleBar portrait>
-        <button
-          aria-label={paused ? "Play background" : "Pause background"}
-          className="motion ml-auto"
-          onClick={() => {
-            renderer.current?.setPaused(!paused);
-            setPaused(!paused);
-          }}
-          type="button"
-        >
-          {paused ? (
-            <Play fill="currentColor" size={14} />
-          ) : (
-            <Pause fill="currentColor" size={14} />
-          )}
-        </button>
-      </TitleBar>
+      <TitleBar portrait />
       <main ref={container}>
         <div aria-hidden="true" className="scene">
           <div className="shade" />

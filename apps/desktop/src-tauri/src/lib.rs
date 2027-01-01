@@ -410,7 +410,7 @@ async fn resize_auth_frame(
     height: u32,
     capture_anchor: bool,
 ) -> Result<(), String> {
-    if window.label() != "main" || !(360..=1200).contains(&width) || !(460..=750).contains(&height)
+    if window.label() != "main" || !(360..=1200).contains(&width) || !(460..=800).contains(&height)
     {
         return Err("Invalid authentication window bounds".into());
     }

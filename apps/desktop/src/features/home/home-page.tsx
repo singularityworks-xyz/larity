@@ -352,7 +352,7 @@ export function HomePage() {
       : undefined;
   return (
     <div
-      className="workspace-shell scheme-light grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] bg-[radial-gradient(ellipse_230px_410px_at_0_0,#c5dacb_0%,transparent_100%),radial-gradient(ellipse_230px_340px_at_0_100%,#a5b99c_0%,transparent_100%),linear-gradient(152deg,#b2c8b8,#a1b7ab_65%,#9aafa3)] font-['DM_Sans'] text-[#1c251e] min-[760px]:grid-cols-[162px_minmax(0,1fr)]"
+      className="workspace-shell grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] bg-[radial-gradient(ellipse_230px_410px_at_0_0,#c5dacb_0%,transparent_100%),radial-gradient(ellipse_230px_340px_at_0_100%,#a5b99c_0%,transparent_100%),linear-gradient(152deg,#b2c8b8,#a1b7ab_65%,#9aafa3)] font-['DM_Sans'] text-[#1c251e] min-[760px]:grid-cols-[162px_minmax(0,1fr)]"
       data-appearance-handoff={state?.appearanceHandoff || undefined}
       data-workspace-mode={saved?.appearance.mode}
       style={themeStyle}

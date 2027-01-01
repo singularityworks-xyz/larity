@@ -20,7 +20,7 @@ export const boardClass = "min-w-0 rounded-2xl p-3.5";
 const sectionTitle =
   "flex items-center gap-1.5 font-semibold text-sm [&>svg]:size-4 [&>svg]:text-[var(--workspace-secondary,#42644e)]";
 const moreClass =
-  "rounded-lg px-2 py-1 font-semibold text-[var(--workspace-secondary,#28583f)] text-xs hover:bg-white/70";
+  "rounded-lg px-2 py-1 font-semibold text-[var(--workspace-secondary,#28583f)] text-xs hover:bg-[var(--workspace-hover,#ffffffb3)]";
 const emptyClass = "py-2 text-[var(--workspace-secondary,#59665d)] text-xs";
 
 export function Recaps({ items }: { items: RecentActivityItem[] }) {

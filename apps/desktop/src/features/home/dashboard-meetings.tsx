@@ -62,7 +62,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
     <div className="relative mt-4 self-end" ref={wrapper}>
       <div className="flex overflow-hidden rounded-full border border-[var(--workspace-line,#adc9b1)] bg-linear-120 from-[var(--workspace-tint,#f3f8e8)] via-[var(--workspace-tint,#dcebd6)] to-[var(--workspace-tint,#c3dfc9)] text-[var(--workspace-secondary,#183f2f)] shadow-[inset_0_1px_1px_white,0_3px_12px_#224d2520]">
         <Link
-          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/45 focus-visible:outline-offset-[-4px]"
+          className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-[var(--workspace-hover,#ffffff73)] focus-visible:outline-offset-[-4px]"
           to={action.path}
         >
           <Icon size={16} />
@@ -72,7 +72,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
           aria-controls="home-meeting-actions"
           aria-expanded={open}
           aria-label="More meeting actions"
-          className="relative grid w-11 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-[#2d604c]/25 hover:bg-white/45 focus-visible:outline-offset-[-4px]"
+          className="relative grid w-11 place-items-center before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-[#2d604c]/25 hover:bg-[var(--workspace-hover,#ffffff73)] focus-visible:outline-offset-[-4px]"
           onClick={() => setOpen(!open)}
           ref={trigger}
           type="button"

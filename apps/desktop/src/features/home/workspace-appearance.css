@@ -1,3 +1,6 @@
+.workspace-shell:not([data-workspace-mode]) {
+  color-scheme: light;
+}
 .workspace-shell[data-workspace-mode] {
   --workspace-ink: #19231f;
   --workspace-secondary: color-mix(
@@ -17,6 +20,7 @@
   --workspace-warning-surface: #f6e8d2;
   --workspace-warning-text: #822e24;
   color: var(--workspace-ink);
+  color-scheme: light;
   background: linear-gradient(
     157deg,
     color-mix(in srgb, var(--workspace-pigment) 32%, var(--workspace-main)),
@@ -26,6 +30,11 @@
 .workspace-shell[data-workspace-mode="dark"] {
   --workspace-ink: #f4f2ee;
   --workspace-card: #222426;
+  --workspace-hover: #3c4144;
+  --workspace-secondary: #d3d8d5;
+  --text-primary: var(--workspace-ink);
+  --text-secondary: var(--workspace-secondary);
+  --text-tertiary: #b4bab8;
   --workspace-main: #101113;
   --workspace-strong: color-mix(
     in srgb,

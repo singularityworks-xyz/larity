@@ -27,7 +27,7 @@ export function WorkspaceSidebar({
   onSignOut: () => Promise<void>;
 }) {
   const link =
-    "flex min-h-8 items-center gap-2 rounded-lg px-2 font-medium text-xs hover:bg-white/35 [&>svg]:size-3.5 [&>svg]:shrink-0";
+    "flex min-h-8 items-center gap-2 rounded-lg px-2 font-medium text-xs hover:bg-[var(--workspace-hover,#ffffff59)] [&>svg]:size-3.5 [&>svg]:shrink-0";
   return (
     <aside
       aria-label="Workspace"
@@ -51,7 +51,7 @@ export function WorkspaceSidebar({
         </svg>
         Larity
       </Link>
-      <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/50 bg-white/45 p-1.5 font-semibold text-xs">
+      <div className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--workspace-line,#ffffff80)] bg-[var(--workspace-tint,#ffffff73)] p-1.5 font-semibold text-xs">
         <span className="grid size-5 shrink-0 place-items-center rounded bg-[var(--workspace-tint,#dceadd)] text-[9px] text-[var(--workspace-secondary,#285942)]">
           {getInitials(orgName)}
         </span>
@@ -123,7 +123,7 @@ export function WorkspaceSidebar({
           </span>
           <button
             aria-label="Sign out"
-            className="shrink-0 rounded p-1 hover:bg-white/35"
+            className="shrink-0 rounded p-1 hover:bg-[var(--workspace-hover,#ffffff59)]"
             onClick={onSignOut}
             type="button"
           >
