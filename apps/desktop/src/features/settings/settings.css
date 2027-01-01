@@ -89,3 +89,114 @@
 .settings-details summary {
   cursor: pointer;
 }
+
+.audio-settings {
+  display: grid;
+  gap: 0.875rem;
+}
+.audio-microphone,
+.audio-system {
+  min-width: 0;
+  border: 1px solid var(--workspace-card-border);
+  border-radius: 13px;
+}
+.audio-microphone {
+  padding: clamp(0.75rem, 3cqw, 1rem);
+}
+.audio-system {
+  padding: 0.75rem clamp(0.75rem, 3cqw, 1rem);
+}
+.audio-card-heading,
+.audio-device {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+}
+.audio-card-heading {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.audio-device {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.audio-device h3 {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.audio-device p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+}
+.audio-device-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  color: var(--workspace-strong);
+  background: var(--workspace-tint);
+  border-radius: 9px;
+}
+.audio-system .audio-device-icon {
+  background: var(--workspace-row);
+}
+.audio-action {
+  min-width: 8.75rem;
+  min-height: 2.25rem;
+  text-align: center;
+}
+.audio-meter {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 1.125rem;
+}
+.audio-meter-track {
+  height: 0.5625rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--workspace-strong) 11%, white);
+  border-radius: 4px;
+  mask-image: repeating-linear-gradient(
+    to right,
+    #000 0 calc(100% / 24 - 2px),
+    transparent 0 calc(100% / 24)
+  );
+}
+.audio-meter-fill {
+  height: 100%;
+  background: var(--workspace-strong);
+  transform-origin: left;
+  transition: transform 90ms ease-out;
+}
+.audio-test-status {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.625rem;
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  background: var(--workspace-row);
+  border-radius: 9px;
+}
+.audio-result-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--workspace-strong);
+}
+.audio-result-icon[data-result="detected"] {
+  color: var(--color-success-fg);
+}
+.audio-result-icon[data-result="silent"],
+.audio-result-icon[data-result="unavailable"] {
+  color: var(--workspace-warning-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .audio-meter-fill {
+    transition: none;
+  }
+}

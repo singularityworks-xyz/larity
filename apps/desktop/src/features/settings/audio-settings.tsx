@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import { Mic } from "lucide-react";
+import { AudioLines, Check, CircleAlert, Mic, Volume2 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VadManager } from "../meetings/live/capture/vad";
 import { settingsAction, settingsPrimary } from "./settings-styles";
@@ -23,15 +23,25 @@ function formatTimestamp(ts: number | null): string {
   return new Date(ts).toLocaleTimeString();
 }
 
-function getAmplitudeColor(rms: number): string {
-  if (rms > 0.8) {
-    return "var(--color-danger-fg)";
-  }
-  if (rms > 0.5) {
-    return "var(--color-warning-fg)";
-  }
-  return "var(--color-success-fg)";
-}
+type MicResult = "detected" | "silent" | "unavailable";
+
+const signalThreshold = 0.015;
+
+const micResultCopy: Record<MicResult, { title: string; detail: string }> = {
+  detected: {
+    title: "Microphone detected",
+    detail: "Your system default input picked up sound.",
+  },
+  silent: {
+    title: "No input detected",
+    detail: "Try again while speaking, or check if your microphone is muted.",
+  },
+  unavailable: {
+    title: "Couldn’t start the microphone test",
+    detail:
+      "Check microphone access and close any active Larity meeting before trying again.",
+  },
+};
 
 interface MicLevelController {
   push: (rms: number) => void;
@@ -76,27 +86,30 @@ const MicLevelBar = memo(function MicLevelBar({
     };
   }, [controllerRef]);
 
-  const clamped = Math.min(amplitude, 1);
-  const percentLabel = (amplitude * 100).toFixed(0);
+  const level = Math.max(0, Math.min(amplitude, 1));
+  const percent = Math.round(level * 100);
 
   return (
-    <div className="mt-4">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="font-semibold text-[10px] text-fg-subtle uppercase tracking-wider">
-          Mic Level
+    <div className="audio-meter">
+      <div className="flex justify-between gap-3">
+        <span className="font-semibold text-xs" id="mic-level-label">
+          Input level
         </span>
-        <span className="font-mono text-[10px] text-fg-muted">
-          {percentLabel}%
+        <span aria-hidden className="settings-muted text-xs tabular-nums">
+          {percent}%
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-border-subtle">
+      <meter
+        aria-labelledby="mic-level-label"
+        className="sr-only"
+        max={100}
+        min={0}
+        value={percent}
+      />
+      <div aria-hidden className="audio-meter-track">
         <div
-          className="h-full rounded-full transition-all duration-75"
-          style={{
-            transform: `scaleX(${clamped})`,
-            transformOrigin: "left",
-            backgroundColor: getAmplitudeColor(amplitude),
-          }}
+          className="audio-meter-fill"
+          style={{ transform: `scaleX(${level})` }}
         />
       </div>
     </div>
@@ -105,10 +118,13 @@ const MicLevelBar = memo(function MicLevelBar({
 
 export function AudioSettings() {
   const vadManager = useMemo(() => new VadManager(), []);
+  const hasSignal = useRef(false);
   const testOwner = useRef<string | null>(null);
   const [systemCheck, setSystemCheck] = useState("");
   const [isCheckingSystem, setIsCheckingSystem] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [micResult, setMicResult] = useState<MicResult>();
+  const [isStopping, setIsStopping] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
   const [lastSpeechStartTs, setLastSpeechStartTs] = useState<number | null>(
@@ -131,18 +147,25 @@ export function AudioSettings() {
     [events]
   );
 
-  const releaseTest = useCallback(() => {
+  const releaseTest = useCallback(async () => {
     const owner = testOwner.current;
     if (!owner) {
       return;
     }
     testOwner.current = null;
     vadManager.destroy();
-    invoke("audio_capture_stop", { owner }).catch(() =>
-      setWarning("Could not release microphone test")
+    await invoke("audio_capture_stop", { owner }).catch(() =>
+      setWarning(
+        "The microphone test could not stop cleanly. Try reopening Larity."
+      )
     );
   }, [vadManager]);
-  useEffect(() => releaseTest, [releaseTest]);
+  useEffect(
+    () => () => {
+      releaseTest();
+    },
+    [releaseTest]
+  );
 
   const correlationState: CorrelationState = speechDetected
     ? TEAM_MEMBER_STATE
@@ -154,6 +177,8 @@ export function AudioSettings() {
     }
     const owner = crypto.randomUUID();
     testOwner.current = owner;
+    hasSignal.current = false;
+    setMicResult(undefined);
     setWarning("");
     setIsStarting(true);
     try {
@@ -179,6 +204,7 @@ export function AudioSettings() {
             return;
           }
           const now = Date.now();
+          hasSignal.current = true;
           setLastSpeechStartTs(now);
           setSpeechDetected(true);
           setEvents((prev) =>
@@ -212,6 +238,12 @@ export function AudioSettings() {
           if (testOwner.current !== owner) {
             return;
           }
+          if (!Number.isFinite(rms)) {
+            return;
+          }
+          if (rms >= signalThreshold) {
+            hasSignal.current = true;
+          }
           amplitudeControllerRef.current?.push(rms);
         },
       });
@@ -222,9 +254,9 @@ export function AudioSettings() {
       if (testOwner.current !== owner) {
         return;
       }
-      releaseTest();
-      const message = String(error);
-      setWarning(`Unable to start VAD test: ${message}`);
+      setMicResult("unavailable");
+      setWarning(String(error));
+      await releaseTest();
 
       setIsRunning(false);
     } finally {
@@ -234,11 +266,17 @@ export function AudioSettings() {
     }
   }
 
-  function stopVADTest() {
-    releaseTest();
+  async function stopVADTest() {
+    setIsStopping(true);
     setIsRunning(false);
     setSpeechDetected(false);
+    setMicResult(hasSignal.current ? "detected" : "silent");
     amplitudeControllerRef.current?.reset();
+    try {
+      await releaseTest();
+    } finally {
+      setIsStopping(false);
+    }
   }
 
   async function checkSystemAudio() {
@@ -266,72 +304,103 @@ export function AudioSettings() {
     setLastSpeechEndTs(null);
   }
 
+  const onDesktop = isTauri();
   const actionLabel = isRunning ? "Stop test" : "Test microphone";
+  const result = micResult ? micResultCopy[micResult] : undefined;
+  const StatusIcon = micResult === "detected" ? Check : CircleAlert;
 
   return (
-    <div className="grid gap-4">
-      <div className="flex items-center gap-3 rounded-xl bg-(--workspace-tint) p-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white">
-          <Mic aria-hidden size={17} />
-        </span>
-        <div>
-          <h3 className="font-semibold text-sm">Microphone</h3>
-          <p className="settings-muted text-xs">System default input</p>
+    <div className="audio-settings">
+      <section
+        aria-labelledby="microphone-heading"
+        className="audio-microphone"
+      >
+        <div className="audio-card-heading">
+          <div className="audio-device">
+            <span className="audio-device-icon">
+              <Mic aria-hidden size={18} />
+            </span>
+            <div>
+              <h3 id="microphone-heading">Microphone</h3>
+              <p className="settings-muted">System default input</p>
+            </div>
+          </div>
+          <button
+            className={`${settingsPrimary} audio-action`}
+            disabled={
+              isStarting || isStopping || isCheckingSystem || !onDesktop
+            }
+            onClick={isRunning ? stopVADTest : startVADTest}
+            type="button"
+          >
+            {isStarting ? "Starting…" : actionLabel}
+          </button>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-semibold text-sm">Input level</h3>
-          <p className="settings-muted text-xs" role="status">
-            {isRunning
-              ? "Listening… speak into your microphone."
-              : "Speak during the test to check your input."}
-          </p>
+        <MicLevelBar controllerRef={amplitudeControllerRef} />
+        <div className="audio-test-status" role="status">
+          {result ? (
+            <>
+              <span className="audio-result-icon" data-result={micResult}>
+                <StatusIcon aria-hidden size={16} />
+              </span>
+              <div>
+                <p className="font-semibold">{result.title}</p>
+                <p className="settings-muted">{result.detail}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="audio-result-icon">
+                <AudioLines aria-hidden size={16} />
+              </span>
+              <div>
+                <p className="font-semibold">
+                  {isRunning ? "Listening…" : "Check your microphone"}
+                </p>
+                <p className="settings-muted">
+                  {onDesktop
+                    ? "Speak normally during the test and watch the input level."
+                    : "Run Larity Desktop to test your microphone."}
+                </p>
+              </div>
+            </>
+          )}
         </div>
-        <button
-          className={settingsPrimary}
-          disabled={isStarting || isCheckingSystem || !isTauri()}
-          onClick={isRunning ? stopVADTest : startVADTest}
-          type="button"
-        >
-          {isStarting ? "Starting…" : actionLabel}
-        </button>
-      </div>
-      <MicLevelBar controllerRef={amplitudeControllerRef} />
-      {!isTauri() && (
-        <p className="settings-muted text-xs">
-          Microphone testing is available in the desktop app.
-        </p>
-      )}
-      {warning && (
-        <p
-          className="rounded-lg bg-warning-bg p-3 text-warning-fg text-xs"
-          role="alert"
-        >
-          {warning}
-        </p>
-      )}
-      <div className="settings-row">
-        <div>
-          <h3>System audio</h3>
-          <p>Play audio on your computer while checking.</p>
+      </section>
+      <section aria-labelledby="system-audio-heading" className="audio-system">
+        <div className="audio-card-heading">
+          <div className="audio-device">
+            <span className="audio-device-icon">
+              <Volume2 aria-hidden size={17} />
+            </span>
+            <div>
+              <h3 id="system-audio-heading">System audio</h3>
+              <p className="settings-muted" role="status">
+                {systemCheck || "Play audio on your computer while checking."}
+              </p>
+            </div>
+          </div>
+          <button
+            className={`${settingsAction} audio-action`}
+            disabled={
+              !onDesktop ||
+              isRunning ||
+              isStarting ||
+              isStopping ||
+              isCheckingSystem
+            }
+            onClick={checkSystemAudio}
+            type="button"
+          >
+            {isCheckingSystem ? "Checking…" : "Check system audio"}
+          </button>
         </div>
-        <button
-          className={settingsAction}
-          disabled={!isTauri() || isRunning || isStarting || isCheckingSystem}
-          onClick={checkSystemAudio}
-          type="button"
-        >
-          {isCheckingSystem ? "Checking…" : "Check system audio"}
-        </button>
-      </div>
-      {systemCheck && (
-        <p className="settings-muted text-xs" role="status">
-          {systemCheck}
-        </p>
-      )}
+      </section>
       <details className="settings-details">
         <summary>Advanced diagnostics</summary>
+        {warning && (
+          <p className="mt-3 break-words text-warning-fg text-xs">{warning}</p>
+        )}
         <p className="settings-muted mt-3 text-xs">
           VAD correlation: {isRunning ? correlationState : "Idle"}
         </p>
