@@ -9,6 +9,7 @@ import {
   forwardAlert,
   invalidateSpeakerGrants,
   type ReadAudience,
+  type ReceiptOverflow,
 } from "./alert-audience";
 
 /**
@@ -195,7 +196,8 @@ export async function publishGroupedAlert(
   channel: string,
   message: string,
   load?: ReadAudience,
-  timeoutMs?: number
+  timeoutMs?: number,
+  overflow?: ReceiptOverflow
 ) {
   const route = validatedRoute(channel, message, true);
   if (!route) {
@@ -207,6 +209,7 @@ export async function publishGroupedAlert(
     route.alert,
     load,
     timeoutMs,
-    route.source
+    route.source,
+    overflow
   );
 }

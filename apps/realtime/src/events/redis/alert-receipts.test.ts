@@ -228,26 +228,45 @@ test("later recovery cannot hide a missing authorized viewer by shrinking the sh
 
 test("an unresolved backlog cannot suppress fresh warnings to healthy viewers", async () => {
   const { ws, events } = connect("host");
+  const spilled = new Map<string, string[]>();
+  const overflow = {
+    read: (key: string) => Promise.resolve(spilled.get(key) ?? []),
+    write: (key: string, missing: readonly string[]) => {
+      if (missing.length) {
+        spilled.set(key, [...missing]);
+      } else {
+        spilled.delete(key);
+      }
+      return Promise.resolve();
+    },
+  };
+  const publish = (body: string) =>
+    publishGroupedAlert(channel, body, all, 10, overflow);
   ws.data.membershipCheck = Symbol("offline");
   for (let i = 0; i < 256; i++) {
     const body = JSON.stringify({
       ...JSON.parse(message),
       id: `unconfirmed-${i}`,
     });
-    await expect(publishGroupedAlert(channel, body, all, 10)).rejects.toThrow();
+    await expect(publish(body)).rejects.toThrow();
   }
   ws.data.membershipCheck = undefined;
   await expect(send()).resolves.toBe(1);
   expect(events).toHaveLength(1);
-  ws.data.membershipCheck = Symbol("offline");
+  const disconnected = connect("peer", false);
   const next = JSON.stringify({ ...JSON.parse(message), id: "overflow" });
-  await expect(publishGroupedAlert(channel, next, all, 10)).rejects.toThrow();
-  ws.data.membershipCheck = undefined;
-  await expect(publishGroupedAlert(channel, next, all, 10)).rejects.toThrow();
-  expect(events).toHaveLength(2);
+  await expect(publish(next)).rejects.toThrow();
+  expect([...spilled.values()]).toEqual([["peer"]]);
+  removeConnection("room", "peer", disconnected.ws);
+  await expect(publish(next)).rejects.toThrow();
+  expect(
+    await publish(JSON.stringify({ ...JSON.parse(message), id: "fresh" }))
+  ).toBe(1);
+  expect(events).toHaveLength(3);
   const replacement = connect("peer");
-  expect(await publishGroupedAlert(channel, next, all, 10)).toBe(2);
+  expect(await publish(next)).toBe(2);
   expect(replacement.events).toHaveLength(1);
+  expect(spilled.size).toBe(0);
 });
 
 test("legacy delivery cannot use a replaced socket after authorization", async () => {

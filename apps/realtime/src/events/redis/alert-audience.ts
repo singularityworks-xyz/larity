@@ -2,6 +2,7 @@ import {
   type SpeakerIdentity,
   speakerStillAssigned,
 } from "@larity/contracts/speakers";
+import { redis, TTL } from "@larity/db/redis";
 import { incrementCounter } from "@larity/stt/metrics";
 import { createRealtimeLogger } from "../../logger";
 import { getConnection, getSession, staleSweep } from "../../sessions/session";
@@ -32,6 +33,7 @@ type Batch = Promise<Audience | undefined>;
 interface Room {
   missing?: Map<string, Set<string>>;
   running?: Batch;
+  spilled?: boolean;
   stalled?: boolean;
   untracked?: boolean;
   voiceRevisions?: ReadonlyMap<number, symbol>;
@@ -40,6 +42,52 @@ interface Room {
 }
 const rooms = new WeakMap<SessionEntry, Room>();
 const withdrawalLimit = 256;
+const receiptLimit = 256;
+
+export interface ReceiptOverflow {
+  read(key: string): Promise<string[]>;
+  write(key: string, missing: readonly string[]): Promise<void>;
+}
+
+async function overflowRequest<T>(run: () => Promise<T>) {
+  if (redis.status !== "ready") {
+    throw new Error("Receipt spill storage is unavailable");
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      run(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Receipt spill timed out")),
+          100
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const defaultOverflow: ReceiptOverflow = {
+  async read(key) {
+    const saved = await overflowRequest(() => redis.get(key));
+    const ids: unknown = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) {
+      throw new Error("Invalid spilled alert receipts");
+    }
+    return ids;
+  },
+  async write(key, missing) {
+    if (missing.length) {
+      await overflowRequest(() =>
+        redis.set(key, JSON.stringify(missing), "EX", TTL.MEETING_SESSION)
+      );
+    } else {
+      await overflowRequest(() => redis.del(key));
+    }
+  },
+};
 
 function rememberWithdrawal(
   session: SessionEntry,
@@ -294,34 +342,63 @@ async function offer(
 
 // A later recovery attempt must still account for a viewer who disconnected
 // without acknowledging. A roster revocation ends that obligation.
-function deliveryGroup(session: SessionEntry, key: string, grants?: Audience) {
-  const room = rooms.get(session);
-  if (!room) {
-    throw new Error("Alert session unavailable");
-  }
+async function deliveryGroup(
+  session: SessionEntry,
+  sessionId: string,
+  key: string,
+  overflow: ReceiptOverflow
+) {
+  const room: Room = rooms.get(session) ?? {};
+  rooms.set(session, room);
   room.missing ??= new Map<string, Set<string>>();
   const groups = room.missing;
   let missing = groups.get(key);
+  const storageKey = `meeting.alert_receipts.${sessionId}.${key}`;
+  let inStorage = false;
   if (!missing) {
-    // Continue to send during a prolonged outage. If an earlier failure
-    // exceeded our tracking budget we need proof from the full current roster.
-    missing = new Set<string>(room.untracked ? grants?.keys() : undefined);
-    if (groups.size < 256) {
-      groups.set(key, missing);
-    }
-  } else if (grants) {
-    for (const id of missing) {
-      if (!grants.has(id)) {
-        missing.delete(id);
+    missing = new Set<string>();
+    if (room.spilled && !room.untracked) {
+      try {
+        const saved = await overflow.read(storageKey);
+        missing = groups.get(key) ?? new Set(saved);
+        inStorage = saved.length > 0;
+      } catch {
+        room.untracked = true;
       }
     }
+    if (!inStorage && groups.size < receiptLimit) {
+      groups.set(key, missing);
+    }
   }
+  const expected = missing;
   return {
-    missing,
-    settle: () => {
-      if (!missing.size) {
+    missing: expected,
+    applyGrants: (grants?: Audience) => {
+      if (!grants) {
+        return;
+      }
+      for (const id of expected) {
+        if (!grants.has(id)) {
+          expected.delete(id);
+        }
+      }
+      if (room.untracked) {
+        for (const id of grants.keys()) {
+          expected.add(id);
+        }
+      }
+    },
+    settle: async () => {
+      if (!expected.size) {
         groups.delete(key);
-      } else if (!groups.has(key)) {
+      }
+      if (!inStorage && (!expected.size || groups.has(key))) {
+        return;
+      }
+      room.spilled = true;
+      try {
+        await overflow.write(storageKey, [...expected]);
+      } catch {
         room.untracked = true;
       }
     },
@@ -336,7 +413,8 @@ export async function deliverGrouped(
   message: AlertMessage,
   load: ReadAudience = readAudience,
   timeoutMs = 225,
-  source?: SpeakerIdentity
+  source?: SpeakerIdentity,
+  overflow = defaultOverflow
 ) {
   const session = getSession(sessionId);
   const targets = session && viewers(session, recipient);
@@ -348,6 +426,11 @@ export async function deliverGrouped(
     throw new Error("No active alert viewer");
   }
   const active = voiceCheck(session, source);
+  const key = JSON.stringify([message.type, message.id, recipient]);
+  // Personal delivery always requires its sole addressee to acknowledge.
+  const group = recipient
+    ? undefined
+    : await deliveryGroup(session, sessionId, key, overflow);
   const { allowed, dropped, grants } = await eligible(
     session,
     sessionId,
@@ -355,9 +438,7 @@ export async function deliverGrouped(
     load,
     source
   );
-  const key = JSON.stringify([message.type, message.id, recipient]);
-  // A personal route always requires its sole addressee to acknowledge.
-  const group = recipient ? undefined : deliveryGroup(session, key, grants);
+  group?.applyGrants(grants);
   const missing = group?.missing ?? new Set<string>();
   for (const target of [...allowed, ...dropped]) {
     missing.add(target.userId);
@@ -370,7 +451,7 @@ export async function deliverGrouped(
       await offer(active(fresh.allowed), message, timeoutMs, missing)
     ).accepted;
   }
-  group?.settle();
+  await group?.settle();
   if (!accepted || missing.size) {
     incrementCounter("realtime.alert_receipt_failed_total");
     throw new Error("Incomplete alert delivery");
