@@ -140,7 +140,15 @@ export function AuthLayout() {
     return () => cancelAnimationFrame(frame);
   }, [intro]);
 
-  function changeAppearance(value: Appearance, boost = false) {
+  useLayoutEffect(() => {
+    if (pathname === "/onboarding") {
+      appearanceActive.current = true;
+      renderer.current?.setAppearance(appearanceRef.current, false);
+    }
+  }, [pathname]);
+
+  function changeAppearance(patch: Partial<Appearance>, boost = false) {
+    const value = { ...appearanceRef.current, ...patch };
     appearanceRef.current = value;
     appearanceActive.current = true;
     setAppearance(value);
@@ -148,15 +156,16 @@ export function AuthLayout() {
   }
   function openWorkspace() {
     const engine = renderer.current;
-    engine?.setAppearance(appearance, false);
+    const selected = appearanceRef.current;
+    engine?.setAppearance(selected, false);
     let still: string | undefined;
     try {
       still = engine?.capture();
     } catch {
       // The dashboard has a static fallback when capture is unavailable.
     }
-    saveAppearance(appearance, still);
-    navigate("/home", { replace: true });
+    saveAppearance(selected, still);
+    navigate("/home", { replace: true, state: { appearanceHandoff: true } });
   }
 
   let step = 0;

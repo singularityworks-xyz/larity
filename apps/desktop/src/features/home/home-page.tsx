@@ -5,9 +5,10 @@ import {
   ListChecks,
   Search,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { type CSSProperties, useEffect, useState } from "react";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { cx } from "../../lib/ui";
+import { palettes, readAppearance } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
 import { useClients } from "../clients/use-clients";
 import { useOrgInvites } from "../org-invites/use-org-invites";
@@ -21,6 +22,7 @@ import {
 } from "./dashboard-queues";
 import { HomeDialog } from "./home-dialog";
 import type { HomeData } from "./types";
+import "./workspace-appearance.css";
 import { useHome } from "./use-home";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 
@@ -30,9 +32,9 @@ const dayFormatter = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 const fieldStyle =
-  "w-full rounded-lg border border-[#dbe5da] bg-[#f8faf6] px-3 py-2 text-sm";
+  "w-full rounded-lg border border-[var(--workspace-line,#dbe5da)] bg-[var(--workspace-tint,#f8faf6)] px-3 py-2 text-sm";
 const dialogButton =
-  "rounded-lg bg-[#25382a] px-3 py-1.5 font-semibold text-white text-xs hover:bg-[#3a5743] disabled:opacity-60";
+  "rounded-lg bg-[var(--workspace-strong,#25382a)] px-3 py-1.5 font-semibold text-white text-xs hover:bg-[var(--workspace-strong,#3a5743)] disabled:opacity-60";
 const nameSeparator = /\s+/;
 
 type Dialog = "search" | "invite" | QueueKind;
@@ -64,7 +66,7 @@ function DashboardHeader({
   return (
     <header className="mb-4">
       <time
-        className="mb-1.5 flex items-center gap-1.5 text-[#59665d] text-xs tabular-nums"
+        className="mb-1.5 flex items-center gap-1.5 text-[var(--workspace-secondary,#59665d)] text-xs tabular-nums"
         dateTime={now.toISOString()}
       >
         <CalendarDays size={14} />
@@ -76,12 +78,12 @@ function DashboardHeader({
           {name ? `, ${name}` : ""}.
         </h1>
         <button
-          className="flex min-h-9 items-center gap-2 rounded-full border border-[#e2e8df] bg-white px-3 text-[#485b4d] text-xs hover:bg-[#f8fbf6]"
+          className="flex min-h-9 items-center gap-2 rounded-full border border-[var(--workspace-line,#e2e8df)] bg-[var(--workspace-card,white)] px-3 text-[var(--workspace-secondary,#485b4d)] text-xs hover:bg-[var(--workspace-tint,#f8fbf6)]"
           onClick={onSearch}
           type="button"
         >
           <Search size={14} /> Search{" "}
-          <kbd className="ml-2 rounded bg-[#f1f3ee] px-1.5 py-0.5 font-sans text-[10px]">
+          <kbd className="ml-2 rounded bg-[var(--workspace-tint,#f1f3ee)] px-1.5 py-0.5 font-sans text-[10px]">
             {mac ? "⌘ K" : "Ctrl K"}
           </kbd>
         </button>
@@ -98,7 +100,7 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Open meeting outcomes",
       Icon: ListChecks,
       target: "home-recaps",
-      color: "bg-white",
+      color: "bg-[var(--workspace-card,white)]",
     },
     {
       label: "Due in 7 days",
@@ -106,7 +108,7 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Assigned to you",
       Icon: CircleCheck,
       target: "home-followups",
-      color: "bg-white",
+      color: "bg-[var(--workspace-card,white)]",
     },
     {
       label: "Overdue",
@@ -114,7 +116,8 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Assigned to you",
       Icon: CircleAlert,
       target: "home-overdue",
-      color: "bg-linear-to-br from-[#faefd5] to-[#f1d5ac]",
+      color:
+        "bg-linear-to-br from-[var(--workspace-tint,#faefd5)] to-[var(--workspace-warning-surface,#f1d5ac)]",
     },
     {
       label: "Meetings today",
@@ -122,7 +125,8 @@ function Overview({ data }: { data: HomeData }) {
       hint: "Schedule and briefs",
       Icon: CalendarDays,
       target: "home-agenda",
-      color: "bg-linear-to-br from-[#e9f2d5] to-[#c4dfc4]",
+      color:
+        "bg-linear-to-br from-[var(--workspace-tint,#e9f2d5)] to-[var(--workspace-tint,#c4dfc4)]",
     },
   ];
   return (
@@ -138,12 +142,17 @@ function Overview({ data }: { data: HomeData }) {
         >
           <span className="flex items-start justify-between gap-1 font-semibold text-xs">
             {label}
-            <Icon className="shrink-0 text-[#3f5143]" size={14} />
+            <Icon
+              className="shrink-0 text-[var(--workspace-secondary,#3f5143)]"
+              size={14}
+            />
           </span>
           <strong className="font-['Space_Grotesk'] font-medium text-[34px] tabular-nums leading-none tracking-[-0.07em]">
             {value ?? "—"}
           </strong>
-          <span className="text-[#435447] text-[11px]">{hint}</span>
+          <span className="text-[11px] text-[var(--workspace-secondary,#435447)]">
+            {hint}
+          </span>
         </a>
       ))}
     </div>
@@ -201,17 +210,19 @@ function WorkspaceSearch({
       <div aria-live="polite" className="mt-2 max-h-60 overflow-y-auto">
         {results.map((entry) => (
           <Link
-            className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-[#edf3eb]"
+            className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-[var(--workspace-tint,#edf3eb)]"
             key={entry.to}
             onClick={onClose}
             to={entry.to}
           >
             <span className="break-words">{entry.name}</span>
-            <span className="text-[#526257] text-xs">{entry.context}</span>
+            <span className="text-[var(--workspace-secondary,#526257)] text-xs">
+              {entry.context}
+            </span>
           </Link>
         ))}
         {!results.length && (
-          <p className="p-2 text-[#526257] text-xs">
+          <p className="p-2 text-[var(--workspace-secondary,#526257)] text-xs">
             No matching clients or meetings.
           </p>
         )}
@@ -256,7 +267,10 @@ function InviteDialog({
         {feedback}
       </p>
       {(createInvite.error || revokeInvite.error || invitesQuery.error) && (
-        <p className="mt-2 text-[#802918] text-xs" role="alert">
+        <p
+          className="mt-2 text-[var(--workspace-warning-text,#802918)] text-xs"
+          role="alert"
+        >
           {
             (createInvite.error ?? revokeInvite.error ?? invitesQuery.error)
               ?.message
@@ -266,22 +280,25 @@ function InviteDialog({
       <ul className="mt-2 grid gap-2">
         {invitesQuery.data?.map((invite) => (
           <li
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-[#f1f5ef] p-2 text-xs"
+            className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--workspace-tint,#f1f5ef)] p-2 text-xs"
             key={invite.id}
           >
             <code className="mr-auto">{invite.code}</code>
-            <time className="text-[#526257]" dateTime={invite.expiresAt}>
+            <time
+              className="text-[var(--workspace-secondary,#526257)]"
+              dateTime={invite.expiresAt}
+            >
               Expires {new Date(invite.expiresAt).toLocaleDateString()}
             </time>
             <button
-              className="rounded px-1.5 py-1 hover:bg-white"
+              className="rounded px-1.5 py-1 hover:bg-[var(--workspace-card,white)]"
               onClick={() => copyCode(invite.code)}
               type="button"
             >
               Copy
             </button>
             <button
-              className="rounded px-1.5 py-1 text-[#802918] hover:bg-white"
+              className="rounded px-1.5 py-1 text-[var(--workspace-warning-text,#802918)] hover:bg-[var(--workspace-card,white)]"
               disabled={revokeInvite.isPending}
               onClick={() => revokeInvite.mutate(invite.id)}
               type="button"
@@ -318,8 +335,28 @@ export function HomePage() {
   }, []);
 
   const data = home.data;
+  const { state } = useLocation();
+  const saved = readAppearance();
+  const palette = saved ? palettes[saved.appearance.palette] : undefined;
+  const themeStyle =
+    saved && palette
+      ? ({
+          "--workspace-pigment": `#${palette[3]}`,
+          "--workspace-accent": `#${palette[2]}`,
+          "--workspace-highlight": `#${palette[1]}`,
+          "--workspace-ink-pigment": `#${palette[4]}`,
+          "--workspace-frame": saved.frame
+            ? `url("${saved.frame}")`
+            : undefined,
+        } as CSSProperties)
+      : undefined;
   return (
-    <div className="scheme-light grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] bg-[radial-gradient(ellipse_230px_410px_at_0_0,#c5dacb_0%,transparent_100%),radial-gradient(ellipse_230px_340px_at_0_100%,#a5b99c_0%,transparent_100%),linear-gradient(152deg,#b2c8b8,#a1b7ab_65%,#9aafa3)] font-['DM_Sans'] text-[#1c251e] min-[760px]:grid-cols-[162px_minmax(0,1fr)]">
+    <div
+      className="workspace-shell scheme-light grid min-h-dvh grid-cols-[124px_minmax(0,1fr)] bg-[radial-gradient(ellipse_230px_410px_at_0_0,#c5dacb_0%,transparent_100%),radial-gradient(ellipse_230px_340px_at_0_100%,#a5b99c_0%,transparent_100%),linear-gradient(152deg,#b2c8b8,#a1b7ab_65%,#9aafa3)] font-['DM_Sans'] text-[#1c251e] min-[760px]:grid-cols-[162px_minmax(0,1fr)]"
+      data-appearance-handoff={state?.appearanceHandoff || undefined}
+      data-workspace-mode={saved?.appearance.mode}
+      style={themeStyle}
+    >
       <WorkspaceSidebar
         canManage={canManage}
         clients={activeClients}
@@ -328,23 +365,26 @@ export function HomePage() {
         onSignOut={signOut}
         orgName={organization.data?.name ?? "Workspace"}
       />
-      <main className="@container relative isolate flex min-w-0 flex-col rounded-l-[22px] bg-linear-125 from-[#faf2e3] via-34% via-[#f7f5ee] to-76% to-[#f0f2ed] px-3 pt-12 pb-5 min-[760px]:px-6">
+      <main className="workspace-content @container relative isolate flex min-w-0 flex-col rounded-l-[22px] bg-linear-125 from-[#faf2e3] via-34% via-[#f7f5ee] to-76% to-[#f0f2ed] px-3 pt-12 pb-5 min-[760px]:px-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[280px] rounded-tl-[22px] bg-[url('/images/eucalyptus-dashboard.webp')] bg-position-[center_32%] bg-size-[100%_145%] [mask-image:linear-gradient(to_bottom,#000b_0%,#0006_28%,#0002_57%,transparent_100%)]"
+          className="workspace-gradient pointer-events-none absolute inset-x-0 top-0 -z-10 h-[280px] rounded-tl-[22px] bg-[url('/images/eucalyptus-dashboard.webp')] bg-position-[center_32%] bg-size-[100%_145%] [mask-image:linear-gradient(to_bottom,#000b_0%,#0006_28%,#0002_57%,transparent_100%)]"
         />
         <DashboardHeader
           name={user?.name.trim().split(nameSeparator)[0]}
           onSearch={() => setDialog("search")}
         />
         {home.isPending && (
-          <p className="py-4 text-[#526257] text-sm" role="status">
+          <p
+            className="py-4 text-[var(--workspace-secondary,#526257)] text-sm"
+            role="status"
+          >
             Loading your workspace…
           </p>
         )}
         {home.error && (
           <div
-            className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[#f7e6d2] p-3 text-[#64381e] text-sm"
+            className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--workspace-tint,#f7e6d2)] p-3 text-[var(--workspace-warning-text,#64381e)] text-sm"
             role="alert"
           >
             <span>

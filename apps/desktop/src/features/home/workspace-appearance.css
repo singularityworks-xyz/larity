@@ -1,0 +1,77 @@
+.workspace-shell[data-workspace-mode] {
+  --workspace-ink: #19231f;
+  --workspace-secondary: color-mix(
+    in srgb,
+    var(--workspace-ink) 83%,
+    var(--workspace-pigment)
+  );
+  --workspace-line: color-mix(in srgb, var(--workspace-ink) 15%, transparent);
+  --workspace-card: #fffefc;
+  --workspace-main: #fbfbf8;
+  --workspace-tint: color-mix(
+    in srgb,
+    var(--workspace-accent) 16%,
+    var(--workspace-card)
+  );
+  --workspace-strong: var(--workspace-ink-pigment);
+  --workspace-warning-surface: #f6e8d2;
+  --workspace-warning-text: #822e24;
+  color: var(--workspace-ink);
+  background: linear-gradient(
+    157deg,
+    color-mix(in srgb, var(--workspace-pigment) 32%, var(--workspace-main)),
+    color-mix(in srgb, var(--workspace-accent) 21%, var(--workspace-main))
+  );
+}
+.workspace-shell[data-workspace-mode="dark"] {
+  --workspace-ink: #f4f2ee;
+  --workspace-card: #222426;
+  --workspace-main: #101113;
+  --workspace-strong: color-mix(
+    in srgb,
+    var(--workspace-ink-pigment),
+    #3d4247 62%
+  );
+  --workspace-warning-surface: #402a23;
+  --workspace-warning-text: #f6b7a5;
+  color-scheme: dark;
+}
+.workspace-shell[data-workspace-mode] .workspace-content {
+  background: var(--workspace-main);
+}
+.workspace-shell[data-workspace-mode] .workspace-gradient {
+  height: 324px;
+  background-image: var(
+    --workspace-frame,
+    linear-gradient(
+      140deg,
+      var(--workspace-pigment),
+      var(--workspace-ink-pigment),
+      var(--workspace-accent),
+      var(--workspace-highlight)
+    )
+  );
+  background-position: center top;
+  background-size: 100% 100%;
+  mask-image: linear-gradient(#000b 20%, #0006 50%, #0002 72%, transparent);
+}
+.workspace-shell[data-appearance-handoff]
+  :is(.workspace-content > :not(.workspace-gradient), aside > *) {
+  animation: workspace-arrive 0.34s ease-out both;
+}
+@keyframes workspace-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell[data-appearance-handoff]
+    :is(.workspace-content > :not(.workspace-gradient), aside > *) {
+    animation: none;
+  }
+}

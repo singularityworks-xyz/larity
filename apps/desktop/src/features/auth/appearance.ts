@@ -45,7 +45,7 @@ export function readAppearance(): typeof current {
         appearance,
         frame:
           typeof saved.frame === "string" &&
-          (saved.frame.startsWith("data:image/webp;base64,") ||
+          (saved.frame.startsWith("data:image/jpeg;base64,") ||
             saved.frame.startsWith("data:image/png;base64,"))
             ? saved.frame
             : undefined,

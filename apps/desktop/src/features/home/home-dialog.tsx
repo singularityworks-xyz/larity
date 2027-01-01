@@ -22,7 +22,7 @@ export function HomeDialog({
   return (
     <dialog
       aria-labelledby={titleId}
-      className="m-auto max-h-[min(80vh,42rem)] w-full max-w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-[#dce6db] bg-white p-5 font-['DM_Sans'] text-[#1c251e] shadow-xl backdrop:bg-[#223d2a]/35"
+      className="m-auto max-h-[min(80vh,42rem)] w-full max-w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-[var(--workspace-line,#dce6db)] bg-[var(--workspace-card,white)] p-5 font-['DM_Sans'] text-[var(--workspace-ink,#1c251e)] shadow-xl backdrop:bg-[#223d2a]/35"
       onCancel={onClose}
       ref={ref}
     >
@@ -32,7 +32,7 @@ export function HomeDialog({
         </h2>
         <button
           aria-label="Close"
-          className="rounded-lg p-2 hover:bg-[#edf3eb]"
+          className="rounded-lg p-2 hover:bg-[var(--workspace-tint,#edf3eb)]"
           onClick={onClose}
           type="button"
         >

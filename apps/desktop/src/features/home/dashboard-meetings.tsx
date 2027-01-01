@@ -60,7 +60,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="relative mt-4 self-end" ref={wrapper}>
-      <div className="flex overflow-hidden rounded-full border border-[#adc9b1] bg-linear-120 from-[#f3f8e8] via-[#dcebd6] to-[#c3dfc9] text-[#183f2f] shadow-[inset_0_1px_1px_white,0_3px_12px_#224d2520]">
+      <div className="flex overflow-hidden rounded-full border border-[var(--workspace-line,#adc9b1)] bg-linear-120 from-[var(--workspace-tint,#f3f8e8)] via-[var(--workspace-tint,#dcebd6)] to-[var(--workspace-tint,#c3dfc9)] text-[var(--workspace-secondary,#183f2f)] shadow-[inset_0_1px_1px_white,0_3px_12px_#224d2520]">
         <Link
           className="flex min-h-11 items-center gap-2 px-4 font-semibold text-[13px] hover:bg-white/45 focus-visible:outline-offset-[-4px]"
           to={action.path}
@@ -81,13 +81,13 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
         </button>
       </div>
       <div
-        className="absolute right-0 bottom-full z-10 mb-2 w-46 rounded-xl border border-[#dce6db] bg-white p-1 shadow-lg"
+        className="absolute right-0 bottom-full z-10 mb-2 w-46 rounded-xl border border-[var(--workspace-line,#dce6db)] bg-[var(--workspace-card,white)] p-1 shadow-lg"
         hidden={!open}
         id="home-meeting-actions"
       >
         {canManage && (
           <Link
-            className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[#edf3eb]"
+            className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[var(--workspace-tint,#edf3eb)]"
             onClick={() => setOpen(false)}
             ref={firstOption}
             to={actions.create.path}
@@ -97,7 +97,7 @@ export function MeetingPill({ canManage }: { canManage: boolean }) {
           </Link>
         )}
         <Link
-          className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[#edf3eb]"
+          className="flex items-center gap-2 rounded-lg p-2 text-xs hover:bg-[var(--workspace-tint,#edf3eb)]"
           onClick={() => setOpen(false)}
           ref={canManage ? undefined : firstOption}
           to={actions.join.path}
@@ -151,15 +151,22 @@ export function Agenda({
   }
 
   return (
-    <section className={cx(boardClass, "bg-[#e5efe3]")} id="home-agenda">
+    <section
+      className={cx(boardClass, "bg-[var(--workspace-tint,#e5efe3)]")}
+      id="home-agenda"
+    >
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 font-semibold text-sm">
-          <CalendarClock className="text-[#42644e]" size={15} /> Up next
+          <CalendarClock
+            className="text-[var(--workspace-secondary,#42644e)]"
+            size={15}
+          />{" "}
+          Up next
         </h2>
         {meetings.length > 3 && (
           <button
             aria-expanded={expanded}
-            className="font-semibold text-[#28583f] text-xs"
+            className="font-semibold text-[var(--workspace-secondary,#28583f)] text-xs"
             onClick={() => setExpanded(!expanded)}
             type="button"
           >
@@ -168,7 +175,9 @@ export function Agenda({
         )}
       </div>
       {meetings.length === 0 && (
-        <p className="py-2 text-[#59665d] text-xs">No upcoming meetings.</p>
+        <p className="py-2 text-[var(--workspace-secondary,#59665d)] text-xs">
+          No upcoming meetings.
+        </p>
       )}
       {meetings.slice(0, expanded ? meetings.length : 3).map((meeting) => {
         const active = sessions.data?.find(
@@ -178,10 +187,13 @@ export function Agenda({
         const date = meeting.scheduledAt && new Date(meeting.scheduledAt);
         return (
           <div
-            className="flex items-start gap-2 border-[#ccdecb] border-b py-2 last:border-b-0"
+            className="flex items-start gap-2 border-[var(--workspace-line,#ccdecb)] border-b py-2 last:border-b-0"
             key={meeting.id}
           >
-            <Video className="mt-0.5 shrink-0 text-[#37664c]" size={15} />
+            <Video
+              className="mt-0.5 shrink-0 text-[var(--workspace-secondary,#37664c)]"
+              size={15}
+            />
             <div className="min-w-0 flex-1">
               <Link
                 className="block break-words font-semibold text-[13px] hover:underline"
@@ -189,7 +201,7 @@ export function Agenda({
               >
                 {meeting.title}
               </Link>
-              <p className="text-[#526257] text-[11px]">
+              <p className="text-[11px] text-[var(--workspace-secondary,#526257)]">
                 {[
                   active && "Live",
                   date && meetingTime.format(date),
@@ -198,7 +210,7 @@ export function Agenda({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[#28583f] text-xs">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--workspace-secondary,#28583f)] text-xs">
                 <Link
                   className="hover:underline"
                   to={`/meetings/${meeting.id}/brief`}
@@ -221,7 +233,10 @@ export function Agenda({
         );
       })}
       {(start.error || join.error) && (
-        <p className="mt-2 text-[#802918] text-xs" role="alert">
+        <p
+          className="mt-2 text-[var(--workspace-warning-text,#802918)] text-xs"
+          role="alert"
+        >
           {(start.error ?? join.error)?.message}
         </p>
       )}

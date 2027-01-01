@@ -256,7 +256,7 @@ export function OnboardingPage({
   onComplete,
 }: {
   appearance: Appearance;
-  onAppearance: (value: Appearance, boost?: boolean) => void;
+  onAppearance: (value: Partial<Appearance>, boost?: boolean) => void;
   onComplete: () => void;
 }) {
   const data = useRouteLoaderData<{ hasOrg: boolean }>("setup");

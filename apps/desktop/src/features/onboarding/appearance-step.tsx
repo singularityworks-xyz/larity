@@ -9,7 +9,7 @@ export function AppearanceStep({
   busy,
 }: {
   value: Appearance;
-  onChange: (value: Appearance, boost?: boolean) => void;
+  onChange: (value: Partial<Appearance>, boost?: boolean) => void;
   onComplete: () => void;
   onCheckDevices: () => void;
   busy: boolean;
@@ -20,7 +20,7 @@ export function AppearanceStep({
         <button
           aria-label="Light mode"
           aria-pressed={value.mode === "light"}
-          onClick={() => onChange({ ...value, mode: "light" }, true)}
+          onClick={() => onChange({ mode: "light" }, true)}
           type="button"
         >
           <Sun size={14} />
@@ -28,7 +28,7 @@ export function AppearanceStep({
         <button
           aria-label="Dark mode"
           aria-pressed={value.mode === "dark"}
-          onClick={() => onChange({ ...value, mode: "dark" }, true)}
+          onClick={() => onChange({ mode: "dark" }, true)}
           type="button"
         >
           <Moon size={14} />
@@ -42,7 +42,7 @@ export function AppearanceStep({
             aria-label={palette}
             aria-pressed={value.palette === palette}
             key={palette}
-            onClick={() => onChange({ ...value, palette }, true)}
+            onClick={() => onChange({ palette }, true)}
             style={{
               background: `linear-gradient(145deg, ${[...palettes[palette]]
                 .reverse()
@@ -65,7 +65,7 @@ export function AppearanceStep({
             max={100}
             min={0}
             onChange={(event) =>
-              onChange({ ...value, [key]: event.target.valueAsNumber })
+              onChange({ [key]: event.target.valueAsNumber })
             }
             type="range"
             value={value[key]}

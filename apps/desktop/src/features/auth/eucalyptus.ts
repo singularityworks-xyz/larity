@@ -205,6 +205,13 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     sourcePixels = new Uint32Array(image.data.buffer);
   }
   let boostStart = Number.NEGATIVE_INFINITY;
+  let paletteTransition:
+    | {
+        start: number;
+        from: Float32Array;
+        to: Float32Array;
+      }
+    | undefined;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let playing = !paused,
     t = 2.5,
@@ -456,6 +463,19 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     }
   }
   function draw() {
+    if (paletteTransition) {
+      const { start, from, to } = paletteTransition;
+      const amount =
+        1 - Math.max(0, 1 - (performance.now() - start) / 480) ** 3;
+      for (let i = 0; i < table.length; i++) {
+        const origin = from[i] ?? 0;
+        table[i] = origin + ((to[i] ?? 0) - origin) * amount;
+      }
+      if (amount === 1) {
+        paletteTransition = undefined;
+      }
+      replaceGpuPalette?.(table);
+    }
     if (buffer) {
       paint(ctx, buffer, noise, offset, table, t, options.grain / 100);
     }
@@ -523,12 +543,20 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
   });
   return {
     setAppearance(value: Appearance, boost: boolean) {
-      if (boost && !reduced.matches) {
+      const next = palette(value);
+      if (boost && playing && visible && !document.hidden && !reduced.matches) {
         boostStart = performance.now();
+        paletteTransition = {
+          start: boostStart,
+          from: table.slice(),
+          to: next,
+        };
+      } else {
+        paletteTransition = undefined;
+        table = next;
+        replaceGpuPalette?.(table);
       }
       options.grain = value.grain * 2;
-      table = palette(value);
-      replaceGpuPalette?.(table);
       draw();
     },
     capture() {
@@ -543,7 +571,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
         return;
       }
       context.drawImage(art, 0, 0);
-      return still.toDataURL("image/webp", 0.9);
+      return still.toDataURL("image/jpeg", 0.9);
     },
     setProgress(v: number) {
       const hidden = progress >= 0.34;
@@ -554,6 +582,11 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
     },
     setPaused(value: boolean) {
       playing = !value;
+      if (value && paletteTransition) {
+        table = paletteTransition.to;
+        paletteTransition = undefined;
+        replaceGpuPalette?.(table);
+      }
       pulse = Number.NEGATIVE_INFINITY;
       draw();
       run();
