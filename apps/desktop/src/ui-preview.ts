@@ -154,6 +154,129 @@ fixtures.set("/api/meeting-session/active", [
   },
 ]);
 
+function previewConversation(title: string) {
+  const lines: [number, number, string, string][] = [
+    [
+      0,
+      8,
+      "Alex Morgan",
+      `Before we get into ${title.toLowerCase()}, what would make this pilot a success for Atlas?`,
+    ],
+    [
+      9,
+      11,
+      "Sam Rivera",
+      "Our support team spends too much time helping customers switch devices. We want them to finish onboarding without calling us.",
+    ],
+    [
+      21,
+      5,
+      "Maya Chen",
+      "The biggest drop happens when they open the link on mobile.",
+    ],
+    [
+      27,
+      9,
+      "Alex Morgan",
+      "I’ve brought two versions of that screen. The first keeps the desktop steps, and the second picks up where you left off.",
+    ],
+    [38, 4, "Sam Rivera", "Can we see the second one first?"],
+    [
+      42,
+      12,
+      "Alex Morgan",
+      "Sure. Once you open the link, the team name and invite are already there. You only need to confirm your email and choose a password.",
+    ],
+    [
+      56,
+      7,
+      "Maya Chen",
+      "That saves a lot of typing. Will it still work if someone opens an older invite?",
+    ],
+    [
+      64,
+      6,
+      "Alex Morgan",
+      "Yes. Expired links will let you request a new one from the same screen.",
+    ],
+    [
+      72,
+      8,
+      "Sam Rivera",
+      "Let’s start with five teams before we open this up to everyone. We can get feedback quickly that way.",
+    ],
+    [82, 4, "Maya Chen", "I can put a shortlist together tomorrow."],
+    [
+      87,
+      9,
+      "Alex Morgan",
+      "I’ll share the prototype and a short guide. Could we review the feedback together every Friday?",
+    ],
+    [
+      98,
+      6,
+      "Sam Rivera",
+      "Friday mornings work. Could we get the updated timeline this week?",
+    ],
+    [
+      105,
+      8,
+      "Alex Morgan",
+      "Yes, I’ll send it by Friday. I’ll include the proposed dates for the pilot and leave two weeks for QA.",
+    ],
+    [
+      115,
+      6,
+      "Maya Chen",
+      "Who will coordinate the pilot once we’ve picked the teams?",
+    ],
+    [
+      123,
+      9,
+      "Sam Rivera",
+      "I need to check with support. We have two people who could take it on, depending on the launch date.",
+    ],
+    [
+      134,
+      7,
+      "Alex Morgan",
+      "I’ll leave the owner open for now. What do you want to measure during the first week?",
+    ],
+    [
+      142,
+      10,
+      "Maya Chen",
+      "Completion rate and support requests. I’d also like to know how many people start on desktop and finish on a phone.",
+    ],
+    [
+      154,
+      5,
+      "Sam Rivera",
+      "That should tell us whether the handoff is working.",
+    ],
+    [
+      161,
+      10,
+      "Alex Morgan",
+      "Great. We’ll take the second design forward, keep the pilot to five teams, and review the first set of results on Friday.",
+    ],
+    [
+      173,
+      6,
+      "Sam Rivera",
+      "Sounds good. Send the prototype over and we’ll try it with the support team.",
+    ],
+  ];
+  return lines.map(([timestamp, duration, speaker, text]) => ({
+    timestamp,
+    duration,
+    speaker,
+    text,
+    channel: speaker === "Alex Morgan" ? 0 : 1,
+    type: speaker === "Alex Morgan" ? "TEAM" : "EXTERNAL",
+  }));
+}
+
 const previewMeetings = [
   { ...meeting, _count: { tasks: 0, decisions: 0, participants: 4 } },
   liveMeeting,
@@ -193,7 +316,7 @@ const previewMeetings = [
   ].map((title, index) => {
     const id = index === 0 ? "kickoff" : `review-${index}`;
     const end = -120 - index * 1440 + (index % 4) * 75;
-    const minutes = 30 + (index % 4) * 10;
+    const minutes = 3;
     const createdAt = time(end);
     const shared = { meetingId: id, clientId: client.id, createdAt };
     const tasks = [
@@ -259,51 +382,8 @@ const previewMeetings = [
       ...shared,
       id,
       format: "STRUCTURED",
-      duration: minutes * 60,
-      content: JSON.stringify([
-        {
-          speaker: "Alex",
-          timestamp: 0,
-          type: "TEAM",
-          text: `Let's go through the priorities for ${title.toLowerCase()}.`,
-        },
-        {
-          speaker: "Sam",
-          timestamp: 12,
-          type: "EXTERNAL",
-          text: "Could we get the updated timeline this week?",
-        },
-        {
-          speaker: "Alex",
-          timestamp: 18,
-          type: "TEAM",
-          text: "Yes, I’ll send it by Friday. I’ll include the prototype and the proposed dates for the pilot.",
-        },
-        {
-          speaker: "Sam",
-          type: "EXTERNAL",
-          timestamp: 34,
-          text: "We can start with five teams. Maya can help us schedule the first round of feedback.",
-        },
-        {
-          speaker: "Alex",
-          type: "TEAM",
-          timestamp: 49,
-          text: "What would you like the first five teams to test?",
-        },
-        {
-          speaker: "Sam",
-          type: "EXTERNAL",
-          timestamp: 55,
-          text: "The handoff from desktop to mobile is the part we hear about most often.",
-        },
-        {
-          speaker: "Alex",
-          type: "TEAM",
-          timestamp: 71,
-          text: "Let’s focus there and review their feedback together next Friday.",
-        },
-      ]),
+      duration: 180,
+      content: JSON.stringify(previewConversation(title)),
     });
     const record = {
       ...meeting,
