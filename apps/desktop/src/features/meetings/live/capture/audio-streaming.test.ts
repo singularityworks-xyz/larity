@@ -48,6 +48,39 @@ afterEach(() => {
 });
 
 describe("AudioStreamingClient", () => {
+  test("only a connected host can send a participant role change", async () => {
+    installFakeSocket();
+    for (const role of ["host", "participant"] as const) {
+      const client = new AudioStreamingClient({
+        role,
+        userId: "u1",
+        wsBaseUrl: "ws://127.0.0.1:9001",
+      });
+      const change = () =>
+        client.changeParticipantRole("meeting", "speaker-2", "EXTERNAL");
+      expect(change()).toBe(false);
+      client.connect("meeting");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const socket = sockets.pop();
+      if (!socket) {
+        throw new Error("Missing meeting socket");
+      }
+      const count = socket.sent.length;
+      expect(change()).toBe(role === "host");
+      if (role === "host") {
+        expect(JSON.parse(String(socket.sent[count]))).toMatchObject({
+          type: "participant_role_change",
+          sessionId: "meeting",
+          speakerId: "speaker-2",
+          role: "EXTERNAL",
+        });
+      } else {
+        expect(socket.sent.length).toBe(count);
+      }
+      client.disconnect();
+    }
+  });
+
   test("dispatches stt_partial and stamps ws receive time", async () => {
     installFakeSocket();
     const client = new AudioStreamingClient({

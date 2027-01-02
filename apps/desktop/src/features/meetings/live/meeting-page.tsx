@@ -252,7 +252,7 @@ function LiveSession({
     initialOutput: state.output?.id,
     initialInput: state.inputId,
     microphone: state.microphone,
-    systemAudio: state.systemAudio,
+    systemAudio: isHost && (state.systemAudio ?? true),
     role,
     sessionId,
     setWarning,
@@ -271,6 +271,7 @@ function LiveSession({
     identityGuesses,
     livePartial,
     participants,
+    setParticipants,
     pendingFinals,
     postProcessingMeetingId,
     setActiveTopicId,
@@ -345,9 +346,17 @@ function LiveSession({
 
   const handleRoleChange = useCallback(
     (speakerId: string, role: "TEAM" | "EXTERNAL") => {
-      streamingClient.changeParticipantRole(sessionId, speakerId, role);
+      if (!streamingClient.changeParticipantRole(sessionId, speakerId, role)) {
+        setWarning("Couldn’t change the role. Reconnect and try again.");
+        return;
+      }
+      setParticipants((current) =>
+        current.map((person) =>
+          person.id === speakerId ? { ...person, type: role } : person
+        )
+      );
     },
-    [streamingClient, sessionId]
+    [streamingClient, sessionId, setParticipants]
   );
 
   useEffect(() => {
@@ -593,7 +602,7 @@ function LiveSession({
       }
       audio={
         <>
-          <CaptureMeter active={isHost && isStreamActive} levels={levels} />
+          <CaptureMeter active={isStreamActive} levels={levels} />
           <button
             className="live-control"
             onClick={restoreIsland ?? openOverlay}
@@ -601,94 +610,91 @@ function LiveSession({
           >
             Overlay
           </button>
-          {isHost ? (
-            <>
-              <LiveAudioControls
-                busy={isBusy || changingCapture}
-                inputs={devices}
-                onChange={changeSources}
-                onRefresh={refreshDevices}
-                outputs={outputs}
-                platform={platform}
-                sources={sources}
-                systemName={
-                  sources.system === state.output?.id
-                    ? state.output.name
-                    : undefined
-                }
-              />
-              <details className="live-audio-menu">
-                <summary className="live-control">Diagnostics</summary>
-                <div className="live-device-panel">
-                  <button
-                    className="live-control border border-border"
-                    disabled={isBusy || changingCapture}
-                    onClick={() =>
-                      isStreamActive
-                        ? changeSources({ mic: null, system: null })
-                        : resumeCapture()
-                    }
-                    type="button"
-                  >
-                    {isStreamActive ? "Stop capture" : "Start capture"}
-                  </button>
-                  <section className={cx(panelClass, statsGridClass, "mt-3")}>
-                    <div>
-                      <h3 className="mt-0 font-medium text-fg text-sm">
-                        Capture status
-                      </h3>
-                      <pre className={preClass}>
-                        {JSON.stringify(status, null, 2)}
-                      </pre>
-                    </div>
-                    <div>
-                      <h3 className="mt-0 font-medium text-fg text-sm">
-                        Streaming metrics
-                      </h3>
-                      <p className="text-xs">
-                        Frames received from Rust: {framesReceived}
-                      </p>
-                      <p className="text-xs">
-                        Frames sent (including retries): {upload.framesSent}
-                      </p>
-                      <p className="text-xs">
-                        Frames missing or dropped: {upload.framesDropped}
-                      </p>
-                      <p className="text-xs">
-                        Queued: {upload.pending} · Awaiting confirmation:{" "}
-                        {upload.unconfirmed}
-                      </p>
-                      <p className="text-xs">
-                        Next sequence acknowledged (mic / system):{" "}
-                        {upload.confirmed.join(" / ")}
-                      </p>
-                      <p className="text-xs">
-                        Reconnect attempts since stable connection:{" "}
-                        {upload.reconnectAttempts}
-                      </p>
-                      <p className="text-xs">
-                        Last frame timestamp: {lastTs || "none"}
-                      </p>
-                      {import.meta.env.DEV ? (
-                        <>
-                          <p className="text-xs">
-                            WS recv → render (partial, avg ms):{" "}
-                            {wsPartialMs === null
-                              ? "—"
-                              : wsPartialMs.toFixed(1)}
-                          </p>
-                          <p className="text-xs">
-                            WS recv → render (final, avg ms):{" "}
-                            {wsFinalMs === null ? "—" : wsFinalMs.toFixed(1)}
-                          </p>
-                        </>
-                      ) : null}
-                    </div>
-                  </section>
-                </div>
-              </details>
-            </>
-          ) : null}
+          <LiveAudioControls
+            busy={isBusy || changingCapture}
+            inputs={devices}
+            micOnly={!isHost}
+            onChange={changeSources}
+            onRefresh={refreshDevices}
+            outputs={outputs}
+            platform={platform}
+            sources={sources}
+            systemName={
+              sources.system === state.output?.id
+                ? state.output.name
+                : undefined
+            }
+          />
+          {isHost && (
+            <details className="live-audio-menu">
+              <summary className="live-control">Diagnostics</summary>
+              <div className="live-device-panel">
+                <button
+                  className="live-control border border-border"
+                  disabled={isBusy || changingCapture}
+                  onClick={() =>
+                    isStreamActive
+                      ? changeSources({ mic: null, system: null })
+                      : resumeCapture()
+                  }
+                  type="button"
+                >
+                  {isStreamActive ? "Stop capture" : "Start capture"}
+                </button>
+                <section className={cx(panelClass, statsGridClass, "mt-3")}>
+                  <div>
+                    <h3 className="mt-0 font-medium text-fg text-sm">
+                      Capture status
+                    </h3>
+                    <pre className={preClass}>
+                      {JSON.stringify(status, null, 2)}
+                    </pre>
+                  </div>
+                  <div>
+                    <h3 className="mt-0 font-medium text-fg text-sm">
+                      Streaming metrics
+                    </h3>
+                    <p className="text-xs">
+                      Frames received from Rust: {framesReceived}
+                    </p>
+                    <p className="text-xs">
+                      Frames sent (including retries): {upload.framesSent}
+                    </p>
+                    <p className="text-xs">
+                      Frames missing or dropped: {upload.framesDropped}
+                    </p>
+                    <p className="text-xs">
+                      Queued: {upload.pending} · Awaiting confirmation:{" "}
+                      {upload.unconfirmed}
+                    </p>
+                    <p className="text-xs">
+                      Next sequence acknowledged (mic / system):{" "}
+                      {upload.confirmed.join(" / ")}
+                    </p>
+                    <p className="text-xs">
+                      Reconnect attempts since stable connection:{" "}
+                      {upload.reconnectAttempts}
+                    </p>
+                    <p className="text-xs">
+                      Last frame timestamp: {lastTs || "none"}
+                    </p>
+                    {import.meta.env.DEV ? (
+                      <>
+                        <p className="text-xs">
+                          WS recv → render (partial, avg ms):{" "}
+                          {wsPartialMs === null ? "—" : wsPartialMs.toFixed(1)}
+                        </p>
+                        <p className="text-xs">
+                          WS recv → render (final, avg ms):{" "}
+                          {wsFinalMs === null ? "—" : wsFinalMs.toFixed(1)}
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
+                </section>
+              </div>
+            </details>
+          )}
         </>
       }
       conversation={
@@ -916,7 +922,7 @@ function LiveSession({
             key={meetingId}
             meetingId={meetingId}
             meetingStartedAtMs={meetingStartedAtMs}
-            onChangeRole={handleRoleChange}
+            onChangeRole={isHost ? handleRoleChange : undefined}
             onEvidenceClick={handleEvidenceClick}
             onSaveError={setSaveError}
             panel={panel}

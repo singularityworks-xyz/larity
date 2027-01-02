@@ -749,9 +749,13 @@ export class AudioStreamingClient {
     sessionId: string,
     speakerId: string,
     role: "TEAM" | "EXTERNAL"
-  ): void {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      return;
+  ): boolean {
+    if (
+      this.role !== "host" ||
+      !this.socket ||
+      this.socket.readyState !== WebSocket.OPEN
+    ) {
+      return false;
     }
 
     this.socket.send(
@@ -763,6 +767,7 @@ export class AudioStreamingClient {
         clientSendTs: Date.now(),
       })
     );
+    return true;
   }
 }
 

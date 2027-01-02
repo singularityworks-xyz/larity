@@ -1,5 +1,5 @@
 import { Bell, BellOff, PhoneOff, UserCog } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { cx } from "../../../lib/ui";
 import { LiveAvatar } from "./live-avatar";
 import { LiveActions } from "./live-workspace";
@@ -40,7 +40,7 @@ interface MeetingHeaderProps {
   meetingTitle: string;
   onEndMeeting: () => void;
   onMuteAlertsToggle: () => void;
-  onToggleNameCustomization: () => void;
+  onToggleNameCustomization: () => void | Promise<void>;
   participants: LiveParticipant[];
   startedAtMs: number;
 }
@@ -60,6 +60,26 @@ export function MeetingHeader({
   onToggleNameCustomization,
 }: MeetingHeaderProps) {
   const actions = useContext(LiveActions);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const previous = useRef({ allowNameCustomization, alertsMuted });
+  useEffect(() => {
+    let message = "";
+    if (previous.current.allowNameCustomization !== allowNameCustomization) {
+      message = allowNameCustomization
+        ? "New participants can choose a display name"
+        : "New participants will use their account name";
+    } else if (previous.current.alertsMuted !== alertsMuted) {
+      message = alertsMuted ? "Alerts muted" : "Alerts enabled";
+    }
+    previous.current = { allowNameCustomization, alertsMuted };
+    if (!message) {
+      return;
+    }
+    setFeedback(message);
+    const timer = window.setTimeout(() => setFeedback(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [allowNameCustomization, alertsMuted]);
   const idleLabel = isHost ? "Capture inactive" : "In meeting";
   const [elapsedMs, setElapsedMs] = useState(() =>
     Math.max(0, Date.now() - startedAtMs)
@@ -111,6 +131,7 @@ export function MeetingHeader({
 
       <div className="relative z-[1] flex shrink-0 flex-wrap items-center justify-end gap-1.5">
         <button
+          aria-controls="live-context"
           aria-label="People"
           className="live-people"
           onClick={() => actions?.openPanel("People")}
@@ -123,8 +144,14 @@ export function MeetingHeader({
           {participants.length === 0 && "People"}
           {participants.length > 4 && `+${participants.length - 4}`}
         </button>
+        {feedback && (
+          <span className="live-setting-feedback" role="status">
+            {feedback}
+          </span>
+        )}
         {isHost && (
           <button
+            aria-busy={saving}
             aria-label={
               allowNameCustomization
                 ? "Disable name customization"
@@ -132,7 +159,15 @@ export function MeetingHeader({
             }
             aria-pressed={allowNameCustomization}
             className={ghostButtonClass}
-            onClick={onToggleNameCustomization}
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onToggleNameCustomization();
+              } finally {
+                setSaving(false);
+              }
+            }}
             title={
               allowNameCustomization
                 ? "Name customization on"
@@ -145,6 +180,7 @@ export function MeetingHeader({
         )}
         <button
           aria-label={alertsMuted ? "Unmute alerts" : "Mute alerts"}
+          aria-pressed={alertsMuted}
           className={ghostButtonClass}
           onClick={onMuteAlertsToggle}
           title={alertsMuted ? "Unmute alerts" : "Mute alerts"}

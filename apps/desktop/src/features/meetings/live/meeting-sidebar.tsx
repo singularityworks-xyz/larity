@@ -11,8 +11,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "../../../components/dropdown";
 import { cx, inputClass } from "../../../lib/ui";
+import { ClientMembersRoster } from "../../clients/components/client-members-roster";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
+import { HomeDialog } from "../../home/home-dialog";
 import { AlertCard } from "../alerts/alert-card";
 import type { MeetingAlert } from "../alerts/types";
 import { notesKey } from "../notes";
@@ -158,6 +160,7 @@ export function MeetingSidebar({
   const [notesSavedVersion, setNotesSavedVersion] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [expandedAlert, setExpandedAlert] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const { data: members = [] } = useClientMembers(clientId ?? "");
@@ -234,6 +237,25 @@ export function MeetingSidebar({
     },
     [storageKey, onSaveError]
   );
+
+  function renderRole(p: LiveParticipant, display: string) {
+    return onChangeRole ? (
+      <Dropdown
+        aria-label={`Change role for ${display}`}
+        className="bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em] hover:text-fg"
+        onValueChange={(role) => onChangeRole(p.id, role)}
+        options={[
+          { value: "TEAM", label: "Team" },
+          { value: "EXTERNAL", label: "External" },
+        ]}
+        value={p.type}
+      />
+    ) : (
+      <span className="text-fg-muted text-xs">
+        {p.type === "TEAM" ? "Team" : "External"}
+      </span>
+    );
+  }
 
   function renderParticipantRow(p: LiveParticipant) {
     const display = overrides[p.id] ?? p.name;
@@ -321,16 +343,7 @@ export function MeetingSidebar({
           )}
 
           <div className="flex items-center gap-1.5 pt-0.5">
-            <Dropdown
-              aria-label={`Change role for ${display}`}
-              className="bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em] hover:text-fg"
-              onValueChange={(role) => onChangeRole?.(p.id, role)}
-              options={[
-                { value: "TEAM", label: "Team" },
-                { value: "EXTERNAL", label: "External" },
-              ]}
-              value={p.type}
-            />
+            {renderRole(p, display)}
             <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
 
             <span
@@ -373,6 +386,11 @@ export function MeetingSidebar({
 
   return (
     <div>
+      {managing && clientId && (
+        <HomeDialog onClose={() => setManaging(false)} title="Client members">
+          <ClientMembersRoster clientId={clientId} />
+        </HomeDialog>
+      )}
       <div hidden={panel !== "People"}>
         <CollapsibleSection badge={participants.length} title="Participants">
           <div className="space-y-0">
@@ -402,13 +420,7 @@ export function MeetingSidebar({
               <div className="mt-2 flex justify-center border-border-subtle/50 border-t pt-2">
                 <button
                   className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-[10px] text-fg-subtle transition-colors hover:bg-bg-subtle hover:text-fg"
-                  onClick={() => {
-                    window.open(
-                      `/clients/${clientId}`,
-                      "_blank",
-                      "width=800,height=600"
-                    );
-                  }}
+                  onClick={() => setManaging(true)}
                   type="button"
                 >
                   Manage Client Members
@@ -626,6 +638,7 @@ function IdentifyExternalSpeakerDropdown({
   onLocalOverride: (name: string) => void;
 }) {
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [error, setError] = useState("");
   const [newName, setNewName] = useState("");
 
   const handleSelect = async (memberId: string) => {
@@ -648,7 +661,9 @@ function IdentifyExternalSpeakerDropdown({
       onLocalOverride(member.name);
       onComplete();
     } catch (err) {
-      console.error("Failed to map speaker:", err);
+      setError(
+        err instanceof Error ? err.message : "Could not identify this speaker."
+      );
     }
   };
 
@@ -674,10 +689,22 @@ function IdentifyExternalSpeakerDropdown({
       onLocalOverride(newName.trim());
       onComplete();
     } catch (err) {
-      console.error("Failed to create client member or map speaker:", err);
+      setError(
+        err instanceof Error ? err.message : "Could not save this member."
+      );
     }
   };
 
+  if (error) {
+    return (
+      <div role="alert">
+        {error}{" "}
+        <button className="live-control" onClick={onComplete} type="button">
+          Close
+        </button>
+      </div>
+    );
+  }
   if (isCreatingNew) {
     return (
       <input

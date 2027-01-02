@@ -820,3 +820,17 @@
   margin-top: 6px;
   color: var(--signal);
 }
+.live-setting-feedback {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: min(310px, 85vw);
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: white;
+  pointer-events: none;
+  background: #122625;
+  border-radius: 10px;
+}

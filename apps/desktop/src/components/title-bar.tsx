@@ -88,7 +88,7 @@ function TrafficLights({ fullscreen }: { fullscreen: boolean }) {
   const zoom = option && !fullscreen;
   const label = fullscreen ? "Exit Full Screen" : "Enter Full Screen";
   return (
-    <div className="window-traffic-lights group mr-4 flex gap-2">
+    <div className="window-traffic-lights group mr-4 flex gap-2 [-webkit-app-region:no-drag] [app-region:no-drag]">
       <button
         aria-label="Close"
         className={cx(dot, "bg-[#ff5f57]")}

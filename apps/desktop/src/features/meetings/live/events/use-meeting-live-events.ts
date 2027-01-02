@@ -459,6 +459,7 @@ export function useMeetingLiveEvents({
     identityGuesses,
     livePartial,
     participants,
+    setParticipants,
     pendingFinals,
     postProcessingMeetingId,
     setActiveTopicId,

@@ -292,7 +292,7 @@ export function useAudioCapture({
   }
   const listing = useRef(false);
   const refreshDevices = useCallback(async () => {
-    if (role !== "host" || listing.current) {
+    if (listing.current) {
       return;
     }
     listing.current = true;
@@ -300,11 +300,14 @@ export function useAudioCapture({
       const inputs = invoke<AudioDevice[]>("audio_capture_list_devices")
         .then(setDevices)
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
-      const outputsTask = OUTPUT_PICKER_PLATFORM.test(navigator.platform)
-        ? invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
-            .then(setOutputs)
-            .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`))
-        : undefined;
+      const outputsTask =
+        role === "host" && OUTPUT_PICKER_PLATFORM.test(navigator.platform)
+          ? invoke<AudioDevice[]>("audio_capture_list_devices", {
+              outputs: true,
+            })
+              .then(setOutputs)
+              .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`))
+          : undefined;
       await Promise.all([inputs, outputsTask]);
     } finally {
       listing.current = false;

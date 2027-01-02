@@ -128,14 +128,20 @@ export function LivePreview({
   const [topic, setTopic] = useState("2");
 
   const [muted, setMuted] = useState(false);
-  const [names, setNames] = useState(false);
+  const nameKey = `larity-preview-names:${meetingId}`;
+  const [names, setNames] = useState(
+    () => sessionStorage.getItem(nameKey) === "true"
+  );
   const [visibleAlert, setVisibleAlert] = useState(true);
   const [alertExpanded, setAlertExpanded] = useState<string | null>(null);
   const [endBusy, setEndBusy] = useState(false);
   const [endError, setEndError] = useState(false);
   const [end, setEnd] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [sources, setSources] = useState<AudioSources>({ mic: "", system: "" });
+  const [sources, setSources] = useState<AudioSources>({
+    mic: "",
+    system: isHost ? "" : null,
+  });
   const restoreIsland = usePillControls({
     confirming: end,
     sessionId: meetingId,
@@ -309,32 +315,29 @@ export function LivePreview({
               ]),
             }}
           />
-          {isHost && (
-            <>
-              <LiveAudioControls
-                inputs={inputs}
-                onChange={setSources}
-                outputs={outputs}
-                platform="mac"
-                sources={sources}
-              />
-              {active && (
-                <span
-                  aria-label="Simulated audio"
-                  className="live-demo-wave"
-                  role="img"
-                >
-                  {[4, 9, 16, 8, 20, 13, 6, 14, 22, 12, 7, 15, 10, 5].map(
-                    (height, i) => (
-                      <i
-                        key={height}
-                        style={{ height, animationDelay: `${-i * 0.37}s` }}
-                      />
-                    )
-                  )}
-                </span>
+          <LiveAudioControls
+            inputs={inputs}
+            micOnly={!isHost}
+            onChange={setSources}
+            outputs={outputs}
+            platform="mac"
+            sources={sources}
+          />
+          {active && (
+            <span
+              aria-label="Simulated audio"
+              className="live-demo-wave"
+              role="img"
+            >
+              {[4, 9, 16, 8, 20, 13, 6, 14, 22, 12, 7, 15, 10, 5].map(
+                (height, i) => (
+                  <i
+                    key={height}
+                    style={{ height, animationDelay: `${-i * 0.37}s` }}
+                  />
+                )
               )}
-            </>
+            </span>
           )}
         </>
       }
@@ -382,7 +385,10 @@ export function LivePreview({
           meetingTitle={meetingTitle}
           onEndMeeting={() => setEnd(true)}
           onMuteAlertsToggle={() => setMuted(!muted)}
-          onToggleNameCustomization={() => setNames(!names)}
+          onToggleNameCustomization={() => {
+            sessionStorage.setItem(nameKey, String(!names));
+            setNames(!names);
+          }}
           participants={participants}
           startedAtMs={started}
         />
@@ -429,12 +435,15 @@ export function LivePreview({
           }
           meetingId={meetingId}
           meetingStartedAtMs={started}
-          onChangeRole={(id, type) =>
-            setParticipants((current) =>
-              current.map((person) =>
-                person.id === id ? { ...person, type } : person
-              )
-            )
+          onChangeRole={
+            isHost
+              ? (id, type) =>
+                  setParticipants((current) =>
+                    current.map((person) =>
+                      person.id === id ? { ...person, type } : person
+                    )
+                  )
+              : undefined
           }
           onEvidenceClick={setFocus}
           onSaveError={setSaveError}

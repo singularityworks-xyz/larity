@@ -9,6 +9,7 @@ export function LiveAudioControls({
   busy,
   platform,
   systemName,
+  micOnly,
   onChange,
   onRefresh,
 }: {
@@ -18,6 +19,7 @@ export function LiveAudioControls({
   busy?: boolean;
   platform: "mac" | "windows" | "linux";
   systemName?: string;
+  micOnly?: boolean;
   onChange: (next: AudioSources) => void;
   onRefresh?: () => void;
 }) {
@@ -70,12 +72,13 @@ export function LiveAudioControls({
   return (
     <>
       {picker("mic", inputs, "Microphone source", "Default microphone")}
-      {picker(
-        "system",
-        outputs,
-        "System audio source",
-        platform === "mac" ? "All applications" : "Default output"
-      )}
+      {!micOnly &&
+        picker(
+          "system",
+          outputs,
+          "System audio source",
+          platform === "mac" ? "All applications" : "Default output"
+        )}
     </>
   );
 }
