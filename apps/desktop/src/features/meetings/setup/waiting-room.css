@@ -8,6 +8,7 @@
 }
 .waiting-back {
   position: absolute;
+  z-index: 10000;
   inset-inline-start: max(76px, var(--gutter));
   -webkit-app-region: no-drag;
   app-region: no-drag;

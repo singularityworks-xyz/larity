@@ -1,13 +1,16 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, CalendarDays, Video } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { getInitials } from "../../../components/avatar";
 import { Dropdown } from "../../../components/dropdown";
+import { ApiError, api } from "../../../lib/api";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useClients } from "../../clients/use-clients";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
+import type { AgendaItem } from "../types";
+import type { SessionStatus } from "../use-meeting-session-status";
 import { ExpectedParticipantsPicker } from "./components/expected-participants-picker";
 import {
   CustomDatePicker,
@@ -19,6 +22,13 @@ import {
   nextHour,
 } from "./local-schedule";
 import { type AudioChoices, MeetingAudio } from "./meeting-audio";
+import {
+  agendaDraftKey,
+  MEETING_DRAFT_GC_TIME,
+  matchingSetupDraft,
+  type SetupDraft,
+  setupDraftKey,
+} from "./meeting-draft";
 import { useCreateMeetingParticipant } from "./use-create-meeting-participant";
 import { useScheduleMeeting } from "./use-schedule-meeting";
 import { useStartMeeting } from "./use-start-meeting";
@@ -67,24 +77,58 @@ function meetingSummary(
   return summary;
 }
 
+async function resumeSetupDraft(draft: SetupDraft | undefined) {
+  if (!draft) {
+    return;
+  }
+  const { sessionId } = draft.session;
+  try {
+    const { status } = await api.get<SessionStatus>(
+      `/meeting-session/${sessionId}/status`
+    );
+    return status !== "ending" && status !== "ended" ? draft : undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return;
+    }
+    throw error;
+  }
+}
+
+function initialSetupFields(
+  draft: SetupDraft | undefined,
+  clientId: string | null
+) {
+  return {
+    audio: draft?.audio ?? { inputId: "", microphone: true, systemAudio: true },
+    clientId: draft?.selectedClientId ?? clientId ?? "",
+    title: draft?.details.title ?? "",
+    description: draft?.details.description ?? "",
+  };
+}
+
 export function StartMeetingPage() {
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const [audio, setAudio] = useState<AudioChoices>({
-    inputId: "",
-    microphone: true,
-    systemAudio: true,
+  const { key: setupLocationKey } = useLocation();
+  const draftKey = setupDraftKey(setupLocationKey);
+  const { data: draft } = useQuery<SetupDraft>({
+    queryKey: draftKey,
+    queryFn: skipToken,
+    gcTime: MEETING_DRAFT_GC_TIME,
   });
-  const [busy, setBusy] = useState(false);
   const [searchParams] = useSearchParams();
+  const fields = initialSetupFields(draft, searchParams.get("clientId"));
+  const [audio, setAudio] = useState<AudioChoices>(fields.audio);
+  const [busy, setBusy] = useState(false);
   const clientsQuery = useClients();
   const startMeetingMutation = useStartMeeting();
   const scheduleMeetingMutation = useScheduleMeeting();
   const createParticipant = useCreateMeetingParticipant();
 
-  const [clientId, setClientId] = useState(searchParams.get("clientId") || "");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [clientId, setClientId] = useState(fields.clientId);
+  const [title, setTitle] = useState(fields.title);
+  const [description, setDescription] = useState(fields.description);
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("now");
 
   const [{ date: initialDate, time: initialTime }] = useState(() =>
@@ -132,7 +176,7 @@ export function StartMeetingPage() {
   const { data: members } = useClientMembers(clientId);
 
   const [expectedMemberIds, setExpectedMemberIds] = useState<Set<string>>(
-    new Set()
+    () => new Set(draft?.details.participantIds)
   );
 
   const selectedClient = useMemo(
@@ -198,15 +242,37 @@ export function StartMeetingPage() {
     trimmedTitle: string,
     client: NonNullable<typeof startClient>
   ) {
-    const session = await startMeetingMutation.mutateAsync({
+    const details = {
       clientId: client.id,
-      ...(trimmedTitle ? { title: trimmedTitle } : {}),
-      ...(description.trim() ? { description: description.trim() } : {}),
+      title: trimmedTitle,
+      description: description.trim(),
+      participantIds: [...expectedMemberIds].sort(),
+    };
+    const previous = matchingSetupDraft(draft, details);
+    const resumed = await resumeSetupDraft(previous);
+    const session =
+      resumed?.session ??
+      (await startMeetingMutation.mutateAsync({
+        clientId: details.clientId,
+        title: details.title,
+        description: details.description,
+      }));
+    if (!resumed) {
+      await syncParticipants(session.meetingId);
+      invalidate();
+      const previousAgenda = cache.getQueryData<AgendaItem[]>(
+        agendaDraftKey(previous?.session.sessionId ?? "")
+      );
+      cache.setQueryData(agendaDraftKey(session.sessionId), previousAgenda);
+    }
+    const startedAt = resumed?.startedAt ?? Date.now();
+    cache.setQueryData<SetupDraft>(draftKey, {
+      audio,
+      details,
+      selectedClientId: clientId,
+      session,
+      startedAt,
     });
-
-    await syncParticipants(session.meetingId);
-
-    invalidate();
     navigate(`/meeting/${session.sessionId}/waiting-room`, {
       state: {
         ...audio,
@@ -214,7 +280,8 @@ export function StartMeetingPage() {
         websocketUrl: session.websocketUrl,
         clientName: client.name,
         meetingTitle: trimmedTitle || "Untitled meeting",
-        startedAt: Date.now(),
+        startedAt,
+        setupLocationKey,
         allowNameCustomization: session.allowNameCustomization,
         meetingId: session.meetingId,
       },

@@ -1,3 +1,4 @@
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -13,6 +14,11 @@ import { useMeeting } from "../use-meeting";
 import { useMeetingBrief } from "../use-meeting-brief";
 import { useMeetingSessionStatus } from "../use-meeting-session-status";
 import { type AudioChoices, MeetingAudio } from "./meeting-audio";
+import {
+  agendaDraftKey,
+  MEETING_DRAFT_GC_TIME,
+  setupDraftKey,
+} from "./meeting-draft";
 import { waitForNativeMicPreview } from "./mic-preview";
 import "../../home/workspace-appearance.css";
 import "./meeting-setup.css";
@@ -32,7 +38,10 @@ function WaitingRoom({ sessionId }: { sessionId: string }) {
   const { data: meeting } = useMeeting(meetingId);
   const briefQuery = useMeetingBrief(meetingId);
   const brief = briefQuery.data;
-  const [agenda, setAgenda] = useState<AgendaItem[]>([]);
+  const { agenda, setAgenda, clearDraft } = useAgendaDraft(
+    sessionId,
+    state?.setupLocationKey
+  );
   const [output, setOutput] = useState<AudioDevice>();
   const [joining, setJoining] = useState(false);
   const [audio, setAudio] = useState<AudioChoices>({
@@ -78,6 +87,7 @@ function WaitingRoom({ sessionId }: { sessionId: string }) {
     await navigate(`/meeting/${sessionId}`, {
       state: { ...state, ...audio, output, pendingAgenda: agenda },
     });
+    clearDraft();
     setJoining(false);
   }
 
@@ -173,6 +183,31 @@ function WaitingRoom({ sessionId }: { sessionId: string }) {
       </footer>
     </main>
   );
+}
+
+function useAgendaDraft(sessionId: string, setupLocationKey?: string) {
+  const cache = useQueryClient();
+  const key = agendaDraftKey(sessionId);
+  const { data: agenda = [] } = useQuery<AgendaItem[]>({
+    queryKey: key,
+    queryFn: skipToken,
+    initialData: [],
+    gcTime: MEETING_DRAFT_GC_TIME,
+  });
+  return {
+    agenda,
+    setAgenda: (update: (items: AgendaItem[]) => AgendaItem[]) =>
+      cache.setQueryData<AgendaItem[]>(key, (items) => update(items ?? [])),
+    clearDraft: () => {
+      cache.removeQueries({ queryKey: key, exact: true });
+      if (setupLocationKey) {
+        cache.removeQueries({
+          queryKey: setupDraftKey(setupLocationKey),
+          exact: true,
+        });
+      }
+    },
+  };
 }
 
 function DiscussionPoints({
