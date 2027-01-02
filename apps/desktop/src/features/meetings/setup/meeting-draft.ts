@@ -43,3 +43,13 @@ export function matchingSetupDraft(
     return draft;
   }
 }
+
+export interface MeetingFormDraft extends MeetingDetails {
+  audio: AudioChoices;
+  date: string;
+  mode: "now" | "schedule";
+  time: string;
+}
+
+export const meetingFormDraftKey = (locationKey: string) =>
+  ["meeting-form-draft", locationKey] as const;

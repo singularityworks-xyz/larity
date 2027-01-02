@@ -3,9 +3,11 @@ import { ArrowLeft, ArrowRight, CalendarDays, Video } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { getInitials } from "../../../components/avatar";
-import { Dropdown } from "../../../components/dropdown";
 import { ApiError, api } from "../../../lib/api";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
+import { useAuthSession } from "../../auth/use-session";
+import { ClientPicker } from "../../clients/components/client-picker";
+import { useClient } from "../../clients/use-client";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useClients } from "../../clients/use-clients";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
@@ -25,7 +27,9 @@ import { type AudioChoices, MeetingAudio } from "./meeting-audio";
 import {
   agendaDraftKey,
   MEETING_DRAFT_GC_TIME,
+  type MeetingFormDraft,
   matchingSetupDraft,
+  meetingFormDraftKey,
   type SetupDraft,
   setupDraftKey,
 } from "./meeting-draft";
@@ -118,7 +122,12 @@ export function StartMeetingPage() {
     gcTime: MEETING_DRAFT_GC_TIME,
   });
   const [searchParams] = useSearchParams();
-  const fields = initialSetupFields(draft, searchParams.get("clientId"));
+  const formKey = meetingFormDraftKey(setupLocationKey);
+  const restored = cache.getQueryData<MeetingFormDraft>(formKey);
+  const fields =
+    restored ?? initialSetupFields(draft, searchParams.get("clientId"));
+  const { user } = useAuthSession();
+  const canCreateClient = user?.role === "OWNER" || user?.role === "ADMIN";
   const [audio, setAudio] = useState<AudioChoices>(fields.audio);
   const [busy, setBusy] = useState(false);
   const clientsQuery = useClients();
@@ -129,13 +138,20 @@ export function StartMeetingPage() {
   const [clientId, setClientId] = useState(fields.clientId);
   const [title, setTitle] = useState(fields.title);
   const [description, setDescription] = useState(fields.description);
-  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("now");
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>(
+    restored?.mode ??
+      (searchParams.get("mode") === "schedule" ? "schedule" : "now")
+  );
 
   const [{ date: initialDate, time: initialTime }] = useState(() =>
     nextHour(new Date())
   );
-  const [selectedDate, setSelectedDate] = useState(initialDate);
-  const [selectedTime, setSelectedTime] = useState(initialTime);
+  const [selectedDate, setSelectedDate] = useState(
+    restored?.date ?? initialDate
+  );
+  const [selectedTime, setSelectedTime] = useState(
+    restored?.time ?? initialTime
+  );
   const scheduledAtLocal = `${selectedDate}T${selectedTime}`;
   const scheduled = scheduleMode === "schedule";
   const noSource = !(scheduled || audio.microphone || audio.systemAudio);
@@ -176,14 +192,26 @@ export function StartMeetingPage() {
   const { data: members } = useClientMembers(clientId);
 
   const [expectedMemberIds, setExpectedMemberIds] = useState<Set<string>>(
-    () => new Set(draft?.details.participantIds)
+    () => new Set(restored?.participantIds ?? draft?.details.participantIds)
   );
 
-  const selectedClient = useMemo(
-    () => (clientsQuery.data ?? []).find((c) => c.id === clientId),
-    [clientsQuery.data, clientId]
-  );
+  const { data: selectedClient } = useClient(clientId);
 
+  function createClient(suggestedName: string) {
+    cache.setQueryData<MeetingFormDraft>(formKey, {
+      clientId,
+      title,
+      description,
+      audio,
+      mode: scheduleMode,
+      date: selectedDate,
+      time: selectedTime,
+      participantIds: [...expectedMemberIds],
+    });
+    navigate("/clients/add", {
+      state: { setupKey: setupLocationKey, suggestedName },
+    });
+  }
   const previewClient = previewStartClient(
     clientId,
     scheduled,
@@ -235,6 +263,7 @@ export function StartMeetingPage() {
     });
     await syncParticipants(response.id);
     invalidate();
+    cache.removeQueries({ queryKey: formKey, exact: true });
     navigate("/home");
   }
 
@@ -273,6 +302,7 @@ export function StartMeetingPage() {
       session,
       startedAt,
     });
+    cache.removeQueries({ queryKey: formKey, exact: true });
     navigate(`/meeting/${session.sessionId}/waiting-room`, {
       state: {
         ...audio,
@@ -393,33 +423,21 @@ export function StartMeetingPage() {
                     {getInitials(selectedClient.name)}
                   </span>
                 )}
-                <Dropdown
-                  className="setup-client"
-                  disabled={busy || clientsQuery.isPending}
-                  id="meeting-client"
-                  onValueChange={(id) => {
-                    setClientId(id);
-                    setExpectedMemberIds(new Set());
+                <ClientPicker
+                  canCreate={canCreateClient}
+                  client={selectedClient}
+                  disabled={busy}
+                  onCreate={createClient}
+                  onSelect={(client) => {
+                    cache.setQueryData(["client", client.id], client);
+                    if (clientId !== client.id) {
+                      setClientId(client.id);
+                      setExpectedMemberIds(new Set());
+                    }
                     setError(null);
                   }}
-                  options={(clientsQuery.data ?? []).map((c) => ({
-                    value: c.id,
-                    label: c.name,
-                  }))}
-                  placeholder={
-                    clientsQuery.isPending
-                      ? "Loading clients…"
-                      : "Select a client"
-                  }
-                  required
-                  value={selectedClient?.id ?? null}
                 />
               </div>
-              {clientsQuery.data?.length === 0 && (
-                <button onClick={() => navigate("/clients/add")} type="button">
-                  Add a client
-                </button>
-              )}
             </div>
             <div className="setup-row">
               <h3>Expected participants</h3>

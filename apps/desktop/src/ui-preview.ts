@@ -435,23 +435,214 @@ const previewMeetings = [
     return record;
   }),
 ];
+const previewClients: Client[] = [
+  client,
+  ...[
+    "Northwind",
+    "Forma",
+    "Canopy",
+    "Orbit",
+    "Sundial",
+    "Meridian",
+    "Juniper",
+    "Fable",
+    "Cedar",
+    "Fieldwork",
+    "Studio Noon",
+    "Clearwater",
+    "Wren",
+    "Lumen",
+    "Bramble",
+    "Elm",
+    "Haven",
+    "Daybreak",
+    "Solstice",
+    "Morrow",
+    "Anchor",
+    "Highline",
+    "Pollen",
+  ].map(
+    (name, index): Client => ({
+      ...client,
+      name,
+      id: name.toLowerCase().split(" ").join("-"),
+      slug: name.toLowerCase().split(" ").join("-"),
+      industry:
+        ["Design", "Technology", "Logistics", "Climate tech"][index % 4] ??
+        "Design",
+      description:
+        index === 0
+          ? "Planning a phased enterprise rollout with the operations team."
+          : null,
+      status:
+        ({ 5: "INACTIVE", 8: "ARCHIVED" } as Record<number, Client["status"]>)[
+          index
+        ] ?? "ACTIVE",
+    })
+  ),
+];
+const previewContacts = new Map<string, typeof contacts>([
+  [client.id, contacts],
+]);
+for (const row of previewClients.slice(1, 8)) {
+  previewContacts.set(
+    row.id,
+    contacts.map((contact, index) => ({
+      ...contact,
+      id: `${row.id}-${index}`,
+      clientId: row.id,
+      role: index === 0 ? "PRIMARY_CONTACT" : "CONTACT",
+    }))
+  );
+}
+const previewClientTasks = new Map<string, Record<string, unknown>[]>([
+  [
+    client.id,
+    [
+      {
+        id: "client-task-1",
+        title: "Share the revised launch timeline",
+        status: "OPEN",
+        dueAt: time(-1440),
+        priority: "HIGH",
+        meeting: { id: "kickoff", title: "Design kickoff" },
+        assignee: { name: "Alex Morgan" },
+      },
+      {
+        id: "client-task-2",
+        title: "Confirm rollout milestones",
+        status: "IN_PROGRESS",
+        dueAt: time(2880),
+        priority: "MEDIUM",
+      },
+    ],
+  ],
+]);
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: dispatch for the preview client HTTP routes.
+function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
+  const [, , resource, id, section, itemId] = url.pathname.split("/");
+  if (resource !== "clients") {
+    return;
+  }
+  const fields = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+  const params = url.searchParams;
+  if (!id && method === "GET") {
+    const search = params.get("search")?.toLowerCase() ?? "";
+    const status = params.get("status");
+    const offset = Number(params.get("offset") ?? 0);
+    const limit = Number(params.get("limit") ?? 50);
+    const rows = previewClients.filter((row) => {
+      const people = previewContacts.get(row.id) ?? [];
+      return (
+        (!status || row.status === status) &&
+        (!params.has("commitments") ||
+          previewClientTasks
+            .get(row.id)
+            ?.some((task) => task.status !== "DONE")) &&
+        [row.name, row.industry, ...people.map(({ name }) => name)].some(
+          (value) => value?.toLowerCase().includes(search)
+        )
+      );
+    });
+    if (params.get("sort") === "name") {
+      rows.sort((left, right) => left.name.localeCompare(right.name));
+    }
+    return reply({
+      success: true,
+      data: rows.slice(offset, offset + limit).map((row) => ({
+        ...row,
+        members: previewContacts.get(row.id)?.slice(0, 3) ?? [],
+        meetings: previewMeetings
+          .filter(
+            (entry) => entry.clientId === row.id && entry.status === "ENDED"
+          )
+          .slice(0, 1),
+        _count: {
+          tasks:
+            previewClientTasks
+              .get(row.id)
+              ?.filter((task) => task.status !== "DONE").length ?? 0,
+        },
+      })),
+    });
+  }
+  if (!id && method === "POST") {
+    const newId = crypto.randomUUID();
+    const members = (fields.members ?? []).map(
+      (person: { name: string; role: string }) => ({
+        ...person,
+        id: crypto.randomUUID(),
+        clientId: newId,
+      })
+    );
+    const row = {
+      ...client,
+      industry: null,
+      description: null,
+      ...fields,
+      id: newId,
+      slug: newId,
+      members,
+    };
+    previewClients.unshift(row);
+    previewContacts.set(newId, members);
+    return reply({ success: true, data: row });
+  }
+  if (id === "members" && section) {
+    for (const people of previewContacts.values()) {
+      const index = people.findIndex((person) => person.id === section);
+      if (index !== -1 && method === "DELETE") {
+        people.splice(index, 1);
+        return reply({ success: true });
+      }
+      if (index !== -1 && method === "PATCH") {
+        Object.assign(people[index] ?? {}, fields);
+        return reply({ success: true, data: people[index] });
+      }
+    }
+  }
+  const row = previewClients.find((entry) => entry.id === id);
+  if (!row) {
+    return;
+  }
+  if (section === "tasks") {
+    const tasks = previewClientTasks.get(row.id) ?? [];
+    const item = tasks.find((task) => task.id === itemId);
+    if (item && method === "PATCH") {
+      item.status = fields.done ? "DONE" : "OPEN";
+      return reply({ success: true, data: { done: fields.done } });
+    }
+    return reply({ success: true, data: tasks });
+  }
+  if (section === "members") {
+    const people = previewContacts.get(row.id) ?? [];
+    if (method === "POST") {
+      const person = { ...fields, id: crypto.randomUUID(), clientId: row.id };
+      people.push(person);
+      previewContacts.set(row.id, people);
+      return reply({ success: true, data: person });
+    }
+    return reply({ success: true, data: people });
+  }
+  if (method === "PATCH") {
+    Object.assign(row, fields);
+  }
+  return reply({ success: true, data: row });
+}
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: dispatch for preview meeting mutations.
 function previewSetup(path: string, body: string) {
   if (
     !(
       path.startsWith("/api/meetings") ||
-      path === "/api/meeting-session/start-adhoc" ||
-      path === "/api/clients/atlas/members"
+      path === "/api/meeting-session/start-adhoc"
     )
   ) {
     return;
   }
   const fields = JSON.parse(body);
   const id = crypto.randomUUID();
-  if (path === "/api/clients/atlas/members") {
-    const contact = { ...fields, id, clientId: client.id };
-    contacts.push(contact);
-    return reply({ success: true, data: contact });
-  }
   if (path.endsWith("/participants")) {
     const entry = previewMeetings.find(
       (m) => path === `/api/meetings/${m.id}/participants`
@@ -473,19 +664,24 @@ function previewSetup(path: string, body: string) {
   if (!live && path !== "/api/meetings") {
     return;
   }
+  const meetingClient =
+    previewClients.find((row) => row.id === fields.clientId) ?? client;
   const participants: NonNullable<Meeting["participants"]> = live
     ? [
         { id: `${id}-host`, role: "HOST", user },
-        ...contacts.slice(0, 2).map((contact) => ({
-          id: `${id}-${contact.id}`,
-          role: "PARTICIPANT",
-          externalName: contact.name,
-        })),
+        ...(meetingClient.id === client.id ? contacts.slice(0, 2) : []).map(
+          (contact) => ({
+            id: `${id}-${contact.id}`,
+            role: "PARTICIPANT",
+            externalName: contact.name,
+          })
+        ),
       ]
     : [];
   const entry = {
     ...meeting,
     ...fields,
+    client: meetingClient,
     id,
     title: fields.title || (live ? previewMeetingTitle : "Untitled meeting"),
     participants,
@@ -913,6 +1109,10 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
+  const clientResponse = handlePreviewClients(url, method, init);
+  if (clientResponse) {
+    return clientResponse;
+  }
   const meetingResponse = previewMeetingResponse(url, method, init);
   if (meetingResponse) {
     return meetingResponse;
