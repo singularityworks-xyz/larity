@@ -50,6 +50,6 @@ export const requireOwnerOrAdmin = new Elysia({ name: "require-owner-admin" })
     }
   });
 
-export function isOwnerOrAdmin(user: { role?: string } | null): boolean {
+export function isOwnerOrAdmin(user: { role?: string | null } | null): boolean {
   return user?.role === "OWNER" || user?.role === "ADMIN";
 }

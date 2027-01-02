@@ -4,7 +4,7 @@ import {
   BriefForbiddenError,
   BriefNotFoundError,
 } from "meeting-mode";
-import { requireAuth } from "../../middleware/auth";
+import { isOwnerOrAdmin, requireAuth } from "../../middleware/auth";
 import {
   ForbiddenError,
   MeetingService,
@@ -37,8 +37,13 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   .use(requireAuth)
   .get(
     "/",
-    async ({ query }) => {
+    async ({ query, user, set }) => {
+      if (!user?.orgId) {
+        set.status = 403;
+        return { success: false, error: "Workspace required" };
+      }
       const meetings = await MeetingService.findAll(
+        user.orgId,
         query as unknown as MeetingQueryInput
       );
       return { success: true, data: meetings };
@@ -128,15 +133,25 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ params, user, set }) => {
+      if (!(user?.orgId && isOwnerOrAdmin(user))) {
+        set.status = 403;
+        return {
+          success: false,
+          error: "Only workspace admins and owners can delete meetings.",
+        };
+      }
       try {
-        await MeetingService.delete(params.id);
-        return { success: true, message: "Meeting deleted" };
+        const data = await MeetingService.delete(params.id, user.orgId);
+        return { success: true, data, message: "Meeting deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
         if (err.code === "P2025") {
           set.status = 404;
-          return { success: false, error: "Meeting not found" };
+          return {
+            success: false,
+            error: "Meeting not found or currently live",
+          };
         }
         throw e;
       }

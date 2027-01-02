@@ -88,16 +88,19 @@ export const MeetingService = {
     });
   },
 
-  findAll(query?: MeetingQueryInput) {
+  findAll(orgId: string, query?: MeetingQueryInput) {
+    const match = query?.search
+      ? {
+          contains: query.search.replace(/[\\%_]/g, "\\$&"),
+          mode: "insensitive" as const,
+        }
+      : undefined;
     return prisma.meeting.findMany({
       where: {
+        client: { orgId },
         clientId: query?.clientId,
-        status: query?.status as
-          | "SCHEDULED"
-          | "LIVE"
-          | "ENDED"
-          | "CANCELLED"
-          | undefined,
+        status: query?.status,
+        OR: match ? [{ title: match }, { client: { name: match } }] : undefined,
         scheduledAt: {
           ...(query?.scheduledAfter && { gte: query.scheduledAfter }),
           ...(query?.scheduledBefore && { lte: query.scheduledBefore }),
@@ -115,7 +118,21 @@ export const MeetingService = {
           },
         },
       },
-      orderBy: { scheduledAt: "desc" },
+      omit: query?.status
+        ? { summary: true, speakerMappings: true, preMeetingBrief: true }
+        : undefined,
+      orderBy: query?.status
+        ? [
+            ...(query?.status === "ENDED"
+              ? [{ endedAt: { sort: "desc" as const, nulls: "last" as const } }]
+              : []),
+            ...(query?.status === "SCHEDULED"
+              ? [{ scheduledAt: "asc" as const }]
+              : []),
+            { createdAt: "desc" },
+            { id: "desc" },
+          ]
+        : [{ scheduledAt: "desc" }, { id: "desc" }],
       ...applyPagination(query),
     });
   },
@@ -131,9 +148,12 @@ export const MeetingService = {
     });
   },
 
-  delete(id: string) {
+  delete(id: string, orgId: string) {
+    // One guarded delete. PostgreSQL cascades to transcript_utterances,
+    // transcript and runtime, while independent client work keeps its history.
     return prisma.meeting.delete({
-      where: { id },
+      where: { id, client: { orgId }, status: { not: "LIVE" } },
+      select: { id: true },
     });
   },
 
