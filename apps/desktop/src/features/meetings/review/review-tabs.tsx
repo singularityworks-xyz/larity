@@ -12,7 +12,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { cx } from "../../../lib/ui";
 import { useAuthSession } from "../../auth/use-session";
 import { notesKey } from "../notes";
-import { briefSections, MeetingBrief } from "./meeting-brief";
+
 import type {
   Decision,
   ImportantPoint,
@@ -466,20 +466,18 @@ export function TabContent({
   insights,
   insightsLoading,
 }: {
-  activeTab: Exclude<TabId, "transcript">;
+  activeTab: Exclude<TabId, "transcript" | "brief">;
   meetingId: string;
   insights: ReturnType<typeof useMeetingInsights>["data"];
   insightsLoading: boolean;
 }) {
-  const skeletonCount = activeTab === "brief" || activeTab === "points" ? 4 : 3;
+  const skeletonCount = activeTab === "points" ? 4 : 3;
 
   if (insightsLoading && activeTab !== "notes") {
     return <SkeletonRows count={skeletonCount} />;
   }
 
   switch (activeTab) {
-    case "brief":
-      return <MeetingBrief sections={briefSections(insights)} />;
     case "notes":
       return <NotesTab meetingId={meetingId} />;
     case "decisions":

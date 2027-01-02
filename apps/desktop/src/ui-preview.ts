@@ -521,6 +521,31 @@ function previewSetup(path: string, body: string) {
   return reply({ success: true, data: session });
 }
 
+function previewVersions(path: string, method: string, init?: RequestInit) {
+  const versions = JSON.parse(localStorage.getItem(path) ?? "[]");
+  if (method === "GET") {
+    return reply({ success: true, data: versions });
+  }
+  const body = JSON.parse(String(init?.body));
+  if (body.base !== (versions[0]?.version ?? 0)) {
+    return reply(
+      {
+        success: false,
+        error:
+          "A newer version is available. Copy your edits before reloading.",
+      },
+      409
+    );
+  }
+  const createdAt = new Date().toISOString();
+  if (!versions.length) {
+    versions.push({ version: 0, sections: body.original, createdAt });
+  }
+  const data = { version: body.base + 1, sections: body.sections, createdAt };
+  localStorage.setItem(path, JSON.stringify([data, ...versions]));
+  return reply({ success: true, data });
+}
+
 function handleMeetings(url: URL, method: string, init?: RequestInit) {
   const path = url.pathname;
   if (method === "POST" && typeof init?.body === "string") {
@@ -552,6 +577,7 @@ function handleMeetings(url: URL, method: string, init?: RequestInit) {
       return;
     }
     const { id } = deleted;
+    localStorage.removeItem(`/api/meetings/${id}/brief-versions`);
     home.recentActivity = home.recentActivity.filter((row) => row.id !== id);
     home.todayMeetings = home.todayMeetings.filter((row) => row.id !== id);
     home.openCommitments = home.openCommitments.filter(
@@ -781,6 +807,9 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
+  if (path.endsWith("/brief-versions")) {
+    return previewVersions(path, method, init);
+  }
   const meetingResponse = handleMeetings(url, method, init);
   if (meetingResponse) {
     return meetingResponse;

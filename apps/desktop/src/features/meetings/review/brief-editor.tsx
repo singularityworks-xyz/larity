@@ -1,0 +1,293 @@
+import { Menu } from "@base-ui/react/menu";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
+import { api } from "../../../lib/api";
+import { type briefSections, MeetingBrief } from "./meeting-brief";
+
+type Sections = ReturnType<typeof briefSections>;
+interface Revision {
+  createdAt: string;
+  sections: Sections;
+  version: number;
+}
+
+interface Draft {
+  base: number;
+  original: Sections;
+  sections: Sections;
+}
+
+function cleaned(sections: Sections) {
+  return sections
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .filter((item) => item.label.trim())
+        .map((item) => ({
+          ...item,
+          label: item.label.trim(),
+          detail: item.detail || undefined,
+          meta: item.meta || undefined,
+        })),
+    }))
+    .filter((section) => section.items.length);
+}
+
+export function useBriefEditor(id: string, generated: Sections) {
+  const client = useQueryClient();
+  const path = `/meetings/${id}/brief-versions`;
+  const queryKey = ["brief-versions", id];
+  const history = useQuery({
+    queryKey,
+    queryFn: () => api.get<Revision[]>(path),
+    retry: 1,
+  });
+  const versions = history.data ?? [];
+  const latest = versions[0];
+  const [selected, select] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const current = versions.find((row) => row.version === selected) ?? latest;
+  const sections = draft?.sections ?? current?.sections ?? generated;
+  const preview = current !== latest;
+  const visible = draft ? cleaned(sections) : sections;
+  const output = history.data ? visible : [];
+
+  function edit() {
+    setDraft({
+      base: latest?.version ?? 0,
+      original: sections,
+      sections: sections.map((s) => ({
+        ...s,
+        items: s.items.map((item) => ({
+          ...item,
+          detail: item.detail || undefined,
+          meta: item.meta || undefined,
+        })),
+      })),
+    });
+    setError("");
+  }
+  function change(sections: Sections) {
+    if (draft) {
+      setDraft({ ...draft, sections });
+    }
+  }
+  async function save() {
+    if (saving) {
+      return;
+    }
+    setError("");
+    setSaving(true);
+    try {
+      const base = draft?.base ?? latest?.version ?? 0;
+      const saved = await api.post<Revision>(path, {
+        base,
+        sections: output,
+        original: base === 0 ? draft?.original : undefined,
+      });
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, [
+        saved,
+        ...(base === 0
+          ? [
+              {
+                version: 0,
+                sections: draft?.original,
+                createdAt: saved.createdAt,
+              },
+            ]
+          : versions),
+      ]);
+      select(null);
+      setDraft(null);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Couldn’t save this brief. Try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  return {
+    versions,
+    current,
+    preview,
+    sections,
+    output,
+    latestSections: history.data ? (latest?.sections ?? generated) : [],
+    edit,
+    save,
+    saving,
+    error,
+    change,
+    draft,
+    history,
+    choose: (version: number | null) => {
+      setError("");
+      select(version);
+    },
+    cancel: () => {
+      setDraft(null);
+      setError("");
+    },
+  };
+}
+
+function versionName(version: number) {
+  return version === 0 ? "Original" : `Version ${version}`;
+}
+
+export function BriefEditor({
+  editor,
+}: {
+  editor: ReturnType<typeof useBriefEditor>;
+}) {
+  const { current, versions, sections, preview, draft, history, saving } =
+    editor;
+  const saveLabel = preview ? "Restore" : "Save";
+  const changed =
+    draft &&
+    JSON.stringify(cleaned(draft.original)) !== JSON.stringify(editor.output);
+  if (history.isPending) {
+    return <p role="status">Loading brief…</p>;
+  }
+  if (history.isError && !history.data) {
+    return (
+      <p role="alert">
+        Couldn’t load saved versions.{" "}
+        <button onClick={() => history.refetch()} type="button">
+          Retry
+        </button>
+      </p>
+    );
+  }
+  return (
+    <>
+      <div className="brief-tools">
+        <h2>Meeting brief</h2>
+        {current && !draft && (
+          <Menu.Root>
+            <Menu.Trigger aria-label="Brief versions">
+              {versionName(current.version)} <ChevronDown size={14} />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner
+                align="end"
+                sideOffset={6}
+                style={{ zIndex: 100 }}
+              >
+                <Menu.Popup className="meeting-export-menu">
+                  {versions.map((row, index) => (
+                    <Menu.Item
+                      key={row.version}
+                      onClick={() =>
+                        editor.choose(index === 0 ? null : row.version)
+                      }
+                    >
+                      {versionName(row.version)}{" "}
+                      {index === 0 ? " · Latest" : ""}
+                      <span>
+                        {row.version
+                          ? new Date(row.createdAt).toLocaleString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })
+                          : "Generated"}
+                      </span>
+                    </Menu.Item>
+                  ))}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
+        {draft && (
+          <button disabled={saving} onClick={editor.cancel} type="button">
+            Cancel
+          </button>
+        )}
+        {draft || preview ? (
+          <button
+            className="brief-save"
+            disabled={
+              saving || !editor.output.length || Boolean(draft && !changed)
+            }
+            onClick={editor.save}
+            type="button"
+          >
+            {saving ? "Saving…" : saveLabel}
+          </button>
+        ) : (
+          sections.length > 0 && (
+            <button onClick={editor.edit} type="button">
+              <Pencil size={13} /> Edit brief
+            </button>
+          )
+        )}
+      </div>
+      {editor.error && <p role="alert">{editor.error}</p>}
+      {draft ? (
+        <fieldset className="review-document" disabled={saving}>
+          {sections.map((section) => {
+            function update(items: Sections[number]["items"]) {
+              editor.change(
+                sections.map((s) => (s === section ? { ...s, items } : s))
+              );
+            }
+            return (
+              <div id={`brief-${section.heading}`} key={section.heading}>
+                <h3>{section.heading}</h3>
+                {section.items.map((item, j) => {
+                  const name = section.prose
+                    ? section.heading
+                    : `${section.heading} ${j + 1}`;
+                  return (
+                    <div className="brief-input" key={name}>
+                      {(["label", "detail", "meta"] as const).map((field) =>
+                        field === "label" || item[field] !== undefined ? (
+                          <textarea
+                            aria-label={
+                              field === "label" ? name : `${name} ${field}`
+                            }
+                            key={field}
+                            onChange={(event) =>
+                              update(
+                                section.items.map((entry) =>
+                                  entry === item
+                                    ? { ...entry, [field]: event.target.value }
+                                    : entry
+                                )
+                              )
+                            }
+                            placeholder="Leave blank to remove"
+                            rows={1}
+                            value={item[field]}
+                          />
+                        ) : null
+                      )}
+                    </div>
+                  );
+                })}
+                {!section.prose && (
+                  <button
+                    onClick={() => update([...section.items, { label: "" }])}
+                    type="button"
+                  >
+                    <Plus size={13} /> Add item
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+      ) : (
+        <MeetingBrief sections={sections} />
+      )}
+    </>
+  );
+}

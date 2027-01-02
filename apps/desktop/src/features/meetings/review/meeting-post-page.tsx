@@ -10,6 +10,7 @@ import {
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
 import { useMeeting } from "../use-meeting";
+import { BriefEditor, useBriefEditor } from "./brief-editor";
 import { conversation, timestamp } from "./conversation";
 import { ConversationPanel } from "./conversation-panel";
 import { briefSections, briefText } from "./meeting-brief";
@@ -72,10 +73,14 @@ function Review({ meetingId }: { meetingId: string }) {
     hasInvalidatedRef.current = false;
   }, []);
 
+  const clientName = meeting?.client?.name || state?.clientName;
   const title = meeting?.title || state?.meetingTitle || "Meeting review";
   const date = meeting?.scheduledAt || meeting?.createdAt;
   const duration = data.duration || null;
-  const sections = useMemo(() => briefSections(insights), [insights]);
+  const generated = useMemo(() => briefSections(insights), [insights]);
+  const editor = useBriefEditor(meetingId, generated);
+  const sections =
+    activeTab === "brief" ? editor.output : editor.latestSections;
   const metrics = [
     { id: "decisions", label: "Decisions", value: insights?.decisions.length },
     { id: "tasks", label: "Tasks", value: insights?.tasks.length },
@@ -110,7 +115,7 @@ function Review({ meetingId }: { meetingId: string }) {
         <div className="review-title">
           <h1 title={title}>{title}</h1>
           <div>
-            <span>{meeting?.client?.name || state?.clientName}</span>
+            <span>{clientName}</span>
             {date && (
               <span>
                 <CalendarDays size={13} />
@@ -145,7 +150,7 @@ function Review({ meetingId }: { meetingId: string }) {
         <div className="review-actions">
           <CopyBrief prose={briefText(sections)} title={title} />
           <MeetingExport
-            client={meeting?.client?.name || state?.clientName}
+            client={clientName}
             date={date}
             duration={duration}
             sections={sections}
@@ -164,7 +169,7 @@ function Review({ meetingId }: { meetingId: string }) {
           {activeTab === "brief" ? (
             <nav aria-label="Brief sections" className="brief-outline">
               <h2>In this brief</h2>
-              {sections.map(({ heading }) => (
+              {editor.sections.map(({ heading }) => (
                 <button
                   key={heading}
                   onClick={() =>
@@ -181,7 +186,10 @@ function Review({ meetingId }: { meetingId: string }) {
           ) : (
             <section className="review-recap">
               <h2>At a glance</h2>
-              <p>{insights?.analysis?.prose || "No summary available yet."}</p>
+              <p>
+                {sections.find((s) => s.heading === "Summary")?.items[0]
+                  ?.label || "No summary available yet."}
+              </p>
               <button onClick={() => setActiveTab("brief")} type="button">
                 Read brief <ArrowUpRight size={14} />
               </button>
@@ -278,17 +286,19 @@ function Review({ meetingId }: { meetingId: string }) {
             />
           ) : (
             <div className="review-detail" key={activeTab}>
-              <h2>
-                {activeTab === "brief"
-                  ? "Meeting brief"
-                  : (active?.label ?? "Notes")}
-              </h2>
-              <TabContent
-                activeTab={activeTab}
-                insights={insights}
-                insightsLoading={insightsLoading}
-                meetingId={meetingId}
-              />
+              {activeTab === "brief" ? (
+                <BriefEditor editor={editor} />
+              ) : (
+                <>
+                  <h2>{active?.label ?? "Notes"}</h2>
+                  <TabContent
+                    activeTab={activeTab}
+                    insights={insights}
+                    insightsLoading={insightsLoading}
+                    meetingId={meetingId}
+                  />
+                </>
+              )}
             </div>
           )}
         </section>

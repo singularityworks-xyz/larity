@@ -616,3 +616,62 @@
 .review-document li p {
   color: var(--workspace-secondary);
 }
+.brief-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  max-width: 740px;
+  padding-block: 6px;
+  margin-bottom: 20px;
+  background: white;
+}
+.brief-tools h2 {
+  margin-right: auto;
+  font-size: 28px;
+}
+.brief-tools button,
+.brief-input + button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--workspace-row);
+  border-radius: 12px;
+}
+.meeting-review .brief-tools .brief-save:enabled {
+  color: white;
+  background: var(--workspace-strong);
+}
+.brief-input {
+  margin-block: 8px;
+}
+.brief-input textarea {
+  field-sizing: content;
+  width: 100%;
+  display: block;
+  padding: 5px 8px;
+  resize: vertical;
+  background: var(--panel);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+}
+.brief-input textarea:focus {
+  outline: 1px solid var(--workspace-pigment);
+}
+.brief-input textarea + textarea {
+  margin-top: 3px;
+  font-size: 14px;
+}
+.review-document > div {
+  scroll-margin-top: 64px;
+}
+.meeting-export-menu [role="menuitem"] {
+  gap: 18px;
+}
