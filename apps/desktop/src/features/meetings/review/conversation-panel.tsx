@@ -1,14 +1,14 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { Search, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { getInitials } from "../../../components/avatar";
 import {
   type conversation,
   speechBins,
   timestamp,
   turnAt,
-} from "./conversation";
+} from "@larity/contracts/transcript";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { getInitials } from "../../../components/avatar";
 
 export type Conversation = ReturnType<typeof conversation>;
 

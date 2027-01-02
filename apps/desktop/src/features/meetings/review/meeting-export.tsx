@@ -1,8 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
+import { type conversation, timestamp } from "@larity/contracts/transcript";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type conversation, timestamp } from "./conversation";
 import { briefItemText, type briefSections } from "./meeting-brief";
 
 interface MeetingDocument {

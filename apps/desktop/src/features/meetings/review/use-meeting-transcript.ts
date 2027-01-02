@@ -1,6 +1,6 @@
+import type { MeetingTranscript } from "@larity/contracts/transcript";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
-import type { MeetingTranscript } from "./types";
 
 export function useMeetingTranscript(meetingId: string) {
   return useQuery({

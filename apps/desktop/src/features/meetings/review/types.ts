@@ -95,23 +95,3 @@ export interface ProcessingStatus {
   sessionId: string | null;
   steps: ProcessingSteps;
 }
-
-export interface TranscriptUtterance {
-  channel: number;
-  duration: number;
-  id?: string;
-  speaker: string;
-  text: string;
-  timestamp: number;
-  type?: "TEAM" | "EXTERNAL";
-}
-
-export interface MeetingTranscript {
-  content: string;
-  createdAt: string;
-  duration: number | null;
-  format: "RAW" | "NORMALIZED" | "STRUCTURED";
-  id: string;
-  meetingId: string;
-  wordCount: number | null;
-}

@@ -1,3 +1,4 @@
+import { conversation, timestamp } from "@larity/contracts/transcript";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -11,7 +12,6 @@ import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
 import { useMeeting } from "../use-meeting";
 import { BriefEditor, useBriefEditor } from "./brief-editor";
-import { conversation, timestamp } from "./conversation";
 import { ConversationPanel } from "./conversation-panel";
 import { briefSections, briefText } from "./meeting-brief";
 import { MeetingExport } from "./meeting-export";

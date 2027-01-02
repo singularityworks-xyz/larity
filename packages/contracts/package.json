@@ -7,7 +7,8 @@
     "./audio": "./src/audio.ts",
     "./default-guardrails": "./src/default-guardrails.ts",
     "./meeting-analysis": "./src/meeting-analysis.ts",
-    "./meeting": "./src/meeting.ts"
+    "./meeting": "./src/meeting.ts",
+    "./transcript": "./src/transcript.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

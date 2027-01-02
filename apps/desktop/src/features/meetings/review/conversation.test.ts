@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { conversation, speechBins, turnAt } from "./conversation";
-import type { MeetingTranscript } from "./types";
+import type { MeetingTranscript } from "@larity/contracts/transcript";
+import { conversation, speechBins, turnAt } from "@larity/contracts/transcript";
 
 function sample(rows: unknown[]) {
   const transcript: MeetingTranscript = {

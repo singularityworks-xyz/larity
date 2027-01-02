@@ -1,4 +1,4 @@
-import { timestamp } from "./conversation";
+import { timestamp } from "@larity/contracts/transcript";
 import type { MeetingInsights } from "./types";
 
 interface BriefItem {

@@ -1,4 +1,22 @@
-import type { MeetingTranscript, TranscriptUtterance } from "./types";
+export interface TranscriptUtterance {
+  channel: number;
+  duration: number;
+  id?: string;
+  speaker: string;
+  text: string;
+  timestamp: number;
+  type?: "TEAM" | "EXTERNAL";
+}
+
+export interface MeetingTranscript {
+  content: string;
+  createdAt: string;
+  duration: number | null;
+  format: "RAW" | "NORMALIZED" | "STRUCTURED";
+  id: string;
+  meetingId: string;
+  wordCount: number | null;
+}
 
 const whitespace = /\s+/;
 
@@ -9,7 +27,9 @@ export function timestamp(seconds: number) {
     .join(":");
 }
 
-function readTurns(transcript?: MeetingTranscript): TranscriptUtterance[] {
+function readTurns(
+  transcript?: Pick<MeetingTranscript, "content">
+): TranscriptUtterance[] {
   if (!transcript?.content.trim()) {
     return [];
   }
@@ -43,7 +63,9 @@ function readTurns(transcript?: MeetingTranscript): TranscriptUtterance[] {
   ];
 }
 
-export function conversation(transcript?: MeetingTranscript) {
+export function conversation(
+  transcript?: Pick<MeetingTranscript, "content" | "duration">
+) {
   const rows = readTurns(transcript).sort((a, b) => a.timestamp - b.timestamp);
   const timed = rows.every(
     (row) => Number.isFinite(row.duration) && row.duration > 0
