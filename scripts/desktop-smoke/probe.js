@@ -41,6 +41,7 @@ function whenRendered(check, label) {
       observer.disconnect();
       clearTimeout(timer);
       document.removeEventListener("focusin", inspect);
+      document.removeEventListener("scroll", inspect, true);
       window.removeEventListener("focus", inspect);
     }
     function inspect() {
@@ -62,6 +63,7 @@ function whenRendered(check, label) {
       attributes: true,
     });
     document.addEventListener("focusin", inspect);
+    document.addEventListener("scroll", inspect, true);
     window.addEventListener("focus", inspect);
     inspect();
   });
@@ -260,23 +262,30 @@ async function verifyLargeTranscript() {
   }
   const timeline = document.querySelector(".review-bars");
   const box = timeline.getBoundingClientRect();
+  timeline.focus({ preventScroll: true });
   const seekStart = performance.now();
   timeline.dispatchEvent(
     new MouseEvent("click", {
       bubbles: true,
       detail: 1,
-      clientX: box.right - 1,
+      clientX: Math.ceil(box.right),
       clientY: box.top + box.height / 2,
     })
   );
-  const target = await whenRendered(
-    () => document.querySelector(".review-turn:focus"),
-    "timeline target focus"
-  );
+  await whenRendered(() => {
+    const target = document.querySelector('[data-turn="49999"]');
+    if (!target || currentControl('[aria-label="Search transcript"]').value) {
+      return false;
+    }
+    const viewport = document
+      .querySelector(".review-lines")
+      .getBoundingClientRect();
+    const row = target.getBoundingClientRect();
+    return row.bottom > viewport.top && row.top < viewport.bottom;
+  }, "timeline target in the transcript viewport");
   const seekMs = Math.round(performance.now() - seekStart);
-  const position = Number(target.dataset.turn);
-  if (position < 49_500 || rows() > 60) {
-    throw new Error("Timeline did not seek near the end in a bounded window");
+  if (rows() > 60) {
+    throw new Error("Timeline seek exceeded the mounted row budget");
   }
   await report(
     `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted, reviewScrollFrameP95 })}`
