@@ -133,6 +133,33 @@ export function ConversationPanel({
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
+  function showTurn(index: number) {
+    timelineJump.current = true;
+    try {
+      flushSync(() => {
+        setSearch("");
+        setQuery("");
+        clearSpeaker();
+      });
+    } finally {
+      timelineJump.current = false;
+    }
+    pendingFocus.current = index;
+    const viewport = list.current;
+    const offset = virtual.getOffsetForIndex(index, "center")?.[0];
+    if (viewport && offset !== undefined) {
+      virtual.cancelScroll();
+      viewport.scrollTop = offset;
+      // Let the virtualizer read the new position before loading more rows.
+      viewport.dispatchEvent(new Event("scroll"));
+    }
+    const row = viewport?.querySelector<HTMLElement>(`[data-turn="${index}"]`);
+    if (row) {
+      row.focus({ preventScroll: true });
+      pendingFocus.current = null;
+    }
+  }
+
   async function jump(target: TimelineTarget) {
     if (!root) {
       return;
@@ -151,26 +178,7 @@ export function ConversationPanel({
       if (controller.signal.aborted || !turn) {
         return;
       }
-      const index = turn.index;
-      timelineJump.current = true;
-      try {
-        flushSync(() => {
-          setSearch("");
-          setQuery("");
-          clearSpeaker();
-        });
-      } finally {
-        timelineJump.current = false;
-      }
-      pendingFocus.current = index;
-      virtual.scrollToIndex(index, { align: "center", behavior: "instant" });
-      const row = list.current?.querySelector<HTMLElement>(
-        `[data-turn="${index}"]`
-      );
-      if (row) {
-        row.focus({ preventScroll: true });
-        pendingFocus.current = null;
-      }
+      showTurn(turn.index);
       return turn;
     } catch (error) {
       if (!controller.signal.aborted) {
