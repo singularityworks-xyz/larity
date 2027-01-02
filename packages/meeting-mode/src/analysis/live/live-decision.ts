@@ -694,7 +694,9 @@ function checkComparisonTerms(
       return null;
     }
   }
-  if (proof.attribute === "entitlement" && proof.quantity === "none") {
+  // The model can describe the same billing obligation as a price or an
+  // entitlement. A single fee supports a question, never a numeric delta.
+  if (proof.attribute === "entitlement" || proof.attribute === "price") {
     const fee = verifiedFee(context, cited, prior, span);
     if (fee) {
       return fee;
@@ -790,13 +792,11 @@ function buildComparison(
     span: prior,
     fee: quantities === "supported" ? undefined : quantities.fee,
     numericVerified:
+      quantities === "supported" &&
       risk.comparison.quantity === "supported" &&
       risk.comparison.attribute !== "deadline",
   });
-  if (
-    risk.comparison.attribute === "entitlement" &&
-    surfaceReason === neutral
-  ) {
+  if (risk.comparison.attribute !== "deadline" && surfaceReason === neutral) {
     return null;
   }
   return {
@@ -812,6 +812,7 @@ function buildComparison(
     ...(quantities === "supported"
       ? {}
       : {
+          message: "Clarify the charge",
           suggestion:
             "Confirm whether the quoted charge applies or is included in the agreement.",
         }),

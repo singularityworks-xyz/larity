@@ -1197,7 +1197,22 @@ test("a detached fragment cannot create an unexplained entitlement warning", asy
       currentStatus: "assertion",
     },
   };
-  expect((await decide([nomination], ctx)).result.responses).toHaveLength(0);
+  for (const attribute of ["entitlement", "ownership", "scope", "other"]) {
+    expect(
+      (
+        await decide(
+          [
+            {
+              ...nomination,
+              comparison: { ...nomination.comparison, attribute },
+            },
+          ],
+          ctx
+        )
+      ).result.responses,
+      attribute
+    ).toHaveLength(0);
+  }
 });
 
 test("same-turn evidence survives publication and checkpoint restore until either clause is retired", async () => {
@@ -1303,23 +1318,15 @@ test("a verified fee can establish an entitlement change without disclosing the 
   expect(fee?.surfaceReason).toContain("per shipment");
   expect(fee?.surfaceReason).toContain("no charge");
   expect(JSON.stringify(fee)).not.toContain("$65");
-  expect(
-    (
-      await decide(
-        [
-          {
-            ...risk,
-            comparison: {
-              ...comparison,
-              attribute: "price",
-              quantity: "supported",
-            },
-          },
-        ],
-        ctx
-      )
-    ).result.response
-  ).toBeNull();
+  const money = {
+    ...risk,
+    comparison: { ...comparison, attribute: "price", quantity: "supported" },
+  };
+  const clarified = (await decide([money], ctx)).result.response;
+  expect(clarified?.surfaceReason).toBe(fee?.surfaceReason);
+  expect(clarified?.message).toBe("Clarify the charge");
+  expect(clarified?.surfaceReason).toContain("Does the charge apply?");
+  expect(clarified?.suggestion).toContain("whether");
   expect(
     (
       await decide(
@@ -1332,4 +1339,12 @@ test("a verified fee can establish an entitlement change without disclosing the 
   expect((await decide([risk], ctx)).result.response).toBeNull();
   expect(await assess("Recycling costs $20. Recycling costs $80.")).toBeNull();
   expect(await assess("Recycling costs $0. Recycling is free.")).toBeNull();
+  for (const text of [
+    "Recycling costs $45. Recycling costs $45.",
+    "The fee is $90. The fee is 80.",
+    "The fee is $70. The fee is $90 per month.",
+  ]) {
+    await assess(text);
+    expect((await decide([money], ctx)).result.response).toBeNull();
+  }
 });

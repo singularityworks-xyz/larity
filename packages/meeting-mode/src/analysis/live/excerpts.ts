@@ -80,5 +80,6 @@ export function pairedReason(
   const reason = prior
     ? `Now “${current}” Earlier “${prior}”`
     : `Review this statement before agreeing — “${current}”`;
-  return reason.length <= 240 ? reason : neutral;
+  const display = history?.fee ? `Does the charge apply? ${reason}` : reason;
+  return display.length <= 240 ? display : neutral;
 }
