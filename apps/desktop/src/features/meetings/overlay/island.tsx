@@ -8,6 +8,7 @@ import {
   readAppearance,
 } from "../../auth/appearance";
 import type { PillAction, PillControls } from "./use-pill-controls";
+import { usePillDrag } from "./use-pill-drag";
 import { usePillMotion } from "./use-pill-motion";
 
 export interface IslandState {
@@ -142,10 +143,11 @@ export function Island() {
     ? "Unmute Larity microphone"
     : "Mute Larity microphone";
   const endLabel = isHost ? "End meeting" : "Leave meeting";
+  const toggle = () => emitTo("meeting-overlay", "island:toggle");
+  const drag = usePillDrag(toggle);
   if (hidden) {
     return null;
   }
-  const toggle = () => emitTo("meeting-overlay", "island:toggle");
   return (
     <div
       className="island-host"
@@ -181,7 +183,7 @@ export function Island() {
         className="island"
         data-muted={state.muted || !state.active}
         data-wide={expanded}
-        onClick={toggle}
+        {...drag}
         onKeyDown={(e) => {
           if (e.key === "Escape" && state.open) {
             toggle();

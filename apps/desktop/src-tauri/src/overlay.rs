@@ -39,6 +39,7 @@ pub async fn open_meeting_pill(window: WebviewWindow) -> Result<(), String> {
         return Err("Overlay required".into());
     }
     if window.get_webview_window(PILL).is_none() {
+        *window.state::<Placement>().lock().await = Anchor::default();
         let pill = build(window.app_handle(), PILL).map_err(|e| e.to_string())?;
         #[cfg(target_os = "macos")]
         pill.on_window_event(|event| {
@@ -90,6 +91,97 @@ fn bounds(
     )
 }
 
+// Fit and drag commands share one anchor for the lifetime of a meeting.
+// Serialize both windows so a concurrent notice resize cannot reset a drag.
+pub type Placement = tokio::sync::Mutex<Anchor>;
+
+#[derive(Default)]
+pub struct Anchor {
+    x: i32,
+    y: i32,
+    stack_height: u32,
+    expanded: bool,
+}
+
+impl Anchor {
+    fn constrain(&mut self, area: (u32, u32), scale: f64) {
+        let px = |v: u32| (v as f64 * scale).round() as u32;
+        let side = (area.0.saturating_sub(px(432)) / 2) as i32;
+        self.x = self.x.clamp(-side, side);
+        // Leave space for a readable, scrollable notice even at the lower edge.
+        self.y = self
+            .y
+            .clamp(0, area.1.saturating_sub(px(HEIGHT + GAP * 3 + 160)) as i32);
+    }
+
+    fn frame(
+        &self,
+        monitor: &tauri::Monitor,
+        pill: bool,
+    ) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+        let area = monitor.work_area();
+        bounds(
+            (area.position.x + self.x, area.position.y + self.y),
+            (
+                area.size.width,
+                area.size.height.saturating_sub(self.y as u32),
+            ),
+            monitor.scale_factor(),
+            pill,
+            self.expanded,
+            self.stack_height,
+        )
+    }
+}
+
+#[tauri::command]
+pub async fn move_meeting_overlay(
+    window: WebviewWindow,
+    grip_x: f64,
+    grip_y: f64,
+) -> Result<(), String> {
+    if window.label() != PILL {
+        return Err("Pill required".into());
+    }
+    let placement = window.state::<Placement>();
+    let mut anchor = placement.lock().await;
+    let monitor = window
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No display")?;
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let cursor = window.cursor_position().map_err(|e| e.to_string())?;
+    let (base, size) = bounds(
+        (area.position.x, area.position.y),
+        (area.size.width, area.size.height),
+        scale,
+        true,
+        anchor.expanded,
+        HEIGHT,
+    );
+    let previous_stack = anchor.frame(&monitor, false).1;
+    let old = (anchor.x, anchor.y);
+    anchor.x = (cursor.x - grip_x * scale - base.x as f64 - size.width as f64 / 2.).round() as i32;
+    anchor.y = (cursor.y - grip_y * scale - base.y as f64).round() as i32;
+    anchor.constrain((area.size.width, area.size.height), scale);
+    if old == (anchor.x, anchor.y) {
+        return Ok(());
+    }
+    let (position, _) = anchor.frame(&monitor, true);
+    window.set_position(position).map_err(|e| e.to_string())?;
+    if anchor.stack_height > 0
+        && let Some(stack) = window.get_webview_window(audio::OVERLAY_WINDOW_LABEL)
+    {
+        let (position, size) = anchor.frame(&monitor, false);
+        if previous_stack != size {
+            stack.set_size(size).map_err(|e| e.to_string())?;
+        }
+        stack.set_position(position).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn fit_meeting_overlay(
     window: WebviewWindow,
@@ -99,6 +191,13 @@ pub async fn fit_meeting_overlay(
     let pill = window.label() == PILL;
     if !pill && window.label() != audio::OVERLAY_WINDOW_LABEL {
         return Err("Overlay required".into());
+    }
+    let placement = window.state::<Placement>();
+    let mut anchor = placement.lock().await;
+    if pill {
+        anchor.expanded = expanded;
+    } else {
+        anchor.stack_height = height;
     }
     #[cfg(target_os = "macos")]
     if pill && height > 0 && window.is_visible().map_err(|e| e.to_string())? {
@@ -119,14 +218,8 @@ pub async fn fit_meeting_overlay(
         .map_err(|e| e.to_string())?
         .ok_or("No display")?;
     let area = monitor.work_area();
-    let (position, size) = bounds(
-        (area.position.x, area.position.y),
-        (area.size.width, area.size.height),
-        monitor.scale_factor(),
-        pill,
-        expanded,
-        height,
-    );
+    anchor.constrain((area.size.width, area.size.height), monitor.scale_factor());
+    let (position, size) = anchor.frame(&monitor, pill);
     if pill
         && window.is_visible().map_err(|e| e.to_string())?
         && window.inner_size().map_err(|e| e.to_string())? == size
@@ -170,6 +263,18 @@ mod tests {
             assert_eq!(frame(true), frame(false));
             assert_eq!(frame(false).1.width, (432. * scale) as u32);
         }
+    }
+    #[test]
+    fn dragged_group_keeps_room_for_controls_and_alerts() {
+        let mut anchor = Anchor {
+            x: -3000,
+            y: 3000,
+            ..Default::default()
+        };
+        anchor.constrain((2880, 1800), 2.);
+        assert_eq!((anchor.x, anchor.y), (-1008, 1338));
+        anchor.constrain((320, 200), 1.);
+        assert_eq!((anchor.x, anchor.y), (0, 0));
     }
     #[test]
     fn stack_clamps_to_small_displays() {

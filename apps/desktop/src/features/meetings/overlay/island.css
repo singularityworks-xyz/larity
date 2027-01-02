@@ -35,6 +35,8 @@ html.island-window #root {
 }
 .island-window .island {
   pointer-events: auto;
+  touch-action: none;
+  user-select: none;
   position: relative;
   display: flex;
   flex: none;
@@ -55,6 +57,9 @@ html.island-window #root {
   -webkit-tap-highlight-color: transparent;
 }
 
+.island-window .island:active {
+  cursor: grabbing;
+}
 .island-label {
   position: absolute;
   right: 54px;

@@ -482,6 +482,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(notifications::Notifications::default());
             app.manage(OverlayState::default());
+            app.manage(overlay::Placement::default());
             app.manage(meeting_export::TranscriptExports::default());
             app.manage(audio::AudioState::default());
             app.manage(audio::VadState::default());
@@ -541,6 +542,7 @@ pub fn run() {
             create_overlay_window,
             overlay::open_meeting_pill,
             overlay::fit_meeting_overlay,
+            overlay::move_meeting_overlay,
             focus_meeting_panel,
             credentials::session_credential,
             notifications::notifications_start,
