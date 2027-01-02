@@ -251,6 +251,25 @@ async function verifyLargeTranscript() {
   await report(
     `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted, reviewScrollFrameP95 })}`
   );
+  fill('[aria-label="Search transcript"]', "Transcript turn");
+  await whenRendered(
+    () =>
+      document.body.innerText.includes("49999 results") &&
+      document.querySelector('[data-turn="0"]'),
+    "full count for filtered results"
+  );
+  const scroller = document.querySelector(".review-lines");
+  scroller.scrollTop = scroller.scrollHeight * 0.35;
+  await whenRendered(
+    () =>
+      Array.from(document.querySelectorAll(".review-turn[data-turn]")).some(
+        (row) => Number(row.dataset.turn) > 10_000
+      ),
+    "deep filtered results"
+  );
+  if (!document.body.innerText.includes("49999 results") || rows() > 60) {
+    throw new Error("Filtered scrolling lost the result count or row budget");
+  }
 }
 
 async function main() {

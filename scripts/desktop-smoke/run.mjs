@@ -121,6 +121,7 @@ function respondToReview(req, res) {
     if (request.pathname.endsWith("/transcript-review")) {
       reviewRequests.push({
         query: request.search,
+        total: fixture.total,
         turns: fixture.turns.length,
       });
     }
@@ -328,6 +329,20 @@ async function launch(exe, env) {
     }
     if (reviewRequests.filter((page) => page.query === "").length !== 1) {
       throw new Error("Review requested the initial page more than once");
+    }
+    const filtered = reviewRequests.filter(
+      (page) => new URLSearchParams(page.query).get("q") === "Transcript turn"
+    );
+    if (
+      filtered.filter((page) => page.total === 49_999).length !== 1 ||
+      !filtered.some(
+        (page) =>
+          new URLSearchParams(page.query).get("count") === "omit" &&
+          page.turns > 0 &&
+          page.total === undefined
+      )
+    ) {
+      throw new Error("Filtered review did not reuse its initial count");
     }
     console.log(
       "Transcript pages",
