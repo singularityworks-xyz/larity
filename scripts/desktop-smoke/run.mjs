@@ -156,6 +156,7 @@ const server = createServer(async (req, res) => {
     }
     console.log("WebView", message);
     if (message.startsWith("failed")) {
+      console.log("Transcript requests before failure", reviewRequests);
       result.reject(new Error(message));
     }
     if (message.startsWith("review timings ")) {

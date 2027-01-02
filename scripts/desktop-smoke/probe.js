@@ -263,6 +263,7 @@ async function verifyLargeTranscript() {
   const timeline = document.querySelector(".review-bars");
   const box = timeline.getBoundingClientRect();
   timeline.focus({ preventScroll: true });
+  const transcriptList = document.querySelector(".review-lines");
   const seekStart = performance.now();
   timeline.dispatchEvent(
     new MouseEvent("click", {
@@ -277,12 +278,26 @@ async function verifyLargeTranscript() {
     if (!target || currentControl('[aria-label="Search transcript"]').value) {
       return false;
     }
-    const viewport = document
-      .querySelector(".review-lines")
-      .getBoundingClientRect();
+    const viewport = transcriptList.getBoundingClientRect();
     const row = target.getBoundingClientRect();
     return row.bottom > viewport.top && row.top < viewport.bottom;
-  }, "timeline target in the transcript viewport");
+  }, "timeline target in the transcript viewport").catch(async (error) => {
+    await report(
+      `timeline state ${JSON.stringify({
+        hidden: document.hidden,
+        focused: document.hasFocus(),
+        scrollTop: transcriptList.scrollTop,
+        scrollHeight: transcriptList.scrollHeight,
+        height: transcriptList.clientHeight,
+        rows: Array.from(
+          transcriptList.querySelectorAll("[data-turn]"),
+          (row) => row.dataset.turn
+        ),
+        search: currentControl('[aria-label="Search transcript"]').value,
+      })}`
+    );
+    throw error;
+  });
   const seekMs = Math.round(performance.now() - seekStart);
   if (rows() > 60) {
     throw new Error("Timeline seek exceeded the mounted row budget");
