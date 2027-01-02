@@ -49,7 +49,8 @@ function App() {
     ["/home", "/meetings", "/meetings/start", "/settings"].includes(
       location.pathname
     ) ||
-    matchPath("/meeting/:sessionId/waiting-room", location.pathname)
+    matchPath("/meeting/:sessionId/waiting-room", location.pathname) ||
+    matchPath("/meeting-post/:meetingId", location.pathname)
   ) {
     return (
       <div className={cx(windowClass, "overflow-clip")} ref={frame}>

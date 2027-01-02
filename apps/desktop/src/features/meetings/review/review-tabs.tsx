@@ -22,10 +22,8 @@ import type {
   OpenQuestion,
   Task,
   TaskPriority,
-  TranscriptUtterance,
 } from "./types";
 import type { useMeetingInsights } from "./use-meeting-insights";
-import { useMeetingTranscript } from "./use-meeting-transcript";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -33,12 +31,6 @@ function formatDate(iso: string): string {
     day: "numeric",
     year: "numeric",
   });
-}
-
-function formatTimestamp(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 const SKELETON_ROW_KEYS = [
@@ -169,86 +161,6 @@ function CategoryChip({ category }: { category: ImportantPointCategory }) {
       <Icon className="h-3 w-3" />
       {category}
     </span>
-  );
-}
-
-const TranscriptRow = memo(function TranscriptRow({
-  utterance,
-  index,
-}: {
-  utterance: TranscriptUtterance;
-  index: number;
-}) {
-  return (
-    <div
-      className="group relative flex gap-4 overflow-hidden rounded-xl border border-border/50 bg-bg-elevated p-4 transition-all hover:border-border hover:shadow-md"
-      key={utterance.id ?? `u-${index}`}
-    >
-      <div className="absolute top-0 bottom-0 left-0 w-1 bg-gradient-to-b from-border to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-      <div className="flex w-24 shrink-0 flex-col gap-1 pt-0.5">
-        <span className="truncate font-bold font-heading text-fg text-sm tracking-tight">
-          {utterance.speaker}
-        </span>
-        {utterance.type && (
-          <span className="font-semibold text-[10px] text-accent uppercase tracking-wider">
-            {utterance.type === "TEAM" ? "Team" : "External"}
-          </span>
-        )}
-        <span className="flex items-center gap-1 font-mono text-fg-subtle text-xs">
-          <Clock className="h-3 w-3" />
-          {formatTimestamp(utterance.timestamp)}
-        </span>
-      </div>
-      <p className="m-0 flex-1 text-fg/90 text-sm leading-relaxed">
-        {utterance.text}
-      </p>
-    </div>
-  );
-});
-
-function TranscriptTab({ meetingId }: { meetingId: string }) {
-  const {
-    data: transcript,
-    isLoading,
-    error,
-  } = useMeetingTranscript(meetingId);
-
-  const utterances = useMemo(() => {
-    if (!transcript?.content) {
-      return [];
-    }
-    try {
-      return JSON.parse(transcript.content) as TranscriptUtterance[];
-    } catch {
-      return [];
-    }
-  }, [transcript?.content]);
-
-  if (isLoading) {
-    return <SkeletonRows count={6} />;
-  }
-  if (error || !transcript) {
-    return (
-      <p className="py-8 text-center font-medium text-fg-muted text-sm">
-        No transcript available.
-      </p>
-    );
-  }
-
-  if (utterances.length === 0) {
-    return (
-      <p className="py-8 text-center font-medium text-fg-muted text-sm">
-        Transcript is empty or could not be parsed.
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {utterances.map((u, i) => (
-        <TranscriptRow index={i} key={u.id ?? `u-${i}`} utterance={u} />
-      ))}
-    </div>
   );
 }
 
@@ -660,35 +572,26 @@ export type TabId =
   | "points"
   | "notes";
 
-export interface Tab {
-  count?: number;
-  icon: React.ElementType;
-  id: TabId;
-  label: string;
-}
-
 export function TabContent({
   activeTab,
   meetingId,
   insights,
   insightsLoading,
 }: {
-  activeTab: TabId;
+  activeTab: Exclude<TabId, "transcript">;
   meetingId: string;
   insights: ReturnType<typeof useMeetingInsights>["data"];
   insightsLoading: boolean;
 }) {
   const skeletonCount = activeTab === "brief" || activeTab === "points" ? 4 : 3;
 
-  if (insightsLoading && activeTab !== "transcript" && activeTab !== "notes") {
+  if (insightsLoading && activeTab !== "notes") {
     return <SkeletonRows count={skeletonCount} />;
   }
 
   switch (activeTab) {
     case "brief":
       return <BriefTab analysis={insights?.analysis} />;
-    case "transcript":
-      return <TranscriptTab meetingId={meetingId} />;
     case "notes":
       return <NotesTab meetingId={meetingId} />;
     case "decisions":
