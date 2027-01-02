@@ -32,6 +32,7 @@ const filters = [
 type Entry = Meeting & {
   startedAt: string | null;
   endedAt: string | null;
+  canReview?: boolean;
   _count: { tasks: number; decisions: number; participants: number };
 };
 const size = 20;
@@ -198,6 +199,7 @@ function MeetingRow({
   }
   const { title, status, _count } = entry;
   const ended = status === "ENDED";
+  const canReview = ended && entry.canReview !== false;
   const Icon = ended ? FileText : CalendarDays;
   const content = (
     <>
@@ -210,7 +212,7 @@ function MeetingRow({
           {details(entry, fmt)}
         </span>
       </span>
-      {ended && (
+      {canReview && (
         <span className={cx(secondary, "@min-[660px]:block hidden")}>
           {_count.tasks} task{_count.tasks === 1 ? "" : "s"} ·{" "}
           {_count.decisions} decision{_count.decisions === 1 ? "" : "s"}
@@ -222,7 +224,7 @@ function MeetingRow({
     "flex min-w-0 flex-1 flex-wrap items-center gap-3 rounded-xl px-2 py-3";
   return (
     <li className="flex items-center gap-1 border-(--workspace-line) border-b border-dashed py-1 last:border-0">
-      {status === "CANCELLED" ? (
+      {status === "CANCELLED" || (ended && !canReview) ? (
         <div className={row}>{content}</div>
       ) : (
         <Link
@@ -250,7 +252,7 @@ function MeetingRow({
           </span>
         </Link>
       )}
-      {onDelete && status !== "LIVE" && (
+      {onDelete && (status === "SCHEDULED" || status === "CANCELLED") && (
         <button
           aria-label={`Delete ${title}`}
           className="text-(color:--workspace-secondary) grid size-8 shrink-0 place-items-center rounded-lg hover:bg-red-50 hover:text-red-700"

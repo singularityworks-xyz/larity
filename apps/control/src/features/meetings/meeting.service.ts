@@ -34,7 +34,7 @@ export class ForbiddenError extends Error {
 }
 
 function hasValidTranscript(
-  transcript: { content: string; wordCount: number | null } | null | undefined
+  transcript: { content?: string; wordCount: number | null } | null | undefined
 ): boolean {
   if (!transcript) {
     return false;
@@ -43,7 +43,7 @@ function hasValidTranscript(
     return transcript.wordCount > 0;
   }
   try {
-    const utterances = JSON.parse(transcript.content);
+    const utterances = JSON.parse(transcript.content ?? "[]");
     return Array.isArray(utterances) && utterances.length > 0;
   } catch {
     return false;
@@ -145,6 +145,12 @@ export const MeetingService = {
   },
 
   async findAll(actorId: string, query?: MeetingQueryInput) {
+    const match = query?.search
+      ? {
+          contains: query.search.replace(/[\\%_]/g, "\\$&"),
+          mode: "insensitive" as const,
+        }
+      : undefined;
     const meetings = await prisma.meeting.findMany({
       omit: privateFields,
       where: {
@@ -156,6 +162,7 @@ export const MeetingService = {
           | "ENDED"
           | "CANCELLED"
           | undefined,
+        OR: match ? [{ title: match }, { client: { name: match } }] : undefined,
         scheduledAt: {
           ...(query?.scheduledAfter && { gte: query.scheduledAfter }),
           ...(query?.scheduledBefore && { lte: query.scheduledBefore }),
@@ -178,7 +185,18 @@ export const MeetingService = {
           },
         },
       },
-      orderBy: { scheduledAt: "desc" },
+      orderBy: query?.status
+        ? [
+            ...(query?.status === "ENDED"
+              ? [{ endedAt: { sort: "desc" as const, nulls: "last" as const } }]
+              : []),
+            ...(query?.status === "SCHEDULED"
+              ? [{ scheduledAt: "asc" as const }]
+              : []),
+            { createdAt: "desc" },
+            { id: "desc" },
+          ]
+        : [{ scheduledAt: "desc" }, { id: "desc" }],
       ...applyPagination(query),
     });
     return meetings.map(({ participants, ...metadata }) => ({
@@ -428,8 +446,11 @@ export const MeetingService = {
     }
     const meeting = await prisma.meeting.findUnique({
       where: access.reviewScope,
-      include: {
-        transcript: true,
+      select: {
+        id: true,
+        status: true,
+        summary: true,
+        transcript: { select: { wordCount: true } },
         runtime: {
           include: {
             stages: {
@@ -447,6 +468,13 @@ export const MeetingService = {
       return null;
     }
 
+    const transcript =
+      meeting.transcript?.wordCount === null
+        ? await prisma.transcript.findUnique({
+            where: { meetingId, meeting: access.reviewScope },
+            select: { content: true, wordCount: true },
+          })
+        : meeting.transcript;
     const stage = meeting.runtime?.stages[0];
     if (stage && meeting.runtime?.sessionId) {
       const sessionId = meeting.runtime.sessionId;
@@ -454,7 +482,7 @@ export const MeetingService = {
         stage.revision === 1
           ? sessionId
           : `${sessionId}:summary:${stage.revision}`;
-      const valid = hasValidTranscript(meeting.transcript);
+      const valid = hasValidTranscript(transcript);
       const current = await redis.get(
         redisKeys.meetingJobStatus(statusId, "summary")
       );
@@ -472,20 +500,16 @@ export const MeetingService = {
     const sessionId = await redis.get(redisKeys.meetingToSession(meetingId));
 
     if (sessionId) {
-      return this.getActiveSessionStatus(
-        meetingId,
-        sessionId,
-        meeting.transcript
-      );
+      return this.getActiveSessionStatus(meetingId, sessionId, transcript);
     }
 
-    return this.getDbSessionStatus(meeting);
+    return this.getDbSessionStatus({ ...meeting, transcript });
   },
 
   async getActiveSessionStatus(
     meetingId: string,
     sessionId: string,
-    transcript: { content: string; wordCount: number | null } | null
+    transcript: { content?: string; wordCount: number | null } | null
   ) {
     const transcribeStatus =
       (await redis.get(redisKeys.meetingJobStatus(sessionId, "transcribe"))) ||
