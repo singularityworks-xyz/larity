@@ -790,6 +790,7 @@ export class MeetingPipelineEngine extends PipelineRuntime {
         latencyMs: analysisMs,
         tokens,
         deliveries,
+        decisionTrace: analysis.decisionTrace,
         followUpTrace: analysis.followUpTrace,
         incomplete,
       };

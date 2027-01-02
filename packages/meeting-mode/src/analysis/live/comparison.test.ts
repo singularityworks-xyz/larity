@@ -1170,3 +1170,15 @@ test("same-turn comparisons publish with two ordered active clauses", async () =
     ).result.responses
   ).toHaveLength(0);
 });
+
+test("decision diagnostics distinguish silence, schema and evidence failures without quotes", async () => {
+  expect((await decide([])).result.decisionTrace).toEqual([]);
+  const { result } = await decide([
+    { private: "confidential" },
+    { ...conflict, ref: 900, comparison: null },
+  ]);
+  expect(result.decisionTrace).toEqual([
+    { status: "schema" },
+    { kind: "self_contradiction", ref: 900, claim: 0, status: "evidence" },
+  ]);
+});

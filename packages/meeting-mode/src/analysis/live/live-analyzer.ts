@@ -35,11 +35,27 @@ interface Invocation {
   text: string;
 }
 
+export type CandidateTrace = Partial<ReviewedRisk> & {
+  priorClause?: number;
+  outcomeRef?: number;
+  status:
+    | "schema"
+    | "evidence"
+    | "compatible"
+    | "below_threshold"
+    | "private"
+    | "validated"
+    | "deadline"
+    | "provider"
+    | "invalid_json"
+    | "cancelled";
+};
 export interface LiveAnalysis {
   classification: Tier2Classification | null;
   completionTokens: number;
   correctedUtteranceId?: string;
   corrections?: ClaimReference[];
+  decisionTrace?: CandidateTrace[];
   followUpTrace?: FollowUpTrace;
   incomplete?: boolean;
   more?: ReviewedRisk[];

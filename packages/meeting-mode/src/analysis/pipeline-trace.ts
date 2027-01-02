@@ -42,6 +42,7 @@ export interface PipelineTracePayload {
   };
   tier4?: {
     deliveries?: import("./engine-types").LiveDelivery[];
+    decisionTrace?: import("./live/live-analyzer").CandidateTrace[];
     followUpTrace?: FollowUpTrace;
     incomplete?: boolean;
     invoked: boolean;
@@ -90,6 +91,7 @@ function assembleTier4Trace(result: PipelineEvaluationResult): Tier4TraceSnap {
     tokens: t4Outcome?.tokens,
     invoked: t4Outcome?.invoked ?? false,
     deliveries: t4Outcome?.deliveries,
+    decisionTrace: t4Outcome?.decisionTrace,
     followUpTrace: t4Outcome?.followUpTrace,
     incomplete: t4Outcome?.incomplete,
     surfaced: t4Outcome?.surfaced,

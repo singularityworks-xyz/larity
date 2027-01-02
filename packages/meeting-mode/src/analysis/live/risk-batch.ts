@@ -9,7 +9,7 @@ import { tier4AlertTypeLiterals, tier4SeveritySchema } from "../types";
 import { assuranceField, assuranceSchema } from "./assurance";
 import type { ClaimReference } from "./claim-index";
 import { comparisonField, comparisonSchema } from "./comparison";
-import type { LiveAnalysis } from "./live-analyzer";
+import type { CandidateTrace, LiveAnalysis } from "./live-analyzer";
 
 export const MAX_LIVE_RISKS = 8;
 const kinds = tier4AlertTypeLiterals.filter(
@@ -232,11 +232,27 @@ function conflictsWithPrivateRule(
 
 type BuildRisk = (risk: RiskDecision) => Tier4Response | "compatible" | null;
 
+function traceCandidate(risk?: RiskDecision): CandidateTrace {
+  if (!risk) {
+    return { status: "schema" };
+  }
+  const { claim, kind, ref } = risk;
+  return {
+    status: "evidence",
+    claim,
+    kind,
+    ref,
+    priorClause: risk.comparison?.priorClause,
+    outcomeRef: risk.assurance?.outcomeRef,
+  };
+}
+
 function evaluateCandidates(
   risks: unknown[],
   build: BuildRisk,
   paired: boolean
 ) {
+  const trace: CandidateTrace[] = [];
   let invalid = false;
   const uncertain = new Set<number>();
   const reviewed: ReviewedRisk[] = [];
@@ -247,6 +263,8 @@ function evaluateCandidates(
     .map((candidate) => schema.safeParse(candidate));
   const privateRefs = privateRuleCitations(risks);
   for (const decision of decisions) {
+    const item = traceCandidate(decision.success ? decision.data : undefined);
+    trace.push(item);
     const response = decision.success ? build(decision.data) : null;
     if (!(decision.success && response)) {
       incrementCounter("pipeline.live_invalid_candidate_total");
@@ -256,21 +274,25 @@ function evaluateCandidates(
     const { claim, kind, ref } = decision.data;
     reviewed.push({ claim, kind, ref });
     if (response === "compatible") {
+      item.status = "compatible";
       incrementCounter("pipeline.live_comparison_compatible_total");
       continue;
     }
     if (!shouldTier4Respond(response)) {
+      item.status = "below_threshold";
       uncertain.add(claim);
       continue;
     }
     // An absent private recipient rejects the private response above.
     // A generic duplicate must not fall back to sharing that exact claim.
     if (conflictsWithPrivateRule(response, privateRefs, claim, ref)) {
+      item.status = "private";
       continue;
     }
+    item.status = "validated";
     valid.push(response);
   }
-  return { invalid, uncertain, reviewed, valid };
+  return { invalid, uncertain, reviewed, valid, trace };
 }
 
 export function readBatch(
@@ -281,19 +303,29 @@ export function readBatch(
   editClauses?: ReadonlySet<number>
 ): Pick<
   LiveAnalysis,
-  "response" | "responses" | "incomplete" | "corrections" | "more"
+  | "response"
+  | "responses"
+  | "incomplete"
+  | "corrections"
+  | "more"
+  | "decisionTrace"
 > {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success) {
     incrementCounter("pipeline.analysis_schema_errors_total");
-    return { response: null, responses: [], incomplete: true };
+    return {
+      response: null,
+      responses: [],
+      incomplete: true,
+      decisionTrace: [{ status: "schema" }],
+    };
   }
   const { risks } = parsed.data;
   let incomplete = risks.length >= MAX_LIVE_RISKS;
   if (incomplete) {
     incrementCounter("pipeline.live_risk_limit_total");
   }
-  const { invalid, uncertain, reviewed, valid } = evaluateCandidates(
+  const { invalid, uncertain, reviewed, valid, trace } = evaluateCandidates(
     risks,
     build,
     paired
@@ -318,6 +350,7 @@ export function readBatch(
       ? reviewed
       : undefined;
   return {
+    decisionTrace: trace,
     response: responses[0] ?? null,
     responses,
     incomplete,

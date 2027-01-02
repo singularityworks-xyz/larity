@@ -1047,6 +1047,22 @@ function evaluateRisk(
     : null;
 }
 
+function failureStatus(
+  signal: AbortSignal,
+  request: AbortSignal,
+  error: unknown
+) {
+  if (signal.aborted) {
+    return "cancelled" as const;
+  }
+  if (request.aborted) {
+    return "deadline" as const;
+  }
+  return error instanceof SyntaxError
+    ? ("invalid_json" as const)
+    : ("provider" as const);
+}
+
 function readGroupedBatch(
   value: string,
   context: Tier4Context,
@@ -1293,7 +1309,7 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       const value: unknown = JSON.parse(result.text);
       const decision = this.singleDecision(value, result, evidence, context);
       return { ...decision, timing: timing() };
-    } catch {
+    } catch (error) {
       if (!signal.aborted) {
         incrementCounter(
           controller.signal.aborted
@@ -1303,6 +1319,11 @@ export class LiveDecisionAnalyzer implements LiveAnalyzer {
       }
       return {
         ...empty,
+        decisionTrace: [
+          {
+            status: failureStatus(signal, controller.signal, error),
+          },
+        ],
         followUpTrace,
         incomplete: true,
         promptTokens: usage.promptTokens,

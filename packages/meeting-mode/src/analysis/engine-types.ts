@@ -137,6 +137,7 @@ export interface LiveDelivery {
 }
 
 export interface Tier4EvaluationSummary {
+  decisionTrace?: import("./live/live-analyzer").CandidateTrace[];
   deliveries?: LiveDelivery[];
   followUpTrace?: FollowUpTrace;
   incomplete?: boolean;

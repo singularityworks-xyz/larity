@@ -331,6 +331,7 @@ async function setup() {
       ms: d.latencyMs,
       decisionTokens: d.tier4?.tokens,
       classifier: d.tier2?.classifier,
+      decisionTrace: d.tier4?.decisionTrace,
       followUpTrace: d.tier4?.followUpTrace,
     });
   });
