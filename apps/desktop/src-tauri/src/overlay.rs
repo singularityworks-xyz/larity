@@ -4,6 +4,9 @@ use tauri::{
     utils::config::BackgroundThrottlingPolicy,
 };
 
+#[cfg(target_os = "macos")]
+mod hit_test;
+
 pub const PILL: &str = "meeting-pill";
 const HEIGHT: u32 = 44;
 const GAP: u32 = 9;
@@ -12,7 +15,10 @@ pub fn build(app: &tauri::AppHandle, label: &'static str) -> tauri::Result<Webvi
     let pill = label == PILL;
     WebviewWindowBuilder::new(app, label, WebviewUrl::App("overlay.html".into()))
         .title(if pill { "Larity" } else { "Larity alerts" })
-        .inner_size(if pill { 96. } else { 348. }, HEIGHT as f64)
+        .inner_size(
+            if pill { pill_width(false) as f64 } else { 348. },
+            HEIGHT as f64,
+        )
         .decorations(false)
         .always_on_top(true)
         .resizable(false)
@@ -34,6 +40,12 @@ pub async fn open_meeting_pill(window: WebviewWindow) -> Result<(), String> {
     }
     if window.get_webview_window(PILL).is_none() {
         let pill = build(window.app_handle(), PILL).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        pill.on_window_event(|event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                hit_test::clear();
+            }
+        });
         pill.state::<VadState>().amplitude_listeners.acquire();
         if window
             .get_webview_window(audio::OVERLAY_WINDOW_LABEL)
@@ -43,6 +55,16 @@ pub async fn open_meeting_pill(window: WebviewWindow) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+// Keep WKWebView's backing surface fixed. Resizing it after the spring has
+// settled can present a stale, off-center frame on macOS.
+fn pill_width(expanded: bool) -> u32 {
+    if cfg!(target_os = "macos") || expanded {
+        432
+    } else {
+        96
+    }
 }
 
 fn bounds(
@@ -55,14 +77,7 @@ fn bounds(
 ) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let px = |v: u32| (f64::from(v) * scale).round() as u32;
     let top = px(if pill { GAP } else { GAP * 2 + HEIGHT });
-    let width = px(if !pill {
-        348
-    } else if expanded {
-        432
-    } else {
-        96
-    })
-    .min(area.0);
+    let width = px(if pill { pill_width(expanded) } else { 348 }).min(area.0);
     let height = px(if pill { HEIGHT } else { height.min(720) })
         .min(area.1.saturating_sub(top + px(GAP)))
         .max(1);
@@ -85,8 +100,18 @@ pub async fn fit_meeting_overlay(
     if !pill && window.label() != audio::OVERLAY_WINDOW_LABEL {
         return Err("Overlay required".into());
     }
+    #[cfg(target_os = "macos")]
+    if pill && height > 0 && window.is_visible().map_err(|e| e.to_string())? {
+        return hit_test::apply(&window, expanded);
+    }
     // A hidden native window has no hit target, unlike a transparent webview.
     if height == 0 {
+        #[cfg(target_os = "macos")]
+        if pill {
+            window
+                .run_on_main_thread(hit_test::clear)
+                .map_err(|e| e.to_string())?;
+        }
         return window.hide().map_err(|e| e.to_string());
     }
     let monitor = window
@@ -108,33 +133,12 @@ pub async fn fit_meeting_overlay(
     {
         return Ok(());
     }
-    #[cfg(target_os = "macos")]
-    if pill && window.is_visible().map_err(|e| e.to_string())? {
-        // Separate size/position writes briefly leave the pill anchored on the left.
-        let scale = monitor.scale_factor();
-        let (done, result) = tokio::sync::oneshot::channel();
-        let target = window.clone();
-        window
-            .run_on_main_thread(move || {
-                let update = target.ns_window().map(|handle| {
-                    // SAFETY: Tauri owns the NSWindow. All AppKit calls run on its main thread.
-                    let native = unsafe { &*handle.cast::<objc2_app_kit::NSWindow>() };
-                    let mut frame = native.frame();
-                    let width = f64::from(size.width) / scale;
-                    frame.origin.x += (frame.size.width - width) * 0.5;
-                    frame.size.width = width;
-                    native.setFrame_display(frame, true);
-                });
-                let _ = done.send(update);
-            })
-            .map_err(|e| e.to_string())?;
-        return result
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string());
-    }
     window.set_size(size).map_err(|e| e.to_string())?;
     window.set_position(position).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    if pill {
+        hit_test::apply(&window, expanded)?;
+    }
     if !window.is_visible().map_err(|e| e.to_string())? {
         window.show().map_err(|e| e.to_string())?;
     }
@@ -156,6 +160,15 @@ mod tests {
                 assert!((2 * stack.x + s.width as i32 + 1920).abs() <= 1);
                 assert!(p.y > 40 && stack.y > p.y + d.height as i32);
             }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hover_never_moves_or_resizes_the_mac_surface() {
+        for scale in [1., 1.5, 2.] {
+            let frame = |expanded| bounds((0, 0), (1512, 982), scale, true, expanded, HEIGHT);
+            assert_eq!(frame(true), frame(false));
+            assert_eq!(frame(false).1.width, (432. * scale) as u32);
         }
     }
     #[test]

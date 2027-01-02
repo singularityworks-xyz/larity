@@ -2176,10 +2176,12 @@ dependencies = [
 name = "larity"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "byteorder",
  "cpal",
  "futures-util",
  "keyring",
+ "objc2",
  "objc2-app-kit",
  "rubato",
  "screencapturekit",

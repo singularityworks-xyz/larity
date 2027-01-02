@@ -29,7 +29,12 @@ html.island-window #root {
   height: 44px;
   overflow: hidden;
 }
+/* A fixed-size native surface must not expand from the empty side margins. */
+.island-host:has(.island[data-wide="false"]) {
+  pointer-events: none;
+}
 .island-window .island {
+  pointer-events: auto;
   position: relative;
   display: flex;
   flex: none;
