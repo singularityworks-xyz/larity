@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type conversation, timestamp } from "./conversation";
-import type { briefSections } from "./meeting-brief";
+import { briefItemText, type briefSections } from "./meeting-brief";
 
 interface MeetingDocument {
   client?: string;
@@ -13,34 +13,53 @@ interface MeetingDocument {
   title: string;
   turns: ReturnType<typeof conversation>["turns"];
 }
-type Format = "md" | "txt";
+type TextFormat = "md" | "txt";
+type Format = TextFormat | "pdf";
+const formatLabel = { md: "Markdown", txt: "Plain text", pdf: "PDF" };
 type Kind = "Meeting brief" | "Transcript";
 const unsafeName = /[\\/:*?"<>|\p{C}]/gu;
 const markdownChars = /[\\*_`[\]<>#~|]/g;
 const spaces = /\s+/g;
 
-export function meetingFile(doc: MeetingDocument, kind: Kind, format: Format) {
-  const md = format === "md";
-  function text(value: string) {
-    const clean = value.trim();
-    return md ? clean.replace(markdownChars, "\\$&") : clean;
-  }
+function meetingMetadata(doc: MeetingDocument) {
   const date =
     doc.date &&
     new Date(doc.date).toLocaleString(undefined, {
       dateStyle: "long",
       timeStyle: "short",
     });
-  const meta = [kind, doc.client, date, doc.duration && timestamp(doc.duration)]
+  return [doc.client, date, doc.duration && timestamp(doc.duration)]
     .filter(Boolean)
     .join("  ·  ");
+}
+
+function filename(title: string, kind: Kind, format: Format) {
+  const stem = Array.from(
+    title.replace(spaces, " ").trim().replace(unsafeName, "-")
+  )
+    .slice(0, 45)
+    .join("");
+  return `Larity - ${stem} - ${kind}.${format}`;
+}
+
+export function meetingFile(
+  doc: MeetingDocument,
+  kind: Kind,
+  format: TextFormat
+) {
+  const md = format === "md";
+  function text(value: string) {
+    const clean = value.trim();
+    return md ? clean.replace(markdownChars, "\\$&") : clean;
+  }
+  const meta = [kind, meetingMetadata(doc)].filter(Boolean).join("  ·  ");
   const title = doc.title.replace(spaces, " ").trim();
   const blocks = [md ? `# ${text(title)}` : title, text(meta)];
   if (kind === "Meeting brief") {
-    for (const { heading, lines, prose } of doc.sections) {
+    for (const { heading, items, prose } of doc.sections) {
       blocks.push(md ? `## ${heading}` : heading);
       blocks.push(
-        Array.from(new Set(lines), (line) =>
+        Array.from(new Set(items.map(briefItemText)), (line) =>
           prose ? text(line) : `- ${text(line).split("\n").join("\n  ")}`
         ).join("\n")
       );
@@ -48,9 +67,8 @@ export function meetingFile(doc: MeetingDocument, kind: Kind, format: Format) {
   } else {
     appendTurns(doc, blocks, md, text);
   }
-  const stem = Array.from(title.replace(unsafeName, "-")).slice(0, 45).join("");
   return {
-    name: `Larity - ${stem} - ${kind}.${format}`,
+    name: filename(title, kind, format),
     content: `${blocks.join("\n\n")}\n`,
   };
 }
@@ -79,15 +97,29 @@ function appendTurns(
   }
 }
 
-async function save(file: ReturnType<typeof meetingFile>) {
+async function save(file: {
+  name: string;
+  content: string | Uint8Array<ArrayBuffer>;
+}) {
   if (isTauri()) {
-    const name = await invoke<string>("export_meeting", file);
+    const name = await invoke<string>("export_meeting", {
+      name: file.name,
+      content:
+        typeof file.content === "string"
+          ? file.content
+          : Array.from(file.content),
+    });
     return `Saved to Downloads · ${name}`;
   }
   const link = document.createElement("a");
   link.download = file.name;
   link.href = URL.createObjectURL(
-    new Blob([file.content], { type: "text/plain;charset=utf-8" })
+    new Blob([file.content], {
+      type:
+        typeof file.content === "string"
+          ? "text/plain;charset=utf-8"
+          : "application/pdf",
+    })
   );
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
@@ -108,7 +140,22 @@ export function MeetingExport(doc: MeetingDocument) {
     setBusy(true);
     setMessage("");
     try {
-      setMessage(await save(meetingFile(doc, kind, format)));
+      if (format === "pdf") {
+        const { briefPdf } = await import("./brief-pdf");
+        const content = await briefPdf(
+          doc.title,
+          meetingMetadata(doc),
+          doc.sections
+        );
+        setMessage(
+          await save({
+            name: filename(doc.title, kind, format),
+            content: Uint8Array.from(content),
+          })
+        );
+      } else {
+        setMessage(await save(meetingFile(doc, kind, format)));
+      }
     } catch {
       setMessage(
         "Couldn’t save the file. Check access to Downloads and try again."
@@ -135,9 +182,12 @@ export function MeetingExport(doc: MeetingDocument) {
               {(["Meeting brief", "Transcript"] as const).map((kind) => (
                 <Menu.Group key={kind}>
                   <Menu.GroupLabel>{kind}</Menu.GroupLabel>
-                  {(["md", "txt"] as const).map((format) => (
+                  {(kind === "Meeting brief"
+                    ? (["pdf", "md", "txt"] as const)
+                    : (["md", "txt"] as const)
+                  ).map((format) => (
                     <Menu.Item
-                      aria-label={`${kind} as ${format === "md" ? "Markdown" : "plain text"}`}
+                      aria-label={`${kind} as ${formatLabel[format]}`}
                       disabled={
                         kind === "Transcript"
                           ? !hasTranscript
@@ -146,8 +196,7 @@ export function MeetingExport(doc: MeetingDocument) {
                       key={format}
                       onClick={() => download(kind, format)}
                     >
-                      {format === "md" ? "Markdown" : "Plain text"}{" "}
-                      <span>.{format}</span>
+                      {formatLabel[format]} <span>.{format}</span>
                     </Menu.Item>
                   ))}
                 </Menu.Group>

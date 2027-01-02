@@ -1,19 +1,31 @@
 use std::io::{ErrorKind, Write};
 use tauri::Manager;
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum ExportContent {
+    Text(String),
+    Pdf(Vec<u8>),
+}
+
 #[tauri::command]
 pub async fn export_meeting(
     app: tauri::AppHandle,
     name: String,
-    content: String,
+    content: ExportContent,
 ) -> Result<String, String> {
     let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
-    save(&downloads, &name, &content).map_err(|e| e.to_string())
+    let bytes = match &content {
+        ExportContent::Text(text) if !name.ends_with(".pdf") => text.as_bytes(),
+        ExportContent::Pdf(bytes) if name.ends_with(".pdf") && bytes.starts_with(b"%PDF-") => bytes,
+        _ => return Err("Invalid export format".into()),
+    };
+    save(&downloads, &name, bytes).map_err(|e| e.to_string())
 }
 
-fn save(dir: &std::path::Path, name: &str, content: &str) -> std::io::Result<String> {
+fn save(dir: &std::path::Path, name: &str, content: &[u8]) -> std::io::Result<String> {
     let (stem, extension) = name.rsplit_once('.').unwrap_or_default();
-    if !matches!(extension, "md" | "txt")
+    if !matches!(extension, "md" | "txt" | "pdf")
         || stem.is_empty()
         || stem.len() > 220
         || stem
@@ -31,7 +43,7 @@ fn save(dir: &std::path::Path, name: &str, content: &str) -> std::io::Result<Str
         let path = dir.join(&filename);
         match std::fs::File::create_new(&path) {
             Ok(mut file) => {
-                if let Err(e) = file.write_all(content.as_bytes()) {
+                if let Err(e) = file.write_all(content) {
                     drop(file);
                     let _ = std::fs::remove_file(path);
                     return Err(e);
@@ -53,14 +65,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("larity-export-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         for invalid in ["../note.md", "a\\b.md", "a.exe", "a:b.txt"] {
-            assert!(save(&dir, invalid, "test").is_err());
+            assert!(save(&dir, invalid, b"test").is_err());
         }
-        save(&dir, "Brief.md", "original").unwrap();
-        assert_eq!(save(&dir, "Brief.md", "new").unwrap(), "Brief (2).md");
+        save(&dir, "Brief.md", b"original").unwrap();
+        assert_eq!(save(&dir, "Brief.md", b"new").unwrap(), "Brief (2).md");
         assert_eq!(
             std::fs::read_to_string(dir.join("Brief.md")).unwrap(),
             "original"
         );
+        let pdf = b"%PDF-1.7\n\xFF";
+        assert_eq!(save(&dir, "Brief.pdf", pdf).unwrap(), "Brief.pdf");
+        assert_eq!(std::fs::read(dir.join("Brief.pdf")).unwrap(), pdf);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

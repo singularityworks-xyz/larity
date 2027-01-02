@@ -1,14 +1,31 @@
 import { timestamp } from "./conversation";
 import type { MeetingInsights } from "./types";
 
+interface BriefItem {
+  detail?: string;
+  label: string;
+  meta?: string;
+}
+
 interface BriefSection {
   heading: string;
-  lines: string[];
+  items: BriefItem[];
   prose?: boolean;
 }
 
-function sentence(...parts: (string | undefined | null)[]) {
-  return [...new Set(parts.filter(Boolean))].join(" — ");
+function paragraph(heading: string, value?: string): BriefSection {
+  const label = value?.trim();
+  return { heading, items: label ? [{ label }] : [], prose: true };
+}
+
+function detail(label: string, ...values: (string | null | undefined)[]) {
+  return [...new Set(values)]
+    .filter((value) => value && value !== label)
+    .join("\n\n");
+}
+
+function status(value: string) {
+  return value.toLowerCase().replace(/_/g, " ");
 }
 
 export function briefSections(insights?: MeetingInsights): BriefSection[] {
@@ -17,88 +34,91 @@ export function briefSections(insights?: MeetingInsights): BriefSection[] {
   }
   const { analysis, decisions, tasks, importantPoints, openQuestions } =
     insights;
-  const sections: BriefSection[] = [];
-  function paragraph(heading: string, text?: string) {
-    if (text?.trim()) {
-      sections.push({ heading, lines: [text.trim()], prose: true });
-    }
-  }
-  paragraph("Overview", analysis?.prose);
-  paragraph("Purpose", analysis?.purpose);
-  paragraph("Outcome", analysis?.outcome);
-  sections.push(
-    {
-      heading: "Key moments",
-      lines: (analysis?.keyMoments ?? []).map(
-        (moment) => `${timestamp(moment.timestamp)}   ${moment.description}`
-      ),
-    },
+  const sections: BriefSection[] = [
+    paragraph("Summary", analysis?.prose),
+    paragraph("Purpose", analysis?.purpose),
+    paragraph("Outcome", analysis?.outcome),
     {
       heading: "Decisions",
-      lines: decisions.map((d) =>
-        sentence(
-          d.title,
-          d.content,
-          d.rationale,
-          d.status === "ACTIVE" ? null : d.status.toLowerCase()
-        )
-      ),
+      items: decisions.map((decision) => ({
+        label: decision.title,
+        detail: detail(decision.title, decision.content, decision.rationale),
+        meta:
+          decision.status === "ACTIVE" ? undefined : status(decision.status),
+      })),
     },
     {
       heading: "Next steps",
-      lines: tasks.map((task) =>
-        sentence(
-          task.title,
-          task.description,
-          task.dueAt
-            ? `Due ${new Date(task.dueAt).toLocaleDateString()}`
-            : null,
-          task.status.toLowerCase().replace("_", " ")
-        )
-      ),
-    },
-    {
-      heading: "Questions",
-      lines: openQuestions.map((q) =>
-        sentence(
-          q.question,
-          q.context,
-          q.status === "OPEN" ? null : q.status.toLowerCase()
-        )
-      ),
+      items: tasks.map((task) => ({
+        label: task.title,
+        detail: detail(task.title, task.description),
+        meta: [
+          task.dueAt && `Due ${new Date(task.dueAt).toLocaleDateString()}`,
+          task.status !== "OPEN" &&
+            status(task.status) !== "todo" &&
+            status(task.status),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      })),
     },
     {
       heading: "Highlights",
-      lines: importantPoints.map(
-        (point) =>
-          `${point.category[0]}${point.category.slice(1).toLowerCase()} · ${point.content}`
-      ),
-    }
-  );
-  paragraph(
-    "Participants",
-    analysis?.speakers?.map((s) => s.name || s.speakerLabel).join(", ")
-  );
-  paragraph(
-    "Conversation",
-    [
-      analysis?.tone && `Tone · ${analysis.tone.toLowerCase()}`,
-      analysis?.clientSentiment &&
-        `Client sentiment · ${analysis.clientSentiment.toLowerCase()}`,
-    ]
-      .filter(Boolean)
-      .join("     ")
-  );
-  return sections.filter((section) => section.lines.length);
+      items: importantPoints.map((point) => ({
+        label: point.content,
+        meta: status(point.category),
+      })),
+    },
+    {
+      heading: "Questions",
+      items: openQuestions.map((question) => ({
+        label: question.question,
+        detail: detail(question.question, question.context),
+        meta: question.status === "OPEN" ? undefined : status(question.status),
+      })),
+    },
+    {
+      heading: "Key moments",
+      items: [...(analysis?.keyMoments ?? [])]
+        .sort((a, b) => a.timestamp - b.timestamp)
+        .map((moment) => ({
+          label: moment.description,
+          meta: timestamp(moment.timestamp),
+        })),
+    },
+    paragraph(
+      "Participants",
+      analysis?.speakers?.map((s) => s.name || s.speakerLabel).join(", ")
+    ),
+    paragraph(
+      "Conversation",
+      [
+        analysis?.tone && `Tone · ${status(analysis.tone)}`,
+        analysis?.clientSentiment &&
+          `Client sentiment · ${status(analysis.clientSentiment)}`,
+      ]
+        .filter(Boolean)
+        .join("     ")
+    ),
+  ];
+  return sections.filter(({ items }) => items.length);
+}
+
+export function briefItemText({ label, detail: body, meta }: BriefItem) {
+  return [meta ? `${label} (${meta})` : label, body]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function briefText(sections: BriefSection[]) {
   return sections
-    .map((section) =>
+    .map(({ heading, items, prose }) =>
       [
-        section.heading,
-        ...section.lines.map((line) => (section.prose ? line : `• ${line}`)),
-      ].join("\n")
+        heading,
+        ...items.map((item) =>
+          prose ? briefItemText(item) : `• ${briefItemText(item)}`
+        ),
+      ].join("\n\n")
     )
     .join("\n\n");
 }
@@ -109,15 +129,19 @@ export function MeetingBrief({ sections }: { sections: BriefSection[] }) {
   }
   return (
     <article className="review-document">
-      {sections.map(({ heading, lines, prose }) => (
+      {sections.map(({ heading, items, prose }) => (
         <div id={`brief-${heading}`} key={heading}>
           <h3>{heading}</h3>
           {prose ? (
-            <p>{lines[0]}</p>
+            <p>{items[0]?.label}</p>
           ) : (
             <ul>
-              {Array.from(new Set(lines)).map((line) => (
-                <li key={line}>{line}</li>
+              {items.map(({ label, detail: body, meta }) => (
+                <li key={`${label}-${meta}-${body}`}>
+                  <strong>{label}</strong>
+                  {meta && <small>{meta}</small>}
+                  {body && <p>{body}</p>}
+                </li>
               ))}
             </ul>
           )}
