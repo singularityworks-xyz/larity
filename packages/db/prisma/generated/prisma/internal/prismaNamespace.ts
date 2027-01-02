@@ -2396,6 +2396,7 @@ export const OrgScalarFieldEnum = {
   id: 'id',
   name: 'name',
   slug: 'slug',
+  image: 'image',
   settings: 'settings',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

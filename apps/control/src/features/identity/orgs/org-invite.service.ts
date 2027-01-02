@@ -56,6 +56,10 @@ export const orgInviteService = {
       );
     }
 
+    if (input.role === "ADMIN" && actor.role !== "OWNER") {
+      throw new OrgInviteError("Only the owner can invite admins", "FORBIDDEN");
+    }
+
     const org = await prisma.org.findUnique({
       where: { id: orgId },
       select: { id: true },

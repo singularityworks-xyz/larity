@@ -15,6 +15,7 @@ model Org {
   id        String   @id @default(uuid())
   name      String
   slug      String   @unique
+  image     String?
   settings  Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

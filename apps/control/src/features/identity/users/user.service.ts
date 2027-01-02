@@ -70,9 +70,9 @@ export const UserService = {
     });
   },
 
-  getClientAssignments(email: string) {
+  getClientAssignments(email: string, orgId: string) {
     return prisma.clientMember.findMany({
-      where: { email },
+      where: { email, client: { orgId } },
       include: {
         client: {
           select: {
