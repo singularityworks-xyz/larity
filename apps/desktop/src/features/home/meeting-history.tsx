@@ -73,6 +73,7 @@ function DeleteMeeting({ entry, close }: { entry: Entry; close: () => void }) {
         "processing-status",
         "brief-versions",
         "transcript-block",
+        "transcript-preview",
         "transcript-results",
       ]) {
         cache.removeQueries({ queryKey: [key, entry.id] });

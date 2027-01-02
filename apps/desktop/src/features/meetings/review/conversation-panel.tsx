@@ -1,9 +1,11 @@
 import {
+  type ReviewTurn,
   type TranscriptOverview,
   type TranscriptReviewPage,
   timestamp,
   turnAt,
 } from "@larity/contracts/transcript";
+import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +18,29 @@ import {
   useTranscriptResults,
   useTranscriptWindow,
 } from "./use-transcript-window";
+
+type TimelineTarget =
+  | { index: number }
+  | { time: number }
+  | { turn: ReviewTurn };
+
+async function resolveTimelineTarget(
+  meetingId: string,
+  revision: string,
+  target: TimelineTarget,
+  signal: AbortSignal
+) {
+  if ("turn" in target) {
+    return target.turn;
+  }
+  const point = "index" in target ? { after: target.index - 1 } : target;
+  const result = await transcriptPage(
+    meetingId,
+    { revision, limit: 1, ...point },
+    signal
+  );
+  return result.turns[0];
+}
 
 export function ConversationPanel({
   root,
@@ -103,7 +128,7 @@ export function ConversationPanel({
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
-  async function jump(time: number) {
+  async function jump(target: TimelineTarget) {
     if (!root) {
       return;
     }
@@ -112,15 +137,16 @@ export function ConversationPanel({
     jumpRequest.current = controller;
     setSeekFailure(false);
     try {
-      const page = await transcriptPage(
+      const turn = await resolveTimelineTarget(
         meetingId,
-        { revision: root.revision, time, limit: 1 },
+        root.revision,
+        target,
         controller.signal
       );
-      if (controller.signal.aborted || page.focus === null) {
+      if (controller.signal.aborted || !turn) {
         return;
       }
-      const index = page.focus;
+      const index = turn.index;
       flushSync(() => {
         setSearch("");
         setQuery("");
@@ -128,13 +154,14 @@ export function ConversationPanel({
       });
       pendingFocus.current = index;
       virtual.scrollToIndex(index, { align: "center" });
-      const target = list.current?.querySelector<HTMLElement>(
+      const row = list.current?.querySelector<HTMLElement>(
         `[data-turn="${index}"]`
       );
-      if (target) {
-        target.focus({ preventScroll: true });
+      if (row) {
+        row.focus({ preventScroll: true });
         pendingFocus.current = null;
       }
+      return turn;
     } catch (error) {
       if (!controller.signal.aborted) {
         if (error instanceof ApiError && error.status === 409) {
@@ -185,9 +212,12 @@ export function ConversationPanel({
           </small>
         </div>
         <TurnChart
-          complete={root.turns.length === root.total ? root.turns : undefined}
           data={data}
+          initial={root.turns}
           jump={jump}
+          key={root.revision}
+          meetingId={meetingId}
+          revision={root.revision}
         />
         {seekFailure && (
           <p role="status">
@@ -305,17 +335,84 @@ export function ConversationPanel({
   );
 }
 
+function useTimelinePreview(
+  meetingId: string,
+  revision: string,
+  time: number | undefined,
+  index: number | undefined
+) {
+  const [settled, setSettled] = useState<number>();
+  useEffect(() => {
+    if (time === undefined) {
+      setSettled(undefined);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettled(time), 140);
+    return () => window.clearTimeout(timer);
+  }, [time]);
+  const point = index ?? settled;
+  const sameTime = time !== undefined && settled === time;
+  const result = useQuery({
+    queryKey: [
+      "transcript-preview",
+      meetingId,
+      revision,
+      index === undefined ? "time" : "index",
+      point,
+    ],
+    queryFn: ({ signal }) =>
+      transcriptPage(
+        meetingId,
+        {
+          revision,
+          limit: 1,
+          ...(index === undefined ? { time: settled } : { after: index - 1 }),
+        },
+        signal
+      ),
+    enabled: index !== undefined || sameTime,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 10_000,
+    retry: false,
+  });
+  return index !== undefined || sameTime ? result.data?.turns[0] : undefined;
+}
+
+function timelineTarget(
+  time: number,
+  index: number | undefined,
+  exact: ReviewTurn | undefined,
+  preview: ReviewTurn | undefined
+): TimelineTarget {
+  if (exact) {
+    return { turn: exact };
+  }
+  if (index === undefined) {
+    return { time };
+  }
+  if (preview?.index === index) {
+    return { turn: preview };
+  }
+  return { index };
+}
+
 function TurnChart({
-  complete,
+  initial,
   data,
   jump,
+  meetingId,
+  revision,
 }: {
-  complete?: TranscriptReviewPage["turns"];
+  initial: ReviewTurn[];
   data: TranscriptOverview;
-  jump: (time: number) => void;
+  jump: (target: TimelineTarget) => Promise<ReviewTurn | undefined>;
+  meetingId: string;
+  revision: string;
 }) {
   const [hover, setHover] = useState<number>();
   const [selected, setSelected] = useState(0);
+  const [selection, setSelection] = useState<ReviewTurn>();
+  const [keyboardIndex, setKeyboardIndex] = useState<number>();
   const { bins, previews } = data;
   const bars = useMemo(() => {
     const peak = Math.max(1, ...bins.map((bin) => bin.activity));
@@ -332,19 +429,71 @@ function TurnChart({
       />
     ));
   }, [bins, data.people]);
-  const position = hover ?? selected;
-  const time = position * data.duration;
+  const pointerPosition = hover ?? selected;
+  const pointerTime = pointerPosition * data.duration;
+  const complete = initial.length === data.total;
+  const [lastLoaded] = initial.slice(-1);
+  const local =
+    complete || pointerTime < (lastLoaded?.timestamp ?? 0)
+      ? turnAt(initial, pointerTime)
+      : undefined;
+  const preview = useTimelinePreview(
+    meetingId,
+    revision,
+    local || hover === undefined || keyboardIndex !== undefined
+      ? undefined
+      : pointerTime,
+    complete ? undefined : keyboardIndex
+  );
   const index = Math.min(
     previews.length - 1,
-    Math.floor(position * previews.length)
+    Math.floor(pointerPosition * previews.length)
   );
-  const turn = complete ? turnAt(complete, time) : previews[index];
-  if (!(turn && data.duration)) {
+  const fallback = local ?? previews[index];
+  const turn =
+    preview ??
+    (hover === undefined && keyboardIndex === undefined
+      ? selection
+      : undefined) ??
+    fallback;
+  const position =
+    keyboardIndex !== undefined && preview
+      ? preview.timestamp / data.duration
+      : pointerPosition;
+  const time = position * data.duration;
+  const hasTimeline =
+    data.hasTiming ??
+    (!complete || initial.some((row) => row.timestamp > 0 || row.duration > 0));
+  if (!(turn && data.duration && hasTimeline)) {
     return null;
   }
-  function seek(value: number) {
+  function clearPreview() {
+    setHover(undefined);
+    setKeyboardIndex(undefined);
+  }
+  function seek(value: number, keyboard: boolean) {
     setSelected(value);
-    jump(value * data.duration);
+    const time = value * data.duration;
+    const exact =
+      complete || time < (lastLoaded?.timestamp ?? 0)
+        ? turnAt(initial, time)
+        : undefined;
+    const target = timelineTarget(
+      time,
+      keyboard ? keyboardIndex : undefined,
+      exact,
+      preview
+    );
+    setSelection(undefined);
+    jump(target).then((resolved) => {
+      if (resolved) {
+        setSelection(resolved);
+        if (keyboard) {
+          setSelected(resolved.timestamp / data.duration);
+        }
+      }
+    });
+    setKeyboardIndex(undefined);
   }
   function fraction(event: React.MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -361,31 +510,35 @@ function TurnChart({
       <button
         aria-label="Explore transcript by time"
         className="review-bars"
-        onBlur={() => setHover(undefined)}
-        onClick={(event) => seek(event.detail ? fraction(event) : position)}
+        onBlur={clearPreview}
+        onClick={(event) =>
+          seek(event.detail ? fraction(event) : position, event.detail === 0)
+        }
         onKeyDown={(event) => {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();
             if (complete) {
               const adjacent =
-                complete[turn.index + (event.key === "ArrowRight" ? 1 : -1)];
+                initial[turn.index + (event.key === "ArrowRight" ? 1 : -1)];
               if (adjacent) {
                 setHover(adjacent.timestamp / data.duration);
               }
               return;
             }
-            const next = Math.max(
-              0,
-              Math.min(
-                previews.length - 1,
-                index + (event.key === "ArrowRight" ? 1 : -1)
+            const delta = event.key === "ArrowRight" ? 1 : -1;
+            setKeyboardIndex((current) =>
+              Math.max(
+                0,
+                Math.min(data.total - 1, (current ?? turn.index) + delta)
               )
             );
-            setHover((next + 0.5) / previews.length);
           }
         }}
-        onMouseLeave={() => setHover(undefined)}
-        onMouseMove={(event) => setHover(fraction(event))}
+        onMouseLeave={clearPreview}
+        onMouseMove={(event) => {
+          setKeyboardIndex(undefined);
+          setHover(fraction(event));
+        }}
         type="button"
       >
         {bars}
