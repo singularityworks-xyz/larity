@@ -26,6 +26,7 @@ export function Dropdown<Value extends string | number>({
   groups,
   id,
   onDismiss,
+  onOpen,
   onValueChange,
   options,
   placeholder,
@@ -37,6 +38,7 @@ export function Dropdown<Value extends string | number>({
   defaultOpen?: boolean;
   disabled?: boolean;
   id?: string;
+  onOpen?: () => void;
   onDismiss?: () => void;
   onValueChange: (value: Value) => void;
   placeholder?: string;
@@ -65,6 +67,9 @@ export function Dropdown<Value extends string | number>({
       items={items}
       modal={false}
       onOpenChange={(open, details) => {
+        if (open) {
+          onOpen?.();
+        }
         if (!open && details.reason !== "item-press") {
           onDismiss?.();
         }

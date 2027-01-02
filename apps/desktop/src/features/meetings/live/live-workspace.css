@@ -263,22 +263,33 @@
   opacity: 0.27;
 }
 
-.live-audio-sources {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
-  gap: 14px;
+.live-picker {
+  position: relative;
+  color: var(--live-accent);
 }
-.live-audio-sources label {
-  margin-bottom: 8px;
+.live-picker[data-off="true"] {
+  color: #943c2a;
+}
+.live-picker > svg {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.live-picker .larity-dropdown-trigger {
+  max-width: min(210px, 42vw);
+  padding: 7px 10px 7px 33px;
   font-weight: 600;
+  background: var(--live-paper);
+  border: 1px solid var(--workspace-card-border);
+  border-radius: 10px;
 }
-.live-audio-sources button {
-  max-width: 100%;
+.live-picker .larity-dropdown-trigger:hover,
+.live-picker .larity-dropdown-trigger[data-popup-open] {
+  background: var(--workspace-row);
+  border-color: currentColor;
 }
-.live-audio-sources input {
-  accent-color: var(--live-accent);
-}
-
 .live-capture-meters {
   display: grid;
   gap: 2px;

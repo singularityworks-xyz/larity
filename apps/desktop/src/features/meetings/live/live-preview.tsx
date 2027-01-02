@@ -1,10 +1,10 @@
-import { ChevronDown, Mic, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
 import { AlertCard } from "../alerts/alert-card";
 import type { MeetingAlert } from "../alerts/types";
 import { AmbientStatusBar } from "./ambient-status-bar";
+import type { AudioSources } from "./capture/use-audio-capture";
 import { LiveAudioControls } from "./live-audio-controls";
 import { LiveWorkspace } from "./live-workspace";
 import { MeetingHeader } from "./meeting-header";
@@ -124,7 +124,7 @@ export function LivePreview({
   const [length, setLength] = useState(8);
   const [focus, setFocus] = useState<string | null>(null);
   const [topic, setTopic] = useState("2");
-  const [active, setActive] = useState(true);
+
   const [muted, setMuted] = useState(false);
   const [names, setNames] = useState(false);
   const [visibleAlert, setVisibleAlert] = useState(true);
@@ -133,11 +133,8 @@ export function LivePreview({
   const [endError, setEndError] = useState(false);
   const [end, setEnd] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [mic, setMic] = useState(true);
-  const [sys, setSys] = useState(true);
-  const [micId, setMicId] = useState("");
-  const [sysId, setSysId] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
+  const [sources, setSources] = useState<AudioSources>({ mic: "", system: "" });
+  const active = sources.mic !== null || sources.system !== null;
   const clearFocus = useCallback(() => setFocus(null), []);
   const utterances: LiveUtterance[] = lines
     .slice(0, length)
@@ -208,14 +205,6 @@ export function LivePreview({
     return () => clearTimeout(timer);
   }, [active, length]);
 
-  useEffect(() => {
-    if (!refreshing) {
-      return;
-    }
-    const timer = setTimeout(() => setRefreshing(false), 250);
-    return () => clearTimeout(timer);
-  }, [refreshing]);
-
   async function finishPreview() {
     setEndBusy(true);
     setEndError(false);
@@ -237,7 +226,6 @@ export function LivePreview({
       alerts={
         !muted &&
         visibleAlert &&
-        length > 8 &&
         alerts[0] && (
           <div className="live-notifications">
             <AlertCard
@@ -254,47 +242,13 @@ export function LivePreview({
       audio={
         isHost ? (
           <>
-            <details className="live-audio-menu">
-              <summary
-                aria-label="Audio sources"
-                className="live-source-toggle"
-              >
-                <span>
-                  <Mic size={17} />
-                  {mic ? "Microphone" : "Mic off"}
-                  <ChevronDown size={13} />
-                </span>
-                <span>
-                  <Volume2 size={17} />
-                  {sys ? "System audio" : "System off"}
-                  <ChevronDown size={13} />
-                </span>
-              </summary>
-              <div className="live-device-panel">
-                <LiveAudioControls
-                  active={active}
-                  busy={false}
-                  mic={{
-                    enabled: mic,
-                    setEnabled: setMic,
-                    selected: micId,
-                    select: setMicId,
-                    devices: inputs,
-                  }}
-                  onRefresh={() => setRefreshing(true)}
-                  onToggleCapture={() => setActive(!active)}
-                  platform="mac"
-                  refreshing={refreshing}
-                  system={{
-                    enabled: sys,
-                    setEnabled: setSys,
-                    selected: sysId,
-                    select: setSysId,
-                    devices: outputs,
-                  }}
-                />
-              </div>
-            </details>
+            <LiveAudioControls
+              inputs={inputs}
+              onChange={setSources}
+              outputs={outputs}
+              platform="mac"
+              sources={sources}
+            />
             {active && (
               <span
                 aria-label="Simulated audio"

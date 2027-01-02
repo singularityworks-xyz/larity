@@ -1,6 +1,5 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, Mic, Volume2 } from "lucide-react";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
@@ -225,9 +224,6 @@ function LiveSession({
 
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   const [alertsMuted, setAlertsMuted] = useState(false);
-  const [microphone, setMicrophone] = useState(state.microphone ?? true);
-  const [systemAudio, setSystemAudio] = useState(state.systemAudio ?? true);
-  const [changingCapture, setChangingCapture] = useState(false);
   const platform = navigator.platform.startsWith("Mac")
     ? "mac"
     : audioOutputPlatform();
@@ -235,17 +231,18 @@ function LiveSession({
   const {
     devices,
     refreshDevices,
-    refreshingDevices,
+    resumeCapture,
+    changeSources,
+    sources,
+    changingCapture,
     upload,
     framesReceived,
     isStreamActive,
     lastTs,
     levels,
-    micDeviceId,
+
     outputs,
-    sysDeviceId,
-    setSysDeviceId,
-    setMicDeviceId,
+
     startCapture,
     status,
     stopCapture,
@@ -253,8 +250,8 @@ function LiveSession({
   } = useAudioCapture({
     initialOutput: state.output?.id,
     initialInput: state.inputId,
-    microphone,
-    systemAudio,
+    microphone: state.microphone,
+    systemAudio: state.systemAudio,
     role,
     sessionId,
     setWarning,
@@ -694,62 +691,36 @@ function LiveSession({
             Overlay
           </button>
           {isHost ? (
-            <details className="live-audio-menu">
-              <summary
-                aria-label="Audio sources"
-                className="live-source-toggle"
-              >
-                <span>
-                  <Mic size={17} />
-                  {microphone ? "Microphone" : "Mic off"}
-                  <ChevronDown size={13} />
-                </span>
-                <span>
-                  <Volume2 size={17} />
-                  {systemAudio ? "System audio" : "System off"}
-                  <ChevronDown size={13} />
-                </span>
-              </summary>
-              <div className="live-device-panel">
-                <LiveAudioControls
-                  active={Boolean(status?.active)}
-                  busy={isBusy || changingCapture}
-                  mic={{
-                    enabled: microphone,
-                    selected: micDeviceId ?? "",
-                    devices,
-                    setEnabled: setMicrophone,
-                    select: setMicDeviceId,
-                  }}
-                  onRefresh={refreshDevices}
-                  onToggleCapture={async () => {
-                    setChangingCapture(true);
-                    setWarning("");
-                    try {
-                      await (status?.active ? stopCapture() : startCapture());
-                    } catch {
-                      // Capture helpers report the failure and preserve upload safeguards.
-                    } finally {
-                      setChangingCapture(false);
+            <>
+              <LiveAudioControls
+                busy={isBusy || changingCapture}
+                inputs={devices}
+                onChange={changeSources}
+                onRefresh={refreshDevices}
+                outputs={outputs}
+                platform={platform}
+                sources={sources}
+                systemName={
+                  sources.system === state.output?.id
+                    ? state.output.name
+                    : undefined
+                }
+              />
+              <details className="live-audio-menu">
+                <summary className="live-control">Diagnostics</summary>
+                <div className="live-device-panel">
+                  <button
+                    className="live-control border border-border"
+                    disabled={isBusy || changingCapture}
+                    onClick={() =>
+                      isStreamActive
+                        ? changeSources({ mic: null, system: null })
+                        : resumeCapture()
                     }
-                  }}
-                  platform={platform}
-                  refreshing={refreshingDevices}
-                  system={{
-                    enabled: systemAudio,
-                    selected: sysDeviceId,
-                    devices: outputs,
-                    setEnabled: setSystemAudio,
-                    select: setSysDeviceId,
-                  }}
-                  systemName={
-                    sysDeviceId === state.output?.id
-                      ? state.output.name
-                      : undefined
-                  }
-                />
-                <details className="mt-4">
-                  <summary className="live-control">Diagnostics</summary>
+                    type="button"
+                  >
+                    {isStreamActive ? "Stop capture" : "Start capture"}
+                  </button>
                   <section className={cx(panelClass, statsGridClass, "mt-3")}>
                     <div>
                       <h3 className="mt-0 font-medium text-fg text-sm">
@@ -803,9 +774,9 @@ function LiveSession({
                       ) : null}
                     </div>
                   </section>
-                </details>
-              </div>
-            </details>
+                </div>
+              </details>
+            </>
           ) : null}
         </>
       }
