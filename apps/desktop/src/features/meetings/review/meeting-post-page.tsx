@@ -11,6 +11,7 @@ import {
   Copy,
   RefreshCcw,
 } from "lucide-react";
+import { ApiError } from "../../../lib/api";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
 import { useMeeting } from "../use-meeting";
@@ -84,6 +85,26 @@ function useReviewRefresh(meetingId: string) {
   return { status, settled, handleReprocessSuccess };
 }
 
+function useTranscriptPublicationRecovery(
+  transcript: ReturnType<typeof useMeetingTranscript>,
+  published: boolean
+) {
+  const retried = useRef(false);
+  const { error, refetch } = transcript;
+  useEffect(() => {
+    // The first page can race the transaction that publishes a completed transcript.
+    if (
+      published &&
+      !retried.current &&
+      error instanceof ApiError &&
+      error.status === 404
+    ) {
+      retried.current = true;
+      refetch({ cancelRefetch: false });
+    }
+  }, [published, error, refetch]);
+}
+
 function Review({ meetingId }: { meetingId: string }) {
   const navigate = useNavigate();
   const { data: meeting } = useMeeting(meetingId);
@@ -100,6 +121,10 @@ function Review({ meetingId }: { meetingId: string }) {
 
   const { status, settled, handleReprocessSuccess } =
     useReviewRefresh(meetingId);
+  useTranscriptPublicationRecovery(
+    transcript,
+    status?.steps.transcribe === "done"
+  );
 
   const clientName = meeting?.client?.name || state?.clientName;
   const title = meeting?.title || state?.meetingTitle || "Meeting review";
