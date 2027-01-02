@@ -356,6 +356,30 @@ const previewMeetings = [
     fixtures.set(`/api/meetings/${id}/insights`, {
       analysis: {
         prose: `The team reviewed progress on ${title.toLowerCase()} and agreed to share the updated timeline with Atlas Labs.`,
+        purpose:
+          "Choose a mobile onboarding flow and agree on how to test it with Atlas Labs.",
+        outcome:
+          "The pilot will resume onboarding where customers left off on desktop. Atlas will choose five teams and track completion rates and support requests.",
+        speakers: [user.name, "Sam Rivera", "Maya Chen"].map((name) => ({
+          name,
+        })),
+        keyMoments: [
+          {
+            timestamp: 21,
+            description:
+              "Maya identified the mobile invite link as the biggest drop-off point.",
+          },
+          {
+            timestamp: 72,
+            description:
+              "Sam proposed testing with five teams before opening access.",
+          },
+          {
+            timestamp: 142,
+            description:
+              "Maya asked to track customers who finish on a different device.",
+          },
+        ],
         tone: "Positive",
         clientSentiment: "Interested",
       },

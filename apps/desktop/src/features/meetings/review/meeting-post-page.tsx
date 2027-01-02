@@ -12,6 +12,7 @@ import { workspaceThemeStyle } from "../../home/workspace-theme";
 import { useMeeting } from "../use-meeting";
 import { conversation, timestamp } from "./conversation";
 import { ConversationPanel } from "./conversation-panel";
+import { briefSections, briefText } from "./meeting-brief";
 import { useMeetingTranscript } from "./use-meeting-transcript";
 import "../../home/workspace-appearance.css";
 import "./meeting-review.css";
@@ -139,39 +140,58 @@ function Review({ meetingId }: { meetingId: string }) {
             </button>
           ))}
         </nav>
-        <CopyBrief prose={insights?.analysis?.prose} title={title} />
+        <CopyBrief prose={briefText(briefSections(insights))} title={title} />
       </header>
       <ProcessingBanner
         onReprocessSuccess={handleReprocessSuccess}
         reprocess={reprocess}
         status={status}
       />
+      <div className="review-metrics">
+        {metrics.map((metric) => (
+          <button
+            aria-pressed={activeTab === metric.id}
+            key={metric.id}
+            onClick={() => setActiveTab(metric.id)}
+            type="button"
+          >
+            <span>
+              {metric.label}
+              <ArrowUpRight size={14} />
+            </span>
+            <strong>{metric.value ?? "—"}</strong>
+          </button>
+        ))}
+      </div>
+
       <div className="review-body">
         <aside>
-          <section className="review-recap">
-            <h2>Meeting brief</h2>
-            <p>{insights?.analysis?.prose || "No summary available yet."}</p>
-            <button onClick={() => setActiveTab("brief")} type="button">
-              Read brief <ArrowUpRight size={14} />
-            </button>
-          </section>
-          <div className="review-metrics">
-            {metrics.map((metric) => (
-              <button
-                aria-pressed={activeTab === metric.id}
-                key={metric.id}
-                onClick={() => setActiveTab(metric.id)}
-                type="button"
-              >
-                <span>
-                  {metric.label}
-                  <ArrowUpRight size={14} />
-                </span>
-                <strong>{metric.value ?? "—"}</strong>
+          {activeTab === "brief" ? (
+            <nav aria-label="Brief sections" className="brief-outline">
+              <h2>In this brief</h2>
+              {briefSections(insights).map(({ heading }) => (
+                <button
+                  key={heading}
+                  onClick={() =>
+                    document
+                      .getElementById(`brief-${heading}`)
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                  type="button"
+                >
+                  {heading}
+                </button>
+              ))}
+            </nav>
+          ) : (
+            <section className="review-recap">
+              <h2>At a glance</h2>
+              <p>{insights?.analysis?.prose || "No summary available yet."}</p>
+              <button onClick={() => setActiveTab("brief")} type="button">
+                Read brief <ArrowUpRight size={14} />
               </button>
-            ))}
-          </div>
-
+            </section>
+          )}
           <section>
             <h2>Speakers</h2>
             <small>
