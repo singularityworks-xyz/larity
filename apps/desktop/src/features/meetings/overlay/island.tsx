@@ -1,6 +1,7 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { fit } from "./window";
+import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { usePillMotion } from "./use-pill-motion";
 
 export interface IslandState {
   active: boolean;
@@ -21,7 +22,7 @@ function Wave() {
       history.push(Math.sqrt(Math.min(1, Math.max(0, amplitude))));
       for (const [index, bar] of bars.entries()) {
         const level = history[index] ?? 0;
-        bar.style.transform = `scaleY(${0.3 + 0.7 * level})`;
+        bar.style.transform = `scaleY(${0.56 + 0.44 * level})`;
       }
     };
     const release = listen<number>("raw-mic-amplitude", ({ payload }) => {
@@ -39,7 +40,7 @@ function Wave() {
   }, []);
   return (
     <span aria-hidden className="island-wave" ref={ref}>
-      {[8, 14, 21, 16, 24, 18, 12, 9].map((h) => (
+      {[7, 15, 23, 12, 20, 14, 8].map((h) => (
         <i key={h} style={{ height: h }} />
       ))}
     </span>
@@ -88,19 +89,7 @@ export function Island() {
       release.then((fn) => fn());
     };
   }, []);
-  const first = useRef(true);
-  useLayoutEffect(() => {
-    if (expanded || first.current) {
-      first.current = false;
-      fit(44, expanded);
-      return;
-    }
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    const timer = window.setTimeout(() => fit(44, false), reduced ? 0 : 280);
-    return () => clearTimeout(timer);
-  }, [expanded]);
+  const { capsule, label, reduced } = usePillMotion(expanded);
   const toggle = () => emitTo("meeting-overlay", "island:toggle");
   return (
     <div
@@ -108,7 +97,7 @@ export function Island() {
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
     >
-      <button
+      <motion.button
         aria-expanded={state.open}
         aria-label={text}
         className="island"
@@ -122,12 +111,17 @@ export function Island() {
             toggle();
           }
         }}
+        style={capsule}
+        transition={{ type: "spring", stiffness: 700, damping: 32 }}
         type="button"
+        whileTap={reduced ? undefined : { scale: 0.965 }}
       >
         <span aria-hidden className="island-logo" />
-        <span className="island-label">{text}</span>
+        <motion.span className="island-label" style={label}>
+          {text}
+        </motion.span>
         <Wave />
-      </button>
+      </motion.button>
     </div>
   );
 }

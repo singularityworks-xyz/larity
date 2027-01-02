@@ -40,65 +40,46 @@ html.island-window #root {
   overflow: hidden;
   color: white;
   cursor: pointer;
-  background: #0b0d0e;
+  background:
+    radial-gradient(
+      ellipse 47px 30px at calc(100% - 31px) 50%,
+      #12251f,
+      transparent
+    ),
+    #090b0b;
   border: 0;
   border-radius: 40px;
   appearance: none;
   box-shadow: none;
   outline: none;
   -webkit-tap-highlight-color: transparent;
-  transition: width 260ms cubic-bezier(0.32, 0, 0.14, 1);
 }
 
 .island-label {
   position: absolute;
-  left: 48%;
-  font-size: 14px;
+  right: 54px;
+  left: 40px;
+  font:
+    550 14px / 1.2 "DM Sans",
+    system-ui,
+    sans-serif;
+  text-align: center;
+  letter-spacing: -0.22px;
   white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 3px);
-  transition:
-    opacity 75ms ease-out,
-    transform 110ms ease-out;
-}
-/* Wait for the native viewport to expand before opening the capsule. */
-@media (min-width: 257px) {
-  .island[data-wide="true"] {
-    width: 258px;
-    transition: width 380ms cubic-bezier(0.18, 0.83, 0.2, 1);
-    transition-timing-function: linear(
-      0,
-      0.105 5%,
-      0.32 11%,
-      0.612 19%,
-      0.803 27%,
-      0.92 36%,
-      0.987 48%,
-      1 59%,
-      0.994 73%,
-      1
-    );
-  }
-  .island[data-wide="true"] .island-label {
-    opacity: 1;
-    transform: translate(-50%, 0);
-    transition:
-      opacity 155ms ease-out 110ms,
-      transform 225ms cubic-bezier(0.18, 0.86, 0.25, 1) 90ms;
-  }
 }
 .island-wave {
   display: flex;
+  flex: none;
   gap: 2px;
   align-items: center;
 }
 .island-wave i {
   width: 3px;
-  background: #92ebce;
+  background: linear-gradient(#cbffe4, #69dfba);
   border-radius: 4px;
-  transform: scaleY(0.3);
-  transition: transform 0.12s ease-out;
+  transform: scaleY(0.56);
+  transition: transform 135ms cubic-bezier(0.18, 0.74, 0.32, 1);
 }
 .island[data-muted="true"] i {
   background: #ffc093;
@@ -108,8 +89,9 @@ html.island-window #root {
   outline-offset: -3px;
 }
 .island-logo {
-  width: 20px;
-  height: 19px;
+  flex: none;
+  width: 18px;
+  height: 17px;
   background: url("/images/larity-logo-dark.svg") center / contain no-repeat;
   transition: transform 160ms ease-out;
 }
@@ -118,9 +100,6 @@ html.island-window #root {
 }
 .island:focus-visible .island-label {
   color: #92ebce;
-}
-.island:active .island-logo {
-  transform: scale(0.9);
 }
 
 .island-scroll {
