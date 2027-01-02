@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Info, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, memo, useCallback, useState } from "react";
 import { Avatar } from "../../../components/avatar";
+import { Dropdown } from "../../../components/dropdown";
 import {
   buttonClass,
   formErrorClass,
@@ -10,13 +11,20 @@ import {
   labelClass,
 } from "../../../lib/ui";
 import { useAuthSession } from "../../auth/use-session";
+import { HomeDialog } from "../../home/home-dialog";
 import { ImageSettings } from "../../settings/profile-settings";
-import type { ClientMember } from "../types";
+import type { ClientMember, ClientMemberRole } from "../types";
 import { useClientMembers } from "../use-client-members";
 import { useCreateClientMember } from "../use-create-client-member";
 import { useDeleteClientMember } from "../use-delete-client-member";
 import { useUpdateClientMember } from "../use-update-client-member";
 
+const contactRoles: { value: ClientMemberRole; label: string }[] = [
+  { value: "PRIMARY_CONTACT", label: "Primary contact" },
+  { value: "CONTACT", label: "Contact" },
+  { value: "STAKEHOLDER", label: "Stakeholder" },
+  { value: "DECISION_MAKER", label: "Decision-maker" },
+];
 export function ClientMembersRoster({ clientId }: { clientId: string }) {
   const { user } = useAuthSession();
   const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
@@ -204,6 +212,8 @@ const EditableMemberCard = memo(function EditableMemberCard({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const cache = useQueryClient();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [role, setRole] = useState(member.role);
   const [editName, setEditName] = useState(member.name);
   const [editEmail, setEditEmail] = useState(member.email || "");
 
@@ -219,6 +229,13 @@ const EditableMemberCard = memo(function EditableMemberCard({
         return;
       }
       setError(null);
+      const form = new FormData(e.currentTarget);
+      const read = (key: string) => String(form.get(key) ?? "").trim();
+      const list = (key: string) =>
+        read(key)
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
 
       try {
         await updateMember.mutateAsync({
@@ -226,7 +243,20 @@ const EditableMemberCard = memo(function EditableMemberCard({
           memberId: member.id,
           data: {
             name: editName.trim(),
-            email: editEmail.trim() || undefined,
+            email: editEmail.trim() || null,
+            role,
+            title: read("title"),
+            department: read("department"),
+            phone: read("phone"),
+            notes: read("notes"),
+            persona: {
+              ...member.persona,
+              tone: read("tone"),
+              communicationStyle: read("communicationStyle"),
+              likes: list("likes"),
+              dislikes: list("dislikes"),
+              keyPriorities: list("keyPriorities"),
+            },
           },
         });
         setIsEditing(false);
@@ -237,7 +267,15 @@ const EditableMemberCard = memo(function EditableMemberCard({
         setError(message);
       }
     },
-    [clientId, editEmail, editName, member.id, updateMember]
+    [
+      clientId,
+      editEmail,
+      editName,
+      member.id,
+      member.persona,
+      role,
+      updateMember,
+    ]
   );
 
   const handleDelete = useCallback(async () => {
@@ -303,6 +341,72 @@ const EditableMemberCard = memo(function EditableMemberCard({
             value={editEmail}
           />
         </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              { key: "title", label: "Job title", limit: 100 },
+              { key: "department", label: "Department", limit: 100 },
+              { key: "phone", label: "Phone", limit: 50 },
+            ] as const
+          ).map(({ key, label, limit }) => (
+            <label className="grid gap-1 text-sm" key={key}>
+              {label}
+              <input
+                className={inputClass}
+                defaultValue={member[key] ?? ""}
+                maxLength={limit}
+                name={key}
+              />
+            </label>
+          ))}
+          <Dropdown
+            aria-label="Contact role"
+            onValueChange={setRole}
+            options={contactRoles}
+            value={role}
+          />
+        </div>
+        <details className="rounded-xl border border-border p-3">
+          <summary className="cursor-pointer font-medium">
+            Communication preferences
+          </summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                { key: "tone", label: "Preferred tone" },
+                { key: "communicationStyle", label: "Communication style" },
+                { key: "keyPriorities", label: "Key priorities" },
+                { key: "likes", label: "Likes" },
+                { key: "dislikes", label: "Dislikes" },
+              ] as const
+            ).map(({ key, label }) => (
+              <label className="grid gap-1 text-sm" key={key}>
+                {label}
+                <textarea
+                  className={inputClass}
+                  defaultValue={
+                    Array.isArray(member.persona?.[key])
+                      ? member.persona?.[key].join("\n")
+                      : String(member.persona?.[key] ?? "")
+                  }
+                  maxLength={2000}
+                  name={key}
+                  rows={2}
+                />
+              </label>
+            ))}
+            <label className="grid gap-1 text-sm">
+              Notes
+              <textarea
+                className={inputClass}
+                defaultValue={member.notes ?? ""}
+                maxLength={2000}
+                name="notes"
+                rows={2}
+              />
+            </label>
+          </div>
+        </details>
         <ImageSettings
           image={member.image}
           label="Contact photo"
@@ -386,64 +490,53 @@ const EditableMemberCard = memo(function EditableMemberCard({
         </div>
       )}
 
-      {member.persona && Object.keys(member.persona).length > 0 && (
-        <div
-          className={`absolute opacity-0 transition-opacity group-hover:opacity-100 ${
-            canManage ? "top-8 right-3" : "top-3 right-3"
-          }`}
-        >
-          <div className="relative flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">
-            <Info className="h-3 w-3" />
-
-            <div className="pointer-events-none absolute top-full right-0 z-20 mt-2 w-64 translate-y-2 rounded-xl border border-border-strong bg-bg-elevated p-4 font-medium text-[11px] text-fg-muted opacity-0 shadow-2xl transition-all group-hover:translate-y-0 group-hover:opacity-100">
-              <div className="mb-3 border-border-subtle border-b pb-2 font-semibold text-[13px] text-fg">
-                AI Persona Profile
-              </div>
-              <div className="flex flex-col gap-3">
-                {member.persona.tone && (
-                  <div>
-                    <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                      Tone
-                    </span>
-                    <span className="text-fg capitalize leading-tight">
-                      {member.persona.tone}
-                    </span>
-                  </div>
-                )}
-                {member.persona.communicationStyle && (
-                  <div>
-                    <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                      Style
-                    </span>
-                    <span className="text-fg leading-tight">
-                      {member.persona.communicationStyle}
-                    </span>
-                  </div>
-                )}
-                {Array.isArray(member.persona.keyPriorities) &&
-                  member.persona.keyPriorities.length > 0 && (
-                    <div>
-                      <span className="mb-1 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                        Key Priorities
-                      </span>
-                      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                        {member.persona.keyPriorities
-                          .slice(0, 3)
-                          .map((priority: string) => (
-                            <li
-                              className="rounded border border-accent/20 bg-accent/10 px-1.5 py-0.5 font-medium text-[9px] text-accent"
-                              key={priority}
-                            >
-                              {priority}
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  )}
-              </div>
-            </div>
-          </div>
-        </div>
+      <button
+        className="rounded-lg px-2 py-1 text-fg-muted text-xs hover:bg-bg-emphasis"
+        onClick={() => setProfileOpen(true)}
+        type="button"
+      >
+        View contact
+      </button>
+      {profileOpen && (
+        <HomeDialog onClose={() => setProfileOpen(false)} title={member.name}>
+          <dl className="grid gap-3 text-sm">
+            {[
+              ["Email", member.email],
+              ["Phone", member.phone],
+              ["Notes", member.notes],
+              ["Preferred tone", member.persona?.tone],
+              ["Communication style", member.persona?.communicationStyle],
+              [
+                "Key priorities",
+                Array.isArray(member.persona?.keyPriorities)
+                  ? member.persona.keyPriorities.join(", ")
+                  : undefined,
+              ],
+              [
+                "Likes",
+                Array.isArray(member.persona?.likes)
+                  ? member.persona.likes.join(", ")
+                  : undefined,
+              ],
+              [
+                "Dislikes",
+                Array.isArray(member.persona?.dislikes)
+                  ? member.persona.dislikes.join(", ")
+                  : undefined,
+              ],
+            ]
+              .filter(([, value]) => value)
+              .map(([label, value]) => (
+                <div
+                  className="border-border border-t border-dashed pt-2"
+                  key={label}
+                >
+                  <dt className="text-fg-muted text-xs">{label}</dt>
+                  <dd className="whitespace-pre-wrap">{value}</dd>
+                </div>
+              ))}
+          </dl>
+        </HomeDialog>
       )}
     </motion.div>
   );

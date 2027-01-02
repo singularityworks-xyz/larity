@@ -7,6 +7,8 @@ import { ClientService } from "./client.service";
 import {
   clientIdSchema,
   clientQuerySchema,
+  clientTaskInput,
+  clientTaskQuery,
   createClientRequest,
   updateClientSchema,
 } from "./client.validator";
@@ -88,7 +90,10 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
         };
       }
 
-      const clients = await ClientService.findAll({ ...query, orgId });
+      const clients = await ClientService.findAll(
+        { ...query, orgId },
+        user?.id
+      );
       return { success: true, data: clients };
     },
     { query: clientQuerySchema }
@@ -168,7 +173,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
         data: await ClientService.getTasks(params.id, user.orgId, query),
       };
     },
-    { params: clientIdSchema, query: clientQuerySchema }
+    { params: clientIdSchema, query: clientTaskQuery }
   )
   .get(
     "/:id/overview",
@@ -205,6 +210,42 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     "/members/:id/image",
     ({ params, user, set }) => contactImage(params.id, user?.orgId, set),
     { params: clientMemberIdSchema }
+  )
+  .post(
+    "/:id/tasks",
+    async ({ params, user, body, set }) => {
+      if (
+        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
+      return {
+        success: true,
+        data: await ClientService.createTask(params.id, user.id, body),
+      };
+    },
+    { params: clientIdSchema, body: clientTaskInput }
+  )
+  .put(
+    "/:id/tasks/:taskId",
+    async ({ params, user, body, set }) => {
+      const result = await ClientService.updateTask(
+        params.id,
+        user?.orgId ?? "",
+        params.taskId,
+        body
+      );
+      if (!result.count) {
+        set.status = 404;
+        return { success: false, error: "Task not found" };
+      }
+      return { success: true, data: { updated: true } };
+    },
+    {
+      params: clientIdSchema.extend({ taskId: z.uuid() }),
+      body: clientTaskInput,
+    }
   )
   .patch(
     "/:id/tasks/:taskId",

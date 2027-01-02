@@ -1,15 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import type { ClientMember, ClientMemberRole } from "./types";
+import type { ClientMember } from "./types";
 
 interface UpdateClientMemberInput {
   clientId: string;
-  data: {
-    name?: string;
-    email?: string;
-    image?: string;
-    role?: ClientMemberRole;
-  };
+  data: Partial<
+    Pick<
+      ClientMember,
+      | "name"
+      | "email"
+      | "image"
+      | "role"
+      | "phone"
+      | "title"
+      | "department"
+      | "notes"
+      | "persona"
+    >
+  >;
   memberId: string;
 }
 

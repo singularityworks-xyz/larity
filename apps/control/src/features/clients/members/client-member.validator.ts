@@ -30,7 +30,7 @@ export const createClientMemberSchema = z.object({
 
 export const updateClientMemberSchema = z.object({
   name: z.string().min(1).max(255).optional(),
-  email: z.email().max(255).optional(),
+  email: z.email().max(255).nullable().optional(),
   phone: z.string().max(50).optional(),
   title: z.string().max(100).optional(),
   department: z.string().max(100).optional(),

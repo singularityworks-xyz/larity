@@ -17,9 +17,9 @@ export const PolicyGuardrailService = {
     });
   },
 
-  findById(id: string) {
+  findById(id: string, orgId: string) {
     return prisma.policyGuardrail.findUnique({
-      where: { id },
+      where: { id, orgId },
       include: {
         org: { select: { id: true, name: true } },
         client: { select: { id: true, name: true } },
@@ -68,9 +68,9 @@ export const PolicyGuardrailService = {
     });
   },
 
-  update(id: string, data: UpdatePolicyGuardrailInput) {
+  update(id: string, orgId: string, data: UpdatePolicyGuardrailInput) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      where: { id, orgId },
       data,
       include: {
         org: { select: { id: true, name: true } },
@@ -79,23 +79,23 @@ export const PolicyGuardrailService = {
     });
   },
 
-  activate(id: string) {
+  activate(id: string, orgId: string) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      where: { id, orgId },
       data: { isActive: true },
     });
   },
 
-  deactivate(id: string) {
+  deactivate(id: string, orgId: string) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      where: { id, orgId },
       data: { isActive: false },
     });
   },
 
-  delete(id: string) {
+  delete(id: string, orgId: string) {
     return prisma.policyGuardrail.delete({
-      where: { id },
+      where: { id, orgId },
     });
   },
 

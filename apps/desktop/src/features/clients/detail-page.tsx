@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, CalendarDays, Video } from "lucide-react";
+import { ArrowLeft, CalendarDays, Video } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import {
   Link,
@@ -43,17 +43,26 @@ interface ClientOverviewData {
   decisions: {
     id: string;
     title: string;
+    createdAt?: string;
     content: string;
     meetingId?: string | null;
   }[];
   meetings: {
     id: string;
     title: string;
+    createdAt?: string;
     endedAt: string | null;
     summary: unknown;
   }[];
+  members?: { id: string; name: string; createdAt: string }[];
   openQuestions: { id: string; question: string; meetingId?: string | null }[];
   policyGuardrails: { id: string; name: string }[];
+  tasks?: {
+    id: string;
+    title: string;
+    completedAt: string | null;
+    meetingId: string | null;
+  }[];
 }
 
 function sourceLink(meetingId?: string | null) {
@@ -79,6 +88,70 @@ function meetingOutcome(summary: unknown) {
   return "";
 }
 
+function ClientActivity({ data }: { data: ClientOverviewData }) {
+  const events = [
+    ...data.meetings.map((row) => ({
+      id: row.id,
+      date: row.endedAt,
+      text: row.title,
+      kind: "Meeting completed",
+      meetingId: row.id,
+    })),
+    ...data.decisions.map((row) => ({
+      id: row.id,
+      date: row.createdAt,
+      text: row.title,
+      kind: "Decision recorded",
+      meetingId: row.meetingId,
+    })),
+    ...(data.members ?? []).map((row) => ({
+      id: row.id,
+      date: row.createdAt,
+      text: row.name,
+      kind: "Contact added",
+      meetingId: null,
+    })),
+    ...(data.tasks ?? []).map((row) => ({
+      id: row.id,
+      date: row.completedAt,
+      text: row.title,
+      kind: "Task completed",
+      meetingId: row.meetingId,
+    })),
+  ]
+    .filter((row) => row.date)
+    .sort(
+      (left, right) =>
+        Date.parse(right.date ?? "") - Date.parse(left.date ?? "")
+    )
+    .slice(0, 6);
+  return (
+    <Section title="Recent activity">
+      {!events.length && (
+        <p className="text-fg-muted text-sm">No activity yet.</p>
+      )}
+      {events.map((row) => (
+        <div
+          className="flex justify-between gap-2 border-border border-t border-dashed pt-3"
+          key={row.id}
+        >
+          <div>
+            <p className="text-fg-muted text-xs">{row.kind}</p>
+            <p className="text-sm">{row.text}</p>
+            {sourceLink(row.meetingId)}
+          </div>
+          <time
+            className="shrink-0 text-fg-muted text-xs"
+            dateTime={row.date ?? undefined}
+          >
+            {new Date(row.date ?? "").toLocaleDateString()}
+          </time>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 function ClientOverview({
   client,
   canManage,
@@ -100,9 +173,7 @@ function ClientOverview({
       .slice(0, 3) ?? [];
   const people = useClientMembers(client.id);
   const history = useMeetings({ clientId: client.id });
-  const recent = (history.data ?? [])
-    .filter((row) => row.status === "ENDED")
-    .slice(0, 4);
+
   const upcoming = (history.data ?? [])
     .filter(
       (row) =>
@@ -185,31 +256,7 @@ function ClientOverview({
             </Section>
           )}
         <ClientTasks canManage={canManage} clientId={client.id} compact />
-        <Section title="Recent meetings">
-          {history.isPending && <p role="status">Loading meetings…</p>}
-          {history.isError && (
-            <button
-              className={buttonClass({ variant: "secondary" })}
-              onClick={() => history.refetch()}
-              type="button"
-            >
-              Could not load meetings. Retry
-            </button>
-          )}
-          {history.isSuccess && recent.length === 0 && (
-            <p className="text-fg-muted text-sm">No completed meetings yet.</p>
-          )}
-          {recent.map((entry) => (
-            <Link
-              className="flex items-center justify-between gap-2 border-border border-t border-dashed pt-3 text-sm hover:text-accent"
-              key={entry.id}
-              to={`/meeting-post/${entry.id}`}
-            >
-              {entry.title}
-              <ArrowUpRight size={14} />
-            </Link>
-          ))}
-        </Section>
+        {facts.data && <ClientActivity data={facts.data} />}
       </div>
       <div className="grid content-start gap-4">
         <Section title="Up next">

@@ -36,6 +36,7 @@ export function ClientsPage() {
   }, [search]);
   const status = params.get("status") ?? "ALL";
   const sort = params.get("sort") ?? "updated";
+  const pinnedOnly = params.get("pinned") === "yes";
   const commitments = params.get("commitments") === "open";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const request = new URLSearchParams({
@@ -49,6 +50,10 @@ export function ClientsPage() {
   }
   if (commitments) {
     request.set("commitments", "open");
+  }
+
+  if (pinnedOnly) {
+    request.set("pinned", "yes");
   }
 
   function update(key: string, value: string) {
@@ -124,6 +129,16 @@ export function ClientsPage() {
           />{" "}
           Open tasks
         </label>
+        <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-sm">
+          <input
+            checked={pinnedOnly}
+            onChange={(event) =>
+              update("pinned", event.target.checked ? "yes" : "")
+            }
+            type="checkbox"
+          />{" "}
+          Pinned
+        </label>
       </div>
       {directory.isPending && (
         <p className="p-5 text-fg-muted" role="status">
@@ -141,7 +156,7 @@ export function ClientsPage() {
       )}
       {directory.isSuccess && rows.length === 0 && (
         <p className="rounded-2xl border border-border bg-bg-elevated p-6 text-fg-muted">
-          {search || status !== "ALL" || commitments
+          {search || status !== "ALL" || commitments || pinnedOnly
             ? "No clients match the current filters."
             : "No clients yet."}
         </p>

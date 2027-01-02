@@ -2,6 +2,8 @@ import { applyPagination } from "../../lib/pagination";
 import { prisma } from "../../lib/prisma";
 import type {
   ClientQueryInput,
+  ClientTaskInput,
+  ClientTaskQuery,
   CreateClientInput,
   UpdateClientInput,
 } from "./client.validator";
@@ -86,7 +88,7 @@ export const ClientService = {
     });
   },
 
-  findAll(query?: ClientQueryInput) {
+  findAll(query?: ClientQueryInput, userId?: string) {
     const openStatus = {
       in: ["OPEN", "IN_PROGRESS", "BLOCKED"] as (
         | "OPEN"
@@ -97,6 +99,7 @@ export const ClientService = {
     return prisma.client.findMany({
       where: {
         orgId: query?.orgId,
+        ...(query?.pinned && userId ? { pins: { some: { userId } } } : {}),
         ...(query?.search
           ? {
               OR: [
@@ -159,6 +162,18 @@ export const ClientService = {
     return prisma.client.findUnique({
       where: { id, orgId },
       select: {
+        members: {
+          take: 4,
+          orderBy: { createdAt: "desc" },
+          select: { id: true, name: true, createdAt: true },
+        },
+        tasks: {
+          take: 4,
+          where: { status: "DONE", completedAt: { not: null } },
+          orderBy: { completedAt: "desc" },
+          select: { id: true, title: true, completedAt: true, meetingId: true },
+        },
+
         decisions: {
           where: { status: "ACTIVE" },
           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -196,12 +211,14 @@ export const ClientService = {
     });
   },
 
-  getTasks(clientId: string, orgId: string, query: ClientQueryInput) {
+  getTasks(clientId: string, orgId: string, query: ClientTaskQuery) {
     return prisma.task.findMany({
       where: {
         clientId,
         client: { orgId },
-        ...(query.commitments
+        ...(query.overdue ? { dueAt: { lt: new Date() } } : {}),
+        ...(query.taskStatus ? { status: query.taskStatus } : {}),
+        ...(query.commitments || query.overdue
           ? { status: { in: ["OPEN", "IN_PROGRESS", "BLOCKED"] } }
           : {}),
       },
@@ -211,6 +228,32 @@ export const ClientService = {
       },
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }],
       ...applyPagination(query),
+    });
+  },
+
+  createTask(clientId: string, creatorId: string, data: ClientTaskInput) {
+    return prisma.task.create({
+      data: {
+        ...data,
+        clientId,
+        creatorId,
+        completedAt: data.status === "DONE" ? new Date() : null,
+      },
+    });
+  },
+
+  updateTask(
+    clientId: string,
+    orgId: string,
+    id: string,
+    data: ClientTaskInput
+  ) {
+    return prisma.task.updateMany({
+      where: { id, clientId, client: { orgId } },
+      data: {
+        ...data,
+        completedAt: data.status === "DONE" ? new Date() : null,
+      },
     });
   },
 

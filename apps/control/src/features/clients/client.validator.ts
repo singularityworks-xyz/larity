@@ -57,6 +57,7 @@ export const clientQuerySchema = z
     search: z.string().trim().max(255).optional(),
     sort: z.enum(["name", "updated", "created"]).optional(),
     commitments: z.enum(["open"]).optional(),
+    pinned: z.enum(["yes"]).optional(),
   })
   .extend(paginationSchema.shape);
 
@@ -83,3 +84,23 @@ export type CreateClientInput = z.infer<typeof createClientRequest> & {
 };
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;
 export type ClientQueryInput = z.infer<typeof clientQuerySchema>;
+
+const taskStatuses = z.enum([
+  "OPEN",
+  "IN_PROGRESS",
+  "BLOCKED",
+  "DONE",
+  "CANCELLED",
+]);
+export const clientTaskQuery = clientQuerySchema.extend({
+  taskStatus: taskStatuses.optional(),
+  overdue: z.enum(["yes"]).optional(),
+});
+export const clientTaskInput = z.object({
+  title: z.string().trim().min(1).max(255),
+  dueAt: z.iso.datetime().nullable().optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).default("MEDIUM"),
+  status: taskStatuses.default("OPEN"),
+});
+export type ClientTaskQuery = z.infer<typeof clientTaskQuery>;
+export type ClientTaskInput = z.infer<typeof clientTaskInput>;

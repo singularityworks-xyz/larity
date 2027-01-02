@@ -37,9 +37,11 @@ function getGuardrailWrapperClass(isActive: boolean): string {
 
 const GuardrailCard = memo(function GuardrailCard({
   g,
+  onEdit,
   toggleGuardrail,
 }: {
   g: PolicyGuardrail;
+  onEdit?: (guardrail: PolicyGuardrail) => void;
   toggleGuardrail?: (id: string) => void;
 }) {
   const wrapperClass = getGuardrailWrapperClass(g.isActive);
@@ -93,6 +95,15 @@ const GuardrailCard = memo(function GuardrailCard({
         <p className="mt-3 max-w-[90%] text-[13px] text-fg-muted leading-relaxed">
           {g.description}
         </p>
+        {onEdit && (
+          <button
+            className="mt-2 rounded-md px-2 py-1 text-fg-muted text-xs hover:bg-bg-emphasis"
+            onClick={() => onEdit(g)}
+            type="button"
+          >
+            Edit policy
+          </button>
+        )}
       </div>
     </div>
   );
@@ -109,6 +120,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
   const [guardrails, setGuardrails] = useState<PolicyGuardrail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string>();
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newType, setNewType] = useState<GuardrailRuleType>("CUSTOM");
@@ -151,18 +163,28 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
         return;
       }
       try {
-        const newGuardrail = await api.post<PolicyGuardrail>(
-          "/policy-guardrails/",
-          {
-            orgId,
-            clientId,
-            name: newName.trim(),
-            description: newDesc.trim(),
-            ruleType: newType,
-            severity: newSeverity,
-          }
+        const values = {
+          name: newName.trim(),
+          description: newDesc.trim(),
+          ruleType: newType,
+          severity: newSeverity,
+        };
+        const guardrail = editingId
+          ? await api.patch<PolicyGuardrail>(
+              `/policy-guardrails/${editingId}`,
+              values
+            )
+          : await api.post<PolicyGuardrail>("/policy-guardrails/", {
+              ...values,
+              orgId,
+              clientId,
+            });
+        setGuardrails((previous) =>
+          editingId
+            ? previous.map((item) => (item.id === editingId ? guardrail : item))
+            : [guardrail, ...previous]
         );
-        setGuardrails((prev) => [newGuardrail, ...prev]);
+        setEditingId(undefined);
         setIsAdding(false);
         setNewName("");
         setNewDesc("");
@@ -173,7 +195,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
         setWarning(`Failed to add guardrail: ${String(e)}`);
       }
     },
-    [clientId, newDesc, newName, newSeverity, newType, orgId]
+    [clientId, editingId, newDesc, newName, newSeverity, newType, orgId]
   );
 
   const toggleGuardrail = useCallback(
@@ -205,6 +227,49 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
     [guardrails]
   );
 
+  function openEdit(rule: PolicyGuardrail) {
+    setEditingId(rule.id);
+    setNewName(rule.name);
+    setNewDesc(rule.description);
+    setNewType(rule.ruleType);
+    setNewSeverity(rule.severity);
+    setIsAdding(true);
+  }
+
+  function toggleForm() {
+    setEditingId(undefined);
+    setNewName("");
+    setNewDesc("");
+    setNewType("CUSTOM");
+    setNewSeverity("WARNING");
+    setIsAdding(!isAdding);
+  }
+
+  async function deletePolicy() {
+    if (!editingId) {
+      return;
+    }
+    // biome-ignore lint/suspicious/noAlert: matches the contact removal confirmation.
+    if (!confirm("Delete this client guardrail?")) {
+      return;
+    }
+    try {
+      const response = await api.delete<{ id: string }>(
+        `/policy-guardrails/${editingId}`
+      );
+      setGuardrails((previous) =>
+        previous.filter(({ id }) => id !== response.id)
+      );
+      toggleForm();
+    } catch (error) {
+      setWarning(
+        error instanceof Error
+          ? error.message
+          : "Could not delete the guardrail."
+      );
+    }
+  }
+
   return (
     <section className="mt-8 flex flex-col gap-4">
       <div className="flex items-center justify-between border-border-subtle border-b pb-3">
@@ -228,7 +293,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
         {canManage && (
           <button
             className="inline-flex h-8 items-center justify-center rounded-md bg-accent px-4 font-semibold text-[11px] text-fg-on-accent tracking-wide transition-all hover:scale-[1.02] hover:bg-accent-hover active:scale-95"
-            onClick={() => setIsAdding(!isAdding)}
+            onClick={toggleForm}
             type="button"
           >
             {isAdding ? "Cancel" : "+ Add Policy"}
@@ -268,7 +333,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
         >
           <div className="border-border border-b bg-bg-subtle px-5 py-4">
             <h3 className="font-semibold text-fg text-sm">
-              Create Client Policy
+              {editingId ? "Edit client policy" : "Create client policy"}
             </h3>
           </div>
 
@@ -359,8 +424,17 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                 className="inline-flex h-8 items-center justify-center rounded-md bg-accent px-5 font-semibold text-fg-on-accent text-xs transition-transform hover:scale-[1.02] active:scale-95"
                 type="submit"
               >
-                Save Guardrail
+                Save guardrail
               </button>
+              {editingId && (
+                <button
+                  className="ml-3 rounded-lg px-3 py-2 text-danger-fg text-xs"
+                  onClick={deletePolicy}
+                  type="button"
+                >
+                  Delete policy
+                </button>
+              )}
             </div>
           </div>
         </form>
@@ -378,6 +452,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
             <GuardrailCard
               g={g}
               key={g.id}
+              onEdit={canManage ? openEdit : undefined}
               toggleGuardrail={canManage ? toggleGuardrail : undefined}
             />
           ))

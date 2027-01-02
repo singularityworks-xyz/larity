@@ -549,6 +549,7 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
       const people = previewContacts.get(row.id) ?? [];
       return (
         (!status || row.status === status) &&
+        (!params.has("pinned") || previewPins.has(row.id)) &&
         (!params.has("commitments") ||
           previewClientTasks
             .get(row.id)
@@ -598,6 +599,14 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
       slug: newId,
       members,
     };
+    for (const policy of fields.policies ?? []) {
+      previewGuardrails.unshift({
+        ...policy,
+        clientId: newId,
+        id: crypto.randomUUID(),
+        isActive: true,
+      });
+    }
     previewClients.unshift(row);
     previewContacts.set(newId, members);
     return reply({ success: true, data: row });
@@ -665,12 +674,34 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   }
   if (section === "tasks") {
     const tasks = previewClientTasks.get(row.id) ?? [];
+    if (method === "POST") {
+      const task = { ...fields, id: crypto.randomUUID() };
+      tasks.unshift(task);
+      previewClientTasks.set(row.id, tasks);
+      return reply({ success: true, data: task });
+    }
     const item = tasks.find((task) => task.id === itemId);
     if (item && method === "PATCH") {
       item.status = fields.done ? "DONE" : "OPEN";
       return reply({ success: true, data: { done: fields.done } });
     }
-    return reply({ success: true, data: tasks });
+    if (item && method === "PUT") {
+      Object.assign(item, fields);
+      return reply({ success: true, data: { updated: true } });
+    }
+    const status = params.get("taskStatus");
+    const open = params.has("overdue") || params.has("commitments");
+    const filtered = tasks.filter(
+      (task) =>
+        (!status || task.status === status) &&
+        !(open && ["DONE", "CANCELLED"].includes(String(task.status))) &&
+        (!params.has("overdue") || Date.parse(String(task.dueAt)) < Date.now())
+    );
+    const offset = Number(params.get("offset") ?? 0);
+    return reply({
+      success: true,
+      data: filtered.slice(offset, offset + Number(params.get("limit") ?? 25)),
+    });
   }
   if (section === "members") {
     const people = previewContacts.get(row.id) ?? [];
@@ -947,11 +978,24 @@ function handleMeetings(url: URL, method: string, init?: RequestInit) {
 
 const guardrailsPath = "/api/policy-guardrails/";
 const previewGuardrailAction =
-  /^\/api\/policy-guardrails\/(default-\d+)\/(activate|deactivate)$/;
-const previewGuardrails = DEFAULT_POLICY_GUARDRAILS.map((rule, index) => ({
-  ...rule,
-  id: `default-${index + 1}`,
-}));
+  /^\/api\/policy-guardrails\/([^/]+)\/(activate|deactivate)$/;
+const previewGuardrails: Array<
+  (typeof DEFAULT_POLICY_GUARDRAILS)[number] & { id: string; clientId?: string }
+> = [
+  ...DEFAULT_POLICY_GUARDRAILS.map((rule, index) => ({
+    ...rule,
+    id: `default-${index + 1}`,
+  })),
+  {
+    id: "atlas-scope",
+    name: "Confirm scope before promising dates",
+    description: "Check with product when a client requests a new date.",
+    severity: "WARNING",
+    ruleType: "CUSTOM",
+    isActive: true,
+    clientId: client.id,
+  },
+];
 
 const previewInvites: OrgInvite[] = [
   {
@@ -1114,7 +1158,37 @@ function handlePreviewMember(path: string, method: string, init?: RequestInit) {
   return reply({ success: true, data: { changed: true } });
 }
 
-function handleGuardrail(path: string, method: string) {
+function handleGuardrail(path: string, method: string, init?: RequestInit) {
+  if (
+    path === guardrailsPath &&
+    method === "POST" &&
+    typeof init?.body === "string"
+  ) {
+    const rule = {
+      ...JSON.parse(init.body),
+      id: crypto.randomUUID(),
+      isActive: true,
+    };
+    previewGuardrails.unshift(rule);
+    return reply({ success: true, data: rule });
+  }
+  if (
+    path.startsWith(guardrailsPath) &&
+    (method === "PATCH" || method === "DELETE")
+  ) {
+    const index = previewGuardrails.findIndex(
+      (rule) => path === `${guardrailsPath}${rule.id}`
+    );
+    const rule = previewGuardrails[index];
+    if (rule && method === "DELETE") {
+      previewGuardrails.splice(index, 1);
+      return reply({ success: true, data: { id: rule.id } });
+    }
+    if (rule && typeof init?.body === "string") {
+      Object.assign(rule, JSON.parse(init.body));
+      return reply({ success: true, data: rule });
+    }
+  }
   const guardrailAction = previewGuardrailAction.exec(path);
   if (method === "POST" && guardrailAction) {
     const [, id, action] = guardrailAction;
@@ -1178,7 +1252,7 @@ browser.fetch = (input, init) => {
   if (settingsResponse) {
     return settingsResponse;
   }
-  const guardrailResponse = handleGuardrail(path, method);
+  const guardrailResponse = handleGuardrail(path, method, init);
   if (guardrailResponse) {
     return guardrailResponse;
   }
