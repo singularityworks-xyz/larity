@@ -45,8 +45,13 @@ async function until(check, label) {
   }
   throw new Error(`Timed out waiting for ${label}`);
 }
+function currentControl(selector) {
+  return Array.from(document.querySelectorAll(selector)).find(
+    (element) => !element.closest("[inert]")
+  );
+}
 function fill(selector, value) {
-  const input = document.querySelector(selector);
+  const input = currentControl(selector);
   const setter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value"
@@ -58,10 +63,10 @@ async function signIn() {
   fill('form input[autocomplete="email"]', "fixture@example.invalid");
   fill('form input[autocomplete="current-password"]', "fixture-only");
   await pause();
-  const submit = document.querySelector('form button[type="submit"]');
+  const submit = currentControl('form button[type="submit"]');
   submit.click();
   await until(
-    () => document.querySelector('form [role="alert"]') && !submit.disabled,
+    () => currentControl('form [role="alert"]') && !submit.disabled,
     "retry after failed sign-in"
   );
   await report("retry-login");
@@ -70,29 +75,31 @@ async function signIn() {
 async function register() {
   document.querySelector('a[href="/register"]').click();
   await until(
-    () => document.querySelector('form input[autocomplete="name"]'),
+    () => currentControl('form input[autocomplete="name"]'),
     "registration"
   );
   fill('form input[autocomplete="name"]', "Test User");
   fill('form input[autocomplete="email"]', "fixture@example.invalid");
   fill('form input[placeholder="At least 8 characters"]', "fixture-only");
   fill("form label:last-of-type input", "fixture-only");
-  document.querySelector('form button[type="submit"]').click();
+  await pause();
+  currentControl('form button[type="submit"]').click();
   await until(
-    () => document.querySelector('form input[placeholder="Studio North"]'),
+    () => currentControl('form input[placeholder="Studio North"]'),
     "register organization"
   );
   fill('form input[placeholder="Studio North"]', "Taken");
+  await pause();
   const submit = await until(
-    () => document.querySelector('form button[type="submit"]:enabled'),
+    () => currentControl('form button[type="submit"]:enabled'),
     "valid registration"
   );
   submit.click();
   await until(
     () =>
-      document
-        .querySelector('form [role="alert"]')
-        ?.textContent.includes("Your account is ready"),
+      currentControl('form [role="alert"]')?.textContent.includes(
+        "Your account is ready"
+      ),
     "membership retry"
   );
 }
@@ -112,12 +119,13 @@ async function setup() {
   await report("onboarding");
   fill("form input", "Fixture Workspace");
   await pause();
-  document.querySelector('form button[type="submit"]').click();
+  currentControl('form button[type="submit"]').click();
   const appearance = await until(
     () =>
       document.body.innerText.includes("Make Larity yours") &&
       Array.from(document.querySelectorAll("main button")).find(
-        (button) => button.textContent.trim() === "Continue"
+        (button) =>
+          !button.closest("[inert]") && button.textContent.trim() === "Continue"
       ),
     "appearance setup"
   );
@@ -126,7 +134,9 @@ async function setup() {
     () =>
       document.body.innerText.includes("Check your devices") &&
       Array.from(document.querySelectorAll("main button")).find(
-        (button) => button.textContent.trim() === "Skip for now"
+        (button) =>
+          !button.closest("[inert]") &&
+          button.textContent.trim() === "Skip for now"
       ),
     "optional device setup"
   );
@@ -215,7 +225,7 @@ async function main() {
   );
   button.click();
   await until(
-    () => document.querySelector('form input[autocomplete="current-password"]'),
+    () => currentControl('form input[autocomplete="current-password"]'),
     "login form"
   );
   await report("login");
