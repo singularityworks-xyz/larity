@@ -19,15 +19,15 @@ export const ClientMemberService = {
     });
   },
 
-  delete(id: string) {
+  delete(id: string, orgId: string) {
     return prisma.clientMember.delete({
-      where: { id },
+      where: { id, client: { orgId } },
     });
   },
 
-  update(id: string, data: UpdateClientMemberInput) {
+  update(id: string, data: UpdateClientMemberInput, orgId: string) {
     return prisma.clientMember.update({
-      where: { id },
+      where: { id, client: { orgId } },
       // biome-ignore lint/suspicious/noExplicitAny: prisma input type mismatch
       data: data as any,
       include: {

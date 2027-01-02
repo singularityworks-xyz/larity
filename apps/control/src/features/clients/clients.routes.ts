@@ -4,7 +4,7 @@ import { ClientService } from "./client.service";
 import {
   clientIdSchema,
   clientQuerySchema,
-  createClientSchema,
+  createClientRequest,
   updateClientSchema,
 } from "./client.validator";
 import { ClientMemberService } from "./members/client-member.service";
@@ -36,13 +36,30 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const client = await ClientService.findById(params.id);
+    async ({ params, user, set }) => {
+      const client =
+        user?.orgId && (await ClientService.findById(params.id, user.orgId));
       if (!client) {
         set.status = 404;
         return { success: false, error: "Client not found" };
       }
       return { success: true, data: client };
+    },
+    { params: clientIdSchema }
+  )
+  .get(
+    "/:id/members",
+    async ({ params, user, set }) => {
+      if (
+        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
+      return {
+        success: true,
+        data: await ClientMemberService.findByClient(params.id),
+      };
     },
     { params: clientIdSchema }
   )
@@ -79,13 +96,17 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
         throw e;
       }
     },
-    { body: createClientSchema.omit({ orgId: true }) }
+    { body: createClientRequest }
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, user, set }) => {
       try {
-        const client = await ClientService.update(params.id, body);
+        const client = await ClientService.update(
+          params.id,
+          user?.orgId ?? "",
+          body
+        );
         return { success: true, data: client };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -107,9 +128,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ params, user, set }) => {
       try {
-        await ClientService.delete(params.id);
+        await ClientService.delete(params.id, user?.orgId ?? "");
         return { success: true, message: "Client deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -122,17 +143,15 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema }
   )
-  .get(
-    "/:id/members",
-    async ({ params }) => {
-      const members = await ClientMemberService.findByClient(params.id);
-      return { success: true, data: members };
-    },
-    { params: clientIdSchema }
-  )
   .post(
     "/:id/members",
-    async ({ params, body, set }) => {
+    async ({ params, body, user, set }) => {
+      if (
+        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
       try {
         const member = await ClientMemberService.create({
           ...body,
@@ -162,9 +181,13 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/members/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, user, set }) => {
       try {
-        const member = await ClientMemberService.update(params.id, body);
+        const member = await ClientMemberService.update(
+          params.id,
+          body,
+          user?.orgId ?? ""
+        );
         return { success: true, data: member };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -186,9 +209,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/members/:id",
-    async ({ params, set }) => {
+    async ({ params, user, set }) => {
       try {
-        await ClientMemberService.delete(params.id);
+        await ClientMemberService.delete(params.id, user?.orgId ?? "");
         return { success: true, message: "Contact removed from client" };
       } catch (e: unknown) {
         const err = e as { code?: string };

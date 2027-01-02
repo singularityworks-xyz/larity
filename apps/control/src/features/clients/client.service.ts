@@ -7,18 +7,30 @@ import type {
 } from "./client.validator";
 
 export const ClientService = {
-  create(data: CreateClientInput) {
+  create({ members, slug, ...data }: CreateClientInput) {
+    const generated = data.name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 80)
+      .replace(/^-|-$/g, "");
     return prisma.client.create({
-      data,
+      data: {
+        ...data,
+        slug:
+          slug ?? `${generated || "client"}-${crypto.randomUUID().slice(0, 8)}`,
+        ...(members?.length ? { members: { create: members } } : {}),
+      },
       include: {
         org: { select: { id: true, name: true, slug: true } },
+        members: true,
       },
     });
   },
 
-  findById(id: string) {
+  findById(id: string, orgId: string) {
     return prisma.client.findUnique({
-      where: { id },
+      where: { id, orgId },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -56,6 +68,21 @@ export const ClientService = {
     return prisma.client.findMany({
       where: {
         orgId: query?.orgId,
+        ...(query?.search
+          ? {
+              OR: [
+                { name: { contains: query.search, mode: "insensitive" } },
+                { industry: { contains: query.search, mode: "insensitive" } },
+                {
+                  members: {
+                    some: {
+                      name: { contains: query.search, mode: "insensitive" },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
         status: query?.status as "ACTIVE" | "INACTIVE" | "ARCHIVED" | undefined,
       },
       include: {
@@ -74,9 +101,9 @@ export const ClientService = {
     });
   },
 
-  update(id: string, data: UpdateClientInput) {
+  update(id: string, orgId: string, data: UpdateClientInput) {
     return prisma.client.update({
-      where: { id },
+      where: { id, orgId },
       data,
       include: {
         org: { select: { id: true, name: true, slug: true } },
@@ -84,9 +111,9 @@ export const ClientService = {
     });
   },
 
-  delete(id: string) {
+  delete(id: string, orgId: string) {
     return prisma.client.delete({
-      where: { id },
+      where: { id, orgId },
     });
   },
 };

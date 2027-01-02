@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationSchema } from "../../lib/pagination";
+import { createClientMemberSchema } from "./members/client-member.validator";
 
 export const ClientStatus = z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]);
 export type ClientStatus = z.infer<typeof ClientStatus>;
@@ -52,9 +53,24 @@ export const clientQuerySchema = z
   .object({
     orgId: z.uuid().optional(),
     status: ClientStatus.optional(),
+    search: z.string().trim().max(255).optional(),
   })
   .extend(paginationSchema.shape);
 
-export type CreateClientInput = z.infer<typeof createClientSchema>;
+export const createClientRequest = createClientSchema
+  .omit({ orgId: true })
+  .extend({
+    slug: createClientSchema.shape.slug.optional(),
+    members: createClientMemberSchema
+      .omit({ clientId: true, persona: true })
+      .array()
+      .max(50)
+      .optional(),
+    status: ClientStatus.optional(),
+  });
+
+export type CreateClientInput = z.infer<typeof createClientRequest> & {
+  orgId: string;
+};
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;
 export type ClientQueryInput = z.infer<typeof clientQuerySchema>;
