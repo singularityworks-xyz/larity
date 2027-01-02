@@ -42,6 +42,16 @@ async function resolveTimelineTarget(
   return result.turns[0];
 }
 
+function nextLayout() {
+  return new Promise<void>((resolve) => {
+    if (document.hidden) {
+      setTimeout(resolve, 0);
+    } else {
+      requestAnimationFrame(() => resolve());
+    }
+  });
+}
+
 export function ConversationPanel({
   root,
   meetingId,
@@ -173,7 +183,7 @@ export function ConversationPanel({
     );
     viewport.scrollTop = destination;
     if (Math.abs(viewport.scrollTop - destination) > 2) {
-      await new Promise(requestAnimationFrame);
+      await nextLayout();
       if (signal.aborted || list.current !== viewport) {
         return;
       }
@@ -202,7 +212,7 @@ export function ConversationPanel({
     // The filtered list may have been shorter than the viewport. Wait for the
     // unfiltered list's scroll range before writing the destination.
     if (filtered) {
-      await new Promise(requestAnimationFrame);
+      await nextLayout();
     }
     if (signal.aborted) {
       return;

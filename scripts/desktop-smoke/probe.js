@@ -313,9 +313,19 @@ async function verifyLargeTranscript() {
     "full count for filtered results"
   );
   const scroller = document.querySelector(".review-lines");
-  // Give the WebView one frame to present the filtered scroll range.
-  await new Promise(requestAnimationFrame);
-  scroller.scrollTop = scroller.scrollHeight * 0.35;
+  // Drive a scrollbar jump and notify the same scroll listener that handles
+  // native input. Some embedded WebViews coalesce programmatic scroll events.
+  const destination = scroller.scrollHeight * 0.35;
+  scroller.scrollTop = destination;
+  scroller.dispatchEvent(new Event("scroll"));
+  await report(
+    `filtered scroll ${JSON.stringify({
+      destination,
+      offset: scroller.scrollTop,
+      totalHeight: scroller.scrollHeight,
+      hidden: document.hidden,
+    })}`
+  );
   await whenRendered(
     () =>
       Array.from(document.querySelectorAll(".review-turn[data-turn]")).some(
