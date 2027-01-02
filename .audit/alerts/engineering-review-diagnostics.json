@@ -1,0 +1,286 @@
+{
+  "candidate": "16f24ac2",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Diagnostic after tuning on this same meeting. Same speech-only audio digest and two Chromium viewers. English quiet-cue endpoints enabled. Temporary roster, one explicit self-introduction with simulated host confirmation. No client history or configured rules. Times in milliseconds relative to the start of the video. The assistant estimated the end of each spoken cue from caption timing and the waveform.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 205,
+  "states": {
+    "complete": 190,
+    "recovered": 3,
+    "filtered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 196,
+  "invoked": 190,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 1048,
+    "p95": 1799,
+    "max": 2797
+  },
+  "socketEvents": {
+    "META_ERROR": 30
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 34,
+    "p95": 50,
+    "max": 50
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 193,
+    "decisionRequests": 193,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": null,
+    "embeddingFailures": null,
+    "embeddingRateLimits": null,
+    "embeddingCooldowns": null,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 190,
+    "classifierUnmeteredRequests": 15,
+    "degradedClassifications": 15,
+    "decisionUsd": 0.02337965,
+    "classifierUsd": 0.05348938,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.4082013,
+    "meetingHourUsd": 1.00531186,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236576,
+      "receivedMs": [237969, 237969],
+      "displayMs": [238003, 238019],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The team explicitly postpones the contribution attribution discussion. The same speaker continues after the cue. No one is assigned and no date is agreed.",
+      "approximateCueEndMs": 236450,
+      "finalMs": 236829,
+      "slowestDisplayFromCueMs": 1569,
+      "slowestDisplayFromFinalMs": 1190,
+      "grounding": {
+        "gate": "deferral",
+        "result": "accepted"
+      },
+      "explanation": "The deferred discussion has no clear owner or due date.",
+      "speaker": {
+        "reference": "A",
+        "applied": "A",
+        "agreed": 13,
+        "samples": 13
+      },
+      "decisionMs": 1123,
+      "queueMs": 0.242,
+      "finalToLastSocketMs": 1140,
+      "slowestDisplayFromSourceEndMs": 1443
+    },
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 1240376,
+      "sourceEndMs": 1244256,
+      "receivedMs": [1246076, 1246076],
+      "displayMs": [1246095, 1246112],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The security measurement work has no owner or date when the floor passes to another speaker. The handoff confirms the gap. The proposed work itself was audible by approximately 1235370 ms.",
+      "approximateCueEndMs": 1244110,
+      "finalMs": 1244507,
+      "slowestDisplayFromCueMs": 2002,
+      "slowestDisplayFromFinalMs": 1605,
+      "grounding": {
+        "gate": "handoff",
+        "intervening": 1,
+        "result": "accepted"
+      },
+      "explanation": "The team is moving on without assigning the work or setting a date.",
+      "speaker": {
+        "reference": "A",
+        "applied": "A",
+        "agreed": 9,
+        "samples": 9
+      },
+      "decisionMs": 1547,
+      "queueMs": 0.352,
+      "finalToLastSocketMs": 1569,
+      "slowestDisplayFromSourceEndMs": 1856,
+      "slowestDisplayFromProposalMs": 10742
+    }
+  ],
+  "transcription": {
+    "realtime.roster_sessions_total": 4,
+    "realtime.roster_queries_total": 4,
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2,
+    "realtime.alert_ack_total": 4
+  },
+  "clock": {
+    "unit": "ms",
+    "maxAudioLag": 322,
+    "sealDrain": 61,
+    "method": "The last required viewer ends the interval. The handoff cue is later than the preceding proposal. Endpoints from captions and listening have more uncertainty than the second alert's 2 ms margin."
+  },
+  "retrieval": {
+    "mode": "forced embedding outage",
+    "unavailable": 205
+  },
+  "classifiers": {
+    "statuses": {
+      "timeout": 15,
+      "ok": 175
+    },
+    "queueMs": {
+      "median": 0.022,
+      "p95": 0.067,
+      "max": 1699.747
+    },
+    "explanation": "Each degraded classification produced one health event per viewer. Both surfaced decisions had a successful classifier. A degraded classification can affect context saved for later use even when the urgent decision succeeds."
+  },
+  "assessment": {
+    "expected": 2,
+    "hits": 2,
+    "falsePositives": 0,
+    "missed": 0,
+    "ambiguous": 0,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": [1569, 2002],
+    "withinTwoSeconds": 1,
+    "notes": "Scored against the original two medium labels. The independent model review in engineering-review-blind.json agreed with the first but would wait longer. It considered the second optional. Repeated tuning on the same recording and timing uncertainty preclude release claims."
+  },
+  "background": {
+    "recovered": 3,
+    "findings": 0,
+    "notes": "No repeat of the earlier false reversal."
+  },
+  "speechAttribution": {
+    "source": "review",
+    "revision": "16f24ac2",
+    "language": "en",
+    "deliveryPassed": true,
+    "unexpected": 0,
+    "integrity": {
+      "speakerSignals": true,
+      "receipts": true,
+      "durable": true,
+      "recorded": true,
+      "isolated": true
+    },
+    "anonymous": {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "edgeExclusionMs": 1500,
+      "sampleIntervalMs": 200,
+      "referenceSpeakers": 9,
+      "coveredClusters": 10,
+      "voicedMs": 821200,
+      "coveredMs": 816800,
+      "uncoveredMs": 4400,
+      "overlapMs": 0,
+      "correctMs": 794800,
+      "confusedMs": 22000,
+      "agreementOnCovered": 0.97307,
+      "agreementOnVoiced": 0.96785
+    },
+    "assignments": [
+      {
+        "label": "A",
+        "index": 1000,
+        "accepted": true,
+        "persisted": true,
+        "viewers": [
+          {
+            "viewer": "speaker",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 52,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          },
+          {
+            "viewer": "teammate",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 52,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          }
+        ],
+        "raw": {
+          "assignedMs": 226200,
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        },
+        "actual": {
+          "assignedMs": 226200,
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        }
+      }
+    ],
+    "galleryReference": "engineering-review-gallery.json",
+    "interpretation": "The 1,312 s gallery reference is an activity proxy, not diarization ground truth. A simulated host accepted one matching full self-introduction. Naming accuracy uses that fixed identity, independently of anonymous cluster matching. A match on both alerts does not establish correct naming elsewhere.",
+    "diagnosticOnly": {
+      "label": "A",
+      "before": {
+        "assignedMs": 226200,
+        "correctMs": 211000,
+        "incorrectMs": 15200,
+        "missedMs": 3200,
+        "precision": 0.9328,
+        "recall": 0.98506
+      },
+      "flaggedTurns": 2,
+      "unscoredFlaggedTurns": 0,
+      "flaggedCorrectMs": 0,
+      "flaggedIncorrectMs": 4600,
+      "minWaitMs": 7160,
+      "maxWaitMs": 12710.0625,
+      "unflaggedMixedVoicedTurns": 1,
+      "unflaggedMixedGalleryTurns": 3,
+      "unflaggedMixedGalleryIncorrectMs": 8800,
+      "fractionOfIncorrectFlagged": 0.30263
+    },
+    "offlineComparison": "public-correlation.json"
+  }
+}

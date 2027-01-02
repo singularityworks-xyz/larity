@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { viewerQuery } from "../../lib/query";
+import { useAuthSession } from "../auth/use-session";
 
 export interface Meeting {
+  canReview?: boolean;
   client?: {
     id: string;
     name: string;
@@ -24,8 +27,9 @@ export interface Meeting {
 }
 
 export function useMeetings(filters?: { clientId?: string }) {
+  const viewer = useAuthSession().user;
   return useQuery({
-    queryKey: ["meetings", filters],
+    ...viewerQuery(["meetings", filters], viewer),
     queryFn: () => {
       const params = new URLSearchParams();
       if (filters?.clientId) {
@@ -34,4 +38,10 @@ export function useMeetings(filters?: { clientId?: string }) {
       return api.get<Meeting[]>(`/meetings?${params.toString()}`);
     },
   });
+}
+
+export function reviewRestricted(
+  meeting: Pick<Meeting, "canReview" | "status">
+) {
+  return meeting.status === "ENDED" && meeting.canReview !== true;
 }

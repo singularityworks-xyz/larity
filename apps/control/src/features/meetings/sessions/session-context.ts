@@ -133,7 +133,7 @@ export async function preloadContext(input: {
           OR: [{ clientId: null }, { clientId }],
         },
         orderBy: { createdAt: "desc" },
-        take: CONTEXT_MAX_RESULTS,
+        // Rank eligible policies using each utterance. Creation time alone can hide an older critical rule.
         select: {
           id: true,
           name: true,

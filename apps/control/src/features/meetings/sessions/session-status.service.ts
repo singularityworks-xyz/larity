@@ -1,27 +1,104 @@
 import { redis } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
-import type {
+import { prisma } from "../../../lib/prisma";
+import { MeetingSessionError } from "./meeting-session.errors";
+import {
   SessionStatus,
-  SessionStatusResponse,
+  type SessionStatusResponse,
 } from "./meeting-session.validator";
 import { SESSION_TTL } from "./session-constants";
 
-type SessionReader = Pick<typeof redis, "hgetall" | "sismember">;
+type SessionReader = Pick<typeof redis, "hgetall">;
+
+// A Redis hash identifies a candidate session. Only its current runtime,
+// organization and roster can authorize the caller.
+async function sessionGrant(
+  sessionId: string,
+  userId: string | undefined,
+  reader: SessionReader
+) {
+  if (!userId) {
+    return;
+  }
+  const data = await reader.hgetall(redisKeys.meetingSession(sessionId));
+  const status = SessionStatus.safeParse(data?.status);
+  if (
+    !data ||
+    data.sessionId !== sessionId ||
+    !data.userId ||
+    !data.meetingId ||
+    !status.success
+  ) {
+    return;
+  }
+  const ids = [data.userId, userId];
+  const runtime = await prisma.meetingRuntime.findUnique({
+    where: { sessionId, meetingId: data.meetingId },
+    select: {
+      sessionId: true,
+      state: true,
+      meetingId: true,
+      meeting: {
+        select: {
+          client: { select: { orgId: true } },
+          participants: {
+            where: { userId: { in: ids } },
+            select: {
+              userId: true,
+              role: true,
+              user: { select: { orgId: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (
+    !runtime ||
+    runtime.sessionId !== sessionId ||
+    runtime.meetingId !== data.meetingId ||
+    (runtime.state !== "LIVE" && runtime.state !== "DRAINING")
+  ) {
+    return;
+  }
+  const { client, participants } = runtime.meeting;
+  const sameOrg = participants.filter(
+    (p) => p.user?.orgId && p.user.orgId === client.orgId
+  );
+  const owner = sameOrg.find(
+    (p) => p.userId === data.userId && p.role === "HOST"
+  );
+  const actor = sameOrg.find((p) => p.userId === userId);
+  if (!(owner && actor) || (actor !== owner && actor.role !== "PARTICIPANT")) {
+    return;
+  }
+  return {
+    data,
+    meetingId: runtime.meetingId,
+    status: status.data,
+    state: runtime.state,
+    role: actor === owner ? "host" : "participant",
+  };
+}
 
 export async function getSessionStatus(
   sessionId: string,
+  userId: string | undefined,
   reader: SessionReader = redis
 ): Promise<SessionStatusResponse | null> {
-  const data = await reader.hgetall(redisKeys.meetingSession(sessionId));
-  if (!(data?.sessionId && data.meetingId && data.startedAt && data.status)) {
+  const grant = await sessionGrant(sessionId, userId, reader);
+  if (!grant) {
     return null;
   }
-
-  const startedAt = Number.parseInt(data.startedAt, 10);
+  const { data, status, state } = grant;
+  const startedAt = Number(data.startedAt);
+  if (!Number.isSafeInteger(startedAt) || startedAt <= 0) {
+    return null;
+  }
   return {
-    sessionId: data.sessionId,
-    meetingId: data.meetingId,
-    status: data.status as SessionStatus,
+    sessionId,
+    meetingId: grant.meetingId,
+    status: state === "DRAINING" ? "ending" : status,
     startedAt,
     duration: Date.now() - startedAt,
     utteranceCount: Number.parseInt(data.utteranceCount || "0", 10),
@@ -30,7 +107,35 @@ export async function getSessionStatus(
       : undefined,
   };
 }
+export async function requireSessionHost(sessionId: string, userId: string) {
+  const grant = await sessionGrant(sessionId, userId, redis);
+  if (grant?.role !== "host") {
+    throw new MeetingSessionError(
+      "Only the current host may manage this session",
+      "UNAUTHORIZED"
+    );
+  }
+  return {
+    meetingId: grant.meetingId,
+    status: grant.status,
+    state: grant.state,
+  };
+}
 
+export async function isValidSession(
+  sessionId: string,
+  userId?: string,
+  role?: "host" | "participant",
+  reader: SessionReader = redis
+): Promise<boolean> {
+  if (!role) {
+    return false;
+  }
+  const grant = await sessionGrant(sessionId, userId, reader);
+  return (
+    grant?.state === "LIVE" && grant.status !== "ending" && grant.role === role
+  );
+}
 export async function updateSessionActivity(sessionId: string): Promise<void> {
   const sessionKey = redisKeys.meetingSession(sessionId);
   const configKey = redisKeys.sessionConfig(sessionId);
@@ -41,30 +146,4 @@ export async function updateSessionActivity(sessionId: string): Promise<void> {
   await redis.hincrby(sessionKey, "utteranceCount", 1);
   await redis.expire(sessionKey, SESSION_TTL);
   await redis.expire(configKey, SESSION_TTL);
-}
-
-export async function isValidSession(
-  sessionId: string,
-  userId?: string,
-  role?: "host" | "participant",
-  reader: SessionReader = redis
-): Promise<boolean> {
-  const sessionData = await reader.hgetall(redisKeys.meetingSession(sessionId));
-  if (!sessionData || Object.keys(sessionData).length === 0) {
-    return false;
-  }
-  if (userId && role) {
-    if (role === "host") {
-      return sessionData.userId === userId;
-    }
-    if (role === "participant") {
-      return (
-        (await reader.sismember(
-          redisKeys.sessionParticipants(sessionId),
-          userId
-        )) === 1
-      );
-    }
-  }
-  return false;
 }

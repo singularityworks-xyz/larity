@@ -1,0 +1,387 @@
+{
+  "releaseEvidence": false,
+  "revision": "833b638478c7b69e1f59a8870f3cc0285288611a",
+  "digest": "28b79df46ff0922310084ff8352a042adf8b4d86e931dc9b5ea47a002a1cdade",
+  "control": {
+    "runs": 5,
+    "faultyRuns": 0,
+    "errors": 0,
+    "unassigned": 0,
+    "partials": 100,
+    "finals": 40,
+    "turns": 40,
+    "usable": 30,
+    "expected": 35,
+    "early": 5,
+    "split": 5,
+    "words": 35,
+    "cueFlushes": 0,
+    "resumed": 0,
+    "maxLagMs": 4,
+    "cpuSeconds": {
+      "n": 5,
+      "min": 1.273,
+      "median": 1.299,
+      "p95": 1.383,
+      "max": 1.383
+    },
+    "wallSeconds": {
+      "n": 5,
+      "min": 36.963,
+      "median": 37.11,
+      "p95": 37.265,
+      "max": 37.265
+    },
+    "estimatedUsd": 0.019729075
+  },
+  "commercial": {
+    "runs": 5,
+    "faultyRuns": 0,
+    "errors": 0,
+    "unassigned": 0,
+    "partials": 100,
+    "finals": 40,
+    "turns": 35,
+    "usable": 35,
+    "expected": 35,
+    "early": 0,
+    "split": 0,
+    "words": 35,
+    "cueFlushes": 5,
+    "resumed": 5,
+    "maxLagMs": 3,
+    "cpuSeconds": {
+      "n": 5,
+      "min": 1.273,
+      "median": 1.315,
+      "p95": 1.338,
+      "max": 1.338
+    },
+    "wallSeconds": {
+      "n": 5,
+      "min": 36.978,
+      "median": 36.989,
+      "p95": 37.176,
+      "max": 37.176
+    },
+    "estimatedUsd": 0.019729075
+  },
+  "cases": {
+    "direct": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 613,
+          "median": 625,
+          "p95": 639,
+          "max": 639
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 616,
+          "median": 628,
+          "p95": 642,
+          "max": 642
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 600,
+          "median": 615,
+          "p95": 665,
+          "max": 665
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 603,
+          "median": 618,
+          "p95": 669,
+          "max": 669
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    },
+    "exception": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 627,
+          "median": 632,
+          "p95": 673,
+          "max": 673
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 629,
+          "median": 633,
+          "p95": 675,
+          "max": 675
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 614,
+          "median": 633,
+          "p95": 678,
+          "max": 678
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 616,
+          "median": 634,
+          "p95": 680,
+          "max": 680
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    },
+    "exclusive": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 1353,
+          "median": 1363,
+          "p95": 1387,
+          "max": 1387
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 1354,
+          "median": 1364,
+          "p95": 1388,
+          "max": 1388
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 5,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 360,
+          "median": 375,
+          "p95": 446,
+          "max": 446
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 361,
+          "median": 376,
+          "p95": 447,
+          "max": 447
+        }
+      },
+      "savedMs": {
+        "n": 5,
+        "min": 941,
+        "median": 988,
+        "p95": 1021,
+        "max": 1021
+      },
+      "separated": true
+    },
+    "refusal": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 624,
+          "median": 644,
+          "p95": 697,
+          "max": 697
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 625,
+          "median": 646,
+          "p95": 698,
+          "max": 698
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 607,
+          "median": 625,
+          "p95": 673,
+          "max": 673
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 608,
+          "median": 626,
+          "p95": 674,
+          "max": 674
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    },
+    "range": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 641,
+          "median": 654,
+          "p95": 1420,
+          "max": 1420
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 642,
+          "median": 656,
+          "p95": 1422,
+          "max": 1422
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 618,
+          "median": 637,
+          "p95": 685,
+          "max": 685
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 620,
+          "median": 639,
+          "p95": 686,
+          "max": 686
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    },
+    "repair": {
+      "control": {
+        "usable": 0,
+        "early": 5,
+        "split": 5,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": null,
+        "turnMs": null
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 5,
+        "finalMs": {
+          "n": 5,
+          "min": 582,
+          "median": 600,
+          "p95": 637,
+          "max": 637
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 584,
+          "median": 602,
+          "p95": 638,
+          "max": 638
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    },
+    "clean": {
+      "control": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 658,
+          "median": 676,
+          "p95": 1410,
+          "max": 1410
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 659,
+          "median": 677,
+          "p95": 1411,
+          "max": 1411
+        }
+      },
+      "commercial": {
+        "usable": 5,
+        "early": 0,
+        "split": 0,
+        "cueFlushes": 0,
+        "resumed": 0,
+        "finalMs": {
+          "n": 5,
+          "min": 647,
+          "median": 649,
+          "p95": 698,
+          "max": 698
+        },
+        "turnMs": {
+          "n": 5,
+          "min": 649,
+          "median": 651,
+          "p95": 700,
+          "max": 700
+        }
+      },
+      "savedMs": null,
+      "separated": null
+    }
+  }
+}

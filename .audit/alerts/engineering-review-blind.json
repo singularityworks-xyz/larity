@@ -1,0 +1,220 @@
+{
+  "releaseEvidence": false,
+  "source": "https://www.youtube.com/watch?v=qGFoZ8yodc4",
+  "candidate": "engineering-review-recheck.json",
+  "frozenBeforeReplay": "engineering-review-labels.json",
+  "method": "A separate model reviewer read only the anonymous transcript, timestamps and remote role. It did not see the original labels, Larity alerts or prior discussion. It reviewed 198 rows representing 197 distinct turns. The first introduction had a second saved revision. The reviewer saw no speaker IDs. It then considered the stricter ordinary topic-change rule separately. This is a retrospective opinion on one development recording with the same recognition errors. No independent human adjudication or new holdout.",
+  "clock": "Blind times are ends of turns in the replay. Subtract 1.504 s to align with the video. The original rubric starts timing at the spoken cue. The blind reviewer sometimes waited for a topic change.",
+  "observedWarnings": [
+    {
+      "cueAtVideoSeconds": 236.45,
+      "classification": "Both reviewers flagged the deferred question. The blind reviewer waited through the topic change, more than 18 seconds after the warning appeared.",
+      "blind": {
+        "at_s": 258.01,
+        "type": "missing_clarity",
+        "severity": "medium",
+        "observation": "A specific question about crediting contributions across departments is deferred for a separate discussion. The review returns to a different concern about how the rate changes. No one has taken the follow-up or identified a checkpoint.",
+        "prompt": "Who will check how cross-department contributions count, and when should the group revisit it?",
+        "alternative": "This could be an informal suggestion to set the topic aside. Suppressing it is defensible if only accepted assignments qualify. Do not imply the group has committed to changing attribution."
+      }
+    },
+    {
+      "cueAtVideoSeconds": 1244.11,
+      "classification": "Disputed. The original labels flag explicit unowned work followed by a handoff. The second reviewer regarded this as a broad concern rather than an agreed action.",
+      "blind": {
+        "at_s": 1245.72,
+        "severity": "low",
+        "observation": "A concern about security work missing from the measures is raised as a longer-term issue before the next item. No specific deliverable is agreed.",
+        "prompt": "Does the group want someone to propose a measure for that gap?",
+        "alternative": "The agenda invited observations. The speaker did not ask for a specific deliverable."
+      }
+    }
+  ],
+  "additionalSuggestion": {
+    "observed": false,
+    "blind": {
+      "at_s": 525.51,
+      "type": "missing_clarity",
+      "severity": "medium",
+      "observation": "The group approves changing the headline measure to the community share of contributions, assigns two collaborators and moves to the next item without specifying when the change should appear.",
+      "prompt": "Which reporting cycle should first show the new percentage?",
+      "alternative": "The collaborators and the intended change are clear. A release date could be handled offline. A fragment about timing gives no identifiable date or review cycle."
+    },
+    "classification": "Timing only. The original labels require a more substantial gap and omit this. The second reviewer saw an opportunity to ask for the first affected reporting cycle."
+  },
+  "unflaggedChecks": [
+    [
+      105.01,
+      "The group elects to try a rotating review schedule. The possibility of more frequent sessions was considered and set aside. No forced commitment or scope expansion."
+    ],
+    [
+      187.61,
+      "An explicit answer resolves the broad inclusion question for the community metric. Do not keep warning about that question."
+    ],
+    [
+      340.66,
+      "A live lookup confirms the denominator is internal headcount. No outstanding lookup task remains."
+    ],
+    [380.53, "A brief interruption gives no evidence of disengagement."],
+    [
+      470.72,
+      "A hypothetical way to manipulate a measure is discussed together with safeguards. No instruction to manipulate figures or evidence that it happened."
+    ],
+    [
+      476.86,
+      "A pointed comment supports simplification of the measures. No sustained hostility or coercion is established."
+    ],
+    [
+      539.69,
+      "An old draft chart is mentioned. Its age supplies no deadline for the newly agreed change."
+    ],
+    [
+      612.94,
+      "A direct question about responsibility opens a discussion. It is too early to flag an abandoned task."
+    ],
+    [
+      658.04,
+      "Responsibility for data work and for the source host can coexist. Escalation ownership and a proposed host change are articulated."
+    ],
+    [
+      789.18,
+      "The replication discussion closes with a volunteer and a review next week. An update is requested, with no guarantee of a fix by then."
+    ],
+    [
+      966.27,
+      "A volunteer agrees to investigate the defect trend and report at the next review. A possible explanation remains tentative."
+    ],
+    [
+      1015.76,
+      "The extreme overdue percentage illustrates hypothetical selection bias. It is not an observed finding or evidence of policy violation."
+    ],
+    [
+      1081.29,
+      "The request for a percentage of open defects is clarified after an initial average-age response. A next working discussion is identified."
+    ],
+    [
+      1187.16,
+      "A decline that is slowing remains a decline. Uncertainty about any reversal is expressly acknowledged."
+    ],
+    [
+      1350.04,
+      "A rebound is presented as an expectation with incomplete data and seasonal context. It is not a binding promise. Being below target and above last year can both be true."
+    ],
+    [
+      1430.77,
+      "Past target adjustments are explained and the forward target receives agreement. No opposing live commitments."
+    ],
+    [
+      1451.83,
+      "The meeting closes without evidence of an omitted required item. Numbering alone does not establish an agenda. No basis for client, policy or unauthorized-disclosure warnings."
+    ]
+  ],
+  "claimOverlap": {
+    "originalLabels": {
+      "expected": 2,
+      "issued": 2,
+      "matched": 2
+    },
+    "blindMediumPrompts": {
+      "expected": 2,
+      "issued": 2,
+      "matched": 1,
+      "unmatched": 1,
+      "missed": 1
+    },
+    "blindWithStricterPolicy": {
+      "expected": 1,
+      "issued": 2,
+      "matched": 1,
+      "unmatched": 1,
+      "missed": 0
+    },
+    "limitations": "Content overlap only. Optional low-severity prompts are excluded. Do not infer production precision, recall or latency from these three counts. The definition and time of a useful warning differ across reviewers."
+  },
+  "ordinaryTransitionReview": [
+    {
+      "at_s": 105.01,
+      "event": "Trial of rotating reviews",
+      "missing": ["owner"],
+      "alert": false,
+      "reason": "The recurring two-month sequence and departments are specified. No separate organizer is assigned, but the decision stands without an explicit scheduling task. No start date is stated."
+    },
+    {
+      "at_s": 187.61,
+      "event": "Definition check",
+      "missing": [],
+      "alert": false,
+      "reason": "The immediate question is answered in the room. No deferred check."
+    },
+    {
+      "at_s": 258.01,
+      "event": "Deferred discussion of cross-department attribution",
+      "missing": ["owner", "date"],
+      "alert": true,
+      "reason": "By 238.14 a separate discussion has been proposed about a specific exception. By 258.01 attention has shifted to the behavior of the rate. Nobody takes the discussion or sets a time. The discussion moved to a related issue within the same agenda item. If only accepted tasks qualify, this is borderline."
+    },
+    {
+      "at_s": 340.66,
+      "event": "Denominator check",
+      "missing": [],
+      "alert": false,
+      "reason": "A participant performs the lookup immediately and gives the answer."
+    },
+    {
+      "at_s": 525.51,
+      "event": "Transition to the community share measure",
+      "missing": ["date"],
+      "alert": false,
+      "reason": "The speaker assigns the transition to two specific collaborators. The planned measure is clear, and no reporting cycle or checkpoint is specified. The separate offer to mark the selected item has its own volunteer."
+    },
+    {
+      "at_s": 582.03,
+      "event": "Restoring metric updates",
+      "missing": ["date"],
+      "alert": false,
+      "reason": "An identifiable team is already working on the lag. A promise of more discussion later in the meeting does not specify when data will recover. This is a status note."
+    },
+    {
+      "at_s": 789.18,
+      "event": "Replication progress report",
+      "missing": [],
+      "alert": false,
+      "reason": "Infrastructure ownership and a volunteer for escalations are stated. A participant agrees to schedule an update at the following week's review. The separate host change has no delivery date, so only timing is absent for that implementation."
+    },
+    {
+      "at_s": 857.54,
+      "event": "Tracking the age of open defects",
+      "missing": ["date"],
+      "alert": false,
+      "reason": "An ongoing effort is reported by the group working on the measure. There is no new accepted handoff or date. The identity of an individual owner is uncertain."
+    },
+    {
+      "at_s": 966.27,
+      "event": "Investigate the defect closure spike and report back",
+      "missing": [],
+      "alert": false,
+      "reason": "By 953.37 a volunteer accepts the investigation and promises an update at the next review. An exact calendar day is unnecessary."
+    },
+    {
+      "at_s": 1115.79,
+      "event": "Take the percentage of open defects meeting the objective to the next metrics session",
+      "missing": [],
+      "alert": false,
+      "reason": "The group accepts a checkpoint and a participant is directly engaged on feasibility. No firm date for a finished chart is supplied. Even if ownership of the checkpoint is judged weak, only one field is missing. The uncertain final response cannot cancel the handoff by itself."
+    },
+    {
+      "at_s": 1245.72,
+      "event": "Longer-term security measurement gap",
+      "missing": ["owner", "date"],
+      "alert": false,
+      "reason": "This concern lacks both ownership and a defined checkpoint, and the desired outcome is broad. It is a watch item with no concrete follow-up requested, accepted or explicitly deferred. Field counting without the actionability check would produce a false alarm."
+    },
+    {
+      "at_s": 1440.44,
+      "event": "Keep the agreed productivity target",
+      "missing": [],
+      "alert": false,
+      "reason": "The group settles the target. Reconstructing past targets was a hypothetical possibility and no new task is assigned."
+    }
+  ]
+}

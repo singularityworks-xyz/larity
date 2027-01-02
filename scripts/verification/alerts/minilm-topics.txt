@@ -1,0 +1,20 @@
+Our customer wait time is now ten minutes.|Can we cut support queues before the next release?
+The audit found exposed files in the backup service.|Let's talk about encrypting the recovery copies.
+Our pricing proposal is still under review.|The commercial quote needs signoff from finance.
+I need to move the launch date.|Can we still ship the new version in August?
+Do we have a forecast for the hiring plan?|How many new engineers can we bring on?
+We recorded another incident in the East region.|Is the eastern outage completely fixed now?
+The mobile layout breaks when users rotate their phones.|I reproduced that screen orientation bug on Android.
+The storage bill spiked last month.|We need to cut disk costs by archiving older data.
+Our documentation is outdated.|When will the setup guide reflect the new workflow?
+Can the customer cancel early?|Let's check the termination clause in the contract.
+We should define a better metric for uptime.|Our service availability objective should exclude maintenance.
+Who approves changes to app permissions?|Access control should be owned by the identity team.
+The automated test suite is flaky.|CI has red builds that go green on retry.
+Why is the sales pipeline shrinking?|Our lead conversion is trending down.
+We have unused seats on the account.|Are we being charged for inactive licenses?
+Who owns the escalations mailbox?|There are unanswered emails in the complaints inbox.
+Let's review our employee survey.|Feedback from staff indicates morale problems.
+Can we replace the training videos?|The onboarding recordings are missing captions.
+Our latest experiment changed the signup page.|Did the registration redesign work in the A B test?
+There is a slowdown when loading the dashboard.|It takes ten seconds to open the reports screen.

@@ -4,6 +4,7 @@ import type { Tier2Classification } from "../types";
 import { checkUndiscussedAgenda } from "./agenda-checker";
 import { checkMissingClarity } from "./clarity-checker";
 import { detectDisengagement } from "./engagement-detector";
+import { attributable } from "./identity";
 import { analyzeToneTrajectory } from "./tone-analyzer";
 import type {
   AgendaCheckInput,
@@ -15,9 +16,14 @@ import type {
 } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 
+type ObservedTone = Pick<Tier2Classification, "tone" | "confidence">;
+
+type TrackedAlert = SpeakerStateAlert & { key: string };
+
 export class SpeakerStateTracker {
   private readonly sessions = new Map<string, Map<string, SpeakerState>>();
   private readonly config: SpeakerStateTrackerConfig;
+  private readonly lastTopics = new Map<string, string>();
   private readonly firedAlerts = new Set<string>();
 
   constructor(config?: Partial<SpeakerStateTrackerConfig>) {
@@ -27,16 +33,23 @@ export class SpeakerStateTracker {
   ingest(
     sessionId: string,
     utterance: Utterance,
-    tier2Classification: Tier2Classification
+    tier2Classification: ObservedTone = { tone: "neutral", confidence: 0 }
   ): void {
     const sessionStates = this.getOrCreateSession(sessionId);
     const { speaker } = utterance;
     let state = sessionStates.get(speaker.speakerId);
 
-    if (!state) {
+    // A remote channel can be unidentified for many turns before a user
+    // assigns a role. Prior anonymous speech cannot establish a trajectory.
+    if (
+      !state ||
+      state.speaker.type !== speaker.type ||
+      state.speaker.userId !== speaker.userId ||
+      attributable(state.speaker) !== attributable(speaker)
+    ) {
       state = {
         speakerId: speaker.speakerId,
-        speaker,
+        speaker: { ...speaker },
         toneHistory: [],
         avgResponseLength: utterance.wordCount,
         responseFrequency: 0,
@@ -50,23 +63,14 @@ export class SpeakerStateTracker {
       sessionStates.set(speaker.speakerId, state);
     }
 
-    state.toneHistory.push({
-      tone: tier2Classification.tone,
-      timestamp: utterance.timestamp,
-      utteranceId: utterance.utteranceId,
-      wordCount: utterance.wordCount,
-    });
-
-    state.utteranceCount += 1;
-    state.totalWords += utterance.wordCount;
+    if (!recordTurn(state, utterance, tier2Classification)) {
+      return;
+    }
     state.avgResponseLength = state.totalWords / state.utteranceCount;
 
-    const sessionDurationMin =
-      (utterance.timestamp - state.sessionStart) / 60_000;
+    const sessionDurationMin = (state.lastSpoke - state.sessionStart) / 60_000;
     state.responseFrequency =
       sessionDurationMin > 0 ? state.utteranceCount / sessionDurationMin : 0;
-
-    state.lastSpoke = utterance.timestamp;
 
     if (state.toneHistory.length > 200) {
       state.toneHistory = state.toneHistory.slice(-100);
@@ -82,29 +86,31 @@ export class SpeakerStateTracker {
   checkAlerts(
     sessionId: string,
     utterance: Utterance,
-    tier2Classification: Tier2Classification,
     topics: TopicState[],
     agendaItems: string[],
-    isMeetingEnd: boolean
-  ): SpeakerStateAlert[] {
-    const alerts: SpeakerStateAlert[] = [];
+    isMeetingEnd: boolean,
+    engagementOnly = false
+  ): TrackedAlert[] {
+    const alerts: TrackedAlert[] = [];
     const sessionStates = this.sessions.get(sessionId);
     if (!sessionStates) {
       return alerts;
     }
 
     const state = sessionStates.get(utterance.speaker.speakerId);
-    if (state) {
-      this.collectSpeakerAlerts(sessionId, state, alerts);
+    if (
+      state &&
+      attributable(utterance.speaker) &&
+      state.speaker.type === utterance.speaker.type &&
+      state.speaker.userId === utterance.speaker.userId &&
+      state.toneHistory.at(-1)?.utteranceId === utterance.utteranceId
+    ) {
+      this.collectSpeakerAlerts(sessionId, state, alerts, engagementOnly);
     }
 
-    this.collectClarityAlert(
-      sessionId,
-      tier2Classification,
-      topics,
-      utterance,
-      alerts
-    );
+    if (!engagementOnly && this.config.clarityFromTopicShift) {
+      this.collectClarityAlert(sessionId, topics, utterance, alerts);
+    }
 
     if (isMeetingEnd) {
       this.collectAgendaAlert(sessionId, topics, agendaItems, alerts);
@@ -116,13 +122,14 @@ export class SpeakerStateTracker {
   private collectSpeakerAlerts(
     sessionId: string,
     state: SpeakerState,
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[],
+    engagementOnly: boolean
   ): void {
     const toneResult = analyzeToneTrajectory(state, this.config);
-    if (toneResult.alert) {
+    if (!engagementOnly && toneResult.alert) {
       const dedupeKey = `${sessionId}:tone_warning:${state.speakerId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(toneResult.alert);
+        alerts.push({ ...toneResult.alert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
     }
@@ -131,32 +138,61 @@ export class SpeakerStateTracker {
     if (engagementResult.alert) {
       const dedupeKey = `${sessionId}:client_disengagement:${state.speakerId}:${engagementResult.level}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(engagementResult.alert);
+        alerts.push({ ...engagementResult.alert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
     }
   }
 
+  restoreAlert(sessionId: string, key: string) {
+    if (key.startsWith(`${sessionId}:`)) {
+      this.firedAlerts.add(key);
+    }
+  }
+
+  recordClarity(sessionId: string, topicId: string) {
+    this.firedAlerts.add(`${sessionId}:missing_clarity:${topicId}`);
+  }
+
   private collectClarityAlert(
     sessionId: string,
-    tier2Classification: Tier2Classification,
     topics: TopicState[],
     utterance: Utterance,
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[]
   ): void {
-    const isTopicShift =
-      tier2Classification.topicDelta?.labelHint !== undefined;
-    if (!isTopicShift || topics.length < 2) {
+    // Topics are stored in creation order. A renamed or revisited topic can
+    // be anywhere in that list. Track the last known assignment in turn order.
+    const current = utterance.topicId;
+    if (!(current && topics.some((t) => t.topicId === current))) {
       return;
     }
-
-    const prevTopic = topics.at(-2);
-    if (!prevTopic) {
+    const prior = this.lastTopics.get(sessionId);
+    this.lastTopics.set(sessionId, current);
+    if (!prior || prior === current) {
       return;
     }
+    const prevTopic = topics.find((t) => t.topicId === prior);
+    if (
+      !(
+        prevTopic &&
+        (prevTopic.completeness.hasActionItems ||
+          prevTopic.commitmentsMentioned.length)
+      )
+    ) {
+      return;
+    }
+    // A saved promise can outlive the summary that described its owner or date.
+    const { completeness, commitmentsMentioned: promises } = prevTopic;
     const clarityInput: ClarityCheckInput = {
       prevTopicId: prevTopic.topicId,
-      prevTopicCompleteness: prevTopic.completeness,
+      prevTopicCompleteness: {
+        ...completeness,
+        hasActionItems: completeness.hasActionItems || promises.length > 0,
+        hasOwner:
+          completeness.hasOwner || promises.some((p) => p.owner?.trim()),
+        hasDeadline:
+          completeness.hasDeadline || promises.some((p) => p.dueDate?.trim()),
+      },
       prevTopicUtteranceCount: prevTopic.utteranceCount,
       currentTopicId: utterance.topicId,
       isTopicShift: true,
@@ -165,8 +201,8 @@ export class SpeakerStateTracker {
     if (clarityAlert) {
       const dedupeKey = `${sessionId}:missing_clarity:${prevTopic.topicId}`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(clarityAlert);
-        this.firedAlerts.add(dedupeKey);
+        alerts.push({ ...clarityAlert, key: dedupeKey });
+        this.recordClarity(sessionId, prevTopic.topicId);
       }
     }
   }
@@ -175,7 +211,7 @@ export class SpeakerStateTracker {
     sessionId: string,
     topics: TopicState[],
     agendaItems: string[],
-    alerts: SpeakerStateAlert[]
+    alerts: TrackedAlert[]
   ): void {
     if (agendaItems.length === 0) {
       return;
@@ -190,7 +226,7 @@ export class SpeakerStateTracker {
     if (agendaAlert) {
       const dedupeKey = `${sessionId}:undiscussed_agenda:meeting_end`;
       if (!this.firedAlerts.has(dedupeKey)) {
-        alerts.push(agendaAlert);
+        alerts.push({ ...agendaAlert, key: dedupeKey });
         this.firedAlerts.add(dedupeKey);
       }
     }
@@ -229,6 +265,7 @@ export class SpeakerStateTracker {
 
   closeSession(sessionId: string): void {
     this.sessions.delete(sessionId);
+    this.lastTopics.delete(sessionId);
     for (const key of this.firedAlerts) {
       if (key === sessionId || key.startsWith(`${sessionId}:`)) {
         this.firedAlerts.delete(key);
@@ -238,6 +275,7 @@ export class SpeakerStateTracker {
 
   closeAll(): void {
     this.sessions.clear();
+    this.lastTopics.clear();
     this.firedAlerts.clear();
   }
 
@@ -249,4 +287,43 @@ export class SpeakerStateTracker {
     }
     return sessionStates;
   }
+}
+
+// Transcript revisions can change a classification or a word count, but do
+// not represent another response. Keep the retained window in speech order.
+function recordTurn(
+  state: SpeakerState,
+  turn: Utterance,
+  classification: ObservedTone
+) {
+  const history = state.toneHistory;
+  const index = history.findIndex((t) => t.utteranceId === turn.utteranceId);
+  const previous = history[index];
+  const revision = turn.revision ?? 0;
+  if (previous) {
+    if (previous.revision >= revision) {
+      return false;
+    }
+    state.totalWords -= previous.wordCount;
+    history.splice(index, 1);
+  } else {
+    if (history.length && turn.timestamp < (history[0]?.timestamp ?? 0)) {
+      return false;
+    }
+    state.utteranceCount++;
+  }
+  const entry = {
+    utteranceId: turn.utteranceId,
+    timestamp: turn.timestamp,
+    revision,
+    wordCount: turn.wordCount,
+    tone: classification.tone,
+    classified: classification.confidence > 0,
+  };
+  const position = history.findIndex((t) => t.timestamp > turn.timestamp);
+  history.splice(position < 0 ? history.length : position, 0, entry);
+  state.totalWords += turn.wordCount;
+  state.lastSpoke = history.at(-1)?.timestamp ?? turn.timestamp;
+  state.speaker = { ...turn.speaker };
+  return true;
 }

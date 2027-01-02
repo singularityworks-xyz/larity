@@ -3,14 +3,18 @@ import OpenAI from "openai";
 import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
 import type { ReasoningEffort } from "openai/resources/shared";
 import {
+  EMBER_ENABLED,
   GENERALCOMPUTE_API_KEY,
   GENERALCOMPUTE_BASE_URL,
-  GENERALCOMPUTE_TIER2_MODEL,
   GENERALCOMPUTE_TIER2_TIMEOUT_MS,
+  LIVE_CLASSIFIER_MODEL,
+  META_API_KEY,
+  META_BASE_URL,
   TIER2_REASONING_EFFORT,
 } from "../../../env";
 import { createMeetingModeLogger } from "../../../logger";
 import { incrementCounter } from "../../metrics";
+import { classifierOutputLimit } from "../../output-limits";
 import type {
   Tier2Classification,
   Tier2Input,
@@ -20,7 +24,11 @@ import { tier2ClassificationSchema } from "../../types";
 
 const log = createMeetingModeLogger("tier2-classifier");
 
-const TIER2_MAX_COMPLETION_TOKENS = 1024;
+const provider = EMBER_ENABLED ? "meta" : "generalcompute";
+const schemaErrorCode = EMBER_ENABLED
+  ? "META_SCHEMA_ERROR"
+  : "GENERALCOMPUTE_SCHEMA_ERROR";
+const providerErrorCode = EMBER_ENABLED ? "META_ERROR" : "GENERALCOMPUTE_ERROR";
 
 export interface Tier2InvokeResult {
   completionTokens: number;
@@ -45,32 +53,49 @@ function reasoningEffort(): ReasoningEffort {
   return "low";
 }
 
+function providerFailure(error: unknown): NonNullable<Tier2Outcome["failure"]> {
+  if (
+    error instanceof OpenAI.APIConnectionTimeoutError ||
+    (error instanceof Error && error.name === "TimeoutError")
+  ) {
+    return "timeout";
+  }
+  if (error instanceof Error && "status" in error && error.status === 429) {
+    return "rate_limited";
+  }
+  return "provider_error";
+}
+
 export interface Tier2ClassifierOptions {
-  invoke?: (input: Tier2Input, timeoutMs: number) => Promise<Tier2InvokeResult>;
+  invoke?: (
+    input: Tier2Input,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ) => Promise<Tier2InvokeResult>;
+  publishWarning?: typeof publishSystemEvent;
   timeoutMs?: number;
 }
 
 export class Tier2Classifier {
+  private readonly publishWarning: typeof publishSystemEvent;
   private readonly openai: OpenAI | undefined;
   private readonly timeoutMs: number;
-  private readonly invoke: (
-    input: Tier2Input,
-    timeoutMs: number
-  ) => Promise<Tier2InvokeResult>;
+  private readonly invoke: NonNullable<Tier2ClassifierOptions["invoke"]>;
 
   constructor(options: Tier2ClassifierOptions = {}) {
+    this.publishWarning = options.publishWarning ?? publishSystemEvent;
     this.timeoutMs = options.timeoutMs ?? GENERALCOMPUTE_TIER2_TIMEOUT_MS;
     if (options.invoke) {
       this.openai = undefined;
       this.invoke = options.invoke;
-    } else if (GENERALCOMPUTE_API_KEY) {
+    } else if (EMBER_ENABLED ? META_API_KEY : GENERALCOMPUTE_API_KEY) {
       this.openai = new OpenAI({
-        apiKey: GENERALCOMPUTE_API_KEY,
-        baseURL: GENERALCOMPUTE_BASE_URL,
+        apiKey: EMBER_ENABLED ? META_API_KEY : GENERALCOMPUTE_API_KEY,
+        baseURL: EMBER_ENABLED ? META_BASE_URL : GENERALCOMPUTE_BASE_URL,
         maxRetries: 0,
       });
-      this.invoke = (input, timeoutMs) =>
-        this.invokeGeneralComputeTier2(input, timeoutMs);
+      this.invoke = (input, timeoutMs, signal) =>
+        this.invokeTier2(input, timeoutMs, signal);
     } else {
       this.openai = undefined;
       this.invoke = async () => ({
@@ -85,31 +110,63 @@ export class Tier2Classifier {
     }
   }
 
-  async classify(input: Tier2Input, sessionId?: string): Promise<Tier2Outcome> {
-    const invokeStart = performance.now();
+  private async invokeBounded(
+    input: Tier2Input,
+    timeoutMs: number,
+    session: AbortSignal
+  ) {
+    session.throwIfAborted();
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([session, deadline.signal]);
+    const timer = setTimeout(
+      () =>
+        deadline.abort(
+          new DOMException("Classification deadline", "TimeoutError")
+        ),
+      timeoutMs
+    );
+    const aborted = Promise.withResolvers<never>();
+    const cancel = () => aborted.reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
     try {
-      const { text, promptTokens, completionTokens } = await this.invoke(
-        input,
-        this.timeoutMs
-      );
+      return await Promise.race([
+        aborted.promise,
+        Promise.resolve().then(() => {
+          signal.throwIfAborted();
+          return this.invoke(input, timeoutMs, signal);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+
+  async classify(
+    input: Tier2Input,
+    sessionId?: string,
+    budget?: { signal: AbortSignal; timeoutMs: number }
+  ): Promise<Tier2Outcome> {
+    try {
+      const { text, promptTokens, completionTokens } = budget
+        ? await this.invokeBounded(input, budget.timeoutMs, budget.signal)
+        : await this.invoke(input, this.timeoutMs);
       const parsed = parseTier2Response(text);
       const validation = tier2ClassificationSchema.safeParse(parsed);
       if (!validation.success) {
-        log.warn(
-          { issues: validation.error.issues.map((issue) => issue.message) },
-          "Tier2 returned invalid schema"
-        );
+        log.warn("Tier2 returned an invalid response");
         if (sessionId) {
-          publishSystemEvent(sessionId, {
-            source: "generalcompute",
+          this.publishWarning(sessionId, {
+            source: provider,
             severity: "warning",
-            code: "GENERALCOMPUTE_SCHEMA_ERROR",
+            code: schemaErrorCode,
             message:
               "Fast classification returned an invalid response schema. Fallback rules applied.",
           }).catch(() => undefined);
         }
         return {
           classification: fallbackClassification(),
+          failure: "invalid_response",
           isFallback: true,
           shouldStopForDeepReasoning: true,
           promptTokens: promptTokens || 0,
@@ -126,21 +183,24 @@ export class Tier2Classifier {
         completionTokens: completionTokens || 0,
       };
     } catch (error) {
-      log.warn({ err: error }, "Tier2 classification failed silently");
-      if (performance.now() - invokeStart >= this.timeoutMs * 0.9) {
+      budget?.signal.throwIfAborted();
+      const failure = providerFailure(error);
+      log.warn({ failure }, "Tier2 classification unavailable");
+      if (failure === "timeout") {
         incrementCounter("pipeline.tier2_timeouts_total");
       }
       if (sessionId) {
-        publishSystemEvent(sessionId, {
-          source: "generalcompute",
+        this.publishWarning(sessionId, {
+          source: provider,
           severity: "warning",
-          code: "GENERALCOMPUTE_ERROR",
+          code: providerErrorCode,
           message:
             "Fast classification engine is offline or timed out. Fallback rules applied.",
         }).catch(() => undefined);
       }
       return {
         classification: fallbackClassification(),
+        failure,
         // See above: an unreachable classifier must not widen Tier 4.
         isFallback: true,
         shouldStopForDeepReasoning: true,
@@ -150,26 +210,24 @@ export class Tier2Classifier {
     }
   }
 
-  private async invokeGeneralComputeTier2(
+  private async invokeTier2(
     input: Tier2Input,
-    timeoutMs: number
+    timeoutMs: number,
+    signal?: AbortSignal
   ): Promise<Tier2InvokeResult> {
     if (!this.openai) {
-      throw new Error("Tier2 General Compute client not initialized");
+      throw new Error("Tier2 client not initialized");
     }
 
     const request = buildTier2Request(input);
     const completion = await this.openai.chat.completions.create(request, {
       timeout: timeoutMs,
+      signal,
     });
 
-    const text = completion.choices[0]?.message?.content;
-    if (!text?.trim()) {
-      throw new Error("General Compute tier2 returned empty content");
-    }
-
+    // A response can still carry billable usage when its content is empty.
     return {
-      text,
+      text: completion.choices[0]?.message?.content ?? "",
       promptTokens: completion.usage?.prompt_tokens ?? 0,
       completionTokens: completion.usage?.completion_tokens ?? 0,
     };
@@ -185,13 +243,13 @@ export class Tier2Classifier {
  */
 export function buildTier2Request(input: Tier2Input): Tier2ChatRequest {
   return {
-    model: GENERALCOMPUTE_TIER2_MODEL,
+    model: LIVE_CLASSIFIER_MODEL,
     messages: [
       { role: "system", content: TIER2_CLASSIFICATION_PROMPT },
-      { role: "user", content: buildUserMessage(input) },
+      { role: "user", content: buildTier2UserMessage(input) },
     ],
     temperature: 0,
-    max_tokens: TIER2_MAX_COMPLETION_TOKENS,
+    max_tokens: classifierOutputLimit,
     reasoning_effort: reasoningEffort(),
     response_format: {
       type: "json_schema",
@@ -270,7 +328,7 @@ Classify the CURRENT utterance; use recentSameSpeaker only as short local contex
 - Skip riskSignals for pure filler or STT noise.
 - extractedData: fill only from explicit speech; never infer. Use null for any key not present.
 - topicDelta: null unless the utterance carries a clear topic signal; if set, include all seven keys (unused ones null).
-- identityGuess: null unless the speaker is unidentified (type="external" or similar) AND you can confidently deduce their identity from the text (e.g. "Hi, I'm Aman"). If "knownClientMembers" has a matching or partially matching name (fuzzy match), set { "index": "<speakerId>", "memberId": "<matching id>" }. Leave null if unsure.
+- identityGuess: always null. Names are resolved locally.
 - English, Hindi, Hinglish, code-switching. Broken STT → lower confidence; never invent facts.
 
 ## Examples:
@@ -281,7 +339,7 @@ Classify the CURRENT utterance; use recentSameSpeaker only as short local contex
 {"intent":"concern","commitmentType":null,"tone":"hesitant","riskSignals":["manipulation","pricing_discussed"],"extractedData":{"deadline":null,"quantity":null,"scope":null,"amount":null,"currency":null},"confidence":0.8,"topicDelta":null}`,
 ].join("\n");
 
-function buildUserMessage(input: Tier2Input): string {
+export function buildTier2UserMessage(input: Tier2Input): string {
   const recentBlock = input.recentSameSpeaker.length
     ? input.recentSameSpeaker
         .map((utterance, index) => `${index + 1}. ${utterance}`)
@@ -289,15 +347,9 @@ function buildUserMessage(input: Tier2Input): string {
     : "None";
 
   const speakerInfo = {
-    speakerId: input.speaker.speakerId,
     type: input.speaker.type,
-    name: input.speaker.name,
     isCurrentUser: input.speaker.isCurrentUser,
   };
-
-  const knownMembersStr = input.knownClientMembers?.length
-    ? `knownClientMembers: ${JSON.stringify(input.knownClientMembers)}`
-    : "";
 
   return [
     `utterance: ${input.utterance}`,
@@ -305,7 +357,6 @@ function buildUserMessage(input: Tier2Input): string {
     `recentSameSpeaker:\n${recentBlock}`,
     `topicLabel: ${input.topicLabel ?? "unknown"}`,
     input.structuralPricingCue ? "pricingCue: true" : "pricingCue: false",
-    knownMembersStr,
     "Return only JSON.",
   ]
     .filter(Boolean)
@@ -337,7 +388,7 @@ function shouldStopAtTier2(classification: Tier2Classification): boolean {
 function parseTier2Response(raw: string): unknown {
   let trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error("Tier2 returned empty response");
+    return;
   }
 
   if (trimmed.startsWith("```json")) {
@@ -350,7 +401,11 @@ function parseTier2Response(raw: string): unknown {
   }
   trimmed = trimmed.trim();
 
-  return JSON.parse(trimmed);
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return;
+  }
 }
 
 function nullableString(): { anyOf: [{ type: "string" }, { type: "null" }] } {

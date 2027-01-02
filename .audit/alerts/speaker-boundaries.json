@@ -1,0 +1,180 @@
+{
+  "releaseEvidence": false,
+  "method": "Samples represent 200 ms of audible speech at least 1.5 s inside a gallery interval. The active-speaker indicator is a proxy. Times relative to the video exclude playback padding.",
+  "source": "engineering-review-gallery.json",
+  "repeat": "engineering-review-receipts.json",
+  "observations": [
+    {
+      "sourceStartMs": 167566,
+      "sourceEndMs": 169566,
+      "reference": "C",
+      "nameApplied": "A",
+      "matchingSamples": 0,
+      "stableSamples": 8,
+      "role": "earlier false reversal, absent on the repeat"
+    },
+    {
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236544,
+      "reference": "A",
+      "nameApplied": "A",
+      "matchingSamples": 13,
+      "stableSamples": 13,
+      "role": "delivered follow-up"
+    },
+    {
+      "sourceStartMs": 1240374,
+      "sourceEndMs": 1244256,
+      "reference": "A",
+      "nameApplied": "A",
+      "matchingSamples": 9,
+      "stableSamples": 9,
+      "role": "missed handoff"
+    }
+  ],
+  "repeatSpeakerScores": {
+    "source": "review",
+    "revision": "439b8cb0",
+    "language": "en",
+    "deliveryPassed": true,
+    "unexpected": 0,
+    "integrity": {
+      "receipts": true,
+      "durable": true,
+      "recorded": true,
+      "isolated": true
+    },
+    "anonymous": {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "edgeExclusionMs": 1500,
+      "sampleIntervalMs": 200,
+      "referenceSpeakers": 9,
+      "coveredClusters": 9,
+      "voicedMs": 821200,
+      "coveredMs": 817000,
+      "uncoveredMs": 4200,
+      "overlapMs": 0,
+      "correctMs": 800600,
+      "confusedMs": 16400,
+      "agreementOnCovered": 0.97993,
+      "agreementOnVoiced": 0.97491
+    },
+    "assignments": [
+      {
+        "label": "A",
+        "index": 1000,
+        "accepted": true,
+        "persisted": true,
+        "viewers": [
+          {
+            "viewer": "speaker",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 57,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          },
+          {
+            "viewer": "teammate",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 57,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          }
+        ],
+        "raw": {
+          "assignedMs": 222000,
+          "correctMs": 211200,
+          "incorrectMs": 10800,
+          "missedMs": 3000,
+          "precision": 0.95135,
+          "recall": 0.98599
+        },
+        "actual": {
+          "assignedMs": 222000,
+          "correctMs": 211200,
+          "incorrectMs": 10800,
+          "missedMs": 3000,
+          "precision": 0.95135,
+          "recall": 0.98599
+        }
+      }
+    ]
+  },
+  "reviewOnly": "Flag isolated returns to a familiar voice without a pause, followed by a longer run from a new speaker. The heuristic was developed on the first two replays and frozen before scoring the last repeat. Future speech is necessary. True short interjections can have the same shape. The score reports flagged coverage, never assigns a new name or removes any live speech.",
+  "runs": [
+    {
+      "candidate": "a3227349",
+      "role": "development",
+      "label": "A",
+      "before": {
+        "assignedMs": 222400,
+        "correctMs": 209600,
+        "incorrectMs": 12800,
+        "missedMs": 4600,
+        "precision": 0.94245,
+        "recall": 0.97852
+      },
+      "flaggedTurns": 3,
+      "unscoredFlaggedTurns": 0,
+      "flaggedCorrectMs": 0,
+      "flaggedIncorrectMs": 8000,
+      "minWaitMs": 7160,
+      "maxWaitMs": 10010,
+      "unflaggedMixedVoicedTurns": 0,
+      "unflaggedMixedGalleryTurns": 2,
+      "unflaggedMixedGalleryIncorrectMs": 3400,
+      "fractionOfIncorrectFlagged": 0.625
+    },
+    {
+      "candidate": "845f1b7c",
+      "role": "development",
+      "label": "A",
+      "before": {
+        "assignedMs": 222000,
+        "correctMs": 211200,
+        "incorrectMs": 10800,
+        "missedMs": 3000,
+        "precision": 0.95135,
+        "recall": 0.98599
+      },
+      "flaggedTurns": 3,
+      "unscoredFlaggedTurns": 0,
+      "flaggedCorrectMs": 0,
+      "flaggedIncorrectMs": 5600,
+      "minWaitMs": 7160,
+      "maxWaitMs": 12720,
+      "unflaggedMixedVoicedTurns": 0,
+      "unflaggedMixedGalleryTurns": 2,
+      "unflaggedMixedGalleryIncorrectMs": 3400,
+      "fractionOfIncorrectFlagged": 0.51852
+    },
+    {
+      "candidate": "439b8cb0",
+      "role": "repeat of same meeting",
+      "label": "A",
+      "before": {
+        "assignedMs": 222000,
+        "correctMs": 211200,
+        "incorrectMs": 10800,
+        "missedMs": 3000,
+        "precision": 0.95135,
+        "recall": 0.98599
+      },
+      "flaggedTurns": 3,
+      "unscoredFlaggedTurns": 0,
+      "flaggedCorrectMs": 0,
+      "flaggedIncorrectMs": 5600,
+      "minWaitMs": 7160,
+      "maxWaitMs": 12720,
+      "unflaggedMixedVoicedTurns": 0,
+      "unflaggedMixedGalleryTurns": 2,
+      "unflaggedMixedGalleryIncorrectMs": 3400,
+      "fractionOfIncorrectFlagged": 0.51852
+    }
+  ]
+}

@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { cx } from "../../../lib/ui";
+import { buttonClass, cx } from "../../../lib/ui";
+import { reviewAccess } from "./access";
 import { ProcessingBanner } from "./processing-banner";
 import { type Tab, TabContent, type TabId } from "./review-tabs";
 import { useMeetingInsights } from "./use-meeting-insights";
@@ -29,18 +30,24 @@ export function MeetingPostPage() {
   const [activeTab, setActiveTab] = useState<TabId>("brief");
   const queryClient = useQueryClient();
 
-  const { data: insights, isLoading: insightsLoading } =
-    useMeetingInsights(meetingId);
+  const review = useMeetingInsights(meetingId);
+  const { data: insights, isLoading: insightsLoading } = review;
   const reprocess = useReprocess(meetingId);
 
-  const { data: status } = useProcessingStatus(meetingId);
+  const processing = useProcessingStatus(meetingId);
+  const { data: status } = processing;
+  const access = reviewAccess(processing, review.error);
 
   const settled = isProcessingSettled(status);
   const complete = isProcessingComplete(status);
   const hasInvalidatedRef = useRef(false);
 
   useEffect(() => {
-    if (complete && !hasInvalidatedRef.current) {
+    if (access === "unavailable") {
+      queryClient.invalidateQueries({ queryKey: ["meetings"] });
+      return;
+    }
+    if (access === "ready" && complete && !hasInvalidatedRef.current) {
       hasInvalidatedRef.current = true;
       queryClient.invalidateQueries({
         queryKey: ["meeting-insights", meetingId],
@@ -49,7 +56,7 @@ export function MeetingPostPage() {
         queryKey: ["meeting-transcript", meetingId],
       });
     }
-  }, [complete, meetingId, queryClient]);
+  }, [access, complete, meetingId, queryClient]);
 
   const tabs: Tab[] = useMemo(
     () => [
@@ -93,6 +100,51 @@ export function MeetingPostPage() {
     hasInvalidatedRef.current = false;
   }, []);
 
+  if (access === "checking") {
+    return (
+      <p className="mt-16 text-center text-fg-muted text-sm" role="status">
+        Checking meeting access…
+      </p>
+    );
+  }
+  if (access !== "ready") {
+    const unavailable = access === "unavailable";
+    return (
+      <main className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
+        <h1 className="font-semibold text-fg text-xl">
+          {unavailable ? "Meeting unavailable" : "Couldn’t load this review"}
+        </h1>
+        <p className="text-fg-muted text-sm" role="status">
+          {unavailable
+            ? "This meeting may have been removed or your access may have changed. Ask the host to check the participant list."
+            : "Check your connection and try again."}
+        </p>
+        <div className="flex gap-2">
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            onClick={() => navigate("/home")}
+            type="button"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to home
+          </button>
+          {!unavailable && (
+            <button
+              className={buttonClass({ variant: "primary" })}
+              disabled={processing.isFetching || review.isFetching}
+              onClick={() => {
+                processing.refetch();
+                review.refetch();
+              }}
+              type="button"
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      </main>
+    );
+  }
   return (
     <div className="absolute inset-0 flex flex-col overflow-hidden bg-bg text-fg">
       <div className="mx-auto flex h-full w-full max-w-[1200px] flex-col gap-4 overflow-hidden px-4 pt-12 pb-4 sm:px-6 sm:pt-14 sm:pb-6 md:px-8 md:pt-16 md:pb-6">

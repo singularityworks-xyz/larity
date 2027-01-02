@@ -1,12 +1,17 @@
 import { sessionManager } from "@larity/stt";
 import { recordHistogram } from "@larity/stt/metrics";
-import { getRecording, lost } from "../audio/registry";
+import { getRecording, recordingFailed } from "../audio/registry";
+import { acceptsInput } from "../events/redis/participant-access";
 import {
   publishParticipantRoleChange,
   publishVadSignal,
 } from "../events/redis/publisher";
 import { createRealtimeLogger } from "../logger";
-import { isActiveConnection, updateLastFrameTs } from "../sessions/session";
+import {
+  acknowledgeAlert,
+  isActiveConnection,
+  updateLastFrameTs,
+} from "../sessions/session";
 import type { RealtimeSocket } from "./types";
 
 const log = createRealtimeLogger("on-message");
@@ -57,20 +62,23 @@ function finishAudio(
     return;
   }
   try {
-    if (complete === false) {
-      item.recording.flush().catch((err) => lost(sessionId, item, err));
-      return;
-    }
-    if (!item.timeline.finish(nextSequence)) {
+    if (!item.timeline.finish(nextSequence, complete !== false)) {
       throw new Error("Invalid recording tail");
+    }
+    if (complete === false) {
+      item.recording
+        .flush()
+        .catch((err) => recordingFailed(sessionId, item, err));
+      return;
     }
     item.recording.finish(item.timeline.cursors);
   } catch (error) {
-    lost(sessionId, item, error);
+    recordingFailed(sessionId, item, error);
   }
 }
 
-function handleParsedVadPayload(
+function handleControlMessage(
+  ws: RealtimeSocket,
   payload: {
     type: string;
     nextSequence?: unknown;
@@ -79,11 +87,13 @@ function handleParsedVadPayload(
     ts?: number;
     clientTs?: number;
   },
-  userId: string,
-  sessionId: string,
-  ts: number,
-  role?: "host" | "participant"
+  ts: number
 ): void {
+  if (payload.type === "alert_ack" || payload.type === "alert_visible") {
+    acknowledgeAlert(ws, payload);
+    return;
+  }
+  const { userId, sessionId, role } = ws.data;
   if (payload.type === "audio_end" && role === "host") {
     finishAudio(sessionId, payload.nextSequence, payload.complete);
     return;
@@ -119,7 +129,13 @@ function handleParsedVadPayload(
     return;
   }
 
-  if (payload.type === "participant_role_change" && role === "host") {
+  // The host may keep sending audio while membership is being verified.
+  // Speaker controls require an active grant, regardless of the payload.
+  if (
+    payload.type === "participant_role_change" &&
+    role === "host" &&
+    !ws.data.membershipCheck
+  ) {
     const { speakerId, role: newRole } = payload as unknown as {
       speakerId: string;
       role: "TEAM" | "EXTERNAL";
@@ -129,6 +145,8 @@ function handleParsedVadPayload(
       (newRole === "TEAM" || newRole === "EXTERNAL")
     ) {
       publishParticipantRoleChange(sessionId, {
+        actorId: userId,
+        orgId: ws.data.orgId,
         speakerId,
         role: newRole,
       }).catch((err) => {
@@ -157,7 +175,8 @@ function handleBinaryFrame(
   message: Buffer | Uint8Array,
   sessionId: string,
   ts: number,
-  sequence: number
+  sequence: number,
+  capturedAtMs: number
 ): void {
   updateLastFrameTs(sessionId, ts);
   // P4.10: zero-copy view — `Buffer.from(u8)` copies, while
@@ -171,7 +190,7 @@ function handleBinaryFrame(
       );
   const recvTs = ts;
   try {
-    sessionManager.sendAudio(sessionId, frame, sequence);
+    sessionManager.sendAudio(sessionId, frame, sequence, capturedAtMs);
   } catch (err) {
     log.error({ err, sessionId }, "Failed to relay frame to Deepgram");
   }
@@ -184,7 +203,7 @@ export function onMessage(
 ): void {
   const data = ws.data;
   const { sessionId, role, userId } = data;
-  if (!isActiveConnection(sessionId, userId, ws)) {
+  if (!(acceptsInput(data) && isActiveConnection(sessionId, userId, ws))) {
     return;
   }
   const ts = Date.now();
@@ -200,13 +219,13 @@ export function onMessage(
       clientSendTs?: number;
       ts?: number;
     };
-    handleParsedVadPayload(payload, userId, sessionId, ts, role);
+    handleControlMessage(ws, payload, ts);
     return;
   }
 
   if (typeof message === "string") {
     try {
-      handleParsedVadPayload(JSON.parse(message), userId, sessionId, ts, role);
+      handleControlMessage(ws, JSON.parse(message), ts);
     } catch {
       log.warn("Received invalid text frame, ignoring");
     }
@@ -244,12 +263,18 @@ function handleSequencedAudio(
     try {
       recorder.recording.append(packet.channel, packet.sequence, packet.pcm);
     } catch (err) {
-      lost(sessionId, recorder, err);
+      recordingFailed(sessionId, recorder, err);
       return;
     }
     const tagged = Buffer.allocUnsafe(packet.pcm.byteLength + 1);
     tagged[0] = packet.channel;
     tagged.set(packet.pcm, 1);
-    handleBinaryFrame(tagged, sessionId, ts, packet.sequence);
+    handleBinaryFrame(
+      tagged,
+      sessionId,
+      ts,
+      packet.sequence,
+      packet.capturedAtMs
+    );
   }
 }

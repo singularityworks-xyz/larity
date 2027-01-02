@@ -3,12 +3,8 @@ import { pipelineTraceChannel } from "../events/channels";
 import { createMeetingModeLogger } from "../logger";
 import type { Utterance } from "../transcript/utterances/types";
 import type { PipelineEvaluationResult } from "./engine";
-import type {
-  Tier1Result,
-  Tier2Classification,
-  Tier3Result,
-  Tier4Response,
-} from "./types";
+import type { FollowUpTrace } from "./live/follow-up";
+import type { Tier1Result, Tier2Classification, Tier3Result } from "./types";
 
 export const PIPELINE_TRACE_VERSION = 1 as const;
 
@@ -22,7 +18,11 @@ export interface PipelineTracePayload {
   latencyMs?: {
     tier2?: number;
     retrieval?: number;
+    queue?: number;
+    delivery?: number;
     analysis?: number;
+    decisionRequest?: number;
+    validation?: number;
     gate?: number;
     tier4?: number;
     total?: number;
@@ -30,9 +30,9 @@ export interface PipelineTracePayload {
   mode?: "live" | "legacy";
   sessionId: string;
   terminalLine: string;
-  textPreview: string;
   tier1?: Pick<Tier1Result, "technicalHit" | "blocklistHit" | "pricingHit">;
   tier2?: Pick<Tier2Classification, "intent" | "confidence"> & {
+    classifier?: PipelineEvaluationResult["classifierTrace"];
     riskSignalCount: number;
     stopDeepReason: boolean;
   };
@@ -41,14 +41,16 @@ export interface PipelineTracePayload {
     ledgerMatchCount: number;
   };
   tier4?: {
+    deliveries?: import("./engine-types").LiveDelivery[];
+    decisionTrace?: import("./live/live-analyzer").CandidateTrace[];
+    followUpTrace?: FollowUpTrace;
+    incomplete?: boolean;
     invoked: boolean;
     surfaced?: boolean;
     ms?: number;
     alertType?: string;
     severity?: string;
-    message?: string;
-    surfaceReason?: string;
-    suggestion?: string;
+    tokens?: { input: number; output: number };
   };
   timestamp: number;
   utteranceId: string;
@@ -56,13 +58,6 @@ export interface PipelineTracePayload {
 }
 
 const traceLog = createMeetingModeLogger("pipeline-trace");
-
-function textPreviewSnippet(text: string, maxChars: number): string {
-  const oneLine = text.replace(/\s+/g, " ").trim();
-  return oneLine.length <= maxChars
-    ? oneLine
-    : `${oneLine.slice(0, maxChars - 1)}…`;
-}
 
 function computeHighSignal(
   tier1: Tier1Result | undefined,
@@ -88,40 +83,17 @@ function shortUtteranceId(id: string): string {
 
 type Tier4TraceSnap = NonNullable<PipelineTracePayload["tier4"]>;
 
-function traceTier4SurfacedCopy(
-  t4Rsp: Tier4Response
-):
-  | Pick<Tier4TraceSnap, "message" | "surfaceReason" | "suggestion">
-  | undefined {
-  const message = typeof t4Rsp.message === "string" ? t4Rsp.message.trim() : "";
-  if (!message) {
-    return;
-  }
-
-  const out: Pick<Tier4TraceSnap, "message" | "surfaceReason" | "suggestion"> =
-    { message };
-
-  const sr =
-    typeof t4Rsp.surfaceReason === "string" ? t4Rsp.surfaceReason.trim() : "";
-  if (sr.length > 0) {
-    out.surfaceReason = sr;
-  }
-
-  const sug =
-    typeof t4Rsp.suggestion === "string" ? t4Rsp.suggestion.trim() : "";
-  if (sug.length > 0) {
-    out.suggestion = sug;
-  }
-
-  return out;
-}
-
 function assembleTier4Trace(result: PipelineEvaluationResult): Tier4TraceSnap {
   const t4Outcome = result.tier4Outcome;
   const t4Rsp = result.tier4Response;
 
-  const base: Tier4TraceSnap = {
+  return {
+    tokens: t4Outcome?.tokens,
     invoked: t4Outcome?.invoked ?? false,
+    deliveries: t4Outcome?.deliveries,
+    decisionTrace: t4Outcome?.decisionTrace,
+    followUpTrace: t4Outcome?.followUpTrace,
+    incomplete: t4Outcome?.incomplete,
     surfaced: t4Outcome?.surfaced,
     ms:
       typeof t4Outcome?.latencyMs === "number"
@@ -131,19 +103,6 @@ function assembleTier4Trace(result: PipelineEvaluationResult): Tier4TraceSnap {
       typeof t4Rsp?.alertType === "string" ? t4Rsp.alertType : undefined,
     severity: typeof t4Rsp?.severity === "string" ? t4Rsp.severity : undefined,
   };
-
-  const surfacedOk =
-    t4Outcome?.surfaced === true &&
-    t4Rsp !== null &&
-    t4Rsp !== undefined &&
-    t4Rsp.alertType !== "none";
-
-  if (!surfacedOk) {
-    return base;
-  }
-
-  const copy = traceTier4SurfacedCopy(t4Rsp);
-  return copy === undefined ? base : { ...base, ...copy };
 }
 
 function formatTier4Brief(
@@ -168,7 +127,11 @@ function formatTier4Brief(
 function latencySnapshotFromResult(result: PipelineEvaluationResult) {
   return {
     retrieval: result.latencies.retrievalMs,
+    queue: result.latencies.queueMs,
+    delivery: result.latencies.deliveryMs,
     analysis: result.latencies.analysisMs,
+    decisionRequest: result.latencies.decisionRequestMs,
+    validation: result.latencies.validationMs,
     tier2: result.latencies.tier2Ms,
     gate: result.latencies.gateMs,
     tier4:
@@ -184,7 +147,6 @@ function latencySnapshotFromResult(result: PipelineEvaluationResult) {
 
 function buildDroppedTracePayload(
   utterance: Utterance,
-  textPreview: string,
   result: PipelineEvaluationResult
 ): PipelineTracePayload {
   return {
@@ -193,29 +155,26 @@ function buildDroppedTracePayload(
     sessionId: utterance.sessionId,
     utteranceId: utterance.utteranceId,
     timestamp: utterance.timestamp,
-    textPreview,
     dropped: true,
     dropReason: result.dropReason ?? "filtered",
     latencyMs: {
       total: result.latencies.pipelineBudgetMs,
     },
-    terminalLine: `[pipeline] dropped=${result.dropReason ?? "filtered"} utt=${shortUtteranceId(utterance.utteranceId)} text="${textPreview}"`,
+    terminalLine: `[pipeline] dropped=${result.dropReason ?? "filtered"} utt=${shortUtteranceId(utterance.utteranceId)}`,
   };
 }
 
 export function buildPipelineTracePayload(
   utterance: Utterance,
-  result: PipelineEvaluationResult,
-  previewChars = 100
+  result: PipelineEvaluationResult
 ): PipelineTracePayload {
-  const textPreview = textPreviewSnippet(utterance.text, previewChars);
-
   if (result.dropped || !result.tier1 || !result.tier2 || !result.tier3) {
-    return buildDroppedTracePayload(utterance, textPreview, result);
+    return buildDroppedTracePayload(utterance, result);
   }
 
   const { tier1, tier2: t2, tier3 } = result;
   const tier2Trace = {
+    classifier: result.classifierTrace,
     intent: t2.intent,
     confidence: Math.round(t2.confidence * 100) / 100,
     riskSignalCount: t2.riskSignals.length,
@@ -236,14 +195,13 @@ export function buildPipelineTracePayload(
 
   const t4Brief = formatTier4Brief(result.runTier4, tier4Trace);
 
-  const terminalLine = `[pipeline] utt=${shortUtteranceId(utterance.utteranceId)} | T2 ${tier2Trace.intent} conf=${tier2Trace.confidence} risks=${tier2Trace.riskSignalCount} stopPrep=${tier2Trace.stopDeepReason ? "yes" : "no"} | T3 fT4=${tier3Trace.forceTier4 ? "yes" : "no"} mem=${tier3Trace.memoryMatchCount} led=${tier3Trace.ledgerMatchCount} novel=${tier3Trace.noveltyScore} | gates highSig=${highSignal ? "yes" : "no"} runT4=${result.runTier4 ? "yes" : "no"} | ${t4Brief} | T1 tec=${tier1.technicalHit ? "yes" : "no"} blk=${tier1.blocklistHit ? "yes" : "no"} prc=${tier1.pricingHit ? "yes" : "no"} text="${textPreview}"`;
+  const terminalLine = `[pipeline] utt=${shortUtteranceId(utterance.utteranceId)} | T2 ${tier2Trace.intent} conf=${tier2Trace.confidence} risks=${tier2Trace.riskSignalCount} stopPrep=${tier2Trace.stopDeepReason ? "yes" : "no"} | T3 fT4=${tier3Trace.forceTier4 ? "yes" : "no"} mem=${tier3Trace.memoryMatchCount} led=${tier3Trace.ledgerMatchCount} novel=${tier3Trace.noveltyScore} | gates highSig=${highSignal ? "yes" : "no"} runT4=${result.runTier4 ? "yes" : "no"} | ${t4Brief} | T1 tec=${tier1.technicalHit ? "yes" : "no"} blk=${tier1.blocklistHit ? "yes" : "no"} prc=${tier1.pricingHit ? "yes" : "no"}`;
   return {
     v: PIPELINE_TRACE_VERSION,
     mode: result.mode ?? "legacy",
     sessionId: utterance.sessionId,
     utteranceId: utterance.utteranceId,
     timestamp: utterance.timestamp,
-    textPreview,
     dropped: false,
     tier1: {
       technicalHit: tier1.technicalHit,
@@ -287,6 +245,8 @@ function pipelineTraceCompactLogFields(payload: PipelineTracePayload) {
     tier4LatencyMs: payload.tier4?.ms,
     pipelineLatencyMsTotal: payload.latencyMs?.total,
     pipelineMode: payload.mode,
+    queueLatencyMs: payload.latencyMs?.queue,
+    deliveryLatencyMs: payload.latencyMs?.delivery,
     retrievalLatencyMs: payload.latencyMs?.retrieval,
     analysisLatencyMs: payload.latencyMs?.analysis,
   };

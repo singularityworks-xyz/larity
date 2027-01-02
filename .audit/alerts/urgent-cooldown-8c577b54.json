@@ -1,0 +1,1187 @@
+{
+  "revision": "8c577b54cec097941c705d33bb8c08b7a242813a",
+  "profile": "simulated-providers",
+  "releaseEvidence": false,
+  "bun": "1.4.5",
+  "cores": 16,
+  "rooms": 100,
+  "seconds": 12,
+  "clock": "final submission to publication, including recovery",
+  "runs": [
+    {
+      "run": "1a",
+      "startLoad1": 2.71,
+      "processSeconds": {
+        "real": 16.01,
+        "user": 2.47,
+        "sys": 1.34
+      },
+      "immediateDeferral": true,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 118493184,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 125
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 201,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1109,
+          "p95": 1438,
+          "max": 1466
+        },
+        "allPublishMs": {
+          "median": 1329,
+          "p95": 1814,
+          "max": 1933
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 1561,
+          "p95": 1867,
+          "max": 1933
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 5,
+          "max": 478
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1416,
+          "max": 3040
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1416,
+          "max": 3040
+        },
+        "recoveryMs": {
+          "median": 1963,
+          "p95": 3811,
+          "max": 4306
+        },
+        "starts": 900,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12303347,
+        "estimatedTokens": {
+          "input": 1208136,
+          "output": 109897
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1102,
+          "p95": 1102,
+          "max": 1102
+        }
+      },
+      "publicationMsByRoom": [
+        1110, 1096, 1246, 1645, 1842, 1006, 1149, 1615, 1709, 904, 1053, 1613,
+        1587, 808, 957, 1390, 1617, 1410, 861, 1337, 1456, 1314, 1465, 1222,
+        1345, 1218, 1369, 1867, 1247, 1124, 1273, 1709, 1189, 1028, 1177, 1581,
+        1709, 932, 1081, 1650, 1628, 834, 985, 1484, 1544, 1438, 889, 1372,
+        1436, 1342, 793, 1280, 1466, 1248, 1397, 1933, 1243, 1152, 1301, 1776,
+        1324, 1056, 1209, 1721, 1854, 960, 1109, 1562, 1814, 862, 1013, 1402,
+        1605, 1466, 917, 1427, 1551, 1370, 821, 1394, 1486, 1274, 1425, 1219,
+        1366, 1178, 1329, 1788, 1215, 1084, 1233, 1632, 1887, 988, 1137, 1692,
+        1696, 893, 1041, 1561
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    },
+    {
+      "run": "1b",
+      "startLoad1": 2.18,
+      "processSeconds": {
+        "real": 15.53,
+        "user": 2.47,
+        "sys": 1.46
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 463,
+      "maxDriftMs": 2,
+      "peakRss": 120741888,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 75,
+        "pipeline.decision_cooldown_wait_total": 50
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 151,
+        "expected": 100,
+        "live": 100,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1303,
+          "p95": 1766,
+          "max": 1850
+        },
+        "allPublishMs": {
+          "median": 1303,
+          "p95": 1766,
+          "max": 1850
+        },
+        "livePublishedUnder2s": 100,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 4,
+          "max": 480
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3043
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3043
+        },
+        "recoveryMs": {
+          "median": 2361,
+          "p95": 3898,
+          "max": 4307
+        },
+        "starts": 950,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12445314,
+        "estimatedTokens": {
+          "input": 1227667,
+          "output": 110047
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 2,
+        "recovered": 0,
+        "displayedLive": 2,
+        "liveUnder2s": 2,
+        "liveDisplayMs": {
+          "median": 1109,
+          "p95": 1313,
+          "max": 1313
+        }
+      },
+      "publicationMsByRoom": [
+        1279, 1095, 1248, 1766, 1165, 999, 1151, 1609, 1767, 903, 1055, 1587,
+        1748, 805, 959, 1445, 1611, 1409, 863, 1332, 1516, 1314, 1467, 1253,
+        1396, 1217, 1371, 1138, 1305, 1123, 1275, 1760, 1224, 1027, 1179, 1712,
+        1804, 931, 1083, 1559, 1751, 833, 987, 1494, 1651, 1437, 891, 1417,
+        1568, 1341, 795, 1334, 1455, 1247, 1399, 1156, 1313, 1151, 1303, 1844,
+        1257, 1057, 1207, 1746, 1187, 959, 1111, 1589, 1730, 863, 1015, 1541,
+        1670, 1465, 919, 1442, 1570, 1370, 823, 1297, 1467, 1273, 1427, 1226,
+        1343, 1178, 1331, 1850, 1304, 1082, 1235, 1721, 1211, 987, 1139, 1598,
+        1810, 890, 1043, 1549
+      ],
+      "recoveredRooms": []
+    },
+    {
+      "run": "2b",
+      "startLoad1": 1.86,
+      "processSeconds": {
+        "real": 15.72,
+        "user": 2.69,
+        "sys": 1.37
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 120061952,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 75,
+        "pipeline.decision_cooldown_wait_total": 50
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 151,
+        "expected": 100,
+        "live": 100,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1305,
+          "p95": 1804,
+          "max": 1867
+        },
+        "allPublishMs": {
+          "median": 1305,
+          "p95": 1804,
+          "max": 1867
+        },
+        "livePublishedUnder2s": 100,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 5,
+          "max": 480
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 7,
+          "p95": 1421,
+          "max": 3042
+        },
+        "queueWaitMs": {
+          "median": 7,
+          "p95": 1421,
+          "max": 3042
+        },
+        "recoveryMs": {
+          "median": 2342,
+          "p95": 3896,
+          "max": 4308
+        },
+        "starts": 950,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12445307000000001,
+        "estimatedTokens": {
+          "input": 1227666,
+          "output": 110047
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 2,
+        "recovered": 0,
+        "displayedLive": 2,
+        "liveUnder2s": 2,
+        "liveDisplayMs": {
+          "median": 1109,
+          "p95": 1351,
+          "max": 1351
+        }
+      },
+      "publicationMsByRoom": [
+        1317, 1094, 1247, 1784, 1163, 998, 1151, 1641, 1836, 902, 1055, 1520,
+        1717, 804, 960, 1465, 1562, 1408, 863, 1408, 1535, 1312, 1467, 1230,
+        1453, 1216, 1372, 1173, 1336, 1121, 1276, 1806, 1201, 1026, 1179, 1722,
+        1867, 929, 1084, 1587, 1764, 835, 987, 1521, 1641, 1436, 892, 1340,
+        1554, 1340, 796, 1330, 1395, 1244, 1400, 1202, 1356, 1148, 1304, 1804,
+        1250, 1053, 1209, 1693, 1194, 957, 1111, 1603, 1770, 861, 1015, 1506,
+        1687, 1464, 920, 1386, 1553, 1368, 823, 1281, 1461, 1272, 1428, 1222,
+        1365, 1177, 1331, 1809, 1305, 1081, 1235, 1779, 1206, 986, 1139, 1646,
+        1826, 890, 1043, 1582
+      ],
+      "recoveredRooms": []
+    },
+    {
+      "run": "2a",
+      "startLoad1": 1.61,
+      "processSeconds": {
+        "real": 15.52,
+        "user": 2.53,
+        "sys": 1.47
+      },
+      "immediateDeferral": true,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 121868288,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 125
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 201,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1111,
+          "p95": 1439,
+          "max": 1467
+        },
+        "allPublishMs": {
+          "median": 1303,
+          "p95": 1827,
+          "max": 1953
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 1523,
+          "p95": 1901,
+          "max": 1953
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 6,
+          "max": 482
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 7,
+          "p95": 1409,
+          "max": 3043
+        },
+        "queueWaitMs": {
+          "median": 7,
+          "p95": 1409,
+          "max": 3043
+        },
+        "recoveryMs": {
+          "median": 1964,
+          "p95": 3812,
+          "max": 4308
+        },
+        "starts": 900,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.1230411,
+        "estimatedTokens": {
+          "input": 1208245,
+          "output": 109897
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1110,
+          "p95": 1110,
+          "max": 1110
+        }
+      },
+      "publicationMsByRoom": [
+        1152, 1097, 1247, 1758, 1953, 1005, 1151, 1698, 1852, 905, 1055, 1486,
+        1667, 807, 959, 1379, 1647, 1410, 863, 1298, 1513, 1314, 1467, 1330,
+        1486, 1218, 1372, 1901, 1222, 1125, 1275, 1775, 1150, 1029, 1179, 1641,
+        1790, 933, 1083, 1523, 1656, 835, 987, 1427, 1593, 1439, 891, 1273,
+        1443, 1343, 795, 1301, 1504, 1247, 1399, 1952, 1251, 1153, 1303, 1726,
+        1250, 1057, 1207, 1703, 1889, 961, 1111, 1522, 1695, 864, 1015, 1539,
+        1596, 1467, 919, 1392, 1576, 1371, 824, 1213, 1450, 1275, 1428, 1153,
+        1331, 1180, 1331, 1813, 1159, 1084, 1235, 1620, 1807, 989, 1139, 1585,
+        1827, 893, 1043, 1442
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    },
+    {
+      "run": "3a",
+      "startLoad1": 1.66,
+      "processSeconds": {
+        "real": 15.64,
+        "user": 2.67,
+        "sys": 1.37
+      },
+      "immediateDeferral": true,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 462,
+      "maxDriftMs": 2,
+      "peakRss": 120000512,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 125
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 201,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1112,
+          "p95": 1438,
+          "max": 1468
+        },
+        "allPublishMs": {
+          "median": 1332,
+          "p95": 1777,
+          "max": 1959
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 1527,
+          "p95": 1846,
+          "max": 1959
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 6,
+          "max": 482
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1412,
+          "max": 3040
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1412,
+          "max": 3040
+        },
+        "recoveryMs": {
+          "median": 1962,
+          "p95": 3811,
+          "max": 4307
+        },
+        "starts": 900,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12303347,
+        "estimatedTokens": {
+          "input": 1208136,
+          "output": 109897
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1105,
+          "p95": 1105,
+          "max": 1105
+        }
+      },
+      "publicationMsByRoom": [
+        1159, 1098, 1248, 1625, 1777, 1005, 1152, 1633, 1742, 905, 1056, 1508,
+        1742, 806, 960, 1434, 1517, 1410, 864, 1383, 1527, 1314, 1468, 1233,
+        1396, 1218, 1372, 1755, 1214, 1124, 1276, 1698, 1181, 1029, 1180, 1562,
+        1846, 932, 1083, 1644, 1714, 834, 987, 1516, 1584, 1438, 892, 1366,
+        1542, 1342, 796, 1184, 1503, 1247, 1400, 1959, 1317, 1151, 1304, 1711,
+        1233, 1057, 1208, 1765, 1835, 960, 1112, 1598, 1644, 863, 1016, 1423,
+        1673, 1467, 920, 1448, 1488, 1371, 824, 1250, 1447, 1275, 1428, 1191,
+        1377, 1179, 1332, 1724, 1334, 1084, 1236, 1796, 1887, 988, 1140, 1527,
+        1665, 892, 1044, 1502
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    },
+    {
+      "run": "3b",
+      "startLoad1": 1.25,
+      "processSeconds": {
+        "real": 15.5,
+        "user": 2.45,
+        "sys": 1.15
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 2150,
+      "heldMs": 12000,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 120471552,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 75,
+        "pipeline.decision_cooldown_wait_total": 50
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 151,
+        "expected": 100,
+        "live": 100,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1291,
+          "p95": 1776,
+          "max": 1839
+        },
+        "allPublishMs": {
+          "median": 1291,
+          "p95": 1776,
+          "max": 1839
+        },
+        "livePublishedUnder2s": 100,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 4,
+          "max": 481
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1402,
+          "max": 3043
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1402,
+          "max": 3043
+        },
+        "recoveryMs": {
+          "median": 2359,
+          "p95": 3897,
+          "max": 4306
+        },
+        "starts": 950,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12446084000000002,
+        "estimatedTokens": {
+          "input": 1227777,
+          "output": 110047
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 2,
+        "recovered": 0,
+        "displayedLive": 2,
+        "liveUnder2s": 2,
+        "liveDisplayMs": {
+          "median": 1110,
+          "p95": 1305,
+          "max": 1305
+        }
+      },
+      "publicationMsByRoom": [
+        1271, 1095, 1248, 1697, 1155, 999, 1151, 1681, 1766, 903, 1055, 1544,
+        1718, 806, 960, 1437, 1611, 1409, 863, 1343, 1495, 1313, 1467, 1312,
+        1399, 1217, 1372, 1195, 1353, 1121, 1276, 1776, 1203, 1027, 1180, 1697,
+        1839, 931, 1084, 1582, 1717, 834, 987, 1457, 1632, 1438, 891, 1352,
+        1579, 1342, 795, 1281, 1434, 1246, 1399, 1156, 1366, 1151, 1303, 1832,
+        1276, 1057, 1208, 1654, 1113, 959, 1111, 1608, 1788, 862, 1015, 1548,
+        1621, 1466, 919, 1384, 1615, 1370, 823, 1279, 1418, 1274, 1427, 1176,
+        1408, 1179, 1331, 1833, 1291, 1082, 1235, 1762, 1219, 986, 1139, 1667,
+        1793, 891, 1042, 1501
+      ],
+      "recoveredRooms": []
+    },
+    {
+      "run": "4b",
+      "startLoad1": 0.97,
+      "processSeconds": {
+        "real": 15.66,
+        "user": 2.57,
+        "sys": 1.32
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 2150,
+      "heldMs": 12000,
+      "drainedMs": 465,
+      "maxDriftMs": 1,
+      "peakRss": 119889920,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 75,
+        "pipeline.decision_cooldown_wait_total": 50
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 151,
+        "expected": 100,
+        "live": 100,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1304,
+          "p95": 1768,
+          "max": 1828
+        },
+        "allPublishMs": {
+          "median": 1304,
+          "p95": 1768,
+          "max": 1828
+        },
+        "livePublishedUnder2s": 100,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 7,
+          "max": 482
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1417,
+          "max": 3041
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1417,
+          "max": 3041
+        },
+        "recoveryMs": {
+          "median": 2363,
+          "p95": 3895,
+          "max": 4308
+        },
+        "starts": 950,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12447218,
+        "estimatedTokens": {
+          "input": 1227939,
+          "output": 110047
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 2,
+        "recovered": 0,
+        "displayedLive": 2,
+        "liveUnder2s": 2,
+        "liveDisplayMs": {
+          "median": 1106,
+          "p95": 1346,
+          "max": 1346
+        }
+      },
+      "publicationMsByRoom": [
+        1312, 1095, 1247, 1761, 1232, 999, 1151, 1686, 1781, 902, 1055, 1541,
+        1737, 805, 960, 1424, 1646, 1409, 866, 1331, 1471, 1313, 1468, 1309,
+        1397, 1218, 1371, 1201, 1280, 1122, 1275, 1780, 1198, 1026, 1180, 1651,
+        1799, 931, 1083, 1562, 1719, 833, 988, 1524, 1684, 1437, 892, 1384,
+        1592, 1341, 796, 1274, 1453, 1245, 1400, 1237, 1358, 1150, 1304, 1768,
+        1255, 1054, 1207, 1753, 1209, 958, 1111, 1567, 1717, 863, 1015, 1565,
+        1712, 1465, 919, 1393, 1598, 1369, 824, 1307, 1509, 1273, 1427, 1249,
+        1380, 1177, 1331, 1819, 1301, 1082, 1235, 1746, 1208, 986, 1139, 1676,
+        1828, 890, 1043, 1510
+      ],
+      "recoveredRooms": []
+    },
+    {
+      "run": "4a",
+      "startLoad1": 0.98,
+      "processSeconds": {
+        "real": 15.46,
+        "user": 2.36,
+        "sys": 1.3
+      },
+      "immediateDeferral": true,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 463,
+      "maxDriftMs": 1,
+      "peakRss": 119382016,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 125
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 201,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1111,
+          "p95": 1439,
+          "max": 1467
+        },
+        "allPublishMs": {
+          "median": 1315,
+          "p95": 1832,
+          "max": 1908
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 1535,
+          "p95": 1882,
+          "max": 1908
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 5,
+          "max": 481
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3042
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3042
+        },
+        "recoveryMs": {
+          "median": 1963,
+          "p95": 3813,
+          "max": 4308
+        },
+        "starts": 900,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12302570000000002,
+        "estimatedTokens": {
+          "input": 1208025,
+          "output": 109897
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1110,
+          "p95": 1110,
+          "max": 1110
+        }
+      },
+      "publicationMsByRoom": [
+        1175, 1097, 1247, 1700, 1857, 1007, 1152, 1620, 1832, 905, 1055, 1615,
+        1608, 808, 959, 1400, 1633, 1411, 863, 1412, 1436, 1315, 1467, 1147,
+        1338, 1219, 1371, 1905, 1289, 1125, 1275, 1749, 1108, 1029, 1179, 1619,
+        1726, 932, 1083, 1514, 1765, 835, 987, 1423, 1620, 1439, 891, 1352,
+        1602, 1343, 795, 1262, 1350, 1247, 1399, 1792, 1242, 1153, 1303, 1845,
+        1286, 1056, 1210, 1740, 1882, 961, 1111, 1535, 1826, 863, 1015, 1503,
+        1678, 1467, 919, 1326, 1484, 1371, 823, 1298, 1507, 1275, 1427, 1237,
+        1376, 1180, 1331, 1776, 1305, 1085, 1235, 1656, 1908, 988, 1139, 1664,
+        1801, 893, 1044, 1493
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    },
+    {
+      "run": "5a",
+      "startLoad1": 0.92,
+      "processSeconds": {
+        "real": 15.48,
+        "user": 2.33,
+        "sys": 1.3
+      },
+      "immediateDeferral": true,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 120385536,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 125
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 201,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1111,
+          "p95": 1438,
+          "max": 1466
+        },
+        "allPublishMs": {
+          "median": 1341,
+          "p95": 1778,
+          "max": 1941
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 1555,
+          "p95": 1814,
+          "max": 1941
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 2,
+          "p95": 4,
+          "max": 481
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3040
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1418,
+          "max": 3040
+        },
+        "recoveryMs": {
+          "median": 1961,
+          "p95": 3812,
+          "max": 4306
+        },
+        "starts": 900,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12303354000000001,
+        "estimatedTokens": {
+          "input": 1208137,
+          "output": 109897
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1107,
+          "p95": 1107,
+          "max": 1107
+        }
+      },
+      "publicationMsByRoom": [
+        1162, 1096, 1246, 1663, 1926, 1005, 1150, 1670, 1814, 904, 1056, 1505,
+        1645, 807, 959, 1521, 1560, 1410, 862, 1399, 1425, 1314, 1466, 1260,
+        1293, 1218, 1370, 1941, 1341, 1124, 1274, 1781, 1151, 1028, 1178, 1675,
+        1796, 932, 1082, 1626, 1661, 834, 986, 1539, 1622, 1438, 891, 1373,
+        1577, 1343, 794, 1180, 1379, 1247, 1399, 1773, 1396, 1152, 1303, 1678,
+        1231, 1058, 1207, 1625, 1739, 960, 1111, 1628, 1714, 862, 1015, 1516,
+        1555, 1466, 918, 1456, 1468, 1370, 822, 1363, 1392, 1275, 1426, 1280,
+        1389, 1179, 1330, 1778, 1238, 1084, 1234, 1636, 1770, 988, 1138, 1694,
+        1736, 892, 1043, 1507
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    },
+    {
+      "run": "5b",
+      "startLoad1": 0.71,
+      "processSeconds": {
+        "real": 15.52,
+        "user": 2.36,
+        "sys": 1.36
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 2150,
+      "heldMs": 12001,
+      "drainedMs": 464,
+      "maxDriftMs": 2,
+      "peakRss": 119726080,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 75,
+        "pipeline.decision_cooldown_wait_total": 50
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 151,
+        "expected": 100,
+        "live": 100,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1302,
+          "p95": 1777,
+          "max": 1836
+        },
+        "allPublishMs": {
+          "median": 1302,
+          "p95": 1777,
+          "max": 1836
+        },
+        "livePublishedUnder2s": 100,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 4,
+          "max": 481
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 1416,
+          "max": 3043
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 1416,
+          "max": 3043
+        },
+        "recoveryMs": {
+          "median": 2362,
+          "p95": 3897,
+          "max": 4306
+        },
+        "starts": 950,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12445335,
+        "estimatedTokens": {
+          "input": 1227670,
+          "output": 110047
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 2,
+        "recovered": 0,
+        "displayedLive": 2,
+        "liveUnder2s": 2,
+        "liveDisplayMs": {
+          "median": 1109,
+          "p95": 1346,
+          "max": 1346
+        }
+      },
+      "publicationMsByRoom": [
+        1312, 1098, 1248, 1789, 1149, 1006, 1150, 1667, 1797, 906, 1055, 1556,
+        1661, 808, 959, 1489, 1612, 1412, 863, 1325, 1525, 1316, 1466, 1282,
+        1382, 1221, 1370, 1214, 1310, 1126, 1275, 1741, 1173, 1029, 1178, 1668,
+        1836, 933, 1082, 1579, 1756, 836, 986, 1525, 1631, 1440, 890, 1408,
+        1550, 1344, 794, 1323, 1412, 1248, 1398, 1223, 1389, 1153, 1302, 1832,
+        1228, 1059, 1207, 1673, 1182, 961, 1110, 1567, 1719, 863, 1014, 1462,
+        1699, 1467, 918, 1420, 1589, 1371, 822, 1272, 1463, 1276, 1426, 1198,
+        1372, 1181, 1330, 1828, 1283, 1084, 1234, 1777, 1153, 989, 1138, 1611,
+        1740, 893, 1042, 1508
+      ],
+      "recoveredRooms": []
+    },
+    {
+      "run": "long",
+      "startLoad1": 1.03,
+      "processSeconds": {
+        "real": 15.46,
+        "user": 2.36,
+        "sys": 1.3
+      },
+      "immediateDeferral": false,
+      "retryAfterMs": 3000,
+      "heldMs": 12000,
+      "drainedMs": 463,
+      "maxDriftMs": 2,
+      "peakRss": 121753600,
+      "cooldownCounters": {
+        "pipeline.recovery_cooldown_wait_total": 75,
+        "pipeline.decision_cooldown_total": 200
+      },
+      "totals": {
+        "turns": 950,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 276,
+        "expected": 100,
+        "live": 50,
+        "recovered": 50,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1111,
+          "p95": 1437,
+          "max": 1466
+        },
+        "allPublishMs": {
+          "median": 1466,
+          "p95": 2695,
+          "max": 2774
+        },
+        "livePublishedUnder2s": 50,
+        "recoveredPublishMs": {
+          "median": 2379,
+          "p95": 2724,
+          "max": 2774
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 875,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 5,
+          "max": 482
+        },
+        "firstModelSamples": 950,
+        "firstModelInvokeMs": {
+          "median": 6,
+          "p95": 2249,
+          "max": 3041
+        },
+        "queueWaitMs": {
+          "median": 6,
+          "p95": 2249,
+          "max": 3041
+        },
+        "recoveryMs": {
+          "median": 2290,
+          "p95": 3775,
+          "max": 4307
+        },
+        "starts": 851,
+        "providerErrors": 1,
+        "rateLimits": 1,
+        "classifierFailures": 0,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 6,
+        "estimatedUsd": 0.12154513,
+        "estimatedTokens": {
+          "input": 1187609,
+          "output": 109750
+        }
+      },
+      "chrome": {
+        "expected": 2,
+        "live": 1,
+        "recovered": 1,
+        "displayedLive": 1,
+        "liveUnder2s": 1,
+        "liveDisplayMs": {
+          "median": 1108,
+          "p95": 1108,
+          "max": 1108
+        }
+      },
+      "publicationMsByRoom": [
+        2047, 1093, 1247, 2503, 2720, 997, 1151, 2517, 2577, 901, 1055, 2367,
+        2556, 805, 959, 2314, 2379, 1410, 862, 2140, 2303, 1313, 1466, 2090,
+        2258, 1217, 1370, 2662, 2230, 1121, 1275, 2604, 2099, 1025, 1178, 2437,
+        2695, 929, 1083, 2485, 2524, 833, 987, 2376, 2489, 1437, 891, 2202,
+        2354, 1342, 795, 2035, 2178, 1245, 1399, 2730, 2132, 1149, 1303, 2581,
+        2026, 1053, 1207, 2558, 2709, 957, 1111, 2336, 2662, 861, 1015, 2290,
+        2456, 1465, 919, 2150, 2384, 1369, 823, 2106, 2315, 1273, 1427, 2108,
+        2132, 1178, 1331, 2724, 2176, 1081, 1235, 2592, 2774, 985, 1139, 2412,
+        2532, 889, 1043, 2399
+      ],
+      "recoveredRooms": [
+        0, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 32, 35, 36,
+        39, 40, 43, 44, 47, 48, 51, 52, 55, 56, 59, 60, 63, 64, 67, 68, 71, 72,
+        75, 76, 79, 80, 83, 84, 87, 88, 91, 92, 95, 96, 99
+      ]
+    }
+  ]
+}

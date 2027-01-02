@@ -6,28 +6,7 @@ import type { Job } from "bullmq";
 import { ai } from "../../runtime/gemini";
 import { BaseWorker } from "../../runtime/worker";
 
-const WHITESPACE_REGEX = /\s+/;
-
-function namesAreSimilar(name1: string, name2: string) {
-  if (!(name1 && name2)) {
-    return false;
-  }
-  const n1 = name1.toLowerCase().trim();
-  const n2 = name2.toLowerCase().trim();
-  if (n1 === n2) {
-    return true;
-  }
-  const t1 = n1.split(WHITESPACE_REGEX);
-  const t2 = n2.split(WHITESPACE_REGEX);
-  const overlappingTokens = t1.filter(
-    (token) => token.length > 2 && t2.includes(token)
-  );
-
-  if (t1.length > 1 && t2.length > 1) {
-    return overlappingTokens.length >= 2;
-  }
-  return overlappingTokens.length >= 1;
-}
+import { speakerLines } from "./speaker-lines";
 
 export class ClientPersonaWorker extends BaseWorker<
   ClientPersonaJobData,
@@ -45,7 +24,10 @@ export class ClientPersonaWorker extends BaseWorker<
     );
 
     const clientMember = await prisma.clientMember.findUnique({
-      where: { id: clientMemberId },
+      where: {
+        id: clientMemberId,
+        client: { meetings: { some: { id: meetingId } } },
+      },
     });
 
     if (!clientMember) {
@@ -54,7 +36,7 @@ export class ClientPersonaWorker extends BaseWorker<
     }
 
     const transcript = await prisma.transcript.findUnique({
-      where: { meetingId },
+      where: { meetingId, meeting: { clientId: clientMember.clientId } },
     });
 
     if (!transcript) {
@@ -62,7 +44,7 @@ export class ClientPersonaWorker extends BaseWorker<
       return { success: false };
     }
 
-    let utterances: Array<{ speaker: string; text: string }> = [];
+    let utterances: unknown;
     try {
       utterances = JSON.parse(transcript.content);
     } catch (err) {
@@ -70,10 +52,7 @@ export class ClientPersonaWorker extends BaseWorker<
       return { success: false };
     }
 
-    const clientMemberName = clientMember.name;
-    const clientUtterances = utterances.filter(
-      (u) => u.speaker && namesAreSimilar(u.speaker, clientMemberName)
-    );
+    const clientUtterances = speakerLines(utterances, clientMemberId);
 
     if (clientUtterances.length === 0) {
       this.log.info(
@@ -149,7 +128,10 @@ ${utterancesText}
       const mergedPersona = deepMerge(existingPersona, updatedPersona);
 
       await prisma.clientMember.update({
-        where: { id: clientMemberId },
+        where: {
+          id: clientMemberId,
+          client: { meetings: { some: { id: meetingId } } },
+        },
         data: {
           // biome-ignore lint/suspicious/noExplicitAny: deepMerge returns unknown
           persona: mergedPersona as any,

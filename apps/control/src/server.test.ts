@@ -2,6 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { app } from "./server";
 
 describe("control server contract", () => {
+  it("imports HTTP routes without starting the hourly brief job", () => {
+    expect(app.store).not.toHaveProperty("cron.pre-meeting-brief-generator");
+  });
+
   it("responds to /health endpoint with ok status", async () => {
     const res = await app.handle(new Request("http://localhost/health"));
     expect(res.status).toBe(200);

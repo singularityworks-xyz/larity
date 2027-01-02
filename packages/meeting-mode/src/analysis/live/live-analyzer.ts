@@ -16,12 +16,17 @@ import {
 } from "../tiers/tier4/tier4";
 import { tierContextForPromptPayload } from "../tiers/tier4/tier4-context";
 import type {
+  ReviewedRisk,
   Tier2Classification,
   Tier2Input,
   Tier4Context,
   Tier4Response,
 } from "../types";
 import { tier2ClassificationSchema, tier4ResponseSchema } from "../types";
+import type { RetryClaims, ReviewProgress } from "./checkpoints";
+import type { ClaimReference } from "./claim-index";
+import type { Comparison } from "./comparison";
+import type { FollowUpTrace } from "./follow-up";
 
 const log = createMeetingModeLogger("live-analyzer");
 
@@ -31,20 +36,53 @@ interface Invocation {
   text: string;
 }
 
+export type CandidateTrace = Partial<ReviewedRisk> & {
+  attribute?: Comparison["attribute"];
+  quantity?: Comparison["quantity"];
+  priorClause?: number;
+  outcomeRef?: number;
+  status:
+    | "schema"
+    | "evidence"
+    | "compatible"
+    | "below_threshold"
+    | "private"
+    | "validated"
+    | "stale"
+    | "deadline"
+    | "provider"
+    | "invalid_json"
+    | "cancelled";
+};
 export interface LiveAnalysis {
   classification: Tier2Classification | null;
   completionTokens: number;
+  correctedUtteranceId?: string;
+  corrections?: ClaimReference[];
+  decisionTrace?: CandidateTrace[];
+  followUpTrace?: FollowUpTrace;
+  incomplete?: boolean;
+  more?: ReviewedRisk[];
   promptTokens: number;
+  recheckSilence?: boolean;
   response: Tier4Response | null;
+  responses?: Tier4Response[];
+  retryClaims?: RetryClaims;
+  reviewProgress?: ReviewProgress;
+  timing?: { requestMs: number; validationMs: number };
 }
 
 export interface LiveAnalyzer {
   analyze(
     context: Tier4Context,
     input: Tier2Input,
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: { urgent: boolean; cooldownWaitUntil?: number }
   ): Promise<LiveAnalysis>;
+  cooldownMs?: (sessionId: string) => number;
+  readonly grouped?: boolean;
   readonly requiresClassification?: boolean;
+  readonly timeoutMs?: number;
 }
 
 function jsonSchema(value: unknown): unknown {
@@ -93,7 +131,6 @@ export function buildLiveAnalysisPrompt(
       ...payload,
       recentStatements: compactRecentStatements(context),
       recentSameSpeaker: input.recentSameSpeaker,
-      knownClientMembers: input.knownClientMembers,
     }),
   ].join("\n\n");
 }
@@ -131,7 +168,7 @@ export class LiveMeetingAnalyzer implements LiveAnalyzer {
     prompt: string,
     signal: AbortSignal
   ) => Promise<Invocation>;
-  private readonly timeoutMs: number;
+  readonly timeoutMs: number;
 
   constructor(
     options: {

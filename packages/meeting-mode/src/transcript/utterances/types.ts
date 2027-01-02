@@ -1,21 +1,7 @@
-export type SpeakerType = "TEAM" | "EXTERNAL";
+import { type SpeakerIdentity, speakerLabel } from "@larity/contracts/speakers";
+import type { speechSource, TurnSource } from "./source";
 
-export interface SpeakerIdentity {
-  confidence: number;
-
-  diarizationIndices: number[];
-
-  isCurrentUser: boolean;
-
-  isHost?: boolean;
-
-  name: string;
-  speakerId: string;
-
-  type: SpeakerType;
-
-  userId?: string;
-}
+export type { SpeakerIdentity, SpeakerType } from "@larity/contracts/speakers";
 
 export interface Utterance {
   channel?: number;
@@ -33,6 +19,7 @@ export interface Utterance {
   topicId?: string;
   utteranceId: string;
   wordCount: number;
+  [speechSource]?: TurnSource;
 }
 
 export function createUnidentifiedSpeaker(
@@ -41,9 +28,17 @@ export function createUnidentifiedSpeaker(
   return {
     speakerId: `spk_${diarizationIndex}`,
     type: "EXTERNAL",
-    name: `Speaker ${diarizationIndex + 1}`,
+    name: speakerLabel(diarizationIndex),
     diarizationIndices: [diarizationIndex],
     isCurrentUser: false,
     confidence: 0,
+  };
+}
+
+export function createDisputedSpeaker(index: number): SpeakerIdentity {
+  return {
+    ...createUnidentifiedSpeaker(index),
+    name: "Unknown speaker",
+    nameDisputed: true,
   };
 }

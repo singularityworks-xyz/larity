@@ -1,22 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../../lib/prisma";
+import type { RecordAccess } from "../record-access";
 import type {
   CreateDecisionInput,
   ReviseDecisionInput,
 } from "./decision.validator";
 
 export const DecisionService = {
-  create(data: CreateDecisionInput) {
+  create(access: RecordAccess, data: CreateDecisionInput) {
     return prisma.decision.create({
       data: {
         decisionRef: randomUUID(),
         version: 1,
-        clientId: data.clientId,
+        ...access.links(data.clientId, data.meetingId),
         title: data.title,
         content: data.content,
         rationale: data.rationale,
         evidence: data.evidence,
-        meetingId: data.meetingId,
         tags: data.tags,
       },
       include: {
@@ -26,9 +26,13 @@ export const DecisionService = {
     });
   },
 
-  async createRevision(decisionRef: string, data: ReviseDecisionInput) {
+  async createRevision(
+    access: RecordAccess,
+    decisionRef: string,
+    data: ReviseDecisionInput
+  ) {
     const latest = await prisma.decision.findFirst({
-      where: { decisionRef },
+      where: { ...access.write, decisionRef },
       orderBy: { version: "desc" },
     });
 
@@ -36,58 +40,68 @@ export const DecisionService = {
       throw new Error("Decision not found");
     }
 
-    await prisma.decision.update({
-      where: { id: latest.id },
-      data: { status: "SUPERSEDED" },
-    });
+    return prisma.$transaction(async (tx) => {
+      await tx.decision.update({
+        where: { ...access.write, id: latest.id },
+        data: { status: "SUPERSEDED" },
+      });
 
-    return prisma.decision.create({
-      data: {
-        decisionRef,
-        version: latest.version + 1,
-        clientId: latest.clientId,
-        title: data.title ?? latest.title,
-        content: data.content ?? latest.content,
-        rationale: data.rationale ?? latest.rationale,
-        evidence: data.evidence ?? latest.evidence,
-        meetingId: latest.meetingId,
-        tags: data.tags ?? latest.tags,
-        status: "ACTIVE",
-      },
-      include: {
-        client: { select: { id: true, name: true, slug: true } },
-        meeting: { select: { id: true, title: true } },
-      },
+      return tx.decision.create({
+        data: {
+          decisionRef,
+          version: latest.version + 1,
+          ...access.links(latest.clientId, latest.meetingId),
+          title: data.title ?? latest.title,
+          content: data.content ?? latest.content,
+          rationale: data.rationale ?? latest.rationale,
+          evidence: data.evidence ?? latest.evidence,
+          tags: data.tags ?? latest.tags,
+          status: "ACTIVE",
+        },
+        include: {
+          client: { select: { id: true, name: true, slug: true } },
+          meeting: { select: { id: true, title: true } },
+        },
+      });
     });
   },
 
-  findById(id: string) {
+  findById(access: RecordAccess, id: string) {
     return prisma.decision.findUnique({
-      where: { id },
+      where: { ...access.read, id },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
-        tasks: { select: { id: true, title: true, status: true } },
-        resolvedQuestions: { select: { id: true, question: true } },
+        tasks: {
+          where: access.tasks,
+          select: { id: true, title: true, status: true },
+        },
+        resolvedQuestions: {
+          where: access.questions,
+          select: { id: true, question: true },
+        },
       },
     });
   },
 
-  findLatestByRef(decisionRef: string) {
+  findLatestByRef(access: RecordAccess, decisionRef: string) {
     return prisma.decision.findFirst({
-      where: { decisionRef },
+      where: { ...access.read, decisionRef },
       orderBy: { version: "desc" },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
-        tasks: { select: { id: true, title: true, status: true } },
+        tasks: {
+          where: access.tasks,
+          select: { id: true, title: true, status: true },
+        },
       },
     });
   },
 
-  findAllVersions(decisionRef: string) {
+  findAllVersions(access: RecordAccess, decisionRef: string) {
     return prisma.decision.findMany({
-      where: { decisionRef },
+      where: { ...access.read, decisionRef },
       orderBy: { version: "desc" },
       include: {
         client: { select: { id: true, name: true, slug: true } },
@@ -96,9 +110,13 @@ export const DecisionService = {
     });
   },
 
-  findByRefAndVersion(decisionRef: string, version: number) {
+  findByRefAndVersion(
+    access: RecordAccess,
+    decisionRef: string,
+    version: number
+  ) {
     return prisma.decision.findUnique({
-      where: { decisionRef_version: { decisionRef, version } },
+      where: { ...access.read, decisionRef_version: { decisionRef, version } },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
@@ -106,18 +124,22 @@ export const DecisionService = {
     });
   },
 
-  async findAll(query?: {
-    clientId?: string;
-    meetingId?: string;
-    decisionRef?: string;
-    status?: string;
-  }) {
+  async findAll(
+    access: RecordAccess,
+    query?: {
+      clientId?: string;
+      meetingId?: string;
+      decisionRef?: string;
+      status?: string;
+    }
+  ) {
     if (query?.decisionRef) {
-      return DecisionService.findAllVersions(query.decisionRef);
+      return DecisionService.findAllVersions(access, query.decisionRef);
     }
 
     const decisions = await prisma.decision.findMany({
       where: {
+        ...access.read,
         clientId: query?.clientId,
         meetingId: query?.meetingId,
         status: query?.status as
@@ -148,9 +170,9 @@ export const DecisionService = {
     return decisions;
   },
 
-  async revoke(decisionRef: string) {
+  async revoke(access: RecordAccess, decisionRef: string) {
     const latest = await prisma.decision.findFirst({
-      where: { decisionRef, status: "ACTIVE" },
+      where: { ...access.write, decisionRef, status: "ACTIVE" },
       orderBy: { version: "desc" },
     });
 
@@ -159,7 +181,7 @@ export const DecisionService = {
     }
 
     return prisma.decision.update({
-      where: { id: latest.id },
+      where: { ...access.write, id: latest.id },
       data: { status: "REVOKED" },
       include: {
         client: { select: { id: true, name: true, slug: true } },
@@ -167,15 +189,15 @@ export const DecisionService = {
     });
   },
 
-  deleteByRef(decisionRef: string) {
+  deleteByRef(access: RecordAccess, decisionRef: string) {
     return prisma.decision.deleteMany({
-      where: { decisionRef },
+      where: { ...access.write, decisionRef },
     });
   },
 
-  deleteById(id: string) {
+  deleteById(access: RecordAccess, id: string) {
     return prisma.decision.delete({
-      where: { id },
+      where: { ...access.write, id },
     });
   },
 };

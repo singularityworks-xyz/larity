@@ -3,6 +3,7 @@ import { LEDGER_SNAPSHOT_DEBOUNCE_MS } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import { CommitmentLedger, type CommitmentLedgerOptions } from "./ledger";
 import type {
+  ClaimRevision,
   Commitment,
   CommitmentCrossSpeakerSearchOptions,
   CommitmentInsertInput,
@@ -81,6 +82,14 @@ export class CommitmentManager {
   ): CommitmentMatch[] {
     const ledger = this.getLedger(sessionId);
     return ledger.searchCrossSpeaker(embedding, options);
+  }
+
+  getRevisions(sessionId: string) {
+    return this.ledgers.get(sessionId)?.getRevisions() ?? [];
+  }
+
+  reviseUtterance(sessionId: string, revision: ClaimRevision) {
+    return this.getLedger(sessionId).reviseUtterance(revision);
   }
 
   updateStatus(

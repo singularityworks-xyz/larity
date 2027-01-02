@@ -17,6 +17,59 @@ const rate = 16_000;
 const maxBytes = rate * 2 * 300;
 type Utterance = BatchTranscriptionResult["utterances"][number];
 
+function validSpan(span: Pick<Utterance, "start" | "end" | "confidence">) {
+  return (
+    Number.isFinite(span.start) &&
+    span.start >= 0 &&
+    Number.isFinite(span.end) &&
+    span.end > span.start &&
+    Number.isFinite(span.confidence) &&
+    span.confidence >= 0 &&
+    span.confidence <= 1
+  );
+}
+
+function validVoice(id: number) {
+  return Number.isSafeInteger(id) && id >= -1;
+}
+
+function validUtterance(turn: Utterance) {
+  return (
+    turn &&
+    validSpan(turn) &&
+    typeof turn.text === "string" &&
+    turn.text.trim().length > 0 &&
+    validVoice(turn.speaker) &&
+    (turn.words === undefined ||
+      (Array.isArray(turn.words) &&
+        turn.words.every(
+          (word) =>
+            word &&
+            validSpan(word) &&
+            typeof word.word === "string" &&
+            (word.speaker === undefined || validVoice(word.speaker)) &&
+            (word.punctuated_word === undefined ||
+              typeof word.punctuated_word === "string")
+        )))
+  );
+}
+
+function savedChannel(value: unknown) {
+  if (value === null || value === undefined) {
+    return;
+  }
+  const channel = value as BatchTranscriptionResult;
+  if (
+    !(
+      Array.isArray(channel.utterances) &&
+      channel.utterances.every(validUtterance)
+    )
+  ) {
+    throw new Error("Invalid saved transcription");
+  }
+  return channel;
+}
+
 async function readChannel(
   s3: S3Client,
   bucket: string,
@@ -42,6 +95,9 @@ async function readChannel(
     const result = await transcribeAudioBuffer(audio);
     const speakers = new Map<number, number>();
     function identity(local: number) {
+      if (!Number.isInteger(local) || local < 0) {
+        return -1;
+      }
       const existing = speakers.get(local);
       if (existing !== undefined) {
         return existing;
@@ -126,16 +182,38 @@ export async function fetchAndTranscribeAudio({
       t.revision === revision &&
       (t.stage === "TRANSCRIBE_MIC" || t.stage === "TRANSCRIBE_SYSTEM")
   );
-  if (tasks.length !== 2) {
+  const mic = tasks.find((t) => t.stage === "TRANSCRIBE_MIC");
+  const system = tasks.find((t) => t.stage === "TRANSCRIBE_SYSTEM");
+  if (tasks.length !== 2 || !mic || !system) {
     throw new Error("Missing channel stages");
   }
-  if (tasks.every((t) => t.finishedAt)) {
+  if (mic.finishedAt && system.finishedAt) {
     return null;
   }
-  if (!runtime.deleteBy || runtime.deleteBy.getTime() <= Date.now() + 300_000) {
-    throw new Error("Recording retention elapsed");
+  if (
+    mic.finishedAt ||
+    system.finishedAt ||
+    !runtime.deleteBy ||
+    (runtime.state !== "SEALED" && runtime.state !== "PROCESSING")
+  ) {
+    throw new Error("Inactive transcription");
+  }
+  // Retention applies to audio. A crash can leave both durable text results
+  // waiting for the same revision's transactional transcript merge.
+  const saved = [
+    savedChannel(mic.result),
+    savedChannel(system.result),
+  ] as const;
+  if (saved[0] && saved[1]) {
+    return { ch0Result: saved[0], ch1Result: saved[1], revision };
   }
   const cutoff = runtime.deleteBy.getTime() - 300_000;
+  if (
+    cutoff <= Date.now() ||
+    runtime.stages.some((t) => t.stage === "CLEANUP" && t.finishedAt)
+  ) {
+    throw new Error("Recording retention elapsed");
+  }
   const { channels } = validateRecording(
     runtime.manifest,
     runtime.segments,
@@ -145,9 +223,8 @@ export async function fetchAndTranscribeAudio({
   const { bucket } = getS3Config();
   async function channel(id: 0 | 1) {
     const stage = id === 0 ? "TRANSCRIBE_MIC" : "TRANSCRIBE_SYSTEM";
-    const saved = tasks.find((t) => t.stage === stage)?.result;
-    if (saved) {
-      return saved as unknown as BatchTranscriptionResult;
+    if (saved[id]) {
+      return saved[id];
     }
     const result = await readChannel(
       client,

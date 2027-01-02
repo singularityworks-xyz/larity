@@ -1,0 +1,2218 @@
+{
+  "releaseEvidence": false,
+  "prior": "engineering-review-minilm-tuned.json",
+  "labels": "engineering-review-labels.json",
+  "method": "Full 1450-second remote speech, lead-in and drain, two Chromium viewers, simulated host acceptance, local MiniLM, live Deepgram and Muse Ember 1.1. Two assistant-labeled medium clarity cases. Manual content, severity and audience check. Latency measured to the later viewer against previously fixed cue times. Missing and extra issues count separately. No independent holdout or critical cases.",
+  "runs": [
+    {
+      "candidate": "a790e14b3611ce97419e91b31e81d205dd12ccd0",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "finalTranscripts": 202,
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "below_threshold"
+        }
+      ],
+      "assessment": {
+        "expected": 2,
+        "matched": 1,
+        "extra": 0,
+        "under2000": 1,
+        "matchedMedianMs": 1453
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236576,
+          "receivedMs": [237854, 237854],
+          "displayMs": [237879, 237903],
+          "viewers": 2,
+          "label": 1,
+          "review": "Deferred attribution discussion lacks an owner and date. Security handoff nomination was below threshold.",
+          "nearestFinalMs": 236897,
+          "finalToDisplayMs": 1006,
+          "decisionMs": 942,
+          "retrievalMs": 2.462,
+          "queueMs": 0.51,
+          "cueMs": 236450,
+          "cueToDisplayMs": 1453,
+          "cueToFinalMs": 447
+        }
+      ],
+      "decisionMs": {
+        "median": 1124,
+        "p95": 1852,
+        "max": 3500
+      },
+      "states": {
+        "complete": 186,
+        "recovered": 4,
+        "filtered": 6
+      },
+      "incomplete": 1,
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 202,
+        "completed": 202,
+        "latencyMs": {
+          "median": 5,
+          "p95": 15,
+          "max": 38
+        },
+        "cpuMs": 1194,
+        "peakRssKiB": 157264,
+        "truncated": 0
+      },
+      "maxAudioLagMs": 10,
+      "transcription": {
+        "realtime.roster_sessions_total": 3,
+        "realtime.roster_queries_total": 3,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 2
+      },
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 288,
+          "min": 288,
+          "p50": 288,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 192,
+          "mean": 160,
+          "min": 128,
+          "p50": 128,
+          "p95": 192,
+          "p99": 192
+        }
+      },
+      "offlineRanking": {
+        "turns": 196,
+        "top1": 9,
+        "top3": 11
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 9,
+        "pipeline.live_classifier_late_success_total": 9,
+        "pipeline.live_queue_expired_total": 3,
+        "pipeline.live_deferred_total": 4,
+        "pipeline.live_gap_check_total": 2,
+        "pipeline.analysis_timeouts_total": 1
+      },
+      "classifierStatuses": {
+        "ok": 187
+      },
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 191,
+        "decisionRequests": 191,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 202,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 1,
+        "classifierRequests": 187,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.02268756,
+        "classifierUsd": 0.05654229,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41056212,
+        "meetingHourUsd": 1.01112605,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      }
+    },
+    {
+      "candidate": "a684fedf0ff04505dcdde0364729c84101701c56",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "finalTranscripts": 199,
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "no_nomination"
+        }
+      ],
+      "assessment": {
+        "expected": 2,
+        "matched": 1,
+        "extra": 0,
+        "under2000": 1,
+        "matchedMedianMs": 1683
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236576,
+          "receivedMs": [238081, 238081],
+          "displayMs": [238109, 238133],
+          "viewers": 2,
+          "label": 1,
+          "review": "The attribution action was deferred without a plan. The security handoff produced no nomination.",
+          "nearestFinalMs": 236842,
+          "finalToDisplayMs": 1291,
+          "decisionMs": 1220,
+          "retrievalMs": 1.271,
+          "queueMs": 0.235,
+          "cueMs": 236450,
+          "cueToDisplayMs": 1683,
+          "cueToFinalMs": 392
+        }
+      ],
+      "decisionMs": {
+        "median": 970,
+        "p95": 1710,
+        "max": 2568
+      },
+      "states": {
+        "complete": 183,
+        "recovered": 4,
+        "filtered": 6
+      },
+      "incomplete": 0,
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 199,
+        "completed": 199,
+        "latencyMs": {
+          "median": 6,
+          "p95": 16,
+          "max": 36
+        },
+        "cpuMs": 1207,
+        "peakRssKiB": 153248,
+        "truncated": 0
+      },
+      "maxAudioLagMs": 9,
+      "transcription": {
+        "realtime.roster_sessions_total": 3,
+        "realtime.roster_queries_total": 3,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 2
+      },
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 272,
+          "min": 256,
+          "p50": 256,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 192,
+          "mean": 160,
+          "min": 128,
+          "p50": 128,
+          "p95": 192,
+          "p99": 192
+        }
+      },
+      "offlineRanking": {
+        "turns": 193,
+        "top1": 9,
+        "top3": 11
+      },
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 11,
+        "pipeline.live_classifier_late_success_total": 9,
+        "pipeline.live_queue_expired_total": 4,
+        "pipeline.live_deferred_total": 4,
+        "pipeline.tier2_timeouts_total": 2
+      },
+      "classifierStatuses": {
+        "ok": 181,
+        "timeout": 2
+      },
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 187,
+        "decisionRequests": 187,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 199,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 183,
+        "classifierUnmeteredRequests": 2,
+        "degradedClassifications": 2,
+        "decisionUsd": 0.02217418,
+        "classifierUsd": 0.05530749,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.40881394,
+        "meetingHourUsd": 1.00682066,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      }
+    },
+    {
+      "candidate": "8cd181b6672a7948220b07630e0a45e45c9c4e98",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "finalTranscripts": 201,
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "no_nomination"
+        }
+      ],
+      "assessment": {
+        "expected": 2,
+        "matched": 1,
+        "extra": 0,
+        "under2000": 1,
+        "matchedMedianMs": 1620
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236576,
+          "receivedMs": [238017, 238017],
+          "displayMs": [238040, 238070],
+          "viewers": 2,
+          "label": 1,
+          "review": "The deferral was correctly surfaced. There was no nomination on the security handoff.",
+          "nearestFinalMs": 236850,
+          "finalToDisplayMs": 1220,
+          "decisionMs": 1149,
+          "retrievalMs": 1.571,
+          "queueMs": 0.275,
+          "cueMs": 236450,
+          "cueToDisplayMs": 1620,
+          "cueToFinalMs": 400
+        }
+      ],
+      "decisionMs": {
+        "median": 964,
+        "p95": 1701,
+        "max": 2934
+      },
+      "states": {
+        "complete": 186,
+        "recovered": 3,
+        "filtered": 6
+      },
+      "incomplete": 0,
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 201,
+        "completed": 201,
+        "latencyMs": {
+          "median": 5,
+          "p95": 15,
+          "max": 36
+        },
+        "cpuMs": 1210,
+        "peakRssKiB": 157508,
+        "truncated": 0
+      },
+      "maxAudioLagMs": 10,
+      "transcription": {
+        "realtime.roster_sessions_total": 3,
+        "realtime.roster_queries_total": 3,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 2
+      },
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 288,
+          "min": 288,
+          "p50": 288,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 192,
+          "mean": 160,
+          "min": 128,
+          "p50": 128,
+          "p95": 192,
+          "p99": 192
+        }
+      },
+      "offlineRanking": {
+        "turns": 195,
+        "top1": 9,
+        "top3": 11
+      },
+      "counters": {
+        "pipeline.live_queue_expired_total": 3,
+        "pipeline.live_deferred_total": 3,
+        "pipeline.live_classifier_over_3000ms_total": 8,
+        "pipeline.live_classifier_late_success_total": 8,
+        "pipeline.live_handoff_prompt_total": 1
+      },
+      "classifierStatuses": {
+        "ok": 186
+      },
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 189,
+        "decisionRequests": 189,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 201,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 186,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.02250913,
+        "classifierUsd": 0.05698609,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41082749,
+        "meetingHourUsd": 1.0117796,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      }
+    },
+    {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 205,
+        "completed": 205,
+        "latencyMs": {
+          "median": 5,
+          "p95": 15,
+          "max": 38
+        },
+        "cpuMs": 1219,
+        "peakRssKiB": 153128,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 45680,
+      "finalTranscripts": 205,
+      "states": {
+        "complete": 189,
+        "recovered": 4,
+        "filtered": 6
+      },
+      "reasons": {
+        "acknowledgement": 6
+      },
+      "reviewFindings": {},
+      "pipelineTraces": 196,
+      "invoked": 190,
+      "incomplete": 1,
+      "decisionMs": {
+        "median": 952,
+        "p95": 1721,
+        "max": 3501
+      },
+      "socketEvents": {
+        "META_ERROR": 2
+      },
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 25,
+        "p95": 41,
+        "max": 41
+      },
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 194,
+        "decisionRequests": 194,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 205,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 1,
+        "classifierRequests": 190,
+        "classifierUnmeteredRequests": 1,
+        "degradedClassifications": 1,
+        "decisionUsd": 0.0232358,
+        "classifierUsd": 0.0576632,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41223127,
+        "meetingHourUsd": 1.01523681,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236576,
+          "receivedMs": [238047, 238047],
+          "displayMs": [238072, 238088],
+          "viewers": 2,
+          "label": 1,
+          "review": "The deferred attribution discussion lacked a named owner and date.",
+          "nearestFinalMs": 236853,
+          "finalToDisplayMs": 1235,
+          "decisionMs": 1181,
+          "retrievalMs": 1.767,
+          "queueMs": 0.249,
+          "cueMs": 236450,
+          "cueToDisplayMs": 1638,
+          "cueToFinalMs": 403
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1240376,
+          "sourceEndMs": 1244256,
+          "receivedMs": [1246170, 1246170],
+          "displayMs": [1246184, 1246198],
+          "viewers": 2,
+          "label": 2,
+          "review": "The floor transfer left the security reporting work without an assignment or date.",
+          "nearestFinalMs": 1244551,
+          "finalToDisplayMs": 1647,
+          "decisionMs": 1603,
+          "retrievalMs": 1.035,
+          "queueMs": 0.217,
+          "cueMs": 1244110,
+          "cueToDisplayMs": 2088,
+          "cueToFinalMs": 441,
+          "fromEarlierProposalMs": 10828
+        }
+      ],
+      "candidate": "94dbf7dec94f13b4d586ae5e4066000ad571f875",
+      "maxAudioLagMs": 8,
+      "transcription": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 272,
+          "min": 256,
+          "p50": 256,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 160,
+          "mean": 144,
+          "min": 128,
+          "p50": 128,
+          "p95": 160,
+          "p99": 160
+        }
+      },
+      "speaker": {
+        "releaseEvidence": false,
+        "anonymous": {
+          "releaseEvidence": false,
+          "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+          "edgeExclusionMs": 1500,
+          "sampleIntervalMs": 200,
+          "referenceSpeakers": 9,
+          "coveredClusters": 10,
+          "voicedMs": 821200,
+          "coveredMs": 816800,
+          "uncoveredMs": 4400,
+          "overlapMs": 0,
+          "correctMs": 794800,
+          "confusedMs": 22000,
+          "agreementOnCovered": 0.97307,
+          "agreementOnVoiced": 0.96785
+        },
+        "deliveryPassed": true,
+        "unexpected": 0,
+        "assignments": [
+          {
+            "label": "A",
+            "index": 1000,
+            "accepted": true,
+            "persisted": true,
+            "viewers": [
+              {
+                "viewer": "speaker",
+                "suggestions": 1,
+                "corrected": 1,
+                "subsequent": 52,
+                "withheld": 0,
+                "stale": 0,
+                "rendered": true
+              },
+              {
+                "viewer": "teammate",
+                "suggestions": 1,
+                "corrected": 1,
+                "subsequent": 52,
+                "withheld": 0,
+                "stale": 0,
+                "rendered": true
+              }
+            ],
+            "raw": {
+              "assignedMs": 226200,
+              "correctMs": 211000,
+              "incorrectMs": 15200,
+              "missedMs": 3200,
+              "precision": 0.9328,
+              "recall": 0.98506
+            },
+            "actual": {
+              "assignedMs": 226200,
+              "correctMs": 211000,
+              "incorrectMs": 15200,
+              "missedMs": 3200,
+              "precision": 0.9328,
+              "recall": 0.98506
+            }
+          }
+        ]
+      },
+      "classifierStatuses": {
+        "ok": 189,
+        "timeout": 1
+      },
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "counters": {
+        "pipeline.live_classifier_over_3000ms_total": 10,
+        "pipeline.live_classifier_late_success_total": 9,
+        "pipeline.live_queue_expired_total": 3,
+        "pipeline.live_deferred_total": 4,
+        "pipeline.analysis_timeouts_total": 1,
+        "pipeline.tier2_timeouts_total": 1,
+        "pipeline.live_handoff_prompt_total": 1
+      },
+      "assessment": {
+        "expected": 2,
+        "matched": 2,
+        "extra": 0,
+        "under2000": 1,
+        "matchedMedianMs": 1863.0
+      },
+      "offlineRanking": {
+        "turns": 199,
+        "top1": 9,
+        "top3": 11
+      }
+    }
+  ],
+  "audioSweep": {
+    "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+    "frameMs": 32,
+    "phases": 32,
+    "results": [
+      {
+        "version": "previous",
+        "cue": "deferral",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 32,
+            "minMs": 99,
+            "maxMs": 130
+          },
+          {
+            "delay": 96,
+            "requests": 32,
+            "minMs": 99,
+            "maxMs": 130
+          },
+          {
+            "delay": 128,
+            "requests": 32,
+            "minMs": 128,
+            "maxMs": 159
+          },
+          {
+            "delay": 160,
+            "requests": 32,
+            "minMs": 160,
+            "maxMs": 191
+          },
+          {
+            "delay": 192,
+            "requests": 10,
+            "minMs": 192,
+            "maxMs": 201
+          },
+          {
+            "delay": 224,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 320,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          }
+        ]
+      },
+      {
+        "version": "current",
+        "cue": "deferral",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 32,
+            "minMs": 99,
+            "maxMs": 130
+          },
+          {
+            "delay": 96,
+            "requests": 32,
+            "minMs": 99,
+            "maxMs": 130
+          },
+          {
+            "delay": 128,
+            "requests": 32,
+            "minMs": 128,
+            "maxMs": 159
+          },
+          {
+            "delay": 160,
+            "requests": 32,
+            "minMs": 160,
+            "maxMs": 191
+          },
+          {
+            "delay": 192,
+            "requests": 10,
+            "minMs": 192,
+            "maxMs": 201
+          },
+          {
+            "delay": 224,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 320,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          }
+        ]
+      },
+      {
+        "version": "previous",
+        "cue": "handoff",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 96,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 128,
+            "requests": 32,
+            "minMs": 128,
+            "maxMs": 159
+          },
+          {
+            "delay": 160,
+            "requests": 32,
+            "minMs": 160,
+            "maxMs": 191
+          },
+          {
+            "delay": 192,
+            "requests": 32,
+            "minMs": 192,
+            "maxMs": 223
+          },
+          {
+            "delay": 224,
+            "requests": 32,
+            "minMs": 224,
+            "maxMs": 255
+          },
+          {
+            "delay": 320,
+            "requests": 32,
+            "minMs": 320,
+            "maxMs": 351
+          }
+        ]
+      },
+      {
+        "version": "current",
+        "cue": "handoff",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 96,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 128,
+            "requests": 32,
+            "minMs": 128,
+            "maxMs": 159
+          },
+          {
+            "delay": 160,
+            "requests": 32,
+            "minMs": 160,
+            "maxMs": 191
+          },
+          {
+            "delay": 192,
+            "requests": 32,
+            "minMs": 192,
+            "maxMs": 223
+          },
+          {
+            "delay": 224,
+            "requests": 32,
+            "minMs": 224,
+            "maxMs": 255
+          },
+          {
+            "delay": 320,
+            "requests": 32,
+            "minMs": 320,
+            "maxMs": 351
+          }
+        ]
+      },
+      {
+        "version": "previous",
+        "cue": "numbered",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 96,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 128,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 160,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 192,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 224,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 320,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          }
+        ]
+      },
+      {
+        "version": "current",
+        "cue": "numbered",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 96,
+            "requests": 32,
+            "minMs": 106,
+            "maxMs": 137
+          },
+          {
+            "delay": 128,
+            "requests": 32,
+            "minMs": 128,
+            "maxMs": 159
+          },
+          {
+            "delay": 160,
+            "requests": 32,
+            "minMs": 160,
+            "maxMs": 191
+          },
+          {
+            "delay": 192,
+            "requests": 32,
+            "minMs": 192,
+            "maxMs": 223
+          },
+          {
+            "delay": 224,
+            "requests": 32,
+            "minMs": 224,
+            "maxMs": 255
+          },
+          {
+            "delay": 320,
+            "requests": 32,
+            "minMs": 320,
+            "maxMs": 351
+          }
+        ]
+      },
+      {
+        "version": "previous",
+        "cue": "conditional",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 96,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 128,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 160,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 192,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 224,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 320,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          }
+        ]
+      },
+      {
+        "version": "current",
+        "cue": "conditional",
+        "measurements": [
+          {
+            "delay": 0,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 96,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 128,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 160,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 192,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 224,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          },
+          {
+            "delay": 320,
+            "requests": 0,
+            "minMs": null,
+            "maxMs": null
+          }
+        ]
+      }
+    ]
+  },
+  "audioMethod": "Local original audio, simulated complete cue arrival at several delays, 32 possible frame alignments. Count requests, no API or viewer time. The conditional example must not request a final.",
+  "decisionMethod": "Alternating paired calls to Muse with version A from a4ef4846. Five rounds per example per version. Two positive cases from the first replay, two synthetic negative controls that change the preceding speech. Correct only if the expected category list matched and the decision was complete. Fixed ASR, no browser, anonymous speaker, no imported client history. Number of usable cases is four, not twenty independent meetings. Inference timing includes network. Non-comparable input conditions are separated by stage. The long-history variant uses up to 48 preceding first revisions within 120 seconds plus up to 24 structural constraints from earlier turns. Risk decisions preserve independent high-severity alerts and require the original confidence and reference checks. No model setting change.",
+  "decisionStages": {
+    "eightTurns": [
+      {
+        "candidate": "a790e14b",
+        "previous": {
+          "total": 20,
+          "correct": 15,
+          "incomplete": 0,
+          "ms": {
+            "median": 1022.5,
+            "p95": 1924,
+            "min": 897,
+            "max": 1954
+          },
+          "estimatedUsd": 0.00236145,
+          "tokens": [17670, 3213],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1317, 1097, 969, 958, 924],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 5,
+              "ms": [1954, 1067, 1004, 973, 897],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1924, 1165, 946, 1050, 1578],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 0,
+              "ms": [993, 923, 923, 1151, 1041],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 14,
+          "incomplete": 1,
+          "ms": {
+            "median": 1391.0,
+            "p95": 2005,
+            "min": 815,
+            "max": 2052
+          },
+          "estimatedUsd": 0.0029519,
+          "tokens": [19300, 4574],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1769, 2052, 1202, 864, 815],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 1,
+              "ms": [1407, 1621, 2005, 1375, 1095],
+              "outcomes": [
+                "below_threshold",
+                "below_threshold",
+                "below_threshold",
+                "accepted",
+                "below_threshold"
+              ],
+              "categories": [[], [], [], ["missing_clarity"], []]
+            },
+            "assigned": {
+              "correct": 3,
+              "ms": [1636, 966, 1111, 1151, 1083],
+              "outcomes": [
+                "no_nomination",
+                "accepted",
+                "below_threshold",
+                "accepted",
+                "no_nomination"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                []
+              ]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [1435, 1729, 1122, 1862, 1733],
+              "outcomes": [
+                "below_threshold",
+                "below_threshold",
+                "below_threshold",
+                "below_threshold",
+                "below_threshold"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      },
+      {
+        "candidate": "347dac0 + pendingReview and grouped instructions, before implicit object fix",
+        "previous": {
+          "total": 20,
+          "correct": 13,
+          "incomplete": 0,
+          "ms": {
+            "median": 1109.5,
+            "p95": 1855,
+            "min": 758,
+            "max": 2227
+          },
+          "estimatedUsd": 0.00243425,
+          "tokens": [17670, 3421],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1773, 1850, 933, 1038, 1605],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 4,
+              "ms": [1098, 1327, 1121, 887, 925],
+              "outcomes": [
+                "below_threshold",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 3,
+              "ms": [1707, 2227, 1093, 1723, 1647],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                [],
+                [],
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "resolved": {
+              "correct": 1,
+              "ms": [1855, 798, 1069, 758, 985],
+              "outcomes": [
+                "accepted",
+                "below_threshold",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 19,
+          "incomplete": 0,
+          "ms": {
+            "median": 1066.0,
+            "p95": 1786,
+            "min": 683,
+            "max": 2174
+          },
+          "estimatedUsd": 0.0022484,
+          "tokens": [18910, 2642],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1571, 861, 1348, 812, 1044],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 5,
+              "ms": [878, 892, 1490, 1079, 912],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 4,
+              "ms": [991, 1345, 1053, 1642, 1786],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "accepted",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], ["missing_clarity"], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [2174, 1358, 683, 923, 1256],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      }
+    ],
+    "eightTurnsAndPolicy": [
+      {
+        "candidate": "a684fed + spoken-policy handoff instructions before deduplication",
+        "previous": {
+          "total": 20,
+          "correct": 12,
+          "incomplete": 0,
+          "ms": {
+            "median": 1227.0,
+            "p95": 1788,
+            "min": 789,
+            "max": 1941
+          },
+          "estimatedUsd": 0.00285705,
+          "tokens": [21320, 3899],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1647, 1788, 873, 924, 936],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 0,
+              "ms": [1046, 1490, 1389, 887, 789],
+              "outcomes": [
+                "no_nomination",
+                "below_threshold",
+                "below_threshold",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1941, 1024, 1147, 1382, 1474],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 2,
+              "ms": [1423, 1116, 1307, 817, 1308],
+              "outcomes": [
+                "accepted",
+                "no_nomination",
+                "accepted",
+                "no_nomination",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"]
+              ]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 18,
+          "incomplete": 0,
+          "ms": {
+            "median": 1016.0,
+            "p95": 1560,
+            "min": 670,
+            "max": 1702
+          },
+          "estimatedUsd": 0.00205695,
+          "tokens": [18930, 2091],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1519, 1353, 1025, 894, 1098],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 3,
+              "ms": [1702, 1084, 1190, 935, 1007],
+              "outcomes": [
+                "below_threshold",
+                "accepted",
+                "no_nomination",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1535, 680, 1211, 678, 670],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [677, 740, 730, 1560, 945],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      },
+      {
+        "candidate": "8cd181b",
+        "previous": {
+          "total": 20,
+          "correct": 16,
+          "incomplete": 0,
+          "ms": {
+            "median": 1172.0,
+            "p95": 1617,
+            "min": 736,
+            "max": 1661
+          },
+          "estimatedUsd": 0.0026096,
+          "tokens": [21320, 3192],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1522, 936, 1049, 892, 930],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 3,
+              "ms": [1246, 1188, 1035, 1267, 1220],
+              "outcomes": [
+                "no_nomination",
+                "accepted",
+                "no_nomination",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1183, 1161, 894, 954, 965],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 3,
+              "ms": [1661, 1353, 1243, 1617, 736],
+              "outcomes": [
+                "accepted",
+                "no_nomination",
+                "accepted",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                [],
+                []
+              ]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 20,
+          "incomplete": 0,
+          "ms": {
+            "median": 993.0,
+            "p95": 1531,
+            "min": 581,
+            "max": 1841
+          },
+          "estimatedUsd": 0.0020146,
+          "tokens": [18715, 2013],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1841, 907, 921, 1158, 1460],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 5,
+              "ms": [1531, 1008, 1217, 998, 937],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1005, 988, 879, 712, 581],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [663, 688, 705, 1010, 1064],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      }
+    ],
+    "twoMinutesAndStructuralConstraints": [
+      {
+        "candidate": "8cd181b",
+        "previous": {
+          "total": 20,
+          "correct": 14,
+          "incomplete": 0,
+          "ms": {
+            "median": 1233.5,
+            "p95": 2310,
+            "min": 809,
+            "max": 3356
+          },
+          "estimatedUsd": 0.00315385,
+          "tokens": [29050, 3201],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1580, 860, 1357, 977, 922],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 0,
+              "ms": [3356, 1042, 1044, 1469, 809],
+              "outcomes": [
+                "below_threshold",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [2024, 1237, 1099, 1230, 1066],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 4,
+              "ms": [2310, 1295, 922, 1392, 1465],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "accepted",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], ["missing_clarity"], []]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 17,
+          "incomplete": 0,
+          "ms": {
+            "median": 1035.0,
+            "p95": 1858,
+            "min": 629,
+            "max": 1864
+          },
+          "estimatedUsd": 0.00272265,
+          "tokens": [26325, 2514],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1858, 906, 888, 1107, 1362],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 2,
+              "ms": [1864, 1390, 1202, 1753, 1656],
+              "outcomes": [
+                "accepted",
+                "below_threshold",
+                "below_threshold",
+                "no_nomination",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                [],
+                [],
+                [],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [963, 843, 752, 1653, 775],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [629, 1133, 754, 690, 784],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      },
+      {
+        "candidate": "d4085d2 with separated discussion before action definition",
+        "previous": {
+          "total": 20,
+          "correct": 15,
+          "incomplete": 0,
+          "ms": {
+            "median": 1143.5,
+            "p95": 2249,
+            "min": 758,
+            "max": 2641
+          },
+          "estimatedUsd": 0.00304255,
+          "tokens": [29050, 2883],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [2641, 1475, 912, 1126, 1037],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 0,
+              "ms": [1836, 2249, 797, 932, 758],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [869, 952, 949, 1161, 1245],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [1302, 1490, 1407, 944, 1688],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "below_threshold",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 18,
+          "incomplete": 1,
+          "ms": {
+            "median": 989.5,
+            "p95": 2452,
+            "min": 680,
+            "max": 3505
+          },
+          "estimatedUsd": 0.00253624,
+          "tokens": [25072, 2232],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [986, 1306, 894, 931, 898],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 4,
+              "ms": [2452, 1101, 1202, 1132, 1135],
+              "outcomes": [
+                "below_threshold",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 4,
+              "ms": [680, 1015, 744, 752, 3505],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [993, 776, 744, 841, 1426],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      },
+      {
+        "candidate": "94dbf7d",
+        "previous": {
+          "total": 20,
+          "correct": 16,
+          "incomplete": 0,
+          "ms": {
+            "median": 1255.5,
+            "p95": 1883,
+            "min": 721,
+            "max": 1957
+          },
+          "estimatedUsd": 0.00340025,
+          "tokens": [29050, 3905],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1654, 1883, 1025, 917, 1432],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 2,
+              "ms": [1516, 1391, 721, 1410, 1403],
+              "outcomes": [
+                "below_threshold",
+                "accepted",
+                "no_nomination",
+                "accepted",
+                "no_nomination"
+              ],
+              "categories": [
+                [],
+                ["missing_clarity"],
+                [],
+                ["missing_clarity"],
+                []
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [1957, 1276, 1040, 1143, 978],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 4,
+              "ms": [939, 830, 811, 1276, 1235],
+              "outcomes": [
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "no_nomination",
+                "accepted"
+              ],
+              "categories": [[], [], [], [], ["missing_clarity"]]
+            }
+          }
+        },
+        "current": {
+          "total": 20,
+          "correct": 20,
+          "incomplete": 0,
+          "ms": {
+            "median": 1152.0,
+            "p95": 1630,
+            "min": 636,
+            "max": 1936
+          },
+          "estimatedUsd": 0.0027482,
+          "tokens": [26265, 2599],
+          "cases": {
+            "deferral": {
+              "correct": 5,
+              "ms": [1336, 1298, 962, 1185, 870],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "handoff": {
+              "correct": 5,
+              "ms": [1630, 1560, 1936, 1148, 1527],
+              "outcomes": [
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted",
+                "accepted"
+              ],
+              "categories": [
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"],
+                ["missing_clarity"]
+              ]
+            },
+            "assigned": {
+              "correct": 5,
+              "ms": [637, 792, 1198, 636, 755],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            },
+            "resolved": {
+              "correct": 5,
+              "ms": [1156, 725, 1348, 988, 681],
+              "outcomes": [
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked",
+                "blocked"
+              ],
+              "categories": [[], [], [], [], []]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "The first response-format trial was removed. Earlier trials include working-tree experiments, not production revisions.",
+    "The paired benchmark reconstructs selected context and omits audience delivery, topic summaries, dynamic identity and revisions. It cannot replace audio replay.",
+    "Estimated list rates exclude unmetered work and infrastructure. Classifier and decision latencies are independent. Different speech boundaries and external request times prevent causal claims about whole-run changes."
+  ],
+  "totalEstimatedUsd": {
+    "fourFullRuns": 1.64243482,
+    "pairedChecks": 0.03713794
+  }
+}

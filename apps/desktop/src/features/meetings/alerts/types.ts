@@ -1,17 +1,11 @@
-export type AlertCategory =
-  | "self_contradiction"
-  | "team_inconsistency"
-  | "risky_commitment"
-  | "scope_creep"
-  | "client_backtrack"
-  | "missing_clarity"
-  | "information_risk"
-  | "tone_warning"
-  | "pressure_detected"
-  | "policy_violation"
-  | "client_disengagement"
-  | "undiscussed_agenda"
-  | "unidentified_speaker";
+import type { AlertIssue } from "@larity/contracts/alerts";
+import {
+  type AlertGuardrail,
+  alertExpiryMs,
+  alertPriority,
+  type AlertCategory as ServerCategory,
+} from "@larity/contracts/alerts";
+export type AlertCategory = ServerCategory | "unidentified_speaker";
 
 export type AlertSeverity = "low" | "medium" | "high" | "critical";
 
@@ -20,13 +14,20 @@ export type AlertRouting = "shared" | "personal" | "both";
 export interface MeetingAlert {
   category: AlertCategory;
   confidence: number;
+  deliveryId?: string;
+  dualUrgent?: boolean;
   evidence?: {
     utterance: string;
     reasoning: string;
   };
+  grouped?: boolean;
+  guardrail?: AlertGuardrail;
   id: string;
   isShared: boolean;
+  issue?: AlertIssue;
   message: string;
+  recovered?: boolean;
+  replayUntil?: number;
   routing: AlertRouting;
   severity: AlertSeverity;
   speakerName?: string;
@@ -39,27 +40,12 @@ export interface MeetingAlert {
 }
 
 export const ALERT_PRIORITY: Record<AlertCategory, number> = {
-  policy_violation: 1,
-  information_risk: 2,
-  self_contradiction: 3,
-  team_inconsistency: 4,
-  client_backtrack: 5,
-  pressure_detected: 6,
-  risky_commitment: 7,
-  scope_creep: 8,
-  tone_warning: 9,
-  client_disengagement: 10,
-  missing_clarity: 11,
+  ...alertPriority,
   unidentified_speaker: 12,
   undiscussed_agenda: 13,
 } as const;
 
-export const ALERT_EXPIRY_MS: Record<AlertSeverity, number> = {
-  low: 10_000,
-  medium: 15_000,
-  high: 20_000,
-  critical: 30_000,
-} as const;
+export const ALERT_EXPIRY_MS = alertExpiryMs;
 
 export const MAX_VISIBLE_ALERTS = 2;
 

@@ -132,23 +132,37 @@ export function OverlayShell() {
 
         <AlertRegion
           alertsMuted={data.alertsMuted}
-          exitingIds={data.exitingIds}
+          expanded={data.expanded}
           expandedAlertId={data.expandedAlertId}
+          groupSize={data.groupSize}
           onDismiss={data.dismissAlert}
           onToggleExpand={data.setExpandedAlertId}
+          onToggleGroup={data.toggleGroup}
+          onVisible={(id, deliveryId) => {
+            getCurrentWindow()
+              .isVisible()
+              .then((visible) => {
+                if (visible) {
+                  return emit("overlay:alert-visible", {
+                    sessionId: data.sessionId,
+                    id,
+                    deliveryId,
+                  });
+                }
+              })
+              .catch(() => undefined);
+          }}
           visibleAlerts={data.visibleAlerts}
         />
 
         {data.identityGuesses.length > 0 && (
           <div className="absolute top-8 right-2 z-50 flex w-64 flex-col gap-2">
-            {data.identityGuesses.map((guess) => (
+            {data.identityGuesses.slice(0, 1).map((guess) => (
               <div
                 className="flex flex-col gap-2 rounded border border-border bg-bg/80 p-2 shadow-lg backdrop-blur"
                 key={guess.id}
               >
-                <p className="text-fg text-xs">
-                  Map Speaker {guess.index} to Client Member {guess.memberId}?
-                </p>
+                <p className="text-fg text-xs">{guess.question}</p>
                 {cardErrors[guess.id] && (
                   <p className="text-[10px] text-red-400 leading-tight">
                     {cardErrors[guess.id]}
@@ -234,7 +248,6 @@ export function OverlayShell() {
           onToggleAutoExpiry={() =>
             data.setAutoExpiryEnabled(!data.autoExpiryEnabled)
           }
-          pendingCount={data.pendingCount}
         />
       </div>
     </div>

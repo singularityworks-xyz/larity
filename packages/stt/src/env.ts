@@ -9,11 +9,17 @@ export const MAX_CONNECTIONS = Number.parseInt(
 
 export const LOG_LEVEL = process.env.LOG_LEVEL || "info";
 
+export const DEEPGRAM_STREAM_LANGUAGE =
+  process.env.DEEPGRAM_STREAM_LANGUAGE === "en" ? "en" : "multi";
 export const DEEPGRAM_ENDPOINTING_MS =
-  process.env.DEEPGRAM_ENDPOINTING_MS || "450";
+  process.env.DEEPGRAM_ENDPOINTING_MS || "200";
 export const DEEPGRAM_UTTERANCE_END_MS =
   process.env.DEEPGRAM_UTTERANCE_END_MS || "1000";
 export const DEEPGRAM_NO_DELAY = process.env.DEEPGRAM_NO_DELAY === "true";
+export const DEEPGRAM_CUE_ENDPOINTS =
+  process.env.DEEPGRAM_CUE_ENDPOINTS === "true" &&
+  DEEPGRAM_STREAM_LANGUAGE === "en" &&
+  process.env.LIVE_ALERT_MODE === "grouped";
 export const DEEPGRAM_DIARIZE_MIC =
   process.env.DEEPGRAM_DIARIZE_MIC !== "false";
 
@@ -25,6 +31,12 @@ export const env = {
 } as const;
 
 export function validateEnv(): void {
+  if (
+    process.env.DEEPGRAM_STREAM_LANGUAGE &&
+    process.env.DEEPGRAM_STREAM_LANGUAGE !== DEEPGRAM_STREAM_LANGUAGE
+  ) {
+    throw new Error("DEEPGRAM_STREAM_LANGUAGE must be multi or en");
+  }
   if (!DEEPGRAM_API_KEY) {
     const isDev = process.env.NODE_ENV !== "production";
     if (isDev) {

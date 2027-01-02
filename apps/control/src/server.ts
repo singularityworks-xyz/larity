@@ -12,7 +12,6 @@ import { decisionsRoutes } from "./features/meeting-records/decisions/decisions.
 import { importantPointsRoutes } from "./features/meeting-records/important-points/important-points.routes";
 import { openQuestionsRoutes } from "./features/meeting-records/open-questions/open-questions.routes";
 import { tasksRoutes } from "./features/meeting-records/tasks/tasks.routes";
-import { preMeetingBriefSchedule } from "./features/meetings/briefs/brief-schedule";
 import { meetingsRoutes } from "./features/meetings/meetings.routes";
 import { meetingSessionRoutes } from "./features/meetings/sessions/meeting-session.routes.plugin";
 import { notificationsRoutes } from "./features/notifications/notifications.routes";
@@ -72,7 +71,6 @@ export const app = new Elysia()
     };
   })
   .get("/health", () => ({ status: "ok", timestamp: new Date().toISOString() }))
-  .use(preMeetingBriefSchedule)
   .use(authRoutes)
 
   .group("/api", (app) =>

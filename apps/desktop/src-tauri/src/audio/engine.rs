@@ -207,15 +207,28 @@ impl Drop for CaptureHandles {
     }
 }
 
-pub fn list_devices() -> Result<Vec<AudioDevice>, String> {
+pub fn list_devices(output: bool) -> Result<Vec<AudioDevice>, String> {
     let host = cpal::default_host();
-    let devices = host.input_devices().map_err(|e| e.to_string())?;
+    let (devices, default) = if output {
+        // Linux monitor sources and ScreenCaptureKit use their platform defaults.
+        if !cfg!(target_os = "windows") {
+            return Ok(Vec::new());
+        }
+        (
+            host.output_devices()
+                .map_err(|e| e.to_string())?
+                .collect::<Vec<_>>(),
+            host.default_output_device(),
+        )
+    } else {
+        (
+            host.input_devices().map_err(|e| e.to_string())?.collect(),
+            host.default_input_device(),
+        )
+    };
 
     let mut result = Vec::new();
-    let default_id = host
-        .default_input_device()
-        .and_then(|d| d.id().ok())
-        .map(|id| id.to_string());
+    let default_id = default.and_then(|d| d.id().ok()).map(|id| id.to_string());
 
     for device in devices {
         if let (Ok(desc), Ok(dev_id)) = (device.description(), device.id()) {
@@ -306,7 +319,7 @@ pub fn start_capture(
     app: AppHandle,
     _session_id: String,
     mic_device_id: Option<String>,
-    _sys_device_id: Option<String>,
+    sys_device_id: Option<String>,
     role: String,
     on_audio_frame: Channel<Response>,
 ) -> Result<CaptureHandles, String> {
@@ -435,9 +448,15 @@ pub fn start_capture(
                 }
             } else {
                 // WASAPI loopback uses the output device's mix format.
-                let sys_device = host
-                    .default_output_device()
-                    .ok_or("No default output device available for loopback")?;
+                let sys_device = if let Some(id) = &sys_device_id {
+                    host.output_devices()
+                        .map_err(|e| e.to_string())?
+                        .find(|d| d.id().is_ok_and(|device_id| device_id.to_string() == *id))
+                        .ok_or("Selected system audio device is unavailable")?
+                } else {
+                    host.default_output_device()
+                        .ok_or("No default output device available for loopback")?
+                };
                 let sys_id = sys_device
                     .id()
                     .map(|id| id.to_string())

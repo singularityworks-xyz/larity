@@ -1,0 +1,268 @@
+{
+  "releaseEvidence": false,
+  "reference": "7c639a3",
+  "profile": "Five interleaved rounds of the same 23 labeled English synthetic text cases for each arm, rotating order and starting case. One excluded warm-up per arm. Meta Muse Ember 1.1, minimal decision effort, unchanged strict JSON schema. 16 logical CPUs, starting load 1.10. A separate single-room meeting replay ran during this comparison.",
+  "measurement": "Decision only. Positive cases require the exact number of alerts, category, audience, rule and configured severity. A matching case does not establish desktop delivery, speech latency or human label accuracy. USD at list prices on observed usage only.",
+  "arms": {
+    "base": "Grouped prompt at 7c639a3",
+    "brief": "Shortened rewrite, omitting detailed role, scope and history safeguards.",
+    "direct": "Prepend one sentence group asking for a direct, compact decision with no explanation. Preserve all base rules."
+  },
+  "choice": "direct",
+  "notes": "The base missed the second risk once in the combined date and discount case. The shortened rewrite introduced false alarms and wrong classifications. The direct variant passed the full set and reduced positive median and observed cost. The positive p95 and the slowest request did not improve.",
+  "results": {
+    "base": {
+      "count": 115,
+      "passed": 114,
+      "failures": 0,
+      "mismatches": {
+        "combined": 1
+      },
+      "positivePass": 59,
+      "positiveTotal": 60,
+      "decisionMs": {
+        "min": 613,
+        "median": 1014,
+        "p95": 1654,
+        "max": 2077
+      },
+      "positiveMs": {
+        "min": 743,
+        "median": 1208,
+        "p95": 1664,
+        "max": 2077
+      },
+      "input": 69455,
+      "output": 17950,
+      "knownUsd": 0.01114435,
+      "rounds": [
+        {
+          "round": 1,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 641,
+            "median": 944,
+            "p95": 1690,
+            "max": 2077
+          }
+        },
+        {
+          "round": 2,
+          "cases": 23,
+          "passed": 22,
+          "decisionMs": {
+            "min": 686,
+            "median": 1072,
+            "p95": 1616,
+            "max": 1777
+          }
+        },
+        {
+          "round": 3,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 725,
+            "median": 1054,
+            "p95": 1664,
+            "max": 1944
+          }
+        },
+        {
+          "round": 4,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 613,
+            "median": 1005,
+            "p95": 1489,
+            "max": 1654
+          }
+        },
+        {
+          "round": 5,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 729,
+            "median": 1053,
+            "p95": 1492,
+            "max": 1621
+          }
+        }
+      ]
+    },
+    "brief": {
+      "count": 115,
+      "passed": 108,
+      "failures": 4,
+      "mismatches": {
+        "team-ok": 2,
+        "scope": 3,
+        "scope-ok": 2
+      },
+      "positivePass": 57,
+      "positiveTotal": 60,
+      "decisionMs": {
+        "min": 651,
+        "median": 1011,
+        "p95": 1518,
+        "max": 2131
+      },
+      "positiveMs": {
+        "min": 751,
+        "median": 1047,
+        "p95": 1518,
+        "max": 1716
+      },
+      "input": 55195,
+      "output": 16486,
+      "knownUsd": 0.00963375,
+      "rounds": [
+        {
+          "round": 1,
+          "cases": 23,
+          "passed": 21,
+          "decisionMs": {
+            "min": 736,
+            "median": 1042,
+            "p95": 1367,
+            "max": 1518
+          }
+        },
+        {
+          "round": 2,
+          "cases": 23,
+          "passed": 20,
+          "decisionMs": {
+            "min": 774,
+            "median": 939,
+            "p95": 1716,
+            "max": 1796
+          }
+        },
+        {
+          "round": 3,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 690,
+            "median": 1044,
+            "p95": 1429,
+            "max": 1694
+          }
+        },
+        {
+          "round": 4,
+          "cases": 23,
+          "passed": 21,
+          "decisionMs": {
+            "min": 713,
+            "median": 1078,
+            "p95": 1314,
+            "max": 1347
+          }
+        },
+        {
+          "round": 5,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 651,
+            "median": 947,
+            "p95": 1667,
+            "max": 2131
+          }
+        }
+      ]
+    },
+    "direct": {
+      "count": 115,
+      "passed": 115,
+      "failures": 0,
+      "mismatches": {},
+      "positivePass": 60,
+      "positiveTotal": 60,
+      "decisionMs": {
+        "min": 642,
+        "median": 990,
+        "p95": 1541,
+        "max": 2696
+      },
+      "positiveMs": {
+        "min": 780,
+        "median": 1063,
+        "p95": 1674,
+        "max": 2696
+      },
+      "input": 71065,
+      "output": 15878,
+      "knownUsd": 0.01053185,
+      "rounds": [
+        {
+          "round": 1,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 663,
+            "median": 1052,
+            "p95": 1482,
+            "max": 1541
+          }
+        },
+        {
+          "round": 2,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 733,
+            "median": 1059,
+            "p95": 1651,
+            "max": 1907
+          }
+        },
+        {
+          "round": 3,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 705,
+            "median": 982,
+            "p95": 1429,
+            "max": 1674
+          }
+        },
+        {
+          "round": 4,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 642,
+            "median": 990,
+            "p95": 1736,
+            "max": 2696
+          }
+        },
+        {
+          "round": 5,
+          "cases": 23,
+          "passed": 23,
+          "decisionMs": {
+            "min": 661,
+            "median": 919,
+            "p95": 1178,
+            "max": 1234
+          }
+        }
+      ]
+    }
+  },
+  "followup": {
+    "cases": 8,
+    "passed": 8,
+    "suite": "revisions.js --live",
+    "inputTokens": 5691,
+    "outputTokens": 974
+  }
+}

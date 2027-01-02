@@ -1,0 +1,270 @@
+{
+  "scope": "Synthetic text only. Index runs use accelerated speech timestamps and simulated publications.",
+  "model": "muse-ember-1.1",
+  "inputRatePerMillion": 0.07,
+  "outputRatePerMillion": 0.35,
+  "billing": "unknown",
+  "estimatedDecisionCostUsd": 0.00071316,
+  "trials": [
+    {
+      "trial": 1,
+      "scope": "accelerated index and publisher",
+      "seconds": 3600,
+      "turns": 3600,
+      "sent": 360,
+      "withdrawn": ["u0"],
+      "early": {
+        "at": 2,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.0056409999999971205,
+          "median": 0.009138000000007196,
+          "p95": 0.02013900000000035,
+          "max": 0.05081000000001268
+        },
+        "jsHeapBytes": 6704918,
+        "rss": 80289792
+      },
+      "middle": {
+        "at": 1500,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.00440800000001218,
+          "median": 0.0057419999999979154,
+          "p95": 0.014578999999997677,
+          "max": 1.1125439999999855
+        },
+        "jsHeapBytes": 9146963,
+        "rss": 84910080
+      },
+      "endHeap": 10609989,
+      "afterCloseHeap": 6968944
+    },
+    {
+      "trial": 2,
+      "scope": "accelerated index and publisher",
+      "seconds": 3600,
+      "turns": 3600,
+      "sent": 360,
+      "withdrawn": ["u0"],
+      "early": {
+        "at": 2,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.005982000000017251,
+          "median": 0.00904800000000705,
+          "p95": 0.014339000000006763,
+          "max": 0.06279399999999669
+        },
+        "jsHeapBytes": 6944741,
+        "rss": 81281024
+      },
+      "middle": {
+        "at": 1500,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.007174000000020442,
+          "median": 0.010710999999957949,
+          "p95": 0.014218000000028042,
+          "max": 0.03217300000000023
+        },
+        "jsHeapBytes": 9169537,
+        "rss": 87826432
+      },
+      "endHeap": 10635485,
+      "afterCloseHeap": 6992390
+    },
+    {
+      "trial": 3,
+      "scope": "accelerated index and publisher",
+      "seconds": 3600,
+      "turns": 3600,
+      "sent": 360,
+      "withdrawn": ["u0"],
+      "early": {
+        "at": 2,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.005491000000006352,
+          "median": 0.010209999999972297,
+          "p95": 0.02541999999999689,
+          "max": 0.06489800000002788
+        },
+        "jsHeapBytes": 7004148,
+        "rss": 89718784
+      },
+      "middle": {
+        "at": 1500,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.004017999999973654,
+          "median": 0.005852000000004409,
+          "p95": 0.011052000000006501,
+          "max": 0.04631100000000288
+        },
+        "jsHeapBytes": 9269034,
+        "rss": 90898432
+      },
+      "endHeap": 10695154,
+      "afterCloseHeap": 7052220
+    },
+    {
+      "trial": 4,
+      "scope": "accelerated index and publisher",
+      "seconds": 3600,
+      "turns": 3600,
+      "sent": 360,
+      "withdrawn": ["u0"],
+      "early": {
+        "at": 2,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.0031359999999835964,
+          "median": 0.004508999999984553,
+          "p95": 0.007514999999955307,
+          "max": 0.015219999999999345
+        },
+        "jsHeapBytes": 7011689,
+        "rss": 91623424
+      },
+      "middle": {
+        "at": 1500,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.002865000000042528,
+          "median": 0.004449000000022352,
+          "p95": 0.01084099999997079,
+          "max": 0.03031900000001997
+        },
+        "jsHeapBytes": 9283813,
+        "rss": 89124864
+      },
+      "endHeap": 10704852,
+      "afterCloseHeap": 7061636
+    },
+    {
+      "trial": 5,
+      "scope": "accelerated index and publisher",
+      "seconds": 3600,
+      "turns": 3600,
+      "sent": 360,
+      "withdrawn": ["u0"],
+      "early": {
+        "at": 2,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.005240000000071632,
+          "median": 0.007324000000039632,
+          "p95": 0.010671000000002095,
+          "max": 0.01587100000006103
+        },
+        "jsHeapBytes": 7020102,
+        "rss": 91070464
+      },
+      "middle": {
+        "at": 1500,
+        "candidates": 1,
+        "retrievalMs": {
+          "min": 0.00502999999991971,
+          "median": 0.0071540000000140935,
+          "p95": 0.01008999999999105,
+          "max": 0.015170000000011896
+        },
+        "jsHeapBytes": 9284164,
+        "rss": 89657344
+      },
+      "endHeap": 10704852,
+      "afterCloseHeap": 7061636
+    }
+  ],
+  "decisions": [
+    {
+      "id": "estimate",
+      "candidates": 1,
+      "elapsedMs": 1650,
+      "corrected": ["u0"],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 770,
+      "completion": 85
+    },
+    {
+      "id": "ambiguous",
+      "candidates": 0,
+      "elapsedMs": 766,
+      "corrected": [],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 622,
+      "completion": 62
+    },
+    {
+      "id": "terms",
+      "candidates": 1,
+      "elapsedMs": 1972,
+      "corrected": ["u0"],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 771,
+      "completion": 109
+    },
+    {
+      "id": "price",
+      "candidates": 1,
+      "elapsedMs": 1711,
+      "corrected": ["u0"],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 772,
+      "completion": 117
+    },
+    {
+      "id": "still-risky",
+      "candidates": 1,
+      "elapsedMs": 2476,
+      "corrected": ["u0"],
+      "risks": ["policy_violation"],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 782,
+      "completion": 245
+    },
+    {
+      "id": "unrelated",
+      "candidates": 0,
+      "elapsedMs": 767,
+      "corrected": [],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 621,
+      "completion": 47
+    },
+    {
+      "id": "quantity",
+      "candidates": 1,
+      "elapsedMs": 992,
+      "corrected": ["u0"],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 766,
+      "completion": 116
+    },
+    {
+      "id": "scope",
+      "candidates": 1,
+      "elapsedMs": 753,
+      "corrected": ["u0"],
+      "risks": [],
+      "passed": true,
+      "incomplete": false,
+      "prompt": 779,
+      "completion": 80
+    }
+  ]
+}

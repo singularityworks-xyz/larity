@@ -1,0 +1,316 @@
+{
+  "commit": "979446595b411a871cfb2449666ac670192958dc",
+  "decisionBase": "89452586",
+  "source": "Live Ember synthetic text and local speaker state, one diagnostic pass. Elapsed is decision time in ms. No speech or UI timing.",
+  "cases": [
+    {
+      "id": "conditional",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 537,
+      "completion": 107,
+      "elapsed": 1298,
+      "observed": []
+    },
+    {
+      "id": "baseline",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 532,
+      "completion": 129,
+      "elapsed": 2993,
+      "observed": []
+    },
+    {
+      "id": "delay",
+      "expected": ["self_contradiction"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 583,
+      "completion": 95,
+      "elapsed": 2228,
+      "observed": ["self_contradiction"]
+    },
+    {
+      "id": "declined",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 534,
+      "completion": 66,
+      "elapsed": 1891,
+      "observed": []
+    },
+    {
+      "id": "hotel",
+      "expected": ["policy_violation"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 536,
+      "completion": 123,
+      "elapsed": 910,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "approved",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 533,
+      "completion": 116,
+      "elapsed": 791,
+      "observed": []
+    },
+    {
+      "id": "repair",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 538,
+      "completion": 114,
+      "elapsed": 738,
+      "observed": []
+    },
+    {
+      "id": "increase",
+      "expected": ["policy_violation"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 533,
+      "completion": 167,
+      "elapsed": 942,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "hypothetical",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 529,
+      "completion": 118,
+      "elapsed": 803,
+      "observed": []
+    },
+    {
+      "id": "publication",
+      "expected": ["policy_violation"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 533,
+      "completion": 101,
+      "elapsed": 1322,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "combined",
+      "expected": ["policy_violation", "self_contradiction"],
+      "passed": false,
+      "called": true,
+      "failed": false,
+      "prompt": 607,
+      "completion": 334,
+      "elapsed": 1330,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "two-rules",
+      "expected": ["policy_violation", "policy_violation"],
+      "passed": false,
+      "called": true,
+      "failed": false,
+      "prompt": 544,
+      "completion": 231,
+      "elapsed": 1299,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "promise",
+      "expected": ["risky_commitment"],
+      "passed": false,
+      "called": true,
+      "failed": false,
+      "prompt": 523,
+      "completion": 248,
+      "elapsed": 1218,
+      "observed": ["policy_violation"]
+    },
+    {
+      "id": "team",
+      "expected": ["team_inconsistency"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 555,
+      "completion": 82,
+      "elapsed": 1076,
+      "observed": ["team_inconsistency"]
+    },
+    {
+      "id": "team-ok",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 555,
+      "completion": 87,
+      "elapsed": 872,
+      "observed": []
+    },
+    {
+      "id": "scope",
+      "expected": ["scope_creep"],
+      "passed": false,
+      "called": true,
+      "failed": true,
+      "prompt": 550,
+      "completion": 234,
+      "elapsed": 1282,
+      "observed": []
+    },
+    {
+      "id": "scope-ok",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 545,
+      "completion": 147,
+      "elapsed": 1124,
+      "observed": []
+    },
+    {
+      "id": "backtrack",
+      "expected": ["client_backtrack"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 547,
+      "completion": 119,
+      "elapsed": 935,
+      "observed": ["client_backtrack"]
+    },
+    {
+      "id": "client-ok",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 543,
+      "completion": 37,
+      "elapsed": 1078,
+      "observed": []
+    },
+    {
+      "id": "disclosure",
+      "expected": ["information_risk"],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 526,
+      "completion": 74,
+      "elapsed": 665,
+      "observed": ["information_risk"]
+    },
+    {
+      "id": "disclosure-ok",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 519,
+      "completion": 102,
+      "elapsed": 1211,
+      "observed": []
+    },
+    {
+      "id": "pressure",
+      "expected": ["pressure_detected"],
+      "passed": false,
+      "called": true,
+      "failed": false,
+      "prompt": 518,
+      "completion": 99,
+      "elapsed": 930,
+      "observed": []
+    },
+    {
+      "id": "pressure-ok",
+      "expected": [],
+      "passed": true,
+      "called": true,
+      "failed": false,
+      "prompt": 514,
+      "completion": 81,
+      "elapsed": 910,
+      "observed": []
+    },
+    {
+      "id": "missing_clarity",
+      "expected": ["missing_clarity"],
+      "passed": true,
+      "called": false,
+      "observed": ["missing_clarity"]
+    },
+    {
+      "id": "missing_clarity-ok",
+      "expected": [],
+      "passed": true,
+      "called": false,
+      "observed": []
+    },
+    {
+      "id": "tone_warning",
+      "expected": ["tone_warning"],
+      "passed": true,
+      "called": false,
+      "observed": ["tone_warning"]
+    },
+    {
+      "id": "tone_warning-ok",
+      "expected": [],
+      "passed": true,
+      "called": false,
+      "observed": []
+    },
+    {
+      "id": "client_disengagement",
+      "expected": ["client_disengagement"],
+      "passed": true,
+      "called": false,
+      "observed": ["client_disengagement"]
+    },
+    {
+      "id": "client_disengagement-ok",
+      "expected": [],
+      "passed": true,
+      "called": false,
+      "observed": []
+    },
+    {
+      "id": "undiscussed_agenda",
+      "expected": ["undiscussed_agenda"],
+      "passed": true,
+      "called": false,
+      "observed": ["undiscussed_agenda"]
+    },
+    {
+      "id": "undiscussed_agenda-ok",
+      "expected": [],
+      "passed": true,
+      "called": false,
+      "observed": []
+    }
+  ]
+}

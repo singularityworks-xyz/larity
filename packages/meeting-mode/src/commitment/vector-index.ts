@@ -8,6 +8,7 @@ export interface VectorSearchHit {
 export interface CommitmentVectorIndex {
   add(vectorId: number, vector: number[]): void;
   clear(): void;
+  remove?(vectorId: number): void;
   search(queryVector: number[], limit: number): VectorSearchHit[];
   size(): number;
 }
@@ -60,6 +61,10 @@ export class BruteForceCommitmentVectorIndex implements CommitmentVectorIndex {
 
     hits.sort((left, right) => right.similarity - left.similarity);
     return hits.slice(0, Math.min(limit, hits.length));
+  }
+
+  remove(vectorId: number) {
+    this.vectors.delete(vectorId);
   }
 
   clear(): void {

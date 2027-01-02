@@ -9,6 +9,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./english": "./src/english.ts",
+    "./replay": "./src/replay.ts",
     "./metrics": "./src/metrics.ts",
     "./local-events": "./src/local-events.ts"
   },

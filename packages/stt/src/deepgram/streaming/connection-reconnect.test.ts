@@ -39,6 +39,10 @@ class FakeLiveSocket {
     this.sentMedia.push(message);
   }
 
+  sendCloseStream(): void {
+    this.emit("close", { code: 1000 });
+  }
+
   close(): void {
     if (this.closed) {
       return;
@@ -153,6 +157,38 @@ describe("DeepgramConnection reconnect ownership", () => {
     expect(first.closed).toBe(true);
     expect(createdSockets.length).toBe(2);
     expect(getMetricsSnapshot().counters["stt.reconnects_total"]).toBe(1);
+  });
+
+  test("audio cannot bypass the reconnect backoff or start duplicate attempts", async () => {
+    const conn = new DeepgramConnection("backoff", 0);
+    const first = await connectLive(conn);
+    first.emit("close", { code: 1006 });
+    for (let i = 0; i < 3; i++) {
+      conn.preconnect();
+      conn.sendAudio(Buffer.alloc(1024));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(createdSockets).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 125));
+    expect(createdSockets).toHaveLength(2);
+    const replacement = createdSockets[1];
+    replacement?.emit("open");
+    expect(replacement?.sentMedia).toHaveLength(3);
+    await conn.close();
+  });
+
+  test("counts audio that cannot be written during drain", async () => {
+    const conn = new DeepgramConnection("unsent-tail", 0);
+    const first = await connectLive(conn);
+    first.sendMedia = () => {
+      throw new Error("write failed");
+    };
+    conn.sendAudio(Buffer.alloc(1024), 1);
+    await conn.close();
+    expect(first.sentMedia).toHaveLength(1);
+    expect(
+      getMetricsSnapshot().counters["stt.frames_dropped_drain_total"]
+    ).toBe(1);
   });
 
   test("a transient close flushes accumulated intermediate finals", async () => {

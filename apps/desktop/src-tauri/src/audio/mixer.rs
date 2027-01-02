@@ -54,6 +54,7 @@ fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]
 
 pub struct AudioMixer {
     queue: BoundedMixerQueue,
+    forwarding: tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
 /// Bounded mixer queue with drop-oldest backpressure (P4.3). Cloneable so
@@ -145,11 +146,21 @@ impl AudioMixer {
         let queue = BoundedMixerQueue::new();
         let shared = queue.shared.clone();
 
-        tauri::async_runtime::spawn(async move {
+        let forwarding = tauri::async_runtime::spawn(async move {
             run_forward_loop(shared, on_audio_frame).await;
         });
 
-        Self { queue }
+        Self {
+            queue,
+            forwarding: tokio::sync::Mutex::new(Some(forwarding)),
+        }
+    }
+
+    pub async fn finish(&self) {
+        self.queue.close();
+        if let Some(task) = self.forwarding.lock().await.take() {
+            let _ = task.await;
+        }
     }
 
     pub fn send(&self, msg: MixerMessage) {
@@ -180,6 +191,8 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
         let batch = shared.drain_frames();
         if batch.is_empty() {
             if shared.closed.load(Ordering::Acquire) {
+                // The channel orders this empty frame after the final PCM.
+                let _ = on_audio_frame.send(Response::new(Vec::<u8>::new()));
                 return;
             }
             shared.notify.notified().await;
@@ -200,6 +213,7 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::ipc::InvokeResponseBody;
 
     fn test_message(source: SourceType) -> MixerMessage {
         MixerMessage {
@@ -207,6 +221,31 @@ mod tests {
             timestamp_ms: 1,
             samples: vec![0; 8],
         }
+    }
+
+    #[tokio::test]
+    async fn terminal_frame_follows_all_buffered_audio() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let channel = Channel::new({
+            let sent = sent.clone();
+            move |body| {
+                let InvokeResponseBody::Raw(bytes) = body else {
+                    panic!("expected raw audio");
+                };
+                sent.lock().unwrap().push(bytes);
+                Ok(())
+            }
+        });
+        let queue = BoundedMixerQueue::new();
+        queue.send_drop_oldest(test_message(SourceType::Mic));
+        queue.send_drop_oldest(test_message(SourceType::Sys));
+        queue.close();
+        run_forward_loop(queue.shared, channel).await;
+        let sent = sent.lock().unwrap();
+        assert_eq!(sent.len(), 3);
+        assert_eq!(sent[0][0], 0x80);
+        assert_eq!(sent[1][0], 0x81);
+        assert!(sent[2].is_empty());
     }
 
     #[test]

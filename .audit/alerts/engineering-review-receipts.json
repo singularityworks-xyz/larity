@@ -1,0 +1,137 @@
+{
+  "candidate": "439b8cb0",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Diagnostic after tuning on this same meeting. Same speech-only audio digest and two Chromium viewers. English quiet-cue endpoints enabled. Temporary roster, one explicit self-introduction with simulated host confirmation. No client history or configured rules. Times in milliseconds relative to the start of the video. The assistant estimated the end of each spoken cue from caption timing and the waveform.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 208,
+  "states": {
+    "complete": 193,
+    "recovered": 4,
+    "filtered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 199,
+  "invoked": 193,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 1014,
+    "p95": 1768,
+    "max": 3095
+  },
+  "socketEvents": {
+    "META_ERROR": 24
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 2,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 30,
+    "p95": 60,
+    "max": 60
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 197,
+    "decisionRequests": 197,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": null,
+    "embeddingFailures": null,
+    "embeddingRateLimits": null,
+    "embeddingCooldowns": null,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 193,
+    "degradedClassifications": 12,
+    "decisionUsd": 0.02358629,
+    "classifierUsd": 0.05552582,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.41044438,
+    "meetingHourUsd": 1.01083609,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236544,
+      "receivedMs": [237818, 237819],
+      "displayMs": [237848, 237879],
+      "viewers": 2,
+      "verdict": "truePositive",
+      "assessment": "The team explicitly postpones the contribution attribution discussion. The same speaker continues after the cue. No one is assigned and no date is agreed.",
+      "approximateCueEndMs": 236450,
+      "finalMs": 236823,
+      "slowestDisplayFromCueMs": 1429,
+      "slowestDisplayFromFinalMs": 1056
+    }
+  ],
+  "transcription": {
+    "realtime.roster_sessions_total": 3,
+    "realtime.roster_queries_total": 3,
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2,
+    "realtime.alert_ack_total": 2
+  },
+  "retrieval": {
+    "mode": "forced embedding outage",
+    "unavailable": 208
+  },
+  "assessment": {
+    "expected": 2,
+    "hits": 1,
+    "falsePositives": 0,
+    "missed": 1,
+    "ambiguous": 0,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": [1429],
+    "withinTwoSeconds": 1,
+    "classificationTimeouts": 12,
+    "notes": "The deferral matched the preselected label. An independent model reviewer would wait for more context. The security metrics handoff was missed. One successful timing cannot establish latency percentiles."
+  },
+  "background": {
+    "recovered": 4,
+    "findings": 0,
+    "notes": "The prior spurious reversal was absent. The missing live issue did not appear during recovery."
+  },
+  "missed": [
+    {
+      "category": "missing_clarity",
+      "sourceStartMs": 1240374,
+      "sourceEndMs": 1244256,
+      "approximateCueEndMs": 1244110,
+      "decisionMs": 1472,
+      "queueMs": 0.219,
+      "retrievalMs": 0.483,
+      "decisionTokens": {
+        "input": 1715,
+        "output": 257
+      },
+      "notes": "The group identifies work on security metrics and hands over without an owner or a date. Five consecutive source turns matched the previous run in text, voice cluster and rounded start. A complete decision produced no displayable warning. No delivery or queue failure on this turn. The provider request, response and exact parser outcome were not captured, so the cause remains unproven."
+    }
+  ],
+  "speakerReport": "speaker-boundaries.json"
+}

@@ -1,4 +1,5 @@
 import { prisma } from "../../../lib/prisma";
+import type { ClientAccess } from "../client-access";
 import { DEFAULT_POLICY_GUARDRAILS } from "./default-guardrails";
 import type {
   CreatePolicyGuardrailInput,
@@ -6,9 +7,16 @@ import type {
 } from "./policy-guardrail.validator";
 
 export const PolicyGuardrailService = {
-  create(data: CreatePolicyGuardrailInput) {
+  create(access: ClientAccess, data: CreatePolicyGuardrailInput) {
+    const { orgId: _, createdById: __, clientId, ...fields } = data;
+    const { orgId } = access;
     return prisma.policyGuardrail.create({
-      data,
+      data: {
+        ...fields,
+        org: { connect: { id: orgId, ...access.policy.org } },
+        client: clientId ? { connect: { id: clientId, orgId } } : undefined,
+        createdBy: { connect: { id: access.userId, orgId } },
+      },
       include: {
         org: { select: { id: true, name: true } },
         client: { select: { id: true, name: true } },
@@ -17,27 +25,42 @@ export const PolicyGuardrailService = {
     });
   },
 
-  findById(id: string) {
-    return prisma.policyGuardrail.findUnique({
-      where: { id },
+  async findById(access: ClientAccess, id: string) {
+    const policy = await prisma.policyGuardrail.findUnique({
+      where: { id, ...access.policy },
       include: {
         org: { select: { id: true, name: true } },
         client: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true, email: true } },
       },
     });
+    if (!policy) {
+      return null;
+    }
+    // An organization keeps its rules when a creator transfers. Never return
+    // the creator's new directory details to the previous organization.
+    const createdBy = policy.createdById
+      ? await prisma.user.findUnique({
+          where: { id: policy.createdById, orgId: access.orgId },
+          select: { id: true, name: true, email: true },
+        })
+      : null;
+    return { ...policy, createdBy, createdById: createdBy?.id ?? null };
   },
 
-  findAll(query?: {
-    orgId?: string;
-    clientId?: string;
-    ruleType?: string;
-    severity?: string;
-    isActive?: boolean;
-  }) {
+  findAll(
+    access: ClientAccess,
+    query?: {
+      orgId?: string;
+      clientId?: string;
+      ruleType?: string;
+      severity?: string;
+      isActive?: boolean;
+    }
+  ) {
     return prisma.policyGuardrail.findMany({
+      omit: { createdById: true },
       where: {
-        orgId: query?.orgId,
+        ...access.policy,
         clientId: query?.clientId,
         ruleType: query?.ruleType as
           | "NDA"
@@ -57,10 +80,12 @@ export const PolicyGuardrailService = {
     });
   },
 
-  findActiveForClient(orgId: string, clientId: string) {
+  findActiveForClient(access: ClientAccess, clientId: string) {
     return prisma.policyGuardrail.findMany({
+      omit: { createdById: true },
       where: {
-        orgId,
+        ...access.policy,
+        org: { ...access.policy.org, clients: { some: { id: clientId } } },
         isActive: true,
         OR: [{ clientId: null }, { clientId }],
       },
@@ -68,9 +93,10 @@ export const PolicyGuardrailService = {
     });
   },
 
-  update(id: string, data: UpdatePolicyGuardrailInput) {
+  update(access: ClientAccess, id: string, data: UpdatePolicyGuardrailInput) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      omit: { createdById: true },
+      where: { id, ...access.policy },
       data,
       include: {
         org: { select: { id: true, name: true } },
@@ -79,29 +105,40 @@ export const PolicyGuardrailService = {
     });
   },
 
-  activate(id: string) {
+  activate(access: ClientAccess, id: string) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      omit: { createdById: true },
+      where: { id, ...access.policy },
       data: { isActive: true },
     });
   },
 
-  deactivate(id: string) {
+  deactivate(access: ClientAccess, id: string) {
     return prisma.policyGuardrail.update({
-      where: { id },
+      omit: { createdById: true },
+      where: { id, ...access.policy },
       data: { isActive: false },
     });
   },
 
-  delete(id: string) {
+  delete(access: ClientAccess, id: string) {
     return prisma.policyGuardrail.delete({
-      where: { id },
+      where: { id, ...access.policy },
     });
   },
 
-  async seedDefaultForOrg(orgId: string) {
+  async seedDefaultForOrg(access: ClientAccess) {
+    const { orgId } = access;
     return await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM orgs WHERE id = ${orgId} FOR UPDATE`;
+
+      const current = await tx.user.findUnique({
+        where: { id: access.userId, orgId },
+        select: { id: true },
+      });
+      if (!current) {
+        return null;
+      }
 
       const existingCount = await tx.policyGuardrail.count({
         where: { orgId, clientId: null },

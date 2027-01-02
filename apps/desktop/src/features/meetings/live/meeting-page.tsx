@@ -1,13 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useAuthSession } from "../../auth/use-session";
-import { AlertCard } from "../alerts/alert-card";
-import { useAlertQueue } from "../alerts/use-alert-queue";
-import { AmbientStatusBar } from "./ambient-status-bar";
-
-const UNIDENTIFIED_SPEAKER_REGEX = /^Speaker \d+$/i;
-
 import { api } from "../../../lib/api";
 import { WS_URL } from "../../../lib/env";
 import {
@@ -22,15 +16,22 @@ import {
   statsGridClass,
   warningBannerClass,
 } from "../../../lib/ui";
-import { closeOverlayWindow } from "../overlay/window";
+import { useAuthSession } from "../../auth/use-session";
+import { AlertGroup } from "../alerts/alert-group";
+import { useAlertQueue } from "../alerts/use-alert-queue";
+import { AmbientStatusBar } from "./ambient-status-bar";
 import { AudioStreamingClient } from "./capture/audio-streaming";
 import { useAudioCapture } from "./capture/use-audio-capture";
 import { VadManager } from "./capture/vad";
-import { useMeetingLiveEvents } from "./events/use-meeting-live-events";
+import {
+  type SystemEvent,
+  useMeetingLiveEvents,
+} from "./events/use-meeting-live-events";
 import { MeetingHeader } from "./meeting-header";
 import { MeetingSidebar } from "./meeting-sidebar";
 import { NameConfigModal } from "./name-config-modal";
 import { useMeetingConnection } from "./session/use-meeting-connection";
+import { unidentifiedReminder } from "./speaker-display";
 import { TopicsTimeline } from "./topics-timeline";
 import { TranscriptStream } from "./transcript-stream";
 import type { LiveTopic, LiveUtterance } from "./types";
@@ -79,13 +80,11 @@ function getSystemEventBannerClass(
   return "rounded-[var(--radius-0)] border border-border bg-bg-elevated p-3 text-xs font-medium text-fg-muted flex items-start justify-between gap-2";
 }
 
-function getSystemEventSourceLabel(
-  source: "deepgram" | "generalcompute" | "gemini"
-): string {
+function getSystemEventSourceLabel(source: SystemEvent["source"]): string {
   if (source === "deepgram") {
     return "STT";
   }
-  if (source === "generalcompute") {
+  if (source === "generalcompute" || source === "meta") {
     return "AI Classifier";
   }
   return "AI Reasoner";
@@ -155,7 +154,6 @@ export function MeetingPage() {
     isStreamActive,
     lastTs,
     micDeviceId,
-    refreshStatus,
     setMicDeviceId,
     setSysDeviceId,
     startCapture,
@@ -163,10 +161,15 @@ export function MeetingPage() {
     stopCapture,
     syncFrameMetrics,
     sysDeviceId,
+    systemDevices,
   } = useAudioCapture({ role, sessionId, setWarning, streamingClient });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
-  const alertQueue = useAlertQueue();
+  const alertQueue = useAlertQueue({
+    sessionId,
+    userId,
+    disableExpiry: alertsMuted,
+  });
   const {
     activeTopicId,
     ambientTopic,
@@ -188,6 +191,7 @@ export function MeetingPage() {
     wsPartialMs,
   } = useMeetingLiveEvents({
     addAlert: alertQueue.addAlert,
+    retractAlert: alertQueue.retractAlert,
     sessionId,
     streamingClient,
     userId,
@@ -195,7 +199,7 @@ export function MeetingPage() {
   });
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
-  const unidentifiedAlertedRef = useRef<Set<string>>(new Set());
+  const remindedSession = useRef<string | null>(null);
 
   const teamCommitmentCount = useMemo(
     () =>
@@ -260,6 +264,44 @@ export function MeetingPage() {
     streamingClient.setIdentity(userId, role, displayName);
   }, [role, streamingClient, userId, displayName]);
 
+  const reportAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      if (sessionId) {
+        streamingClient.reportAlertVisible(sessionId, id, deliveryId);
+      }
+    },
+    [sessionId, streamingClient]
+  );
+  const reportMainAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      getCurrentWindow()
+        .isVisible()
+        .then((visible) => {
+          if (visible) {
+            reportAlertVisible(id, deliveryId);
+          }
+        })
+        .catch(() => undefined);
+    },
+    [reportAlertVisible]
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const stop = listen<{ sessionId: string; id: string; deliveryId: string }>(
+      "overlay:alert-visible",
+      ({ payload }) => {
+        if (!disposed && payload.sessionId === sessionId) {
+          reportAlertVisible(payload.id, payload.deliveryId);
+        }
+      }
+    );
+    return () => {
+      disposed = true;
+      stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, [reportAlertVisible, sessionId]);
+
   const leaveMeeting = useCallback(async () => {
     if (!sessionId) {
       navigate("/home");
@@ -274,10 +316,33 @@ export function MeetingPage() {
         if (!complete) {
           setWarning(streamingClient.getWarning());
         }
-        await api.post("/meeting-session/end", {
-          sessionId,
-          reason: "user_ended",
+        const finalized = Promise.withResolvers<boolean>();
+        const unsubscribe = streamingClient.subscribe("*", (message) => {
+          if (
+            message.type === "session_finalized" &&
+            message.sessionId === sessionId
+          ) {
+            finalized.resolve(true);
+          }
         });
+        const deadline = window.setTimeout(
+          () => finalized.resolve(false),
+          20_000
+        );
+        try {
+          await api.post("/meeting-session/end", {
+            sessionId,
+            reason: "user_ended",
+          });
+          if (!(await finalized.promise)) {
+            setWarning(
+              "The meeting is still finalizing. Check the meeting review."
+            );
+          }
+        } finally {
+          window.clearTimeout(deadline);
+          unsubscribe();
+        }
       }
     } catch (error) {
       setWarning(
@@ -286,9 +351,6 @@ export function MeetingPage() {
           : "Failed to close meeting cleanly"
       );
     } finally {
-      closeOverlayWindow().catch(() => {
-        /* overlay may already be closed */
-      });
       streamingClient.disconnect();
       setIsBusy(false);
       if (postProcessingMeetingId) {
@@ -336,50 +398,34 @@ export function MeetingPage() {
   }, [sessionId, leaveMeeting]);
 
   useEffect(() => {
-    if (!(sessionId && isHost)) {
+    if (
+      !(sessionId && isHost && members.length) ||
+      remindedSession.current === sessionId
+    ) {
       return;
     }
-
-    const checkInterval = setInterval(() => {
-      const now = Date.now();
-      const elapsedMs = now - meetingStartedAtMs;
-
-      if (elapsedMs < 10 * 60 * 1000) {
-        return;
+    const delay = Math.max(0, meetingStartedAtMs + 600_000 - Date.now());
+    const timer = setTimeout(() => {
+      const alert = unidentifiedReminder({
+        sessionId,
+        isHost,
+        rosterSize: members.length,
+        participants,
+        startedAt: meetingStartedAtMs,
+        now: Date.now(),
+      });
+      if (alert) {
+        remindedSession.current = sessionId;
+        alertQueue.addAlert(alert);
       }
-
-      for (const p of participants) {
-        const isUnidentified =
-          p.type === "EXTERNAL" &&
-          (p.confidence ?? 0) < 0.8 &&
-          UNIDENTIFIED_SPEAKER_REGEX.test(p.name);
-
-        if (isUnidentified && !unidentifiedAlertedRef.current.has(p.id)) {
-          unidentifiedAlertedRef.current.add(p.id);
-          alertQueue.addAlert({
-            id: `unidentified-speaker-${p.id}`,
-            category: "unidentified_speaker",
-            severity: "medium",
-            title: "Identify Speaker",
-            message: `${p.name} hasn't been identified. Click to assign an identity from your client roster.`,
-            speakerName: p.name,
-            speakerType: "EXTERNAL",
-            routing: "personal",
-            isShared: false,
-            timestamp: Date.now(),
-            confidence: 1.0,
-            triggerTier: 1,
-          });
-        }
-      }
-    }, 30_000);
-
-    return () => clearInterval(checkInterval);
+    }, delay);
+    return () => clearTimeout(timer);
   }, [
     sessionId,
-    meetingStartedAtMs,
-    participants,
     isHost,
+    members.length,
+    participants,
+    meetingStartedAtMs,
     alertQueue.addAlert,
   ]);
 
@@ -391,7 +437,6 @@ export function MeetingPage() {
     meetingDisplayTitle,
     meetingStartedAtMs,
     onMetricsSync: syncLatencyMetrics,
-    refreshStatus,
     role,
     sessionId,
     setWarning,
@@ -522,34 +567,31 @@ export function MeetingPage() {
         />
 
         {!alertsMuted && alertQueue.visibleAlerts.length > 0 && (
-          <div className="absolute top-4 left-1/2 z-50 flex w-80 max-w-full -translate-x-1/2 flex-col gap-2 px-4 md:left-4 md:translate-x-0">
-            {alertQueue.visibleAlerts.map((alert) => (
-              <AlertCard
-                alert={alert}
-                expandedId={expandedAlertId}
-                key={alert.id}
-                onDismiss={() => alertQueue.dismissAlert(alert.id)}
-                onToggleExpand={(id) =>
-                  setExpandedAlertId((prev) => (prev === id ? null : id))
-                }
-              />
-            ))}
+          <div
+            aria-live="polite"
+            className="absolute top-4 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[23rem] max-w-full -translate-x-1/2 flex-col px-4 md:left-0 md:translate-x-0"
+          >
+            <AlertGroup
+              expanded={alertQueue.expanded}
+              expandedAlertId={expandedAlertId}
+              groupSize={alertQueue.groupSize}
+              onDismiss={alertQueue.dismissAlert}
+              onToggleExpand={setExpandedAlertId}
+              onToggleGroup={alertQueue.toggleGroup}
+              onVisible={reportMainAlertVisible}
+              visibleAlerts={alertQueue.visibleAlerts}
+            />
           </div>
         )}
 
         {identityGuesses.length > 0 && (
           <div className="absolute top-4 right-4 z-50 flex w-80 max-w-full flex-col gap-2">
-            {identityGuesses.map((guess) => (
+            {identityGuesses.slice(0, 1).map((guess) => (
               <div
                 className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
                 key={guess.id}
               >
-                <p className="text-fg text-sm">
-                  Map Speaker {guess.index} to Client Member{" "}
-                  {members.find((m) => m.id === guess.memberId)?.name ??
-                    guess.memberId}
-                  ?
-                </p>
+                <p className="text-fg text-sm">{guess.question}</p>
                 {cardErrors[guess.id] && (
                   <p className="text-danger-fg text-xs">
                     {cardErrors[guess.id]}
@@ -574,7 +616,7 @@ export function MeetingPage() {
                   </button>
                   <button
                     className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
-                    disabled={!meetingId}
+                    disabled={!meetingId || confirmSpeakerMapping.isPending}
                     onClick={async () => {
                       if (!meetingId) {
                         return;
@@ -616,8 +658,9 @@ export function MeetingPage() {
         <MeetingSidebar
           clientId={meetingData?.clientId}
           commitments={commitments}
+          key={sessionId}
           meetingStartedAtMs={meetingStartedAtMs}
-          onChangeRole={handleRoleChange}
+          onChangeRole={isHost ? handleRoleChange : undefined}
           onEvidenceClick={handleEvidenceClick}
           participants={participants}
           pendingAgenda={state.pendingAgenda}
@@ -685,22 +728,28 @@ export function MeetingPage() {
                       ))}
                     </select>
                   </label>
-                  <label className={cx(labelClass, "ml-4")}>
-                    System audio:
-                    <select
-                      className={cx(selectClass, "ml-2 w-auto")}
-                      disabled={status?.active || isBusy}
-                      onChange={(event) => setSysDeviceId(event.target.value)}
-                      value={sysDeviceId || ""}
-                    >
-                      <option value="">(OS Default Loopback)</option>
-                      {devices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {systemDevices.length > 0 ? (
+                    <label className={cx(labelClass, "ml-4")}>
+                      System audio:
+                      <select
+                        className={cx(selectClass, "ml-2 w-auto")}
+                        disabled={status?.active || isBusy}
+                        onChange={(event) => setSysDeviceId(event.target.value)}
+                        value={sysDeviceId || ""}
+                      >
+                        <option value="">OS default</option>
+                        {systemDevices.map((device) => (
+                          <option key={device.id} value={device.id}>
+                            {device.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <span className={cx(labelClass, "ml-4")}>
+                      System audio uses the OS default
+                    </span>
+                  )}
                 </div>
               ) : null}
             </section>

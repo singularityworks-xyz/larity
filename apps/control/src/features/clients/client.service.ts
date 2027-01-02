@@ -5,20 +5,24 @@ import type {
   CreateClientInput,
   UpdateClientInput,
 } from "./client.validator";
+import type { ClientAccess } from "./client-access";
 
 export const ClientService = {
-  create(data: CreateClientInput) {
+  create(access: ClientAccess, data: Omit<CreateClientInput, "orgId">) {
     return prisma.client.create({
-      data,
+      data: {
+        ...data,
+        org: { connect: { id: access.orgId, ...access.client.org } },
+      },
       include: {
         org: { select: { id: true, name: true, slug: true } },
       },
     });
   },
 
-  findById(id: string) {
+  findById(access: ClientAccess, id: string) {
     return prisma.client.findUnique({
-      where: { id },
+      where: { id, ...access.client },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -35,9 +39,9 @@ export const ClientService = {
     });
   },
 
-  findByOrgAndSlug(orgId: string, slug: string) {
+  findByOrgAndSlug(access: ClientAccess, orgId: string, slug: string) {
     return prisma.client.findUnique({
-      where: { orgId_slug: { orgId, slug } },
+      where: { orgId_slug: { orgId, slug }, ...access.client },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -52,10 +56,10 @@ export const ClientService = {
     });
   },
 
-  findAll(query?: ClientQueryInput) {
+  findAll(access: ClientAccess, query?: ClientQueryInput) {
     return prisma.client.findMany({
       where: {
-        orgId: query?.orgId,
+        ...access.client,
         status: query?.status as "ACTIVE" | "INACTIVE" | "ARCHIVED" | undefined,
       },
       include: {
@@ -74,9 +78,9 @@ export const ClientService = {
     });
   },
 
-  update(id: string, data: UpdateClientInput) {
+  update(access: ClientAccess, id: string, data: UpdateClientInput) {
     return prisma.client.update({
-      where: { id },
+      where: { id, ...access.client },
       data,
       include: {
         org: { select: { id: true, name: true, slug: true } },
@@ -84,9 +88,9 @@ export const ClientService = {
     });
   },
 
-  delete(id: string) {
+  delete(access: ClientAccess, id: string) {
     return prisma.client.delete({
-      where: { id },
+      where: { id, ...access.client },
     });
   },
 };

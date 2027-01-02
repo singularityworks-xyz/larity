@@ -22,6 +22,9 @@ const storedTranscripts = [];
 const statuses = [];
 const summaryJobs = [];
 let stages = [];
+let runtime;
+let interrupt;
+let storageClients;
 let failRemoteAudio = false;
 const humanSaid = "The client requires approval before any delivery";
 const liveUtterance = {
@@ -57,8 +60,10 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
     meetingRuntime: {
       update: async () => ({}),
       findFirstOrThrow: () => ({
+        state: "SEALED",
         revision: 1,
         deleteBy: new Date(Date.now() + 3_600_000),
+        ...runtime,
         stages,
         manifest: { version: 1, finalSamples: [1, 1] },
         segments: [0, 1].map((channel) => ({
@@ -83,11 +88,16 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
       },
     },
     meeting: {
-      findUnique: async () => ({
-        startedAt: new Date(1_800_000_000_000),
-        client: { name: "Client" },
-        participants: [],
-      }),
+      findUnique: () => {
+        if (interrupt) {
+          throw new Error("Interrupted before merging");
+        }
+        return {
+          startedAt: new Date(1_800_000_000_000),
+          client: { name: "Client", members: [] },
+          participants: [],
+        };
+      },
     },
     transcript: {
       upsert: ({ create }) => {
@@ -102,18 +112,21 @@ mock.module(`${root}/packages/db/redis/index.ts`, () => ({
   }),
 }));
 mock.module(`${root}/packages/infra/s3/index.ts`, () => ({
-  createS3Client: () => ({
-    send: async ({ input }) => ({
-      ContentLength: 2,
-      Body: {
-        transformToByteArray: async () =>
-          new Uint8Array([input.Key.includes("ch1") ? 1 : 0, 0]),
+  createS3Client: () => {
+    storageClients++;
+    return {
+      send: async ({ input }) => ({
+        ContentLength: 2,
+        Body: {
+          transformToByteArray: async () =>
+            new Uint8Array([input.Key.includes("ch1") ? 1 : 0, 0]),
+        },
+      }),
+      destroy() {
+        /* fixture */
       },
-    }),
-    destroy() {
-      /* fixture */
-    },
-  }),
+    };
+  },
   GetObjectCommand: class {
     input;
     constructor(input) {
@@ -135,6 +148,7 @@ mock.module(`${root}/packages/stt/src/index.ts`, () => ({
           start: 0,
           end: 2,
           speaker: 0,
+          confidence: 0.94,
           text: channel === 1 ? humanSaid : "I am ready to discuss timing",
         },
       ],
@@ -165,7 +179,11 @@ mock.module(`${root}/packages/meeting-mode/src/logger.ts`, () => ({
 const offline = await import(
   `${root}/packages/meeting-mode/src/transcript/speakers/offline-correlation.ts`
 );
+const { readSpeakerMappings } = await import(
+  `${root}/packages/meeting-mode/src/transcript/speakers/mappings.ts`
+);
 mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
+  readSpeakerMappings,
   processOfflineCorrelation: offline.processOfflineCorrelation,
 }));
 const { TranscribeWorker } = await import(
@@ -178,6 +196,9 @@ const run = () =>
   });
 beforeEach(() => {
   failRemoteAudio = false;
+  runtime = {};
+  interrupt = false;
+  storageClients = 0;
   stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"].map((stage) => ({
     stage,
     revision: 1,
@@ -208,4 +229,83 @@ test("duplicate delivery skips completed transcription and summary", async () =>
     [2, 1, 1],
     [2, 1, 1]
   );
+});
+
+test("a crash after both checkpoints can merge the saved text after purge", async () => {
+  interrupt = true;
+  await expect(run()).rejects.toThrow("Interrupted before merging");
+  expect(stages.every((t) => t.result && !t.finishedAt)).toBe(true);
+  expect(storedTranscripts).toHaveLength(0);
+  interrupt = false;
+  runtime.deleteBy = new Date(0);
+  stages.push({ stage: "CLEANUP", revision: 1, finishedAt: new Date() });
+  await run();
+  await run();
+  expect(storageClients).toBe(1);
+  expect(sentAudio).toEqual([0, 1]);
+  expect(storedTranscripts).toHaveLength(1);
+  expect(storedTranscripts[0].map((s) => s.channel)).toEqual([0, 1]);
+  expect(summaryJobs).toHaveLength(1);
+});
+
+test("two valid silent results need no audio path, even at the retention boundary", async () => {
+  runtime.deleteBy = new Date(Date.now() + 300_000);
+  for (const task of stages) {
+    task.result = { utterances: [] };
+  }
+  await run();
+  expect(storedTranscripts).toEqual([[]]);
+  expect(storageClients).toBe(0);
+  expect(sentAudio).toHaveLength(0);
+});
+
+test("an expired or inconsistent pair cannot reach storage, transcription or summary", async () => {
+  runtime.deleteBy = new Date(0);
+  stages[0].result = { utterances: [] };
+  const valid = {
+    text: "spoken",
+    speaker: 1,
+    start: 0,
+    end: 1,
+    confidence: 0.9,
+  };
+  for (const result of [
+    null,
+    {},
+    { utterances: "missing" },
+    ...[
+      null,
+      {},
+      { ...valid, start: -1 },
+      { ...valid, end: 0 },
+      { ...valid, text: " " },
+      { ...valid, speaker: -2 },
+      { ...valid, confidence: 7 },
+      { ...valid, words: [{}] },
+    ].map((u) => ({ utterances: [u] })),
+  ]) {
+    stages[1].result = result;
+    await expect(run()).rejects.toThrow();
+  }
+  runtime.deleteBy = new Date(Date.now() + 3_600_000);
+  stages[1].result = null;
+  stages.push({ stage: "CLEANUP", revision: 1, finishedAt: new Date() });
+  await expect(run()).rejects.toThrow("Recording retention elapsed");
+  stages.pop();
+  runtime.deleteBy = new Date(0);
+  stages[1].result = { utterances: [valid] };
+  for (const state of ["READY", "PARTIAL", "FAILED"]) {
+    runtime.state = state;
+    await expect(run()).rejects.toThrow();
+  }
+  runtime.state = "SEALED";
+  stages[1].revision = 2;
+  await expect(run()).rejects.toThrow();
+  stages[1].revision = 1;
+  stages[1].finishedAt = new Date();
+  await expect(run()).rejects.toThrow();
+  expect(storageClients).toBe(0);
+  expect(sentAudio).toHaveLength(0);
+  expect(storedTranscripts).toHaveLength(0);
+  expect(summaryJobs).toHaveLength(0);
 });

@@ -75,11 +75,21 @@ export interface ImportantPoint {
   transcriptEvidence: string | null;
 }
 
+export interface RecoveryReview {
+  findings: {
+    id: string;
+    timestamp: number;
+    personal: boolean;
+    description: string;
+  }[];
+  incomplete: boolean;
+}
 export interface MeetingInsights {
   analysis: MeetingAnalysis | null;
   decisions: Decision[];
   importantPoints: ImportantPoint[];
   openQuestions: OpenQuestion[];
+  recovery?: RecoveryReview;
   tasks: Task[];
 }
 

@@ -33,13 +33,44 @@ export LARITY_RELEASE=fixture
 "${stack[@]}" exec -T database psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE meeting_admission SET release='fixture', capacity=100"
 export REDIS_URL="redis://$queue" S3_ENDPOINT="http://$storage" S3_REGION=us-east-1
 export S3_ACCESS_KEY_ID=fixture-access S3_SECRET_ACCESS_KEY=fixture-secret S3_AUDIO_BUCKET=verification
+if [[ ${1:-} == alert-audio || ${1:-} == alert-reference || ${1:-} == alert-meeting || ${1:-} == alert-reference-meeting ]]; then
+  export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=false REALTIME_PORT=0 LOG_LEVEL=error NODE_ENV=test
+  export DEEPGRAM_ENDPOINTING_MS=200 DEEPGRAM_NO_DELAY=true
+  export LIVE_ALERT_MODE="${LIVE_ALERT_MODE:-grouped}" TIER2_REASONING_EFFORT=low
+  if [[ $1 == alert-reference-meeting ]]; then
+    bash scripts/verification/alerts/reference.sh "${2:?Pass approved 16 kHz mono s16le audio}" --meeting "${3:?Pass approved SHA-256}"
+    exit
+  fi
+  if [[ $1 == alert-meeting ]]; then
+    timeout -k 10 3680 bun scripts/verification/alerts/speech-live.js "${2:?Pass approved 16 kHz mono s16le audio}" --meeting "${3:?Pass approved SHA-256}"
+    exit
+  fi
+  if [[ $1 == alert-reference ]]; then
+    bash scripts/verification/alerts/reference.sh "${2:?Pass the reviewed complex-speech HTML fixture}"
+    exit
+  fi
+  timeout -k 10 205 bun scripts/verification/alerts/speech-live.js "${2:?Pass the reviewed complex-speech HTML fixture}"
+  exit
+fi
+if [[ ${1:-} == ember ]]; then
+  export LIVE_AI_PROVIDER=meta SPECULATIVE_ENABLED=true REALTIME_PORT=0 LOG_LEVEL=warn NODE_ENV=test
+  export DEEPGRAM_ENDPOINTING_MS=200 DEEPGRAM_NO_DELAY=true
+  timeout -k 5 105 bun scripts/verification/ember.js "${2:?Pass the Open Speech Repository WAV path}"
+  exit
+fi
 if [[ ${1:-} == capacity ]]; then
+  export LIVE_ALERT_MODE="${LIVE_ALERT_MODE:-grouped}"
   export MAX_CONNECTIONS="${MEETINGS:-100}" LOG_LEVEL=error REALTIME_PORT=0
   export SECONDS_TO_RUN="${SECONDS_TO_RUN:-32}"
   [[ $MAX_CONNECTIONS =~ ^[1-9][0-9]{0,2}$ && $SECONDS_TO_RUN =~ ^[1-9][0-9]{0,4}$ ]]
   # The default Compose fixtures share the Docker storage filesystem.
   free_kib=$("${stack[@]}" exec -T database df -Pk / | awk 'NR==2 { print $4 }')
   required_kib=$((MAX_CONNECTIONS * SECONDS_TO_RUN * 96 + 1048576))
+  # Budget for the earliest possible first cut, then every 128 frames.
+  # Read every manifest object after sealing at an assumed 250 GETs/s.
+  frames=$((SECONDS_TO_RUN * 1000 / 32))
+  objects=$((MAX_CONNECTIONS * 2 * (1 + (frames - 64 + 127) / 128)))
+  budget=$((SECONDS_TO_RUN + 300 + (objects + 249) / 250))
   if [[ ${COMPRESSED_FIXTURE:-0} == 1 ]]; then
     # Only for compressible test tones after a measured storage calibration.
     # Check the actual Docker filesystem throughout the run, even if Bun stalls.
@@ -47,7 +78,9 @@ if [[ ${1:-} == capacity ]]; then
     (( free_kib > floor_kib + 1024 * 1024 )) || { echo "Insufficient headroom" >&2; exit 1; }
     bun scripts/verification/capacity.js &
     runner=$!
-    deadline=$((SECONDS + SECONDS_TO_RUN + 300))
+    deadline=$((SECONDS + budget))
+    next_report=$SECONDS
+    low_kib=$free_kib
     while kill -0 "$runner" 2>/dev/null; do
       if (( SECONDS > deadline )); then
         echo "Recording exercise exceeded its wall-clock limit" >&2
@@ -58,18 +91,24 @@ if [[ ${1:-} == capacity ]]; then
         echo "Stopping recording exercise at the Docker free space limit or probe failure" >&2
         exit 1
       fi
+      if (( remaining < low_kib )); then low_kib=$remaining; fi
+      if (( SECONDS >= next_report )); then
+        printf '{"storageFreeKiB":%d,"storageLowKiB":%d,"storageStartKiB":%d}\n' "$remaining" "$low_kib" "$free_kib"
+        next_report=$((SECONDS + 60))
+      fi
       sleep 15
     done
     status=0
     wait "$runner" || status=$?
     unset runner
+    printf '{"storageLowKiB":%d,"storageStartKiB":%d}\n' "$low_kib" "$free_kib"
     exit "$status"
   fi
   if (( free_kib < required_kib )); then
     echo "Insufficient Docker storage for this recording exercise ($required_kib KiB required, $free_kib available)" >&2
     exit 1
   fi
-  bun scripts/verification/capacity.js
+  timeout --kill-after=10 "$budget" bun scripts/verification/capacity.js
   exit 0
 fi
 bun scripts/verification/domain.js

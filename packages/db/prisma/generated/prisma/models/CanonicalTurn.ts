@@ -69,6 +69,7 @@ export type CanonicalTurnCountAggregateOutputType = {
   lengthSamples: number
   speaker: number
   text: number
+  analysis: number
   _all: number
 }
 
@@ -116,6 +117,7 @@ export type CanonicalTurnCountAggregateInputType = {
   lengthSamples?: true
   speaker?: true
   text?: true
+  analysis?: true
   _all?: true
 }
 
@@ -214,6 +216,7 @@ export type CanonicalTurnGroupByOutputType = {
   lengthSamples: number
   speaker: runtime.JsonValue
   text: string
+  analysis: runtime.JsonValue | null
   _count: CanonicalTurnCountAggregateOutputType | null
   _avg: CanonicalTurnAvgAggregateOutputType | null
   _sum: CanonicalTurnSumAggregateOutputType | null
@@ -248,6 +251,7 @@ export type CanonicalTurnWhereInput = {
   lengthSamples?: Prisma.IntFilter<"CanonicalTurn"> | number
   speaker?: Prisma.JsonFilter<"CanonicalTurn">
   text?: Prisma.StringFilter<"CanonicalTurn"> | string
+  analysis?: Prisma.JsonNullableFilter<"CanonicalTurn">
   runtime?: Prisma.XOR<Prisma.MeetingRuntimeScalarRelationFilter, Prisma.MeetingRuntimeWhereInput>
   evidence?: Prisma.TurnEvidenceListRelationFilter
 }
@@ -261,6 +265,7 @@ export type CanonicalTurnOrderByWithRelationInput = {
   lengthSamples?: Prisma.SortOrder
   speaker?: Prisma.SortOrder
   text?: Prisma.SortOrder
+  analysis?: Prisma.SortOrderInput | Prisma.SortOrder
   runtime?: Prisma.MeetingRuntimeOrderByWithRelationInput
   evidence?: Prisma.TurnEvidenceOrderByRelationAggregateInput
 }
@@ -278,6 +283,7 @@ export type CanonicalTurnWhereUniqueInput = Prisma.AtLeast<{
   lengthSamples?: Prisma.IntFilter<"CanonicalTurn"> | number
   speaker?: Prisma.JsonFilter<"CanonicalTurn">
   text?: Prisma.StringFilter<"CanonicalTurn"> | string
+  analysis?: Prisma.JsonNullableFilter<"CanonicalTurn">
   runtime?: Prisma.XOR<Prisma.MeetingRuntimeScalarRelationFilter, Prisma.MeetingRuntimeWhereInput>
   evidence?: Prisma.TurnEvidenceListRelationFilter
 }, "meetingId_turnId_revision">
@@ -291,6 +297,7 @@ export type CanonicalTurnOrderByWithAggregationInput = {
   lengthSamples?: Prisma.SortOrder
   speaker?: Prisma.SortOrder
   text?: Prisma.SortOrder
+  analysis?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.CanonicalTurnCountOrderByAggregateInput
   _avg?: Prisma.CanonicalTurnAvgOrderByAggregateInput
   _max?: Prisma.CanonicalTurnMaxOrderByAggregateInput
@@ -310,6 +317,7 @@ export type CanonicalTurnScalarWhereWithAggregatesInput = {
   lengthSamples?: Prisma.IntWithAggregatesFilter<"CanonicalTurn"> | number
   speaker?: Prisma.JsonWithAggregatesFilter<"CanonicalTurn">
   text?: Prisma.StringWithAggregatesFilter<"CanonicalTurn"> | string
+  analysis?: Prisma.JsonNullableWithAggregatesFilter<"CanonicalTurn">
 }
 
 export type CanonicalTurnCreateInput = {
@@ -320,6 +328,7 @@ export type CanonicalTurnCreateInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtime: Prisma.MeetingRuntimeCreateNestedOneWithoutTurnsInput
   evidence?: Prisma.TurnEvidenceCreateNestedManyWithoutTurnInput
 }
@@ -333,6 +342,7 @@ export type CanonicalTurnUncheckedCreateInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceUncheckedCreateNestedManyWithoutTurnInput
 }
 
@@ -344,6 +354,7 @@ export type CanonicalTurnUpdateInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtime?: Prisma.MeetingRuntimeUpdateOneRequiredWithoutTurnsNestedInput
   evidence?: Prisma.TurnEvidenceUpdateManyWithoutTurnNestedInput
 }
@@ -357,6 +368,7 @@ export type CanonicalTurnUncheckedUpdateInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceUncheckedUpdateManyWithoutTurnNestedInput
 }
 
@@ -369,6 +381,7 @@ export type CanonicalTurnCreateManyInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnUpdateManyMutationInput = {
@@ -379,6 +392,7 @@ export type CanonicalTurnUpdateManyMutationInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnUncheckedUpdateManyInput = {
@@ -390,6 +404,7 @@ export type CanonicalTurnUncheckedUpdateManyInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnListRelationFilter = {
@@ -417,6 +432,7 @@ export type CanonicalTurnCountOrderByAggregateInput = {
   lengthSamples?: Prisma.SortOrder
   speaker?: Prisma.SortOrder
   text?: Prisma.SortOrder
+  analysis?: Prisma.SortOrder
 }
 
 export type CanonicalTurnAvgOrderByAggregateInput = {
@@ -522,6 +538,7 @@ export type CanonicalTurnCreateWithoutRuntimeInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceCreateNestedManyWithoutTurnInput
 }
 
@@ -533,6 +550,7 @@ export type CanonicalTurnUncheckedCreateWithoutRuntimeInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceUncheckedCreateNestedManyWithoutTurnInput
 }
 
@@ -574,6 +592,7 @@ export type CanonicalTurnScalarWhereInput = {
   lengthSamples?: Prisma.IntFilter<"CanonicalTurn"> | number
   speaker?: Prisma.JsonFilter<"CanonicalTurn">
   text?: Prisma.StringFilter<"CanonicalTurn"> | string
+  analysis?: Prisma.JsonNullableFilter<"CanonicalTurn">
 }
 
 export type CanonicalTurnCreateWithoutEvidenceInput = {
@@ -584,6 +603,7 @@ export type CanonicalTurnCreateWithoutEvidenceInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtime: Prisma.MeetingRuntimeCreateNestedOneWithoutTurnsInput
 }
 
@@ -596,6 +616,7 @@ export type CanonicalTurnUncheckedCreateWithoutEvidenceInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnCreateOrConnectWithoutEvidenceInput = {
@@ -622,6 +643,7 @@ export type CanonicalTurnUpdateWithoutEvidenceInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   runtime?: Prisma.MeetingRuntimeUpdateOneRequiredWithoutTurnsNestedInput
 }
 
@@ -634,6 +656,7 @@ export type CanonicalTurnUncheckedUpdateWithoutEvidenceInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnCreateManyRuntimeInput = {
@@ -644,6 +667,7 @@ export type CanonicalTurnCreateManyRuntimeInput = {
   lengthSamples: number
   speaker: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text: string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 export type CanonicalTurnUpdateWithoutRuntimeInput = {
@@ -654,6 +678,7 @@ export type CanonicalTurnUpdateWithoutRuntimeInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceUpdateManyWithoutTurnNestedInput
 }
 
@@ -665,6 +690,7 @@ export type CanonicalTurnUncheckedUpdateWithoutRuntimeInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   evidence?: Prisma.TurnEvidenceUncheckedUpdateManyWithoutTurnNestedInput
 }
 
@@ -676,6 +702,7 @@ export type CanonicalTurnUncheckedUpdateManyWithoutRuntimeInput = {
   lengthSamples?: Prisma.IntFieldUpdateOperationsInput | number
   speaker?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   text?: Prisma.StringFieldUpdateOperationsInput | string
+  analysis?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
 }
 
 
@@ -718,6 +745,7 @@ export type CanonicalTurnSelect<ExtArgs extends runtime.Types.Extensions.Interna
   lengthSamples?: boolean
   speaker?: boolean
   text?: boolean
+  analysis?: boolean
   runtime?: boolean | Prisma.MeetingRuntimeDefaultArgs<ExtArgs>
   evidence?: boolean | Prisma.CanonicalTurn$evidenceArgs<ExtArgs>
   _count?: boolean | Prisma.CanonicalTurnCountOutputTypeDefaultArgs<ExtArgs>
@@ -732,6 +760,7 @@ export type CanonicalTurnSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   lengthSamples?: boolean
   speaker?: boolean
   text?: boolean
+  analysis?: boolean
   runtime?: boolean | Prisma.MeetingRuntimeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["canonicalTurn"]>
 
@@ -744,6 +773,7 @@ export type CanonicalTurnSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   lengthSamples?: boolean
   speaker?: boolean
   text?: boolean
+  analysis?: boolean
   runtime?: boolean | Prisma.MeetingRuntimeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["canonicalTurn"]>
 
@@ -756,9 +786,10 @@ export type CanonicalTurnSelectScalar = {
   lengthSamples?: boolean
   speaker?: boolean
   text?: boolean
+  analysis?: boolean
 }
 
-export type CanonicalTurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"meetingId" | "turnId" | "revision" | "channel" | "offsetSamples" | "lengthSamples" | "speaker" | "text", ExtArgs["result"]["canonicalTurn"]>
+export type CanonicalTurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"meetingId" | "turnId" | "revision" | "channel" | "offsetSamples" | "lengthSamples" | "speaker" | "text" | "analysis", ExtArgs["result"]["canonicalTurn"]>
 export type CanonicalTurnInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   runtime?: boolean | Prisma.MeetingRuntimeDefaultArgs<ExtArgs>
   evidence?: boolean | Prisma.CanonicalTurn$evidenceArgs<ExtArgs>
@@ -786,6 +817,7 @@ export type $CanonicalTurnPayload<ExtArgs extends runtime.Types.Extensions.Inter
     lengthSamples: number
     speaker: runtime.JsonValue
     text: string
+    analysis: runtime.JsonValue | null
   }, ExtArgs["result"]["canonicalTurn"]>
   composites: {}
 }
@@ -1219,6 +1251,7 @@ export interface CanonicalTurnFieldRefs {
   readonly lengthSamples: Prisma.FieldRef<"CanonicalTurn", 'Int'>
   readonly speaker: Prisma.FieldRef<"CanonicalTurn", 'Json'>
   readonly text: Prisma.FieldRef<"CanonicalTurn", 'String'>
+  readonly analysis: Prisma.FieldRef<"CanonicalTurn", 'Json'>
 }
     
 

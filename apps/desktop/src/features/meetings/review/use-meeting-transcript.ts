@@ -1,22 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
+import { viewerQuery } from "../../../lib/query";
+import { useAuthSession } from "../../auth/use-session";
+import { retryReview } from "./access";
 import type { MeetingTranscript } from "./types";
 
 export function useMeetingTranscript(meetingId: string) {
+  const viewer = useAuthSession().user;
   return useQuery({
-    queryKey: ["meeting-transcript", meetingId],
+    ...viewerQuery(
+      ["meeting-transcript", meetingId],
+      viewer,
+      Boolean(meetingId)
+    ),
     queryFn: () =>
       api.get<MeetingTranscript>(`/meetings/${meetingId}/transcript`),
     staleTime: 10 * 60 * 1000,
-    enabled: Boolean(meetingId),
-    retry: (failureCount, error) => {
-      if (error && typeof error === "object" && "status" in error) {
-        const err = error as { status: number };
-        if (err.status === 404) {
-          return false;
-        }
-      }
-      return failureCount < 2;
-    },
+    retry: retryReview,
   });
 }

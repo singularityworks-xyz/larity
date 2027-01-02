@@ -56,6 +56,7 @@ const SpeakerChip = memo(function SpeakerChip({
         "inline-flex h-[18px] items-center gap-[5px] rounded-[3px] px-[6px] font-medium font-sans text-[11px] leading-none",
         chipClass
       )}
+      data-transcript-speaker=""
     >
       <span
         className={cx(
@@ -116,6 +117,11 @@ const TranscriptRow = memo(function TranscriptRow({
             name={row.speakerName || "Unknown"}
             speakerType={row.speakerType || "unknown"}
           />
+        )}
+        {showSpeaker && row.nameHint && (
+          <span className="font-sans text-[11px] text-fg-muted">
+            Possibly {row.nameHint}
+          </span>
         )}
         <time className="font-mono text-[10px] text-fg-subtle tabular-nums">
           {formatUtteranceClock(meetingStartedAtMs, row.timestamp)}
@@ -235,9 +241,13 @@ export function TranscriptStream({
   const commitmentsByBlock: { speaker: string; rows: typeof visible }[] = [];
   if (mode === "commitments") {
     let currentSpeaker = "";
+    let currentSpeakerId = "";
     let currentBlock: typeof visible = [];
     for (const row of visible) {
-      if (row.speakerName === currentSpeaker) {
+      if (
+        row.speakerId === currentSpeakerId &&
+        row.speakerName === currentSpeaker
+      ) {
         currentBlock.push(row);
       } else {
         if (currentBlock.length > 0) {
@@ -246,6 +256,7 @@ export function TranscriptStream({
             rows: currentBlock,
           });
         }
+        currentSpeakerId = row.speakerId;
         currentSpeaker = row.speakerName || "Unknown";
         currentBlock = [row];
       }

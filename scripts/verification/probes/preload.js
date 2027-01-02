@@ -10,6 +10,7 @@ const { sessionChannels, sessionPatterns } = await import(
 );
 const sid = "fixture";
 const payload = {
+  sessionId: sid,
   activePolicyGuardrails: [
     ...Array.from({ length: 26 }, (_, i) => ({
       id: `warn${i}`,

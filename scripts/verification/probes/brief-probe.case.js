@@ -53,6 +53,7 @@ const fixtureRedis = { set: async () => "OK", eval: async () => 1 };
 const geminiModule = `${root}/node_modules/@google/genai/dist/node/index.mjs`;
 mock.module(`${root}/packages/db/src/client.ts`, () => ({ prisma: fakeDb }));
 mock.module(`${root}/packages/db/redis/index.ts`, () => ({
+  redis: fixtureRedis,
   getRedisClient: () => fixtureRedis,
 }));
 mock.module(geminiModule, () => ({
@@ -80,7 +81,11 @@ const { AIBriefGeneratorService, BriefForbiddenError, BriefNotFoundError } =
   await import(briefPath);
 const Elysia = (await import(`${root}/node_modules/elysia/dist/index.mjs`))
   .Elysia;
+const { reviewFindings } = await import(
+  `${root}/packages/meeting-mode/src/analysis/live/review.ts`
+);
 mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
+  reviewFindings,
   AIBriefGeneratorService,
   BriefForbiddenError,
   BriefNotFoundError,

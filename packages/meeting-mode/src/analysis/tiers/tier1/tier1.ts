@@ -12,13 +12,13 @@ import type { Tier1Detection, Tier1Result } from "../../types";
 const ISO_DATE_REGEX = /\b\d{4}-\d{2}-\d{2}\b/g;
 const SLASH_DATE_REGEX = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g;
 const TIME_REGEX = /\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g;
-const PERCENT_REGEX = /\b\d{1,3}\s*%\b/g;
+const PERCENT_REGEX = /\b\d{1,3}(?:[.,]\d+)?\s*%(?![\p{L}\p{N}])/gu;
 const CURRENCY_REGEX =
-  /(?:[$€£₹]\s?\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s?(?:usd|inr|eur|gbp|rs|rupees?)\b)/gi;
+  /(?:[$€£₹]\s?\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s?(?:usd|inr|eur|gbp|rs|rupees?|dollars?|cents?)\b)/gi;
 const QUANTITY_REGEX =
   /\b\d+\s?(?:hours?|days?|weeks?|months?|people|developers|engineers|tickets?)\b/gi;
 const PRICING_HINT_RE =
-  /[$€£₹]|\b(?:usd|inr|eur|gbp|rs|rupees?|dollars?|cents?)\b/i;
+  /[$€£₹%]|\b(?:usd|inr|eur|gbp|rs|rupees?|dollars?|cents?)\b/i;
 const TECHNICAL_PATTERN_REGEXES: ReadonlyArray<{
   type: string;
   regex: RegExp;
@@ -159,7 +159,11 @@ export class Tier1StructuralDetector {
       return false;
     }
 
-    if (normalizedUtterance.includes(normalizedTerm)) {
+    if (
+      ` ${normalizeAlphaNumeric(normalizedUtterance)} `.includes(
+        ` ${normalizedTerm} `
+      )
+    ) {
       return true;
     }
 

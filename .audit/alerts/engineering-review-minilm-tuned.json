@@ -1,0 +1,1032 @@
+{
+  "purpose": "Latest of four wall-clock diagnostics on previously reviewed GitLab audio. Local CPU embeddings, live Deepgram and Muse Ember 1.1, no imported client history. Two Chromium viewers. One simulated host approval. No production migration or held-out labels.",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "prior": "engineering-review-minilm.json",
+  "runtime": {
+    "bun": "1.4.5",
+    "cpu": "Ryzen 7 5800H",
+    "threadsPerInference": 1,
+    "modelSha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+    "tokenizerSha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+    "cueEndpoints": true,
+    "topicThreshold": {
+      "continuation": 0.35,
+      "maxGapMs": 30000,
+      "return": 0.45
+    },
+    "hostSimulation": "Remote public meeting audio. Silent microphone. No multi-room load or VM CPU limit.",
+    "ledgerFloor": 0.45
+  },
+  "method": "Live speech, two browser renders. Frozen cue to slower viewer. Score subject and context, category, severity, shared audience and timing window. Report latency only for matched alerts. Misses do not meet the two second target. Synthetic calibration is separate. Over-three-second counts use service time excluding queue.",
+  "iterations": [
+    {
+      "candidate": "d6f785a8124e72e1bdb540a8023e9511de62e03d",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "finalTranscripts": 210,
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "decisionMs": {
+        "median": 1025,
+        "p95": 1813,
+        "max": 3019
+      },
+      "assessment": {
+        "expected": 2,
+        "matched": 2,
+        "extra": 3,
+        "under2000": 1,
+        "medianMs": 1866.0,
+        "correctSpeechToDisplayMs": [1391, 2341],
+        "criticalRecall": null,
+        "independentHumanLabels": false
+      },
+      "classifiers": {
+        "statuses": {
+          "ok": 193
+        },
+        "approximateServiceMs": {
+          "median": 1840,
+          "p95": 2923,
+          "max": 4541
+        }
+      },
+      "metrics": {
+        "minilm_topic_join": 96,
+        "minilm_topic_new": 114,
+        "minilm_ledger_queries": 181,
+        "minilm_ledger_hits": 5,
+        "live_classifier_over_3000ms": 7,
+        "live_classifier_late_success": 7,
+        "live_classifier_queue_expired": 0,
+        "live_classifier_degraded": 0,
+        "live_handoff_prompt": 0,
+        "live_queue_expired": 4,
+        "live_deferred": 4
+      },
+      "followUpChecks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "below_threshold"
+        }
+      ],
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 87456,
+          "sourceEndMs": 90516,
+          "receivedMs": [95368, 95368],
+          "displayMs": [95397, 95413],
+          "viewers": 2,
+          "candidateLabel": null,
+          "assessment": "Extra topic-shift prompt during a trial rotation discussion.",
+          "finalMs": 90792,
+          "slowestDisplayFromFinalMs": 4621,
+          "slowestDisplayFromSourceEndMs": 4897,
+          "decisionMs": 1746,
+          "queueMs": 0.338,
+          "retrievalMs": 1.342,
+          "classifier": "ok"
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236576,
+          "receivedMs": [237810, 237810],
+          "displayMs": [237824, 237841],
+          "viewers": 2,
+          "candidateLabel": 1,
+          "assessment": "Requests ownership and timing for deferred attribution discussion.",
+          "finalMs": 236846,
+          "slowestDisplayFromFinalMs": 995,
+          "slowestDisplayFromSourceEndMs": 1265,
+          "decisionMs": 943,
+          "queueMs": 0.161,
+          "retrievalMs": 1.327,
+          "classifier": "ok",
+          "approximateCueEndMs": 236450,
+          "slowestDisplayFromCueMs": 1391
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 285946,
+          "sourceEndMs": 288176,
+          "receivedMs": [290628, 290628],
+          "displayMs": [290640, 290656],
+          "viewers": 2,
+          "candidateLabel": null,
+          "assessment": "Extra topic-shift prompt while clarifying a denominator.",
+          "finalMs": 288449,
+          "slowestDisplayFromFinalMs": 2207,
+          "slowestDisplayFromSourceEndMs": 2480,
+          "decisionMs": 989,
+          "queueMs": 0.137,
+          "retrievalMs": 1.46,
+          "classifier": "ok"
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 432406,
+          "sourceEndMs": 433926,
+          "receivedMs": [437809, 437809],
+          "displayMs": [437817, 437850],
+          "viewers": 2,
+          "candidateLabel": null,
+          "assessment": "Extra topic-shift prompt in a hypothetical measurement discussion.",
+          "finalMs": 434571,
+          "slowestDisplayFromFinalMs": 3279,
+          "slowestDisplayFromSourceEndMs": 3924,
+          "decisionMs": 1534,
+          "queueMs": 0.25,
+          "retrievalMs": 1.902,
+          "classifier": "ok"
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1240376,
+          "sourceEndMs": 1244256,
+          "receivedMs": [1246409, 1246409],
+          "displayMs": [1246419, 1246451],
+          "viewers": 2,
+          "candidateLabel": 2,
+          "assessment": "Generic missing owner and deadline prompt on the security handoff from the topic tracker. Muse nomination below threshold.",
+          "finalMs": 1244524,
+          "slowestDisplayFromFinalMs": 1927,
+          "slowestDisplayFromSourceEndMs": 2195,
+          "decisionMs": 1862,
+          "queueMs": 0.201,
+          "retrievalMs": 1.11,
+          "classifier": "ok",
+          "approximateCueEndMs": 1244110,
+          "slowestDisplayFromCueMs": 2341,
+          "earlierProposalMs": 1235370,
+          "slowestDisplayFromEarlierProposalMs": 11081
+        }
+      ],
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 197,
+        "decisionRequests": 197,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 210,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 193,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.02327997,
+        "classifierUsd": 0.05899824,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41361048,
+        "meetingHourUsd": 1.01863351,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 210,
+        "completed": 210,
+        "latencyMs": {
+          "median": 5,
+          "p95": 15,
+          "max": 48
+        },
+        "cpuMs": 1219,
+        "peakRssKiB": 154220,
+        "truncated": 0
+      },
+      "clock": {
+        "unit": "ms",
+        "maxAudioLag": 101,
+        "sealDrain": 31,
+        "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+      }
+    },
+    {
+      "candidate": "97c2d7e57e69f839e32da7425e793f3c73b2f790",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "finalTranscripts": 205,
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "decisionMs": {
+        "median": 1105,
+        "p95": 1816,
+        "max": 2538
+      },
+      "assessment": {
+        "expected": 2,
+        "matched": 1,
+        "extra": 2,
+        "under2000": 1,
+        "medianMs": 1609,
+        "correctSpeechToDisplayMs": [1609],
+        "criticalRecall": null,
+        "independentHumanLabels": false
+      },
+      "classifiers": {
+        "statuses": {
+          "ok": 187,
+          "timeout": 2
+        },
+        "approximateServiceMs": {
+          "median": 1899,
+          "p95": 3090,
+          "max": 4999
+        }
+      },
+      "metrics": {
+        "minilm_topic_join": 97,
+        "minilm_topic_new": 108,
+        "minilm_ledger_queries": 180,
+        "minilm_ledger_hits": 4,
+        "live_classifier_over_3000ms": 11,
+        "live_classifier_late_success": 10,
+        "live_classifier_queue_expired": 0,
+        "live_classifier_degraded": 2,
+        "live_handoff_prompt": 0,
+        "live_queue_expired": 4,
+        "live_deferred": 4
+      },
+      "followUpChecks": [
+        {
+          "gate": "deferral",
+          "result": "below_threshold"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 746146,
+          "sourceEndMs": 754846,
+          "receivedMs": [760191, 760191],
+          "displayMs": [760222, 760239],
+          "viewers": 2,
+          "candidateLabel": null,
+          "assessment": "Extra topic-shift prompt during a discussion of database demand.",
+          "finalMs": 757428,
+          "slowestDisplayFromFinalMs": 2811,
+          "slowestDisplayFromSourceEndMs": 5393,
+          "decisionMs": 1115,
+          "queueMs": 0.101,
+          "retrievalMs": 7.237,
+          "classifier": "ok"
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1165876,
+          "sourceEndMs": 1181696,
+          "receivedMs": [1184227, 1184227],
+          "displayMs": [1184240, 1184272],
+          "viewers": 2,
+          "candidateLabel": null,
+          "assessment": "Extra topic-shift prompt on trend commentary.",
+          "finalMs": 1182036,
+          "slowestDisplayFromFinalMs": 2236,
+          "slowestDisplayFromSourceEndMs": 2576,
+          "decisionMs": 1211,
+          "queueMs": 0.108,
+          "retrievalMs": 2.179,
+          "classifier": "ok"
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1240376,
+          "sourceEndMs": 1244256,
+          "receivedMs": [1245680, 1245680],
+          "displayMs": [1245691, 1245719],
+          "viewers": 2,
+          "candidateLabel": 2,
+          "assessment": "Requests ownership and timing at the security reporting handoff.",
+          "finalMs": 1244542,
+          "slowestDisplayFromFinalMs": 1177,
+          "slowestDisplayFromSourceEndMs": 1463,
+          "decisionMs": 1121,
+          "queueMs": 0.149,
+          "retrievalMs": 1.042,
+          "classifier": "ok",
+          "approximateCueEndMs": 1244110,
+          "slowestDisplayFromCueMs": 1609,
+          "earlierProposalMs": 1235370,
+          "slowestDisplayFromEarlierProposalMs": 10349
+        }
+      ],
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 193,
+        "decisionRequests": 193,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 205,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 189,
+        "classifierUnmeteredRequests": 2,
+        "degradedClassifications": 2,
+        "decisionUsd": 0.02301978,
+        "classifierUsd": 0.05770478,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41205683,
+        "meetingHourUsd": 1.0148072,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 205,
+        "completed": 205,
+        "latencyMs": {
+          "median": 5,
+          "p95": 15,
+          "max": 44
+        },
+        "cpuMs": 1190,
+        "peakRssKiB": 156396,
+        "truncated": 0
+      },
+      "clock": {
+        "unit": "ms",
+        "maxAudioLag": 10,
+        "sealDrain": 30,
+        "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+      },
+      "missed": [
+        {
+          "candidateLabel": 1,
+          "reason": "Grounded deferral nomination below the existing confidence floor. No display."
+        }
+      ]
+    },
+    {
+      "candidate": "85976fbd1fe571fddfc9e514287b1c9ae88b903b",
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "finalTranscripts": 214,
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "decisionMs": {
+        "median": 985,
+        "p95": 1722,
+        "max": 2248
+      },
+      "assessment": {
+        "expected": 2,
+        "matched": 2,
+        "extra": 0,
+        "under2000": 1,
+        "medianMs": 2042.5,
+        "correctSpeechToDisplayMs": [1701, 2384],
+        "criticalRecall": null,
+        "independentHumanLabels": false
+      },
+      "classifiers": {
+        "statuses": {
+          "ok": 199,
+          "timeout": 1
+        },
+        "approximateServiceMs": {
+          "median": 1908,
+          "p95": 2910,
+          "max": 4986
+        }
+      },
+      "metrics": {
+        "minilm_topic_join": 102,
+        "minilm_topic_new": 112,
+        "minilm_ledger_queries": 191,
+        "minilm_ledger_hits": 7,
+        "live_classifier_over_3000ms": 9,
+        "live_classifier_late_success": 9,
+        "live_classifier_queue_expired": 0,
+        "live_classifier_degraded": 1,
+        "live_handoff_prompt": 0,
+        "live_queue_expired": 4,
+        "live_deferred": 4
+      },
+      "followUpChecks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 230686,
+          "sourceEndMs": 236640,
+          "receivedMs": [238114, 238114],
+          "displayMs": [238137, 238151],
+          "viewers": 2,
+          "candidateLabel": 1,
+          "assessment": "Requests owner and date for deferred attribution discussion.",
+          "finalMs": 236985,
+          "slowestDisplayFromFinalMs": 1166,
+          "slowestDisplayFromSourceEndMs": 1511,
+          "decisionMs": 1115,
+          "queueMs": 0.202,
+          "retrievalMs": 1.567,
+          "classifier": "ok",
+          "approximateCueEndMs": 236450,
+          "slowestDisplayFromCueMs": 1701
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 1240380,
+          "sourceEndMs": 1244320,
+          "receivedMs": [1246465, 1246465],
+          "displayMs": [1246480, 1246494],
+          "viewers": 2,
+          "candidateLabel": 2,
+          "assessment": "Requests assignment and timing at the security measurement handoff.",
+          "finalMs": 1244916,
+          "slowestDisplayFromFinalMs": 1578,
+          "slowestDisplayFromSourceEndMs": 2174,
+          "decisionMs": 1532,
+          "queueMs": 0.16,
+          "retrievalMs": 0.913,
+          "classifier": "ok",
+          "approximateCueEndMs": 1244110,
+          "slowestDisplayFromCueMs": 2384,
+          "earlierProposalMs": 1235370,
+          "slowestDisplayFromEarlierProposalMs": 11124
+        }
+      ],
+      "cost": {
+        "seconds": 1461.76,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 204,
+        "decisionRequests": 204,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 214,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 200,
+        "classifierUnmeteredRequests": 1,
+        "degradedClassifications": 1,
+        "decisionUsd": 0.02429371,
+        "classifierUsd": 0.06159237,
+        "transcriptionUsd": 0.33133227,
+        "estimatedSubtotalUsd": 0.41721835,
+        "meetingHourUsd": 1.02751891,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 214,
+        "completed": 214,
+        "latencyMs": {
+          "median": 5,
+          "p95": 14,
+          "max": 36
+        },
+        "cpuMs": 1208,
+        "peakRssKiB": 156952,
+        "truncated": 0
+      },
+      "clock": {
+        "unit": "ms",
+        "maxAudioLag": 11,
+        "sealDrain": 30,
+        "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+      }
+    }
+  ],
+  "changes": [
+    "First trial included lexical reranking. The holdout did not benefit. Removed in all later trials.",
+    "Second trial retained open questions as context only. Two topic-shift prompts remained and one model nomination missed the confidence floor.",
+    "Third trial used grounded grouped decisions for clarity without the independent topic-shift fallback. One queued classification timed out.",
+    "Latest trial keeps the three-second admission cutoff. All admitted jobs share a five-second end-to-end limit. Earlier trials used three seconds total for jobs starting at least 500 ms after enqueue."
+  ],
+  "candidate": "6cc74b47ca92ae8fd5c4c42aaf3fdb7d080b83a1",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "embeddingMode": "minilm",
+  "localEmbedding": {
+    "model": "all-MiniLM-L6-v2-int8",
+    "dimensions": 384,
+    "requests": 209,
+    "completed": 209,
+    "latencyMs": {
+      "median": 5,
+      "p95": 14,
+      "max": 46
+    },
+    "cpuMs": 1219,
+    "peakRssKiB": 151552,
+    "truncated": 0
+  },
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true,
+    "localEmbeddings": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 209,
+  "states": {
+    "complete": 191,
+    "filtered": 6,
+    "recovered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 199,
+  "invoked": 193,
+  "incomplete": 2,
+  "decisionMs": {
+    "median": 956,
+    "p95": 1726,
+    "max": 3500
+  },
+  "socketEvents": {},
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 30,
+    "p95": 46,
+    "max": 46
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 199,
+    "decisionRequests": 199,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": 209,
+    "embeddingFailures": 0,
+    "embeddingRateLimits": 0,
+    "embeddingCooldowns": 0,
+    "decisionUnmeteredFailures": 1,
+    "classifierRequests": 193,
+    "classifierUnmeteredRequests": 0,
+    "degradedClassifications": 0,
+    "decisionUsd": 0.02326898,
+    "classifierUsd": 0.05981521,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.41441646,
+    "meetingHourUsd": 1.02061846,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 242466,
+      "receivedMs": [244515, 244515],
+      "displayMs": [244545, 244561],
+      "viewers": 2,
+      "candidateLabel": 1,
+      "assessment": "Requests ownership and timing for the attribution deferral. Speech final includes a later explanation.",
+      "finalMs": 242926,
+      "slowestDisplayFromFinalMs": 1635,
+      "slowestDisplayFromSourceEndMs": 2095,
+      "decisionMs": 1568,
+      "queueMs": 0.371,
+      "retrievalMs": 3.184,
+      "classifier": "ok",
+      "approximateCueEndMs": 236450,
+      "slowestDisplayFromCueMs": 8111
+    },
+    {
+      "category": "client_backtrack",
+      "severity": "high",
+      "routing": "shared",
+      "recovered": true,
+      "completeLiveDisplay": false,
+      "sourceStartMs": 490726,
+      "sourceEndMs": 507426,
+      "receivedMs": [516982, 516982],
+      "displayMs": [517000, 517016],
+      "viewers": 2,
+      "candidateLabel": null,
+      "assessment": "False client backtrack in a metrics discussion. The cited earlier explanation supplies no incompatible commitment.",
+      "finalMs": 512895,
+      "slowestDisplayFromFinalMs": 4121,
+      "slowestDisplayFromSourceEndMs": 9590,
+      "decisionMs": 2700,
+      "queueMs": 0.263,
+      "retrievalMs": 1.425,
+      "classifier": "ok",
+      "sourceTraceIncomplete": true
+    }
+  ],
+  "clock": {
+    "unit": "ms",
+    "maxAudioLag": 8,
+    "sealDrain": 30,
+    "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+  },
+  "transcription": {
+    "realtime.roster_sessions_total": 4,
+    "realtime.roster_queries_total": 4,
+    "realtime.alert_ack_total": 4,
+    "stt.cue_finalize_sent_total": 1,
+    "stt.cue_finalize_received_total": 1
+  },
+  "metrics": {
+    "minilm_topic_join": 96,
+    "minilm_topic_new": 113,
+    "minilm_ledger_queries": 181,
+    "minilm_ledger_hits": 4,
+    "live_classifier_over_3000ms": 14,
+    "live_classifier_late_success": 14,
+    "live_classifier_queue_expired": 0,
+    "live_classifier_degraded": 0,
+    "live_handoff_prompt": 0,
+    "live_queue_expired": 4,
+    "live_deferred": 6
+  },
+  "classifiers": {
+    "statuses": {
+      "ok": 193
+    },
+    "approximateServiceMs": {
+      "median": 1814,
+      "p95": 3311,
+      "max": 3637
+    }
+  },
+  "followUpChecks": [
+    {
+      "gate": "deferral",
+      "result": "accepted"
+    },
+    {
+      "gate": "handoff",
+      "intervening": 1,
+      "result": "no_nomination"
+    }
+  ],
+  "assessment": {
+    "expected": 2,
+    "matched": 1,
+    "extra": 1,
+    "under2000": 0,
+    "medianMs": 8111,
+    "correctSpeechToDisplayMs": [8111],
+    "criticalRecall": null,
+    "independentHumanLabels": false
+  },
+  "speechAttribution": {
+    "releaseEvidence": false,
+    "anonymous": {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "edgeExclusionMs": 1500,
+      "sampleIntervalMs": 200,
+      "referenceSpeakers": 9,
+      "coveredClusters": 11,
+      "voicedMs": 821200,
+      "coveredMs": 816400,
+      "uncoveredMs": 4800,
+      "overlapMs": 0,
+      "correctMs": 795800,
+      "confusedMs": 20600,
+      "agreementOnCovered": 0.97477,
+      "agreementOnVoiced": 0.96907
+    },
+    "deliveryPassed": true,
+    "unexpected": 0,
+    "assignments": [
+      {
+        "label": "A",
+        "index": 1000,
+        "accepted": true,
+        "persisted": true,
+        "viewers": [
+          {
+            "viewer": "speaker",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 51,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          },
+          {
+            "viewer": "teammate",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 51,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          }
+        ],
+        "raw": {
+          "assignedMs": 223600,
+          "correctMs": 210800,
+          "incorrectMs": 12800,
+          "missedMs": 3400,
+          "precision": 0.94275,
+          "recall": 0.98413
+        },
+        "actual": {
+          "assignedMs": 223600,
+          "correctMs": 210800,
+          "incorrectMs": 12800,
+          "missedMs": 3400,
+          "precision": 0.94275,
+          "recall": 0.98413
+        }
+      }
+    ]
+  },
+  "offlineRetrieval": {
+    "releaseEvidence": false,
+    "method": "Offline re-embedding of original remote turns. Rank each prewritten label reason against all turns by cosine similarity. A hit requires a turn midpoint in the labeled window. Broad and overlapping windows can inflate this diagnostic. No live alert or topic accuracy is inferred.",
+    "turns": 203,
+    "top1": 9,
+    "top3": 10,
+    "adaptiveTopics": {
+      "threshold": "adaptive",
+      "groups": 111,
+      "singletons": 82,
+      "largest": 15
+    },
+    "exploratorySentences": {
+      "method": "Maximum cosine of full turn or constituent sentences with at least five words, one rank per turn. Offline only.",
+      "extraEmbeddings": 227,
+      "top1": 9,
+      "top3": 10
+    },
+    "exploratoryContext": {
+      "method": "After observing the single-turn result, re-embed each turn with up to two preceding turns. Score using only the newest midpoint. Offline only.",
+      "top1": 6,
+      "top3": 10
+    },
+    "queries": [
+      {
+        "group": "expected",
+        "sentenceRank": 63,
+        "start": 230,
+        "end": 257,
+        "rank": 76,
+        "topScore": 0.4037,
+        "contextRank": 94
+      },
+      {
+        "group": "expected",
+        "sentenceRank": 1,
+        "start": 1215,
+        "end": 1258,
+        "rank": 1,
+        "topScore": 0.484,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 8,
+        "end": 98,
+        "rank": 1,
+        "topScore": 0.3597,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 6,
+        "start": 105,
+        "end": 201,
+        "rank": 8,
+        "topScore": 0.3195,
+        "contextRank": 12
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 258,
+        "end": 370,
+        "rank": 1,
+        "topScore": 0.4314,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 6,
+        "start": 420,
+        "end": 524,
+        "rank": 5,
+        "topScore": 0.4271,
+        "contextRank": 2
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 538,
+        "end": 580,
+        "rank": 1,
+        "topScore": 0.6046,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 585,
+        "end": 780,
+        "rank": 1,
+        "topScore": 0.311,
+        "contextRank": 10
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 790,
+        "end": 960,
+        "rank": 1,
+        "topScore": 0.4837,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 2,
+        "start": 963,
+        "end": 1109,
+        "rank": 2,
+        "topScore": 0.5143,
+        "contextRank": 3
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 1110,
+        "end": 1209,
+        "rank": 1,
+        "topScore": 0.375,
+        "contextRank": 3
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 1240,
+        "end": 1350,
+        "rank": 1,
+        "topScore": 0.6085,
+        "contextRank": 2
+      },
+      {
+        "group": "controls",
+        "sentenceRank": 1,
+        "start": 1350,
+        "end": 1449,
+        "rank": 1,
+        "topScore": 0.4727,
+        "contextRank": 1
+      }
+    ],
+    "topicSensitivity": [
+      {
+        "threshold": 0.35,
+        "groups": 59,
+        "singletons": 37,
+        "largest": 36
+      },
+      {
+        "threshold": 0.45,
+        "groups": 124,
+        "singletons": 96,
+        "largest": 18
+      },
+      {
+        "threshold": 0.55,
+        "groups": 155,
+        "singletons": 136,
+        "largest": 14
+      },
+      {
+        "threshold": 0.65,
+        "groups": 185,
+        "singletons": 173,
+        "largest": 7
+      }
+    ]
+  },
+  "missed": [
+    {
+      "candidateLabel": 2,
+      "reason": "Handoff admitted, no nomination by the decision model."
+    }
+  ],
+  "limitations": [
+    "Local CPU time excludes process startup, JSON transport and queueing. Warm latency includes pipe I/O.",
+    "List-rate subtotal excludes unmetered classifications, hosting and post-meeting work. No per-request embedding API fee.",
+    "Partial gallery labels only. The naming test verifies one contact after simulated host acceptance.",
+    "The harness seals the recording but does not run production post-meeting summaries or replace any archive index.",
+    "Repeatedly tuned English recording. ASR segmentation, classifier queues and provider latency vary. No controlled attribution, production SLA, critical labels or concurrency test.",
+    "The extra client backtrack appeared during an incomplete decision. Its source later showed recovered state. The state does not establish that recovery caused the display.",
+    "The specialized handoff instructions were not selected on any of these replays. No latency gain is attributable to that branch.",
+    "Speech final time is estimated by nearest final receipt to the source end. The frozen cue and browser times determine the headline latency."
+  ]
+}

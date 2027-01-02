@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { CostManager, SPECULATIVE_COST_TRACK } from "../cost/manager";
-import { MeetingPipelineEngine } from "./engine";
 import { resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import type { PartialUtterance } from "./speculative/types";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 import type { Tier2Input } from "./types";
@@ -39,8 +39,7 @@ function makeEngine(opts: {
   const getKnownClientMembers = mock(() =>
     Promise.resolve([{ id: "c1", name: "Client One" }])
   );
-  const engine = new MeetingPipelineEngine({
-    offlineLegacyMode: true,
+  const engine = new OfflinePipelineEngine({
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

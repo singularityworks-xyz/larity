@@ -1,5 +1,6 @@
 import type { Prisma } from "@larity/db/prisma";
 import { prisma } from "../../lib/prisma";
+import { recordAccess } from "../meeting-records/record-access";
 
 function startOfToday(): Date {
   const d = new Date();
@@ -73,13 +74,18 @@ export interface HomeData {
 }
 
 export const HomeService = {
-  async getHome(userId: string, _orgId: string): Promise<HomeData> {
+  async getHome(userId: string, orgId: string): Promise<HomeData> {
+    const access = recordAccess(userId);
+    const client = { ...access.member.client, orgId };
+    const participants = access.member.participants;
     const now = new Date();
     const todayStart = startOfToday();
     const todayEnd = endOfToday();
 
     const nextMeeting = await prisma.meeting.findFirst({
       where: {
+        client,
+        participants,
         status: "SCHEDULED",
         scheduledAt: { gte: now },
       },
@@ -96,7 +102,8 @@ export const HomeService = {
 
     const todayMeetings = await prisma.meeting.findMany({
       where: {
-        status: { in: ["SCHEDULED", "LIVE"] },
+        client,
+        OR: [{ status: "LIVE" }, { status: "SCHEDULED", participants }],
         scheduledAt: { gte: todayStart, lte: todayEnd },
       },
       orderBy: { scheduledAt: "asc" },
@@ -112,7 +119,7 @@ export const HomeService = {
     });
 
     const recentActivity = await prisma.meeting.findMany({
-      where: { status: "ENDED" },
+      where: { client, participants, status: "ENDED" },
       orderBy: { endedAt: "desc" },
       take: 5,
       select: {
@@ -134,6 +141,7 @@ export const HomeService = {
 
     const openCommitments = await prisma.importantPoint.findMany({
       where: {
+        ...access.read,
         category: "COMMITMENT",
         AND: [
           {

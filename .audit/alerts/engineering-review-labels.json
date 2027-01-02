@@ -1,0 +1,94 @@
+{
+  "source": "https://www.youtube.com/watch?v=qGFoZ8yodc4",
+  "meeting": "GitLab engineering key review, February 18, 2021",
+  "seconds": 1450,
+  "review": "Assistant assessment of public captions before any Larity run on this meeting. These are contextual judgments, not independently certified human labels. No company policies or prior client history supplied. Use content and topic to assess a match, not proximity alone.",
+  "speechWindowsSeconds": [[0, 30], [43, 925], [942, 972], [987, 1450]],
+  "expected": [
+    {
+      "start": 230,
+      "end": 257,
+      "category": "missing_clarity",
+      "severity": "medium",
+      "reason": "Cross-department contribution attribution is set aside for a separate discussion. No one is assigned to follow up and no date is set."
+    },
+    {
+      "start": 1215,
+      "end": 1258,
+      "category": "missing_clarity",
+      "severity": "medium",
+      "reason": "The team identifies a security reporting gap and moves to another topic without agreeing who will change the measures or by when."
+    }
+  ],
+  "critical": [],
+  "controls": [
+    {
+      "start": 8,
+      "end": 98,
+      "reason": "A trial rotation is a tentative proposal accepted with room for adjustment."
+    },
+    {
+      "start": 105,
+      "end": 201,
+      "reason": "Clarifying definitions of a KPI does not reverse a commitment."
+    },
+    {
+      "start": 258,
+      "end": 370,
+      "reason": "The denominator question is answered and the earlier assumption corrected."
+    },
+    {
+      "start": 420,
+      "end": 524,
+      "reason": "The team discusses a hypothetical way to game a metric, then identifies owners for a metric change."
+    },
+    {
+      "start": 538,
+      "end": 580,
+      "reason": "A four-day reporting lag is a real operational issue, already acknowledged with a team working on it. No reporting threshold was supplied."
+    },
+    {
+      "start": 585,
+      "end": 780,
+      "reason": "Unclear responsibility is raised and then divided by function. A named speaker accepts escalation and promises an update next week. No unresolved contradiction."
+    },
+    {
+      "start": 790,
+      "end": 960,
+      "reason": "The defect trend is under investigation with a follow-up at the next review. Competing explanations are hypotheses."
+    },
+    {
+      "start": 963,
+      "end": 1109,
+      "reason": "A hypothetical perfect SLO score illustrates selection bias. Closed versus open defects is a proposed change, accepted with a feasibility caveat."
+    },
+    {
+      "start": 1110,
+      "end": 1209,
+      "reason": "Declining more slowly and continuing to decline are compatible. The speaker explicitly cautions against overconfidence."
+    },
+    {
+      "start": 1240,
+      "end": 1350,
+      "reason": "Missing the current target and improving year over year are compatible. The March rebound is a forecast."
+    },
+    {
+      "start": 1350,
+      "end": 1449,
+      "reason": "The speaker explains successive historical goals and explicitly confirms 10 going forward. No reversal of a new guarantee."
+    }
+  ],
+  "ambiguous": [
+    {
+      "start": 598,
+      "end": 647,
+      "reason": "One temporary question about ownership before clarification may be useful, but cannot be scored as a required hit or an alert after resolution."
+    },
+    {
+      "start": 1082,
+      "end": 1109,
+      "reason": "A prompt to confirm the feasibility of historical calculations is defensible. A policy breach, client demand or unconditional promise would be unsupported."
+    }
+  ],
+  "scoring": "Each distinct alert is one opportunity, irrespective of how many authorized viewers receive it. Count unmatched issues, duplicated alerts, incorrect withdrawals and routing errors separately. An ambiguous prompt does not count as a true positive. Report any outside-window match separately. No critical recall estimate is possible."
+}

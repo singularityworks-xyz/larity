@@ -35,3 +35,46 @@ test("single-speaker smart formatting stays intact", () => {
     )[0]?.text
   ).toBe("₹5,000");
 });
+
+test("single-speaker timing excludes provider padding", () => {
+  const [turn] = speakerTurns(
+    {
+      transcript: "Proceed.",
+      confidence: 0.99,
+      words: [
+        { word: "proceed", start: 1, end: 1.5, speaker: 0, confidence: 0.99 },
+      ],
+    },
+    0,
+    3.2
+  );
+  expect(turn).toMatchObject({ start: 1, duration: 0.5, text: "Proceed." });
+});
+
+test("the English-only verification profile changes language on both streams and leaves diarization intact", () => {
+  for (const channel of [0, 1]) {
+    expect(streamingOptions(channel, "en")).toEqual({
+      ...streamingOptions(channel, "multi"),
+      language: "en",
+    });
+  }
+});
+
+test("unassigned words after a named voice stay anonymous on the live stream", () => {
+  const words = ["Yes.", "No."].map((word, i) => ({
+    word,
+    confidence: 1,
+    start: i,
+    end: i + 1,
+    speaker: i ? undefined : 1,
+  }));
+  const turns = speakerTurns(
+    { words, transcript: "Yes. No.", confidence: 1 },
+    0,
+    2
+  );
+  expect(turns.map((t) => [t.text, t.speaker])).toEqual([
+    ["Yes.", 1],
+    ["No.", -1],
+  ]);
+});

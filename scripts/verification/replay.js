@@ -14,6 +14,11 @@ const server = serve({
     }
   },
   websocket: {
+    open(socket) {
+      socket.send(
+        JSON.stringify({ type: "audio_ready", nextSequence: [0, 0] })
+      );
+    },
     message(_ws, data) {
       if (typeof data !== "string") {
         received.push(Buffer.from(data));

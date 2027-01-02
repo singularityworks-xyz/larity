@@ -1,5 +1,6 @@
 import type { ListenV1Response } from "@deepgram/sdk";
 import { createSttLogger } from "../logger";
+import { splitBatchTurns } from "./batch-turns";
 import { getDeepgramClient } from "./client";
 
 const log = createSttLogger("dg-batch");
@@ -12,6 +13,7 @@ export interface BatchUtterance {
   text: string;
   words?: Array<{
     word: string;
+    punctuated_word?: string;
     start: number;
     end: number;
     confidence: number;
@@ -48,7 +50,7 @@ export async function transcribeAudioBuffer(
       {
         model: "nova-3",
         language: "multi",
-        diarize: true,
+        diarize_model: "v1",
         smart_format: true,
         utterances: true,
         encoding: "linear16",
@@ -81,19 +83,22 @@ export async function transcribeAudioBuffer(
   );
 
   return {
-    utterances: utterances.map((u) => ({
-      start: u.start ?? 0,
-      end: u.end ?? 0,
-      text: u.transcript ?? "",
-      speaker: u.speaker ?? -1,
-      confidence: u.confidence ?? 0,
-      words: u.words?.map((w) => ({
-        word: w.word ?? "",
-        start: w.start ?? 0,
-        end: w.end ?? 0,
-        confidence: w.confidence ?? 0,
-        speaker: w.speaker,
-      })),
-    })),
+    utterances: utterances.flatMap((u) =>
+      splitBatchTurns({
+        start: u.start ?? 0,
+        end: u.end ?? 0,
+        text: u.transcript ?? "",
+        speaker: u.speaker ?? -1,
+        confidence: u.confidence ?? 0,
+        words: u.words?.map((w) => ({
+          word: w.word ?? "",
+          punctuated_word: w.punctuated_word,
+          start: w.start ?? 0,
+          end: w.end ?? 0,
+          confidence: w.confidence ?? 0,
+          speaker: w.speaker,
+        })),
+      })
+    ),
   };
 }

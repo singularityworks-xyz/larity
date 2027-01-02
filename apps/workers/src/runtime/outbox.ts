@@ -25,7 +25,19 @@ async function reserve() {
  JOIN meetings m ON m.id=r."meetingId" JOIN clients c ON c.id=m."clientId"
  WHERE t."finishedAt" IS NULL AND r."sessionId" IS NOT NULL
  AND o.stage IN ('CLEANUP','TRANSCRIBE_MIC','SUMMARY')
- AND (o.stage IN ('CLEANUP','SUMMARY') OR r."deleteBy">clock_timestamp()+interval '5 minutes')
+ AND (o.stage IN ('CLEANUP','SUMMARY') OR (
+   o.revision=r.revision AND r.state IN ('SEALED','PROCESSING')
+   AND r."deleteBy" IS NOT NULL
+   AND EXISTS (
+     SELECT 1 FROM meeting_stages peer
+     WHERE peer."meetingId"=o."meetingId" AND peer.revision=o.revision
+       AND peer.stage='TRANSCRIBE_SYSTEM' AND peer."finishedAt" IS NULL
+       AND (r."deleteBy">clock_timestamp()+interval '5 minutes' OR (
+         jsonb_typeof(t.result->'utterances')='array'
+         AND jsonb_typeof(peer.result->'utterances')='array'
+       ))
+   )
+ ))
  AND o."availableAt"<=clock_timestamp()
  ORDER BY o."availableAt" LIMIT 25 FOR UPDATE OF o SKIP LOCKED
  )

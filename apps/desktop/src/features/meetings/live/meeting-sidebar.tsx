@@ -6,6 +6,7 @@ import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
+import { participantName } from "./speaker-display";
 import type { LiveCommitment, LiveParticipant } from "./types";
 
 const WHITESPACE_SPLIT = /\s+/;
@@ -128,7 +129,12 @@ export function MeetingSidebar({
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const { data: members = [] } = useClientMembers(clientId ?? "");
+  const {
+    data: members = [],
+    canManage,
+    isError: contactsFailed,
+    isLoading: loadingContacts,
+  } = useClientMembers(clientId ?? "");
   const createMember = useCreateClientMember();
   const confirmMapping = useConfirmSpeakerMapping();
 
@@ -162,7 +168,10 @@ export function MeetingSidebar({
       }
       const member = members.find((m) => m.id === clientMemberId);
       if (member) {
-        setOverrides((prev) => ({ ...prev, [deepgramIndex]: member.name }));
+        setOverrides((prev) => ({
+          ...prev,
+          [`EXTERNAL:spk_${deepgramIndex}`]: member.name,
+        }));
       }
     }).then((fn) => {
       if (isMounted) {
@@ -197,8 +206,10 @@ export function MeetingSidebar({
   }, [notes, storageKey]);
 
   function renderParticipantRow(p: LiveParticipant) {
-    const display = overrides[p.id] ?? p.name;
-    const editing = editingId === p.id;
+    // A corrected team voice must not inherit an external contact's local label.
+    const nameKey = `${p.type}:${p.id}`;
+    const display = participantName(p, overrides[nameKey]);
+    const editing = editingId === nameKey;
     const initials = display
       .split(WHITESPACE_SPLIT)
       .filter(Boolean)
@@ -232,12 +243,12 @@ export function MeetingSidebar({
             <IdentifyExternalSpeakerDropdown
               clientId={clientId}
               confirmMapping={confirmMapping}
-              createMember={createMember}
+              createMember={canManage ? createMember : undefined}
               deepgramIndex={p.id}
               members={members}
               onComplete={() => setEditingId(null)}
               onLocalOverride={(name) =>
-                setOverrides((prev) => ({ ...prev, [p.id]: name }))
+                setOverrides((prev) => ({ ...prev, [nameKey]: name }))
               }
               sessionId={sessionId}
             />
@@ -251,7 +262,7 @@ export function MeetingSidebar({
               onChange={(event) =>
                 setOverrides((previous) => ({
                   ...previous,
-                  [p.id]: event.target.value,
+                  [nameKey]: event.target.value,
                 }))
               }
               onKeyDown={(event) => {
@@ -282,32 +293,11 @@ export function MeetingSidebar({
           )}
 
           <div className="flex items-center gap-1.5 pt-0.5">
-            <select
-              aria-label={`Change role for ${display}`}
-              className={cx(
-                "bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em]",
-                "cursor-pointer border-none p-0 hover:text-fg focus:border-none focus:outline-none focus:ring-0"
-              )}
-              onChange={(e) => {
-                const nextRole = e.target.value as "TEAM" | "EXTERNAL";
-                onChangeRole?.(p.id, nextRole);
-              }}
-              value={p.type}
-            >
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="TEAM"
-              >
-                Team
-              </option>
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="EXTERNAL"
-              >
-                External
-              </option>
-            </select>
-            <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
+            <SpeakerRole
+              display={display}
+              onChangeRole={onChangeRole}
+              participant={p}
+            />
 
             <span
               aria-label={p.isConnected ? "Connected" : "Disconnected"}
@@ -326,7 +316,7 @@ export function MeetingSidebar({
                 "border border-border bg-bg-elevated",
                 "font-medium text-[10px] text-fg-subtle transition-colors duration-100 hover:border-border-strong hover:bg-bg-overlay hover:text-fg"
               )}
-              onClick={() => setEditingId(p.id)}
+              onClick={() => setEditingId(nameKey)}
               type="button"
             >
               <UserCheck size={10} strokeWidth={1.5} />
@@ -338,7 +328,7 @@ export function MeetingSidebar({
         <button
           aria-label={`Edit name for ${display}`}
           className="shrink-0 opacity-0 transition-opacity duration-100 group-hover:opacity-100"
-          onClick={() => setEditingId(p.id)}
+          onClick={() => setEditingId(nameKey)}
           type="button"
         >
           <Pencil className="h-3 w-3 text-fg-subtle" strokeWidth={1.5} />
@@ -377,7 +367,17 @@ export function MeetingSidebar({
           ) : (
             external.map(renderParticipantRow)
           )}
-          {clientId && (
+          {clientId && contactsFailed && (
+            <p className="mt-2 text-[11px] text-danger-fg" role="alert">
+              Couldn't load contacts.
+            </p>
+          )}
+          {clientId && !contactsFailed && !loadingContacts && !canManage && (
+            <p className="mt-2 text-[11px] text-fg-muted">
+              Ask an owner or admin to add or edit contacts.
+            </p>
+          )}
+          {clientId && canManage && (
             <div className="mt-2 flex justify-center border-border-subtle/50 border-t pt-2">
               <button
                 className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-[10px] text-fg-subtle transition-colors hover:bg-bg-subtle hover:text-fg"
@@ -524,6 +524,50 @@ export function MeetingSidebar({
   );
 }
 
+function SpeakerRole({
+  participant: p,
+  display,
+  onChangeRole,
+}: {
+  participant: LiveParticipant;
+  display: string;
+  onChangeRole: MeetingSidebarProps["onChangeRole"];
+}) {
+  if (!(onChangeRole && p.remoteVoice) || p.isSelf || p.isHost) {
+    return null;
+  }
+  return (
+    <>
+      <select
+        aria-label={`Change role for ${display}`}
+        className={cx(
+          "bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em]",
+          "cursor-pointer border-none p-0 hover:text-fg focus:border-none focus:outline-none focus:ring-0"
+        )}
+        onChange={(e) => {
+          const nextRole = e.target.value as "TEAM" | "EXTERNAL";
+          onChangeRole(p.id, nextRole);
+        }}
+        value={p.type}
+      >
+        <option
+          className="bg-bg-elevated font-sans text-fg uppercase"
+          value="TEAM"
+        >
+          Team
+        </option>
+        <option
+          className="bg-bg-elevated font-sans text-fg uppercase"
+          value="EXTERNAL"
+        >
+          External
+        </option>
+      </select>
+      <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
+    </>
+  );
+}
+
 function IdentifyExternalSpeakerDropdown({
   clientId,
   sessionId,
@@ -538,18 +582,22 @@ function IdentifyExternalSpeakerDropdown({
   sessionId: string;
   deepgramIndex: string;
   members: { id: string; name: string }[];
-  // biome-ignore lint/suspicious/noExplicitAny: generic bypass
-  createMember: { mutateAsync: (data: any) => Promise<{ id: string }> };
-  // biome-ignore lint/suspicious/noExplicitAny: generic bypass
-  confirmMapping: { mutateAsync: (data: any) => Promise<unknown> };
+  createMember?: ReturnType<typeof useCreateClientMember>;
+  confirmMapping: ReturnType<typeof useConfirmSpeakerMapping>;
   onComplete: () => void;
   onLocalOverride: (name: string) => void;
 }) {
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [newName, setNewName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const busy = confirmMapping.isPending || createMember?.isPending;
 
   const handleSelect = async (memberId: string) => {
-    if (memberId === "new") {
+    if (busy) {
+      return;
+    }
+    setError(null);
+    if (createMember && memberId === "new") {
       setIsCreatingNew(true);
       return;
     }
@@ -567,14 +615,14 @@ function IdentifyExternalSpeakerDropdown({
 
       onLocalOverride(member.name);
       onComplete();
-    } catch (err) {
-      console.error("Failed to map speaker:", err);
+    } catch {
+      setError("Couldn’t confirm this speaker. Choose a contact to try again.");
     }
   };
 
   const handleCreate = async (e: React.KeyboardEvent) => {
     e.preventDefault();
-    if (!newName.trim()) {
+    if (!createMember || busy || !newName.trim()) {
       return;
     }
 
@@ -593,12 +641,15 @@ function IdentifyExternalSpeakerDropdown({
 
       onLocalOverride(newName.trim());
       onComplete();
-    } catch (err) {
-      console.error("Failed to create client member or map speaker:", err);
+    } catch {
+      setIsCreatingNew(false);
+      setError(
+        "Couldn’t confirm this speaker. Check the contact list and try again."
+      );
     }
   };
 
-  if (isCreatingNew) {
+  if (createMember && isCreatingNew) {
     return (
       <input
         autoFocus
@@ -613,32 +664,52 @@ function IdentifyExternalSpeakerDropdown({
           }
         }}
         placeholder="Enter new name..."
+        readOnly={busy}
         value={newName}
       />
     );
   }
 
+  if (!(createMember || members.length)) {
+    return (
+      <button
+        className="text-[11px] text-fg-muted"
+        onClick={onComplete}
+        type="button"
+      >
+        No contacts available. Close
+      </button>
+    );
+  }
   return (
-    <select
-      autoFocus
-      className={cx(inputClass, "cursor-pointer")}
-      onBlur={() => {
-        if (!isCreatingNew) {
-          onComplete();
-        }
-      }}
-      onChange={(e) => handleSelect(e.target.value)}
-      value=""
-    >
-      <option disabled value="">
-        Select identity...
-      </option>
-      {members.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
+    <>
+      <select
+        aria-label="Choose an existing speaker contact"
+        autoFocus
+        className={cx(inputClass, "cursor-pointer")}
+        onBlur={() => {
+          if (!isCreatingNew) {
+            onComplete();
+          }
+        }}
+        onChange={(e) => handleSelect(e.target.value)}
+        value=""
+      >
+        <option disabled value="">
+          Select identity...
         </option>
-      ))}
-      <option value="new">+ Add new client member</option>
-    </select>
+        {members.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+          </option>
+        ))}
+        {createMember && <option value="new">+ Add new client member</option>}
+      </select>
+      {error && (
+        <p className="mt-1 text-[11px] text-danger-fg" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

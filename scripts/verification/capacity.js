@@ -1,22 +1,41 @@
 import assert from "node:assert/strict";
-import { encodeAudio } from "@larity/contracts/audio";
+import { alertAcknowledgement } from "@larity/contracts/alerts";
+import { encodeAudio, frameBytes } from "@larity/contracts/audio";
 import { prisma } from "@larity/db";
 import {
   MeetingCapacityError,
   reserveMeeting,
 } from "@larity/db/meeting-runtime";
 import { redis, redisKeys } from "@larity/db/redis";
-import { createS3Client, GetObjectCommand } from "@larity/infra/s3";
+import { createS3Client } from "@larity/infra/s3";
 import { sessionManager } from "@larity/stt";
 import { subscribeLocalEvents } from "@larity/stt/local-events";
+import { getMetricsSnapshot, recordHistogram } from "@larity/stt/metrics";
 import { sleep } from "bun";
-import { closeRecording } from "../../apps/realtime/src/audio/registry";
+import { AlertPublisher } from "meeting-mode";
+import {
+  closeRecording,
+  startRecovery,
+} from "../../apps/realtime/src/audio/registry";
+import { publishGroupedAlert } from "../../apps/realtime/src/events/redis/meeting-forwarding";
 import {
   startSubscriber,
   subscribeSession,
 } from "../../apps/realtime/src/events/redis/subscriber";
 import { startServer } from "../../apps/realtime/src/server";
+import { getConnection } from "../../apps/realtime/src/sessions/session";
+import { createAlert } from "../../packages/meeting-mode/src/alerts/types";
+import { personalReceipts, replayRecordings } from "./capacity-checks.js";
+import {
+  checkReceipts,
+  validateGroupedTransport,
+} from "./transport-evidence.js";
 
+const grouped = process.env.LIVE_ALERT_MODE === "grouped";
+const dropFirstAck = process.env.DROP_FIRST_ALERT_ACK === "1";
+assert(!dropFirstAck || grouped);
+const personal = personalReceipts(dropFirstAck);
+const transport = grouped ? { publish: publishGroupedAlert } : redis;
 const meetings = Number(process.env.MAX_CONNECTIONS);
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 16);
 assert(Number.isInteger(meetings) && meetings >= 1 && meetings <= 100);
@@ -56,7 +75,12 @@ async function reserve() {
     data: {
       title: "capacity",
       clientId: client.id,
-      participants: { create: users.slice(1).map((userId) => ({ userId })) },
+      participants: {
+        create: users.map((userId, index) => ({
+          userId,
+          role: index ? "PARTICIPANT" : "HOST",
+        })),
+      },
     },
   });
   assert(
@@ -67,6 +91,8 @@ async function reserve() {
     ordinal: rooms.size,
     meetingId: meeting.id,
     shared: new Array(people).fill(0),
+    publisher: new AlertPublisher({ redis: transport, sessionId: id }),
+    pending: new Map(),
     users,
     sockets: [],
     acks: [0, 0],
@@ -145,31 +171,60 @@ async function connect(room, index, url) {
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.type === "audio_recorded") {
-      if (index !== 0 || data.nextSequence <= room.acks[data.channel]) {
+      if (
+        index !== 0 ||
+        !(data.channel === 0 || data.channel === 1) ||
+        !Number.isSafeInteger(data.nextSequence) ||
+        data.nextSequence <= room.acks[data.channel] ||
+        data.nextSequence > room.speech[data.channel]
+      ) {
         failures++;
+        return;
       }
       room.acks[data.channel] = data.nextSequence;
     }
-    if (
-      data.type === "shared" &&
-      (data.id !== room.id || data.serial !== room.shared[index]++)
-    ) {
-      failures++;
+    if (data.type !== "alert") {
+      return;
     }
-    if (data.type === "probe") {
-      if (
-        data.userId !== userId ||
-        data.id !== room.id ||
-        data.serial !== room.received++
-      ) {
-        failures++;
-      }
-      latencies[Math.min(10_001, Math.ceil(performance.now() - data.at))]++;
-      deliveries++;
-    }
+    receiveAlert(data, room, index, userId, ws);
   };
   room.sockets[index] = ws;
   peers.push(ws);
+}
+function receiveAlert(data, room, index, userId, ws) {
+  if (data.sessionId !== room.id) {
+    failures++;
+    return;
+  }
+  const receipt = alertAcknowledgement(data);
+  if (grouped !== !!receipt) {
+    failures++;
+    return;
+  }
+  if (data.routing === "shared") {
+    if (
+      data.id !== `shared:${room.id}:${room.shared[index]++}` ||
+      data.targetUserId
+    ) {
+      failures++;
+    } else if (receipt) {
+      ws.send(JSON.stringify(receipt));
+    }
+    return;
+  }
+  const result = personal.receive(room, data, userId);
+  if (!result) {
+    failures++;
+    return;
+  }
+  if (receipt && result.ack) {
+    ws.send(JSON.stringify(receipt));
+  }
+  if (result.at === undefined) {
+    return;
+  }
+  latencies[Math.min(10_001, Math.ceil(performance.now() - result.at))]++;
+  deliveries++;
 }
 async function waitFor(done) {
   const deadline = performance.now() + 3000;
@@ -222,32 +277,59 @@ async function run() {
     await assert.rejects(reserve(), MeetingCapacityError);
   }
   assert.equal(peers.length, meetings * people);
+  // The WebSocket upgrade completes before the subscribed viewer's
+  // second roster check. Start the load clock once all viewers can receive.
+  await waitFor(() =>
+    active.every((room) =>
+      room.users.every((id) => {
+        const connection = getConnection(room.id, id);
+        return connection && !connection.socket.data.membershipCheck;
+      })
+    )
+  );
   const { rounds, elapsed } = await stream(active);
-  await verify(active, rounds, elapsed);
+  return verify(active, rounds, elapsed);
+}
+function warning(room, serial, targetUserId) {
+  const routing = targetUserId ? "personal" : "shared";
+  const userId = targetUserId ?? room.users[0];
+  return createAlert({
+    id: `${routing}:${room.id}:${serial}`,
+    triggerUtteranceId: `${room.id}:${serial}`,
+    category: targetUserId ? "self_contradiction" : "policy_violation",
+    routing,
+    targetUserId,
+    speaker: {
+      type: "TEAM",
+      userId,
+      speakerId: userId,
+      isCurrentUser: true,
+      confidence: 1,
+      diarizationIndices: [0],
+      name: "Fixture",
+    },
+    title: "Capacity check",
+    message: "Synthetic warning",
+    severity: "high",
+    confidence: 1,
+  });
 }
 async function notify(room, round) {
-  const send = [
-    redis.publish(
-      redisKeys.meetingAlertShared(room.id),
-      JSON.stringify({ type: "shared", serial: round, id: room.id })
-    ),
-  ];
+  const send = [room.publisher.publish(warning(room, round))];
   for (let i = 0; i < (round === 0 ? people : 1); i++) {
-    const userId = room.users[room.sent % people];
-    send.push(
-      redis.publish(
-        redisKeys.meetingAlertPersonal(room.id, userId),
-        JSON.stringify({
-          type: "probe",
-          id: room.id,
-          userId,
-          serial: room.sent++,
-          at: performance.now(),
-        })
-      )
-    );
+    const serial = room.sent++;
+    const userId = room.users[serial % people];
+    const alert = warning(room, serial, userId);
+    room.pending.set(`personal:${room.id}:${serial}`, {
+      userId,
+      at: performance.now(),
+    });
+    send.push(room.publisher.publish(alert));
   }
   await Promise.all(send);
+  if (grouped) {
+    assert.equal(room.pending.size, 0, "Missing personal warning receipt");
+  }
 }
 async function stream(active) {
   const start = performance.now();
@@ -259,6 +341,7 @@ async function stream(active) {
       await sleep(target - performance.now());
     }
     maxLag = Math.max(maxLag, performance.now() - target);
+    assert(maxLag < 1500, "Fixture fell behind the audio clock");
     pcm.writeUInt32LE(seq);
     for (const room of active) {
       pcm[4] = room.ordinal;
@@ -271,14 +354,17 @@ async function stream(active) {
       }
     }
     if (seq > 0 && seq % 9375 === 0) {
+      verifyDelivery(rounds);
       console.error(
         JSON.stringify({
+          phase: "stream",
           elapsedSeconds: Math.round((performance.now() - start) / 1000),
           audioFrames: seq * meetings * 2,
           deliveries,
           failures,
           maxLagMs: Math.ceil(maxLag),
           rss: process.memoryUsage.rss(),
+          ...membershipTimings(getMetricsSnapshot()),
         })
       );
     }
@@ -302,28 +388,14 @@ async function stream(active) {
   }
   return { elapsed: performance.now() - start, rounds };
 }
-async function readBack(active) {
-  const store = createS3Client();
-  try {
-    for (const room of [active[0], active.at(-1)]) {
-      for (const channel of [0, 1]) {
-        const row = await prisma.recordingSegment.findFirstOrThrow({
-          where: { meetingId: room.meetingId, channel },
-          orderBy: { offsetSamples: "desc" },
-        });
-        const result = await store.send(
-          new GetObjectCommand({ Bucket: "verification", Key: row.objectKey })
-        );
-        const bytes = Buffer.from(await result.Body.transformToByteArray());
-        assert.equal(bytes.length, row.lengthSamples * 2);
-        assert.equal(bytes.readUInt32LE(bytes.length - 1024), frames - 1);
-        assert.equal(bytes.at(-1020), room.ordinal);
-        assert.equal(bytes.at(-1019), channel);
-      }
-    }
-  } finally {
-    store.destroy();
-  }
+function verifyDelivery(rounds) {
+  const checks = rosterChecks();
+  checkReceipts(
+    checks,
+    grouped ? rounds * meetings * people + deliveries : 0,
+    dropFirstAck
+  );
+  return checks;
 }
 async function verify(active, rounds, elapsed) {
   for (const room of active) {
@@ -341,11 +413,13 @@ async function verify(active, rounds, elapsed) {
       (room) =>
         room.acks.every((n) => n === frames) &&
         room.sent === room.received &&
+        room.pending.size === 0 &&
         room.shared.every((n) => n === rounds)
     )
   );
   const drainMs = Math.ceil(performance.now() - ending);
   assert(drainMs <= 3000);
+  const checks = verifyDelivery(rounds);
   assert.equal(deliveries, (rounds + people - 1) * meetings);
   for (const room of active) {
     assert.deepEqual(room.speech, [frames, frames]);
@@ -359,7 +433,9 @@ async function verify(active, rounds, elapsed) {
     peer.onclose = null;
   }
   await Promise.all(active.map((room) => closeRecording(room.id)));
-  await readBack(active);
+  for (const peer of peers) {
+    peer.close(1000, "Fixture complete");
+  }
   const sealed = await prisma.meetingRuntime.findMany({
     where: {
       sessionId: { in: active.map((room) => room.id) },
@@ -368,13 +444,7 @@ async function verify(active, rounds, elapsed) {
     select: { manifest: true },
   });
   assert.equal(sealed.length, meetings);
-  const persisted = await prisma.recordingSegment.aggregate({
-    where: { objectKey: { not: null } },
-    _count: true,
-    _sum: { lengthSamples: true },
-  });
-  assert.equal(persisted._sum.lengthSamples, frames * meetings * 2 * 512);
-
+  const segmentCount = await prisma.recordingSegment.count();
   for (const row of sealed) {
     assert.deepEqual(row.manifest.finalSamples, [frames * 512, frames * 512]);
   }
@@ -386,42 +456,119 @@ async function verify(active, rounds, elapsed) {
   );
 
   assert.equal(failures, 0);
-  assert(
-    maxLag < 1500 && percentile(0.95) <= 800,
-    "transport exceeded local fixture budgets"
-  );
+  assert(percentile(0.95) <= 800, "transport exceeded local fixture budgets");
   assert(elapsed >= seconds * 1000 && elapsed < seconds * 1050);
-  console.log(
+
+  // Read back only after stopping the load. Keep this work outside the timed
+  // socket, ACK and drain windows and require proof before reporting success.
+  const store = createS3Client();
+  let replay;
+  try {
+    replay = await replayRecordings({
+      active,
+      frames,
+      segments: prisma.recordingSegment,
+      store,
+      expectedCount: segmentCount,
+    });
+    assert.equal(replay.bytes, frames * meetings * 2 * frameBytes);
+  } finally {
+    store.destroy();
+  }
+  assert.equal(failures, 0);
+  return {
+    profile: "loopback-stub-speech",
+    meetings,
+    sockets: meetings * people,
+    seconds,
+    elapsedMs: Math.round(elapsed),
+    audioFrames: frames * 2 * meetings,
+    segments: segmentCount,
+    logicalPcmBytes: replay.bytes,
+    vad: rounds * meetings * people,
+    sharedDeliveries: rounds * meetings * people,
+    drainMs,
+    deliveries,
+    failures,
+    transport: grouped ? "grouped-receipts" : "redis",
+    publishToPersonalSocketP50Ms: percentile(0.5),
+    publishToPersonalSocketP95Ms: percentile(0.95),
+    maxLagMs: Math.ceil(maxLag),
+    peakRss,
+    overloadRecovered: true,
+    replay,
+    ...checks,
+  };
+}
+const stopRecovery = startRecovery();
+// Unlike audio lag, this probe never waits for a receipt or a DB read.
+const probeEveryMs = 100;
+let previousTick = performance.now();
+const loopProbe = setInterval(() => {
+  const now = performance.now();
+  recordHistogram(
+    "capacity.loop_lag_ms",
+    Math.max(0, now - previousTick - probeEveryMs)
+  );
+  previousTick = now;
+}, probeEveryMs);
+function membershipTimings({ counters, histograms }) {
+  return {
+    loopLagMs: histograms["capacity.loop_lag_ms"],
+    sweepMs: histograms["realtime.membership_sweep_ms"],
+    renewMs: histograms["realtime.lease_renew_ms"],
+    sweepTimeouts: counters["realtime.membership_sweep_timeout_total"] ?? 0,
+    sweepErrors: counters["realtime.membership_sweep_error_total"] ?? 0,
+    sweepBusy: counters["realtime.membership_sweep_busy_total"] ?? 0,
+  };
+}
+
+function rosterChecks() {
+  const { histograms, counters } = getMetricsSnapshot();
+  return {
+    ...personal.metrics(),
+    ...membershipTimings({ counters, histograms }),
+    receipts: counters["realtime.alert_ack_total"] ?? 0,
+    receiptMs: histograms["realtime.alert_ack_ms"],
+    receiptTimeouts: counters["realtime.alert_ack_timeout_total"] ?? 0,
+    receiptFailures: counters["realtime.alert_receipt_failed_total"] ?? 0,
+    recordingUploadWaitMs: histograms["realtime.recording_upload_wait_ms"],
+    recordingWaitMs: histograms["realtime.recording_wait_ms"],
+    rosterWaitMs: histograms["realtime.roster_wait_ms"],
+    rosterSqlMs: histograms["realtime.roster_sql_ms"],
+    rosterRooms: counters["realtime.roster_sessions_total"],
+    rosterQueries: counters["realtime.roster_queries_total"],
+    delayedChecks: counters["realtime.membership_sweep_unavailable_total"] ?? 0,
+    withheld: counters["realtime.alert_displays_withheld_total"] ?? 0,
+    timeouts: counters["realtime.alert_membership_unavailable_total"] ?? 0,
+  };
+}
+let summary;
+try {
+  summary = await run();
+  if (grouped) {
+    validateGroupedTransport(summary);
+  }
+} catch (error) {
+  console.error(
     JSON.stringify({
-      profile: "loopback-stub-speech",
-      meetings,
-      sockets: meetings * people,
-      seconds,
-      elapsedMs: Math.round(elapsed),
-      audioFrames: frames * 2 * meetings,
-      segments: persisted._count,
-      logicalPcmBytes: persisted._sum.lengthSamples * 2,
-      vad: rounds * meetings * people,
-      sharedDeliveries: rounds * meetings * people,
-      drainMs,
+      event: "failed",
+      failures: Math.max(1, failures),
       deliveries,
-      failures,
-      redisToSocketP50Ms: percentile(0.5),
-      redisToSocketP95Ms: percentile(0.95),
-      maxLagMs: Math.ceil(maxLag),
-      peakRss,
-      overloadRecovered: true,
+      maxLag,
+      ...rosterChecks(),
     })
   );
-}
-try {
-  await run();
+  throw error;
 } finally {
   for (const ws of peers) {
     ws.close();
   }
+  clearInterval(loopProbe);
   server.stop();
+  await stopRecovery();
   await prisma.$disconnect();
   redis.disconnect();
 }
+console.log(JSON.stringify(summary));
 process.exit(0);

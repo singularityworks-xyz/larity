@@ -20,7 +20,7 @@ export const auth = betterAuth({
       orgId: {
         type: "string",
         required: false,
-        input: true,
+        input: false,
       },
       role: {
         type: "string",

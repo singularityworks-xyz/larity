@@ -1,3 +1,4 @@
+import type { AlertGuardrail } from "@larity/contracts/alerts";
 import type { SpeakerIdentity } from "../transcript/utterances/types";
 
 export const constraintTypes = [
@@ -16,6 +17,7 @@ export type ConstraintSource = (typeof constraintSources)[number];
 
 export interface Constraint {
   confidence: number;
+  guardrail?: AlertGuardrail;
   id: string;
   severity?: string;
   source: ConstraintSource;
@@ -23,6 +25,7 @@ export interface Constraint {
   topicIds: string[];
   type: ConstraintType;
   utteranceId?: string;
+  utteranceTimestamp?: number;
   value: string;
 }
 
@@ -35,6 +38,7 @@ export interface ConstraintInsertInput {
   topicIds?: string[];
   type: ConstraintType;
   utteranceId?: string;
+  utteranceTimestamp?: number;
   value: string;
 }
 
@@ -62,6 +66,7 @@ export interface PreloadedPolicyGuardrail {
   clientId: string | null;
   description: string;
   id: string;
+  isActive?: boolean;
   keywords: string[];
   name: string;
   pattern: string | null;

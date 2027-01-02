@@ -80,7 +80,7 @@ describe("Deepgram connect query defaults (P5.7)", () => {
     expect(seenConfigs).toHaveLength(2);
     for (const cfg of seenConfigs) {
       const query = cfg as Record<string, unknown>;
-      expect(query.endpointing).toBe("450");
+      expect(query.endpointing).toBe("200");
       expect(query.utterance_end_ms).toBe("1000");
       expect(query.diarize).toBe("true");
       expect(query).not.toHaveProperty("no_delay");

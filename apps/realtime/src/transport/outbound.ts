@@ -10,6 +10,9 @@ export function sendSocketMessage(
   message: string,
   kind: OutboundKind
 ): void {
+  if (socket.data.membershipCheck) {
+    return;
+  }
   if (kind === "partial" && isBackpressured(socket)) {
     incrementCounter("realtime.ws_partial_dropped_backpressure_total");
     return;

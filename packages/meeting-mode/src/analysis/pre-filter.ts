@@ -1,7 +1,7 @@
 import type { Utterance } from "../transcript/utterances/types";
 import { normalizeForComparison } from "./text-utils";
 
-const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.]/gu;
+const EVIDENCE_PUNCTUATION = /[^\p{L}\p{N}\p{M}\s$€£₹%.?+:,/−-]/gu;
 const TRAILING_FULL_STOP = /\.$/;
 
 function normalizeEvidence(text: string): string {
@@ -37,7 +37,10 @@ export interface PreFilterDecision {
 }
 
 export class PreFilter {
-  private readonly sessions = new Map<string, string[]>();
+  private readonly sessions = new Map<
+    string,
+    { owner: string; text: string; from: number; to: number; id: string }[]
+  >();
 
   evaluate(utterance: Utterance): PreFilterDecision {
     const normalized = normalizeEvidence(utterance.text);
@@ -49,16 +52,35 @@ export class PreFilter {
       return { dropped: true, reason: "acknowledgement" };
     }
 
-    const recent = this.sessions.get(utterance.sessionId) ?? [];
-    const key = JSON.stringify([
+    const { speaker } = utterance;
+    const owner = JSON.stringify([
       utterance.channel,
-      utterance.speaker.speakerId,
-      normalized,
+      speaker.type,
+      speaker.userId ?? null,
+      speaker.speakerId,
     ]);
-    if (recent.includes(key)) {
+    const recent = this.sessions.get(utterance.sessionId) ?? [];
+    const from = utterance.startOffset;
+    const to = from + utterance.duration;
+    if (
+      recent.some(
+        (row) =>
+          row.id === utterance.utteranceId ||
+          (row.owner === owner &&
+            row.text === normalized &&
+            from < row.to &&
+            row.from < to)
+      )
+    ) {
       return { dropped: true, reason: "near_duplicate" };
     }
-    recent.push(key);
+    recent.push({
+      owner,
+      text: normalized,
+      from,
+      to,
+      id: utterance.utteranceId,
+    });
     if (recent.length > RECENT_WINDOW_SIZE) {
       recent.shift();
     }

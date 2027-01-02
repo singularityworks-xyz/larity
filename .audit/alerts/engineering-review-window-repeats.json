@@ -1,0 +1,859 @@
+{
+  "releaseEvidence": false,
+  "source": "engineering-review-endpoints.json",
+  "method": "From the verified 1450 s PCM, concatenate [210,248) s, two seconds of silence, [1212,1252) s. Play at wall clock rate in fresh sessions with no simulated roster. The two fixed cue times become 26450 and 72110 ms. Same speech as full replay, reduced preceding context. Check each issue manually and require accepted citation, source alignment, medium shared clarity and both live displays. Misses and extra alerts are counted separately. Latency to slower viewer. No independent labels or concurrency claims.",
+  "expected": 10,
+  "hits": 10,
+  "under2000": 6,
+  "extra": 0,
+  "estimatedUsd": 0.12661784,
+  "timing": {
+    "cueToDisplayMs": {
+      "n": 10,
+      "median": 1956.0,
+      "p95": 2145,
+      "min": 1575,
+      "max": 2145
+    },
+    "cueToFinalMs": {
+      "n": 10,
+      "median": 415.0,
+      "p95": 522,
+      "min": 370,
+      "max": 522
+    },
+    "finalToDisplayMs": {
+      "n": 10,
+      "median": 1561.5,
+      "p95": 1766,
+      "min": 1148,
+      "max": 1766
+    },
+    "decisionMs": {
+      "n": 10,
+      "median": 1513.0,
+      "p95": 1696,
+      "min": 1106,
+      "max": 1696
+    }
+  },
+  "runs": [
+    {
+      "releaseEvidence": false,
+      "digest": "358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 12,
+        "completed": 12,
+        "latencyMs": {
+          "median": 5,
+          "p95": 14,
+          "max": 14
+        },
+        "cpuMs": 66,
+        "peakRssKiB": 114464,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 2867,
+      "finalTranscripts": 12,
+      "states": {
+        "complete": 12
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 12,
+      "invoked": 12,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 1119,
+        "p95": 1815,
+        "max": 1815
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 10,
+        "p95": 51,
+        "max": 51
+      },
+      "cost": {
+        "seconds": 91.744,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 12,
+        "decisionRequests": 12,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 12,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 12,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00101864,
+        "classifierUsd": 0.0035175,
+        "transcriptionUsd": 0.02079531,
+        "estimatedSubtotalUsd": 0.02533145,
+        "meetingHourUsd": 0.99399642,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 20616,
+          "sourceEndMs": 26528,
+          "receivedMs": [28544, 28544],
+          "displayMs": [28581, 28595],
+          "viewers": 2,
+          "cue": "deferral",
+          "cueMs": 26450,
+          "cueToDisplayMs": 2145,
+          "finalToDisplayMs": 1766,
+          "cueToFinalMs": 379,
+          "decisionMs": 1696,
+          "retrievalMs": 2.15
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 68378,
+          "sourceEndMs": 72256,
+          "receivedMs": [73783, 73783],
+          "displayMs": [73793, 73793],
+          "viewers": 2,
+          "cue": "handoff",
+          "cueMs": 72110,
+          "cueToDisplayMs": 1683,
+          "finalToDisplayMs": 1243,
+          "cueToFinalMs": 440,
+          "decisionMs": 1215,
+          "retrievalMs": 1.32
+        }
+      ],
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "revision": "5ddd5ff3f907e9dae2d3dd23de0de833a0cd0378",
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 256,
+          "mean": 256,
+          "min": 256,
+          "p50": 256,
+          "p95": 256,
+          "p99": 256
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 160,
+          "mean": 144,
+          "min": 128,
+          "p50": 128,
+          "p95": 160,
+          "p99": 160
+        }
+      },
+      "sttCounters": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "timeouts": {},
+      "ordinal": 1
+    },
+    {
+      "releaseEvidence": false,
+      "digest": "358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 12,
+        "completed": 12,
+        "latencyMs": {
+          "median": 6,
+          "p95": 14,
+          "max": 14
+        },
+        "cpuMs": 68,
+        "peakRssKiB": 114040,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 2867,
+      "finalTranscripts": 12,
+      "states": {
+        "complete": 12
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 12,
+      "invoked": 12,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 1061,
+        "p95": 1505,
+        "max": 1505
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 32,
+        "p95": 38,
+        "max": 38
+      },
+      "cost": {
+        "seconds": 91.744,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 12,
+        "decisionRequests": 12,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 12,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 12,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00099848,
+        "classifierUsd": 0.00357763,
+        "transcriptionUsd": 0.02079531,
+        "estimatedSubtotalUsd": 0.02537142,
+        "meetingHourUsd": 0.99556483,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 20616,
+          "sourceEndMs": 26560,
+          "receivedMs": [28370, 28370],
+          "displayMs": [28403, 28408],
+          "viewers": 2,
+          "cue": "deferral",
+          "cueMs": 26450,
+          "cueToDisplayMs": 1958,
+          "finalToDisplayMs": 1565,
+          "cueToFinalMs": 393,
+          "decisionMs": 1505,
+          "retrievalMs": 2.86
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 68380,
+          "sourceEndMs": 72256,
+          "receivedMs": [73708, 73708],
+          "displayMs": [73723, 73740],
+          "viewers": 2,
+          "cue": "handoff",
+          "cueMs": 72110,
+          "cueToDisplayMs": 1630,
+          "finalToDisplayMs": 1214,
+          "cueToFinalMs": 416,
+          "decisionMs": 1165,
+          "retrievalMs": 0.96
+        }
+      ],
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "revision": "5ddd5ff3f907e9dae2d3dd23de0de833a0cd0378",
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 288,
+          "min": 288,
+          "p50": 288,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 160,
+          "mean": 144,
+          "min": 128,
+          "p50": 128,
+          "p95": 160,
+          "p99": 160
+        }
+      },
+      "sttCounters": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "timeouts": {},
+      "ordinal": 2
+    },
+    {
+      "releaseEvidence": false,
+      "digest": "358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 12,
+        "completed": 12,
+        "latencyMs": {
+          "median": 6,
+          "p95": 14,
+          "max": 14
+        },
+        "cpuMs": 66,
+        "peakRssKiB": 115144,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 2867,
+      "finalTranscripts": 12,
+      "states": {
+        "complete": 12
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 12,
+      "invoked": 12,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 1175,
+        "p95": 1606,
+        "max": 1606
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 11,
+        "p95": 36,
+        "max": 36
+      },
+      "cost": {
+        "seconds": 91.744,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 12,
+        "decisionRequests": 12,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 12,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 12,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00100233,
+        "classifierUsd": 0.00354823,
+        "transcriptionUsd": 0.02079531,
+        "estimatedSubtotalUsd": 0.02534587,
+        "meetingHourUsd": 0.99456226,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 20616,
+          "sourceEndMs": 26560,
+          "receivedMs": [28053, 28053],
+          "displayMs": [28088, 28089],
+          "viewers": 2,
+          "cue": "deferral",
+          "cueMs": 26450,
+          "cueToDisplayMs": 1639,
+          "finalToDisplayMs": 1268,
+          "cueToFinalMs": 371,
+          "decisionMs": 1217,
+          "retrievalMs": 1.86
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 68380,
+          "sourceEndMs": 72224,
+          "receivedMs": [74142, 74142],
+          "displayMs": [74153, 74153],
+          "viewers": 2,
+          "cue": "handoff",
+          "cueMs": 72110,
+          "cueToDisplayMs": 2043,
+          "finalToDisplayMs": 1629,
+          "cueToFinalMs": 414,
+          "decisionMs": 1606,
+          "retrievalMs": 1.12
+        }
+      ],
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "revision": "5ddd5ff3f907e9dae2d3dd23de0de833a0cd0378",
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 256,
+          "mean": 256,
+          "min": 256,
+          "p50": 256,
+          "p95": 256,
+          "p99": 256
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 128,
+          "mean": 128,
+          "min": 128,
+          "p50": 128,
+          "p95": 128,
+          "p99": 128
+        }
+      },
+      "sttCounters": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "timeouts": {},
+      "ordinal": 3
+    },
+    {
+      "releaseEvidence": false,
+      "digest": "358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 12,
+        "completed": 12,
+        "latencyMs": {
+          "median": 5,
+          "p95": 14,
+          "max": 14
+        },
+        "cpuMs": 65,
+        "peakRssKiB": 114200,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 2867,
+      "finalTranscripts": 12,
+      "states": {
+        "complete": 12
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 12,
+      "invoked": 12,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 1220,
+        "p95": 2068,
+        "max": 2068
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 18,
+        "p95": 36,
+        "max": 36
+      },
+      "cost": {
+        "seconds": 91.744,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 12,
+        "decisionRequests": 12,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 12,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 12,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00101899,
+        "classifierUsd": 0.0034601,
+        "transcriptionUsd": 0.02079531,
+        "estimatedSubtotalUsd": 0.0252744,
+        "meetingHourUsd": 0.9917578,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 20616,
+          "sourceEndMs": 26528,
+          "receivedMs": [28504, 28505],
+          "displayMs": [28539, 28541],
+          "viewers": 2,
+          "cue": "deferral",
+          "cueMs": 26450,
+          "cueToDisplayMs": 2091,
+          "finalToDisplayMs": 1658,
+          "cueToFinalMs": 433,
+          "decisionMs": 1600,
+          "retrievalMs": 1.62
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 68378,
+          "sourceEndMs": 72256,
+          "receivedMs": [74172, 74172],
+          "displayMs": [74190, 74190],
+          "viewers": 2,
+          "cue": "handoff",
+          "cueMs": 72110,
+          "cueToDisplayMs": 2080,
+          "finalToDisplayMs": 1558,
+          "cueToFinalMs": 522,
+          "decisionMs": 1522,
+          "retrievalMs": 1.38
+        }
+      ],
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "revision": "5ddd5ff3f907e9dae2d3dd23de0de833a0cd0378",
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 288,
+          "mean": 272,
+          "min": 256,
+          "p50": 256,
+          "p95": 288,
+          "p99": 288
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 160,
+          "mean": 144,
+          "min": 128,
+          "p50": 128,
+          "p95": 160,
+          "p99": 160
+        }
+      },
+      "sttCounters": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "timeouts": {},
+      "ordinal": 4
+    },
+    {
+      "releaseEvidence": false,
+      "digest": "358c22021da0e8f4667d0e0919a796b4586b6c2dd0ce4d92516555b341197d5e",
+      "mode": "grouped",
+      "embeddingMode": "minilm",
+      "localEmbedding": {
+        "model": "all-MiniLM-L6-v2-int8",
+        "dimensions": 384,
+        "requests": 12,
+        "completed": 12,
+        "latencyMs": {
+          "median": 6,
+          "p95": 15,
+          "max": 15
+        },
+        "cpuMs": 66,
+        "peakRssKiB": 114596,
+        "truncated": 0
+      },
+      "language": "en",
+      "integrity": {
+        "speakerSignals": true,
+        "receipts": true,
+        "durable": true,
+        "recorded": true,
+        "isolated": true,
+        "localEmbeddings": true
+      },
+      "framesPerStream": 2867,
+      "finalTranscripts": 12,
+      "states": {
+        "complete": 12
+      },
+      "reasons": {},
+      "reviewFindings": {},
+      "pipelineTraces": 12,
+      "invoked": 12,
+      "incomplete": 0,
+      "decisionMs": {
+        "median": 1214,
+        "p95": 1830,
+        "max": 1830
+      },
+      "socketEvents": {},
+      "deliveryErrors": 0,
+      "withdrawals": 0,
+      "duplicateDeliveries": 0,
+      "displays": 4,
+      "missingDisplays": 0,
+      "socketToRenderMs": {
+        "median": 24,
+        "p95": 43,
+        "max": 43
+      },
+      "cost": {
+        "seconds": 91.744,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 12,
+        "decisionRequests": 12,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": 12,
+        "embeddingFailures": 0,
+        "embeddingRateLimits": 0,
+        "embeddingCooldowns": 0,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 12,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00099554,
+        "classifierUsd": 0.00350385,
+        "transcriptionUsd": 0.02079531,
+        "estimatedSubtotalUsd": 0.0252947,
+        "meetingHourUsd": 0.99255437,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "issues": [
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 20616,
+          "sourceEndMs": 26528,
+          "receivedMs": [28361, 28361],
+          "displayMs": [28397, 28404],
+          "viewers": 2,
+          "cue": "deferral",
+          "cueMs": 26450,
+          "cueToDisplayMs": 1954,
+          "finalToDisplayMs": 1584,
+          "cueToFinalMs": 370,
+          "decisionMs": 1521,
+          "retrievalMs": 2.55
+        },
+        {
+          "category": "missing_clarity",
+          "severity": "medium",
+          "routing": "shared",
+          "recovered": false,
+          "completeLiveDisplay": true,
+          "sourceStartMs": 68378,
+          "sourceEndMs": 72256,
+          "receivedMs": [73660, 73661],
+          "displayMs": [73670, 73685],
+          "viewers": 2,
+          "cue": "handoff",
+          "cueMs": 72110,
+          "cueToDisplayMs": 1575,
+          "finalToDisplayMs": 1148,
+          "cueToFinalMs": 427,
+          "decisionMs": 1106,
+          "retrievalMs": 1.35
+        }
+      ],
+      "checks": [
+        {
+          "gate": "deferral",
+          "result": "accepted"
+        },
+        {
+          "gate": "handoff",
+          "intervening": 1,
+          "result": "accepted"
+        }
+      ],
+      "revision": "5ddd5ff3f907e9dae2d3dd23de0de833a0cd0378",
+      "cueTiming": {
+        "providerLagMs": {
+          "count": 2,
+          "max": 256,
+          "mean": 256,
+          "min": 256,
+          "p50": 256,
+          "p95": 256,
+          "p99": 256
+        },
+        "quietMs": {
+          "count": 2,
+          "max": 160,
+          "mean": 144,
+          "min": 128,
+          "p50": 128,
+          "p95": 160,
+          "p99": 160
+        }
+      },
+      "sttCounters": {
+        "realtime.roster_sessions_total": 4,
+        "realtime.roster_queries_total": 4,
+        "stt.cue_armed_total": 2,
+        "stt.cue_finalize_sent_total": 2,
+        "stt.cue_finalize_received_total": 2,
+        "realtime.alert_ack_total": 4
+      },
+      "timeouts": {},
+      "ordinal": 5
+    }
+  ],
+  "review": "Each source turn and emitted reason was checked against the original attribution deferral and security handoff. All ten were grounded on the intended speech. The repeats cover only two positive examples.",
+  "connectionExperiment": "Inconclusive. Bun 1.4.5 preconnect failed with Invalid port for implicit and explicit HTTPS ports. Unauthenticated HEAD responses were HTTP 403. No preconnect added to the application."
+}

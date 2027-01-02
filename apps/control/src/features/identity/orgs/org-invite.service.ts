@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isPrismaError, PrismaErrorCode } from "../../../lib/errors";
 import { prisma } from "../../../lib/prisma";
 import type { CreateOrgInviteInput } from "./org.validator";
 
@@ -27,6 +28,18 @@ export function getHttpStatusForOrgInviteError(code: string): number {
   };
 
   return statusMap[code] ?? 500;
+}
+
+function staleClaim(message: string, code: string) {
+  return (error: unknown): never => {
+    if (
+      isPrismaError(error) &&
+      error.code === PrismaErrorCode.RECORD_NOT_FOUND
+    ) {
+      throw new OrgInviteError(message, code);
+    }
+    throw error;
+  };
 }
 
 export const orgInviteService = {
@@ -215,37 +228,48 @@ export const orgInviteService = {
         );
       }
 
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          orgId: invite.orgId,
-          role: invite.role,
-        },
-      });
+      await tx.user
+        .update({
+          where: { id: userId, orgId: null },
+          data: {
+            orgId: invite.orgId,
+            role: invite.role,
+          },
+        })
+        .catch(
+          staleClaim(
+            "User already belongs to an organization",
+            "USER_ALREADY_IN_ORG"
+          )
+        );
 
-      return tx.orgInvite.update({
-        where: { id: invite.id },
-        data: {
-          usedAt: new Date(),
-          usedByUserId: userId,
-        },
-        include: {
-          invitedByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
+      return tx.orgInvite
+        .update({
+          where: { id: invite.id, usedAt: null, expiresAt: { gt: new Date() } },
+          data: {
+            usedAt: new Date(),
+            usedByUserId: userId,
+          },
+          include: {
+            invitedByUser: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            usedByUser: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
             },
           },
-          usedByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
-      });
+        })
+        .catch(
+          staleClaim("Invite is no longer available", "INVITE_ALREADY_USED")
+        );
     });
   },
 };

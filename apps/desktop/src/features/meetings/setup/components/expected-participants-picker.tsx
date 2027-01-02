@@ -15,7 +15,12 @@ export function ExpectedParticipantsPicker({
   selectedIds: Set<string>;
   onSelectionChange: (ids: Set<string>) => void;
 }) {
-  const { data: members, isLoading } = useClientMembers(clientId);
+  const {
+    data: members,
+    isLoading,
+    isError,
+    canManage,
+  } = useClientMembers(clientId);
   const createMember = useCreateClientMember();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -34,7 +39,7 @@ export function ExpectedParticipantsPicker({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) {
+    if (!(canManage && newName.trim()) || createMember.isPending) {
       return;
     }
     setError(null);
@@ -108,7 +113,7 @@ export function ExpectedParticipantsPicker({
               );
             })}
 
-            {!isAdding && (
+            {canManage && !isAdding && (
               <motion.button
                 className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border-strong border-dashed bg-transparent px-3 py-1.5 font-medium text-fg-muted text-xs transition-colors hover:border-fg-subtle hover:bg-bg-subtle hover:text-fg"
                 layout
@@ -123,7 +128,17 @@ export function ExpectedParticipantsPicker({
         )}
       </div>
 
-      {isAdding && (
+      {isError && (
+        <p className="text-[11px] text-danger-fg" role="alert">
+          Couldn't load contacts. Try opening this client again.
+        </p>
+      )}
+      {!(canManage || isLoading || isError) && (
+        <p className="text-[11px] text-fg-muted">
+          Ask an owner or admin to add a new contact.
+        </p>
+      )}
+      {canManage && isAdding && (
         <form
           className="mt-1 flex items-center gap-2 rounded-xl border border-border bg-bg-subtle p-2"
           onSubmit={handleCreate}

@@ -1,0 +1,429 @@
+{
+  "candidate": "2f720303a7fa156f8d4bf1f1c2ae5a68bc8039a5",
+  "purpose": "One wall-clock diagnostic on previously reviewed GitLab audio. Local CPU embeddings, live Deepgram and Muse Ember 1.1, no imported client history. Two Chromium viewers. One simulated host approval. No production migration or held-out labels.",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "prior": "engineering-review-integrated.json",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "embeddingMode": "minilm",
+  "localEmbedding": {
+    "model": "all-MiniLM-L6-v2-int8",
+    "dimensions": 384,
+    "requests": 230,
+    "completed": 230,
+    "latencyMs": {
+      "median": 6,
+      "p95": 15,
+      "max": 36
+    },
+    "cpuMs": 1334,
+    "peakRssKiB": 155840,
+    "truncated": 0
+  },
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true,
+    "localEmbeddings": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 230,
+  "states": {
+    "complete": 216,
+    "filtered": 4,
+    "recovered": 5
+  },
+  "reasons": {
+    "acknowledgement": 4
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 220,
+  "invoked": 216,
+  "incomplete": 0,
+  "decisionMs": {
+    "median": 987,
+    "p95": 1901,
+    "max": 2500
+  },
+  "socketEvents": {
+    "META_ERROR": 48
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 29,
+    "p95": 60,
+    "max": 60
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 221,
+    "decisionRequests": 221,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": 230,
+    "embeddingFailures": 0,
+    "embeddingRateLimits": 0,
+    "embeddingCooldowns": 0,
+    "decisionUnmeteredFailures": 0,
+    "classifierRequests": 216,
+    "classifierUnmeteredRequests": 24,
+    "degradedClassifications": 24,
+    "decisionUsd": 0.02637621,
+    "classifierUsd": 0.05722486,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.41493334,
+    "meetingHourUsd": 1.02189143,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236608,
+      "receivedMs": [238038, 238038],
+      "displayMs": [238067, 238098],
+      "viewers": 2,
+      "candidateLabel": 1,
+      "approximateCueEndMs": 236450,
+      "slowestDisplayFromCueMs": 1648,
+      "slowestDisplayFromSourceEndMs": 1490,
+      "finalMs": 237064,
+      "slowestDisplayFromFinalMs": 1034,
+      "decisionMs": 954,
+      "queueMs": 0.58,
+      "retrievalMs": 3.978,
+      "classifier": "ok",
+      "assessment": "Requests assignment and timing for the deferred cross-team attribution discussion."
+    },
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 1240378,
+      "sourceEndMs": 1244320,
+      "receivedMs": [1246274, 1246274],
+      "displayMs": [1246292, 1246308],
+      "viewers": 2,
+      "candidateLabel": 2,
+      "approximateCueEndMs": 1244110,
+      "slowestDisplayFromCueMs": 2198,
+      "slowestDisplayFromSourceEndMs": 1988,
+      "finalMs": 1244651,
+      "slowestDisplayFromFinalMs": 1657,
+      "decisionMs": 1606,
+      "queueMs": 0.221,
+      "retrievalMs": 2.498,
+      "classifier": "ok",
+      "assessment": "Asks for ownership and timing as the security measurement discussion ends.",
+      "earlierProposalMs": 1235370,
+      "slowestDisplayFromEarlierProposalMs": 10938
+    }
+  ],
+  "runtime": {
+    "bun": "1.4.5",
+    "cpu": "Ryzen 7 5800H",
+    "threadsPerInference": 1,
+    "modelSha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+    "tokenizerSha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+    "cueEndpoints": true,
+    "topicThreshold": 0.65,
+    "hostSimulation": "Remote public meeting audio. Silent microphone. No multi-room load or VM CPU limit."
+  },
+  "clock": {
+    "unit": "ms",
+    "maxAudioLag": 14,
+    "sealDrain": 30,
+    "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+  },
+  "transcription": {
+    "realtime.roster_sessions_total": 4,
+    "realtime.roster_queries_total": 4,
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2,
+    "realtime.alert_ack_total": 4
+  },
+  "classifiers": {
+    "statuses": {
+      "ok": 192,
+      "timeout": 24
+    },
+    "faultsPerViewer": {
+      "speaker": 24,
+      "teammate": 24
+    }
+  },
+  "assessment": {
+    "expected": 2,
+    "matched": 2,
+    "extra": 0,
+    "under2000": 1,
+    "medianMs": 1923.0,
+    "correctSpeechToDisplayMs": [1648, 2198],
+    "criticalRecall": null,
+    "independentHumanLabels": false,
+    "method": "Reviewed both viewers, triggering turns and reasons against pre-existing labels. No extra alerts, including in controls. No critical labels. The prior run forced an embedding outage. Transcript segmentation and model responses changed between runs, so this comparison does not isolate embedding effects."
+  },
+  "speechAttribution": {
+    "releaseEvidence": false,
+    "anonymous": {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "edgeExclusionMs": 1500,
+      "sampleIntervalMs": 200,
+      "referenceSpeakers": 9,
+      "coveredClusters": 10,
+      "voicedMs": 821200,
+      "coveredMs": 817600,
+      "uncoveredMs": 3600,
+      "overlapMs": 0,
+      "correctMs": 800600,
+      "confusedMs": 17000,
+      "agreementOnCovered": 0.97921,
+      "agreementOnVoiced": 0.97491
+    },
+    "deliveryPassed": true,
+    "unexpected": 0,
+    "assignments": [
+      {
+        "label": "A",
+        "index": 1000,
+        "accepted": true,
+        "persisted": true,
+        "viewers": [
+          {
+            "viewer": "speaker",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 57,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          },
+          {
+            "viewer": "teammate",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 57,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          }
+        ],
+        "raw": {
+          "assignedMs": 218800,
+          "correctMs": 210800,
+          "incorrectMs": 8000,
+          "missedMs": 3400,
+          "precision": 0.96344,
+          "recall": 0.98413
+        },
+        "actual": {
+          "assignedMs": 218800,
+          "correctMs": 210800,
+          "incorrectMs": 8000,
+          "missedMs": 3400,
+          "precision": 0.96344,
+          "recall": 0.98413
+        }
+      }
+    ],
+    "basis": "Anonymous clusters use one-to-one gallery matching. Named evidence uses the approved slot and the most recent saved contact revision. Camera indications are a partial proxy.",
+    "galleryReference": "engineering-review-gallery.json"
+  },
+  "speakerBoundaries": {
+    "releaseEvidence": false,
+    "assignments": [
+      {
+        "label": "A",
+        "before": {
+          "assignedMs": 218800,
+          "correctMs": 210800,
+          "incorrectMs": 8000,
+          "missedMs": 3400,
+          "precision": 0.96344,
+          "recall": 0.98413
+        },
+        "flaggedTurns": 1,
+        "unscoredFlaggedTurns": 0,
+        "flaggedCorrectMs": 0,
+        "flaggedIncorrectMs": 1000,
+        "minWaitMs": 10009.9375,
+        "maxWaitMs": 10009.9375,
+        "unflaggedMixedVoicedTurns": 0,
+        "unflaggedMixedGalleryTurns": 1,
+        "unflaggedMixedGalleryIncorrectMs": 2600,
+        "fractionOfIncorrectFlagged": 0.125
+      }
+    ]
+  },
+  "offlineRetrieval": {
+    "releaseEvidence": false,
+    "method": "Offline re-embedding of original remote turns. Rank each prewritten label reason against all turns by cosine similarity. A hit requires a turn midpoint in the labeled window. Broad and overlapping windows can inflate this diagnostic. No live alert or topic accuracy is inferred.",
+    "turns": 225,
+    "top1": 9,
+    "top3": 10,
+    "exploratoryContext": {
+      "method": "After observing the single-turn result, re-embed each turn with up to two preceding turns. Score using only the newest midpoint. Offline only.",
+      "top1": 7,
+      "top3": 10
+    },
+    "queries": [
+      {
+        "group": "expected",
+        "start": 230,
+        "end": 257,
+        "rank": 52,
+        "topScore": 0.4037,
+        "contextRank": 80
+      },
+      {
+        "group": "expected",
+        "start": 1215,
+        "end": 1258,
+        "rank": 1,
+        "topScore": 0.5069,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 8,
+        "end": 98,
+        "rank": 1,
+        "topScore": 0.3597,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 105,
+        "end": 201,
+        "rank": 10,
+        "topScore": 0.2809,
+        "contextRank": 12
+      },
+      {
+        "group": "controls",
+        "start": 258,
+        "end": 370,
+        "rank": 1,
+        "topScore": 0.4438,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 420,
+        "end": 524,
+        "rank": 4,
+        "topScore": 0.4271,
+        "contextRank": 2
+      },
+      {
+        "group": "controls",
+        "start": 538,
+        "end": 580,
+        "rank": 1,
+        "topScore": 0.6046,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 585,
+        "end": 780,
+        "rank": 1,
+        "topScore": 0.311,
+        "contextRank": 13
+      },
+      {
+        "group": "controls",
+        "start": 790,
+        "end": 960,
+        "rank": 1,
+        "topScore": 0.4899,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 963,
+        "end": 1109,
+        "rank": 2,
+        "topScore": 0.4949,
+        "contextRank": 2
+      },
+      {
+        "group": "controls",
+        "start": 1110,
+        "end": 1209,
+        "rank": 1,
+        "topScore": 0.3741,
+        "contextRank": 1
+      },
+      {
+        "group": "controls",
+        "start": 1240,
+        "end": 1350,
+        "rank": 1,
+        "topScore": 0.701,
+        "contextRank": 3
+      },
+      {
+        "group": "controls",
+        "start": 1350,
+        "end": 1449,
+        "rank": 1,
+        "topScore": 0.4727,
+        "contextRank": 1
+      }
+    ],
+    "topicSensitivity": [
+      {
+        "threshold": 0.35,
+        "groups": 60,
+        "singletons": 34,
+        "largest": 58
+      },
+      {
+        "threshold": 0.45,
+        "groups": 119,
+        "singletons": 89,
+        "largest": 40
+      },
+      {
+        "threshold": 0.55,
+        "groups": 174,
+        "singletons": 151,
+        "largest": 12
+      },
+      {
+        "threshold": 0.65,
+        "groups": 203,
+        "singletons": 188,
+        "largest": 6
+      }
+    ]
+  },
+  "limitations": [
+    "Local CPU time excludes process startup, JSON transport and queueing. Warm latency includes pipe I/O.",
+    "List-rate subtotal excludes unmetered classifications, hosting and post-meeting work. No per-request embedding API fee.",
+    "Partial gallery labels only. The naming test verifies one contact after simulated host acceptance.",
+    "The harness seals the recording but does not run production post-meeting summaries or replace any archive index."
+  ]
+}

@@ -49,3 +49,17 @@ describe("Tier 2 request contract", () => {
     expect(messages[1]?.content).toContain("we will deliver by friday");
   });
 });
+
+test("the classification request excludes the directory and local identity fields", () => {
+  const input = makeInput();
+  input.knownClientMembers = [{ id: "contact-token", name: "Private Contact" }];
+  const request = JSON.stringify(buildTier2Request(input).messages);
+  for (const privateValue of [
+    "contact-token",
+    "Private Contact",
+    input.speaker.speakerId,
+    input.speaker.name,
+  ]) {
+    expect(request).not.toContain(privateValue);
+  }
+});

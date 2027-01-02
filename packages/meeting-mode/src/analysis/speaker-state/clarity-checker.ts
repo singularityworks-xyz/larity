@@ -42,7 +42,7 @@ export function checkMissingClarity(
     category: "missing_clarity",
     severity: "medium",
     message: `Previous topic is missing ${missing.join(", ")}.`,
-    surfaceReason: `Topic "${input.prevTopicId}" ended without: ${missing.join(", ")}.`,
+    surfaceReason: `The discussion moved on without confirming ${missing.join(", ")}.`,
     suggestion:
       "Before moving on, clarify who owns this, the deadline, and next steps.",
     speakerId: "",

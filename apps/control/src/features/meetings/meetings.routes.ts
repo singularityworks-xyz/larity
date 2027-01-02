@@ -28,17 +28,27 @@ import {
 } from "./review/transcript.validator";
 import { MeetingParticipantService } from "./sessions/meeting-participant.service";
 import {
-  createMeetingParticipantBaseSchema,
+  inviteMeetingParticipantSchema,
   meetingParticipantIdSchema,
   updateMeetingParticipantSchema,
 } from "./sessions/meeting-participant.validator";
+
+function missing(set: { status?: number | string }, label = "Meeting") {
+  set.status = 404;
+  return { success: false, error: `${label} not found` };
+}
 
 export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   .use(requireAuth)
   .get(
     "/",
-    async ({ query }) => {
+    async ({ query, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
+      if (!user?.id) {
+        return missing(set);
+      }
       const meetings = await MeetingService.findAll(
+        user.id,
         query as unknown as MeetingQueryInput
       );
       return { success: true, data: meetings };
@@ -47,8 +57,9 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const meeting = await MeetingService.findById(params.id);
+    async ({ params, set, user }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const meeting = await MeetingService.findById(params.id, user?.id);
       if (!meeting) {
         set.status = 404;
         return { success: false, error: "Meeting not found" };
@@ -94,13 +105,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, set, user }) => {
+      if (!user?.id) {
+        return missing(set);
+      }
       try {
-        const meeting = await MeetingService.create(body);
+        const meeting = await MeetingService.create(body, user.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid client reference" };
         }
@@ -111,9 +125,12 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const meeting = await MeetingService.update(params.id, body);
+        const meeting = await MeetingService.update(params.id, body, user?.id);
+        if (!meeting) {
+          return missing(set);
+        }
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -128,9 +145,19 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        await MeetingService.delete(params.id);
+        const deleted = await MeetingService.delete(params.id, user?.id);
+        if (deleted === null) {
+          return missing(set);
+        }
+        if (!deleted) {
+          set.status = 409;
+          return {
+            success: false,
+            error: "Only empty, unstarted meetings can be deleted",
+          };
+        }
         return { success: true, message: "Meeting deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -145,9 +172,9 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/start",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        const meeting = await MeetingService.startMeeting(params.id);
+        const meeting = await MeetingService.startMeeting(params.id, user?.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string; message?: string };
@@ -162,9 +189,9 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/end",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        const meeting = await MeetingService.endMeeting(params.id);
+        const meeting = await MeetingService.endMeeting(params.id, user?.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
         const err = e as { code?: string; message?: string };
@@ -179,13 +206,13 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/cancel",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        const meeting = await MeetingService.cancelMeeting(params.id);
+        const meeting = await MeetingService.cancelMeeting(params.id, user?.id);
         return { success: true, data: meeting };
       } catch (e: unknown) {
-        const err = e as { code?: string };
-        if (err.code === "P2025") {
+        const err = e as { code?: string; message?: string };
+        if (err.code === "P2025" || err.message === "Meeting not found") {
           set.status = 404;
           return { success: false, error: "Meeting not found" };
         }
@@ -196,13 +223,17 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/extract",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const result = await MeetingService.extractFromMeeting(params.id, body);
+        const result = await MeetingService.extractFromMeeting(
+          params.id,
+          body,
+          user?.id
+        );
         return { success: true, data: result };
       } catch (e: unknown) {
-        const err = e as Error;
-        if (err.message === "Meeting not found") {
+        const err = e as { code?: string; message?: string };
+        if (err.code === "P2025" || err.message === "Meeting not found") {
           set.status = 404;
           return { success: false, error: "Meeting not found" };
         }
@@ -213,22 +244,32 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/participants",
-    async ({ params }) => {
+    async ({ params, user, set }) => {
       const participants = await MeetingParticipantService.findByMeeting(
-        params.id
+        params.id,
+        user?.id
       );
+      if (!participants) {
+        return missing(set);
+      }
       return { success: true, data: participants };
     },
     { params: meetingIdSchema }
   )
   .post(
     "/:id/participants",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const participant = await MeetingParticipantService.create({
-          meetingId: params.id,
-          ...body,
-        });
+        const participant = await MeetingParticipantService.create(
+          {
+            ...body,
+            meetingId: params.id,
+          },
+          user?.id
+        );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -236,7 +277,7 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
           set.status = 409;
           return { success: false, error: "User is already a participant" };
         }
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return { success: false, error: "Invalid meeting or user reference" };
         }
@@ -245,17 +286,21 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
     },
     {
       params: meetingIdSchema,
-      body: createMeetingParticipantBaseSchema.omit({ meetingId: true }),
+      body: inviteMeetingParticipantSchema,
     }
   )
   .patch(
     "/participants/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
         const participant = await MeetingParticipantService.update(
           params.id,
-          body
+          body,
+          user?.id
         );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -270,11 +315,15 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/participants/:id/attended",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
         const participant = await MeetingParticipantService.markAttended(
-          params.id
+          params.id,
+          user?.id
         );
+        if (!participant) {
+          return missing(set, "Participant");
+        }
         return { success: true, data: participant };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -289,9 +338,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/participants/:id",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        await MeetingParticipantService.remove(params.id);
+        if (!(await MeetingParticipantService.remove(params.id, user?.id))) {
+          return missing(set, "Participant");
+        }
         return { success: true, message: "Participant removed" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -306,8 +357,12 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/transcript",
-    async ({ params, set }) => {
-      const transcript = await TranscriptService.findByMeeting(params.id);
+    async ({ params, set, user }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const transcript = await TranscriptService.findByMeeting(
+        params.id,
+        user?.id
+      );
       if (!transcript) {
         set.status = 404;
         return { success: false, error: "Transcript not found" };
@@ -318,12 +373,18 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/transcript",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const transcript = await TranscriptService.create({
-          meetingId: params.id,
-          ...body,
-        });
+        const transcript = await TranscriptService.create(
+          {
+            ...body,
+            meetingId: params.id,
+          },
+          user?.id
+        );
+        if (!transcript) {
+          return missing(set, "Transcript");
+        }
         return { success: true, data: transcript };
       } catch (e: unknown) {
         const err = e as Error;
@@ -335,6 +396,9 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
           };
         }
         const prismaErr = e as { code?: string };
+        if (prismaErr.code === "P2025") {
+          return missing(set, "Transcript");
+        }
         if (prismaErr.code === "P2003") {
           set.status = 400;
           return { success: false, error: "Invalid meeting reference" };
@@ -349,14 +413,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .patch(
     "/:id/transcript",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
       try {
-        const transcript = await TranscriptService.findByMeeting(params.id);
-        if (!transcript) {
-          set.status = 404;
-          return { success: false, error: "Transcript not found" };
+        const updated = await TranscriptService.update(
+          params.id,
+          body,
+          user?.id
+        );
+        if (!updated) {
+          return missing(set, "Transcript");
         }
-        const updated = await TranscriptService.update(transcript.id, body);
         return { success: true, data: updated };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -371,14 +437,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .delete(
     "/:id/transcript",
-    async ({ params, set }) => {
+    async ({ params, set, user }) => {
       try {
-        const transcript = await TranscriptService.findByMeeting(params.id);
-        if (!transcript) {
-          set.status = 404;
-          return { success: false, error: "Transcript not found" };
+        if (!(await TranscriptService.delete(params.id, user?.id))) {
+          return missing(set, "Transcript");
         }
-        await TranscriptService.delete(transcript.id);
         return { success: true, message: "Transcript deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -393,8 +456,12 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/processing-status",
-    async ({ params, set }) => {
-      const status = await MeetingService.getProcessingStatus(params.id);
+    async ({ params, set, user }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const status = await MeetingService.getProcessingStatus(
+        params.id,
+        user?.id
+      );
       if (!status) {
         set.status = 404;
         return { success: false, error: "Meeting not found" };
@@ -428,8 +495,20 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/insights",
-    async ({ params }) => {
-      const insights = await MeetingInsightsService.getInsights(params.id);
+    async ({ params, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
+      }
+      const insights = await MeetingInsightsService.getInsights(
+        params.id,
+        user.id
+      );
+      if (!insights) {
+        set.status = 404;
+        return { success: false, error: "Meeting not found" };
+      }
       return { success: true, data: insights };
     },
     {
@@ -439,7 +518,11 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/speaker-mappings",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
+      if (!user?.id) {
+        set.status = 401;
+        return { success: false, error: "Unauthorized" };
+      }
       try {
         const deepgramIndex = body.deepgramIndex ?? body.index;
         if (!deepgramIndex) {
@@ -452,7 +535,8 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
         const result = await MeetingService.confirmSpeakerMapping(
           params.id,
           deepgramIndex,
-          body.clientMemberId
+          body.clientMemberId,
+          user.id
         );
         return { success: true, data: result };
       } catch (e: unknown) {

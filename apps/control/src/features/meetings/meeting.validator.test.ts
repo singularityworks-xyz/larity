@@ -49,3 +49,19 @@ describe("meeting validators", () => {
     expect(parsed.importantPoints).toEqual([]);
   });
 });
+
+it("rejects ambiguous or malformed speaker indices", () => {
+  for (const fields of [
+    { deepgramIndex: "spk_2a" },
+    { index: "-1" },
+    { index: "1001", deepgramIndex: "1002" },
+    { index: "__proto__" },
+  ]) {
+    expect(
+      confirmSpeakerMappingSchema.safeParse({
+        ...fields,
+        clientMemberId: "123e4567-e89b-12d3-a456-426614174000",
+      }).success
+    ).toBe(false);
+  }
+});

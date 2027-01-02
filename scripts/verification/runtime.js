@@ -20,6 +20,8 @@ import { validateSession } from "../../apps/realtime/src/sessions/validate-sessi
 import { dispatchDue } from "../../apps/workers/src/runtime/outbox.ts";
 import { CommitmentLedger } from "../../packages/meeting-mode/src/commitment/ledger";
 import { CostManager } from "../../packages/meeting-mode/src/cost/manager";
+import { verifyAudience } from "./alerts/audience";
+import { verifySessionCache } from "./alerts/session-cache";
 
 for (const key of ["DATABASE_URL", "REDIS_URL", "S3_ENDPOINT"]) {
   strictEqual(new URL(process.env[key]).hostname, "127.0.0.1");
@@ -54,6 +56,15 @@ strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
     1
   );
   await replacement.closeSession(id);
+
+  // A meeting can return to the original worker after a reconnect.
+  await usage.primeSessionCost(id);
+  strictEqual(
+    await usage.recordCost(id, 1e6, 0, "gemini-3.1-flash-lite"),
+    1.25
+  );
+  await usage.closeSession(id);
+  strictEqual(await new CostManager(redis).getSessionCost(id), 1.25);
   const ledger = new CommitmentLedger(redis, id);
   await ledger.insert({
     statement: "Tomorrow",
@@ -74,6 +85,7 @@ strictEqual(new URL(process.env.DATABASE_URL).password, "fixture");
     "Verified outage, lost acknowledgement, usage handoff and text-only commitment recovery"
   );
 }
+await verifySessionCache();
 const org = await prisma.org.create({
   data: { name: "runtime", slug: crypto.randomUUID() },
 });
@@ -85,7 +97,11 @@ await prisma.user.create({
 });
 const create = async () => {
   const meeting = await prisma.meeting.create({
-    data: { title: "owner", clientId: client.id },
+    data: {
+      title: "owner",
+      clientId: client.id,
+      participants: { create: { userId: "h", role: "HOST" } },
+    },
   });
   const scope = { meetingId: meeting.id, orgId: org.id };
   const id = crypto.randomUUID();
@@ -96,6 +112,36 @@ const create = async () => {
 };
 const { scope, id } = await create();
 const { meetingId } = scope;
+const mode = process.env.LIVE_ALERT_MODE || "baseline";
+const pin = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+strictEqual(pin.alertContract, `${mode}-v1`);
+const simulateContract = (alertContract) =>
+  prisma.meetingRuntime.update({
+    where: { meetingId },
+    data: { alertContract },
+  });
+try {
+  await simulateContract(mode === "grouped" ? "baseline-v1" : "grouped-v1");
+  strictEqual(
+    await claimMeeting(scope, "incompatible-owner"),
+    null,
+    "A different mode cannot take over the recording"
+  );
+  const { getSessionLedger } = await import(
+    "../../apps/workers/src/jobs/summary/commitments.ts"
+  );
+  await rejects(getSessionLedger(org.id, id, 1), /alert contract/i);
+} finally {
+  await simulateContract(pin.alertContract);
+}
+const pinned = await prisma.meetingRuntime.findUniqueOrThrow({
+  where: { meetingId },
+});
+strictEqual(pinned.alertContract, `${mode}-v1`);
+strictEqual(pinned.generation, 1);
+strictEqual(pinned.owner, "awaiting-host");
 await prisma.meetingRuntime.update({
   where: { meetingId },
   data: { leaseUntil: new Date(Date.now() - 60_000) },
@@ -117,6 +163,7 @@ deepStrictEqual(await validateSession(id, "h", "host", ticket), scope);
 strictEqual(await validateSession(id, "h", "participant", ticket), null);
 strictEqual(await validateSession(id, "other", "host", ticket), null);
 strictEqual(await validateSession(id, "h", "host"), null);
+await verifyAudience(id, scope, "h");
 const acks = [];
 addConnection(id, {
   data: { role: "host", userId: "h" },
@@ -130,6 +177,11 @@ strictEqual(
 );
 const item = getRecording(id);
 strictEqual(item.lease.generation, 2);
+strictEqual(
+  (await prisma.meetingRuntime.findUniqueOrThrow({ where: { meetingId } }))
+    .alertsStopped,
+  true
+);
 strictEqual(await claimMeeting(scope, "competing"), null);
 item.recording.append(0, 0, Buffer.alloc(1024, 12));
 item.recording.append(1, 0, Buffer.alloc(1024, 23));
@@ -137,8 +189,9 @@ strictEqual(acks.length, 0);
 item.recording.finish([2, 1]);
 deepStrictEqual(await item.recording.flush(), [1024, 512]);
 deepStrictEqual(acks.map((a) => a.nextSequence).sort(), [1, 2]);
-strictEqual(await requestDrain(meetingId, "mismatch"), false);
-strictEqual(await requestDrain(meetingId, id), true);
+strictEqual(await requestDrain(meetingId, id, "peer"), false);
+strictEqual(await requestDrain(meetingId, "mismatch", "h"), false);
+strictEqual(await requestDrain(meetingId, id, "h"), true);
 await Promise.all([closeRecording(id), closeRecording(id)]);
 strictEqual(await admitHost(id, scope), false);
 strictEqual(await validateSession(id, "h", "host", ticket), null);
@@ -164,7 +217,40 @@ await dispatchDue();
 strictEqual(await transcribeQueue.getWaitingCount(), 1);
 strictEqual(await audioCleanupQueue.getWaitingCount(), 1);
 const abandoned = await create();
-await requestDrain(abandoned.scope.meetingId, abandoned.id);
+strictEqual(
+  (
+    await prisma.meetingRuntime.findUniqueOrThrow({
+      where: { meetingId: abandoned.scope.meetingId },
+    })
+  ).alertsStopped,
+  false
+);
+const { meetingSessionService } = await import(
+  "../../apps/control/src/features/meetings/sessions/meeting-session.service"
+);
+const sessionId = abandoned.id;
+const startedAt = Date.now();
+await redis.hset(
+  redisKeys.meetingSession(sessionId),
+  meetingSessionService.serializeSession({
+    sessionId,
+    meetingId: abandoned.scope.meetingId,
+    userId: "h",
+    status: "initializing",
+    startedAt,
+    lastActivityAt: startedAt,
+    utteranceCount: 0,
+  })
+);
+await meetingSessionService.end({ sessionId }, "h");
+strictEqual(
+  (await meetingSessionService.getStatus(sessionId, "h")).status,
+  "ending"
+);
+strictEqual(
+  (await meetingSessionService.end({ sessionId }, "h")).success,
+  true
+);
 await recover();
 strictEqual(
   (
@@ -192,8 +278,27 @@ const received = [];
 sessionManager.connectSession = () => true;
 sessionManager.sendAudio = (sid, frame) => received.push([sid, frame[0]]);
 process.env.REALTIME_PORT = "0";
+const { startSubscriber, stopSubscriber } = await import(
+  "../../apps/realtime/src/events/redis/subscriber"
+);
 const server = await startServer();
 const endpoint = `ws://127.0.0.1:${server.server.port}/?sessionId=${socketId}&role=host&userId=h&ticket=${grant}`;
+const noEvents = await fetch(endpoint.replace("ws:", "http:"), {
+  headers: {
+    Connection: "Upgrade",
+    Upgrade: "websocket",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+  },
+});
+strictEqual(noEvents.status, 503);
+strictEqual(await noEvents.text(), "Meeting events unavailable");
+strictEqual(
+  Boolean(getRecording(socketId)),
+  false,
+  "Rejected upgrade must leave the recording lease untouched"
+);
+await startSubscriber();
 const socket = new WebSocket(endpoint);
 const committed = Promise.withResolvers();
 socket.onmessage = (event) => {
@@ -239,6 +344,7 @@ strictEqual(
   "SEALED"
 );
 server.stop();
+await stopSubscriber();
 console.log(
   "Verified authenticated WebSocket, duplicate suppression, durable ACK and clean close"
 );
@@ -251,7 +357,7 @@ const { createS3Client, PutObjectCommand, ListObjectsV2Command } = await import(
 const expired = await create();
 const oldId = expired.scope.meetingId;
 await prisma.$executeRaw`UPDATE meeting_runtimes SET state='DRAINING',"endedAt"=statement_timestamp()-interval '176 minutes',"deleteBy"=statement_timestamp()+interval '4 minutes' WHERE "meetingId"=${oldId}`;
-await requestDrain(oldId, expired.id);
+await requestDrain(oldId, expired.id, "h");
 const storage = createS3Client();
 const Bucket = "verification";
 const prefix = `${org.id}/${oldId}`;
@@ -297,5 +403,7 @@ storage.destroy();
 console.log(
   "Verified scoped purge, orphan deletion, duplicate cleanup and adjacent prefix isolation"
 );
+const { verifySavedTranscript } = await import("./saved-transcript.js");
+await verifySavedTranscript(await create());
 await prisma.$disconnect();
 process.exit(0);
