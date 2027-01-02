@@ -168,6 +168,23 @@ async function setup() {
   await until(() => location.pathname === "/home", "workspace after setup");
   await report("devices");
 }
+async function measureScrollFrames(scroller) {
+  const requestFrame = () =>
+    new Promise((resolve) => requestAnimationFrame(resolve));
+  const intervals = [];
+  let previous = await requestFrame();
+  for (let frame = 0; frame < 36; frame++) {
+    scroller.scrollTop += 160;
+    const current = await requestFrame();
+    intervals.push(current - previous);
+    previous = current;
+  }
+  intervals.sort((a, b) => a - b);
+  return (
+    Math.round(intervals[Math.ceil(intervals.length * 0.95) - 1] * 10) / 10
+  );
+}
+
 async function verifyLargeTranscript() {
   const start = performance.now();
   history.pushState(
@@ -194,6 +211,12 @@ async function verifyLargeTranscript() {
   const mounted = rows();
   if (mounted === 0 || mounted > 60) {
     throw new Error(`Unexpected mounted transcript rows ${mounted}`);
+  }
+  const reviewScrollFrameP95 = await measureScrollFrames(
+    document.querySelector(".review-lines")
+  );
+  if (rows() > 60) {
+    throw new Error("Scrolling exceeded the mounted row budget");
   }
   const searchStart = performance.now();
   fill('[aria-label="Search transcript"]', "Final transcript sentinel");
@@ -226,7 +249,7 @@ async function verifyLargeTranscript() {
     throw new Error("Timeline did not seek near the end in a bounded window");
   }
   await report(
-    `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted })}`
+    `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted, reviewScrollFrameP95 })}`
   );
 }
 
