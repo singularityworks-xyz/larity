@@ -8,6 +8,24 @@ const neutral =
   "Check the original statement and its conditions before relying on these terms.";
 const numeric = /[\d$€£₹%]/u;
 
+export function sentence(text: string, span: ClaimSpan) {
+  const parts = claimSpans(text);
+  let start = 0;
+  let end = span.end;
+  for (const part of parts) {
+    if (part.index < span.index && sentenceEnd.test(part.text)) {
+      start = parts[part.index + 1]?.start ?? start;
+    }
+    if (part.index >= span.index) {
+      end = part.end;
+      if (sentenceEnd.test(part.text)) {
+        break;
+      }
+    }
+  }
+  return { ...span, start, end, text: text.slice(start, end) };
+}
+
 // Avoid quoting a sentence prefix, a detached subordinate clause, or
 // additional independent risks that might belong to a different audience.
 function excerpt(text: string, span: ClaimSpan) {

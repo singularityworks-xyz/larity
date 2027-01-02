@@ -20,6 +20,9 @@ import { tier4AlertTypeLiterals, tier4ResponseSchema } from "../types";
 const space = /\s+/u;
 const address = z.number().int().nonnegative();
 const receipt = z.object({
+  support: z
+    .object({ utteranceId: z.string().min(1), claimIndex: address })
+    .optional(),
   issue: z
     .object({ id: z.string(), at: z.number(), claim: z.number() })
     .refine((v) => !!parseAlertIssue(v))
@@ -50,6 +53,8 @@ const reviewResponse = tier4ResponseSchema.safeExtend({
   clarityTopicId: z.string().optional(),
   evidenceId: z.string().optional(),
   evidenceClause: address.optional(),
+  assuranceClause: address.optional(),
+  assuranceOffset: address.optional(),
   assuranceEvidenceId: z.string().min(1).optional(),
   guardrail: z
     .object({

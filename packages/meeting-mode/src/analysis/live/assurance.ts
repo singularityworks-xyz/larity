@@ -156,10 +156,18 @@ export function assuranceRejection(
   if (proof.owner !== "team" && proof.owner !== "speaker") {
     return "owner";
   }
-  const text = span.text;
   if (!groundedOutcome(proof.outcome, span, source)) {
     return "outcome";
   }
+  return forceRejection(proof, span, utterance);
+}
+
+export function forceRejection(
+  proof: NonNullable<z.infer<typeof assuranceField>>,
+  span: ClaimSpan,
+  utterance: string
+) {
+  const text = span.text;
   if (question.test(text)) {
     return "question";
   }

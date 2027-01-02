@@ -164,7 +164,12 @@ export class AlertDelivery {
     }
     try {
       if (
-        !(await revisions.publish(this.publisher, utterance.sessionId, alert))
+        !(await revisions.publish(
+          this.publisher,
+          utterance.sessionId,
+          alert,
+          response
+        ))
       ) {
         return delivery;
       }

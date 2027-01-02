@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { speechSource } from "../../transcript/utterances/source";
 import { getMetricsSnapshot } from "../metrics";
+import { buildAlertFromTier4Response } from "../tiers/tier4/tier4-alert";
 import { claimSpans } from "./claims";
 import {
   conflict,
@@ -508,6 +509,8 @@ test("a split promise cites the earlier outcome and retains its private recipien
   const earlier = ctx.recentUtterances[0];
   assert(earlier);
   earlier.text = "We are discussing 20 qualified demos a month.";
+  earlier.revision = 1;
+  earlier[speechSource] = literalSource(earlier.utteranceId, earlier.text);
   ctx.utterance = "If you sign this quarter, we guarantee that result.";
   const nomination = {
     ...conflict,
@@ -592,4 +595,95 @@ test("a split promise cites the earlier outcome and retains its private recipien
       )
     ).result.responses
   ).toHaveLength(0);
+});
+
+function citedPromise(outcome: string, outcomeRef = 1) {
+  return {
+    ...promiseRisk,
+    assurance: { owner: "team", force: "explicit", outcome, outcomeRef },
+  };
+}
+
+test("an outcome reference cannot bypass a denial, a future claim or a clipped condition", async () => {
+  const ctx = delivery();
+  const prior = ctx.recentUtterances[0];
+  assert(prior);
+  prior.text = "The goal is zero downtime.";
+  for (const text of [
+    "We cannot guarantee that.",
+    "Can we guarantee that?",
+    "We guarantee that only when " +
+      "each site completes its readiness checks ".repeat(6) +
+      "and the auditors approve.",
+  ]) {
+    ctx.utterance = text;
+    expect(
+      (await decide([citedPromise("zero downtime")], ctx)).result.responses,
+      text
+    ).toHaveLength(0);
+  }
+  ctx.utterance = "Okay. Our target is zero downtime.";
+  expect(
+    (await decide([citedPromise("zero downtime", 0)], ctx)).result.responses
+  ).toHaveLength(0);
+});
+
+test("displayed amounts require literal agreement without a vocabulary of supported business units", async () => {
+  for (const [term, raw, count] of [
+    ["$2.47", "247", 0],
+    ["400", "400", 1],
+  ] as const) {
+    const ctx = delivery();
+    const outcome = `${term} qualified referrals`;
+    ctx.utterance = `We guarantee ${outcome}.`;
+    const source = literalSource(ctx.triggerUtteranceId, ctx.utterance);
+    const word = source.fragments[0]?.evidence?.parts[0]?.words.find(
+      (w) => w.formatted === term
+    );
+    assert(word);
+    Object.assign(word, { raw });
+    ctx[speechSource] = source;
+    expect(
+      (await decide([citedPromise(outcome, 0)], ctx)).result.responses
+    ).toHaveLength(count);
+  }
+});
+test("independent outcomes survive deduplication and only the corrected dependency is withdrawn", async () => {
+  const ctx = delivery();
+  const prior = ctx.recentUtterances[0];
+  assert(prior);
+  prior.text = "The target is zero downtime. The goal is half the cost.";
+  ctx.utterance = "We guarantee both.";
+  const a = citedPromise("zero downtime");
+  const { result } = await decide([a, a, citedPromise("half the cost")], ctx);
+  expect(result.responses).toHaveLength(2);
+  const rev = new LiveRevisions();
+  rev.claims.remember({ ...prior, channel: 0 });
+  const ids: string[] = [];
+  const withdrawn: string[] = [];
+  const pub = {
+    publish: () => Promise.resolve(),
+    retract: (_: string, card: { id: string }) => {
+      withdrawn.push(card.id);
+      return Promise.resolve();
+    },
+  };
+  for (const response of result.responses ?? []) {
+    const alert = buildAlertFromTier4Response({
+      response,
+      triggerUtteranceId: ctx.triggerUtteranceId,
+      speaker: ctx.speaker,
+      topicId: undefined,
+    });
+    assert(alert);
+    ids.push(alert.id);
+    await rev.publish(pub, ctx.sessionId, alert, response);
+  }
+  expect(new Set(ids).size).toBe(2);
+  await rev.correct(pub, ctx.sessionId, {
+    utteranceId: prior.utteranceId,
+    claimIndex: 0,
+    text: "The target is zero downtime.",
+  });
+  expect(withdrawn).toEqual(ids.slice(0, 1));
 });

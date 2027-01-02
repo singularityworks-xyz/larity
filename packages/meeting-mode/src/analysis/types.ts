@@ -287,5 +287,7 @@ export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
   evidenceId?: string;
   evidenceClause?: number;
   assuranceEvidenceId?: string;
+  assuranceClause?: number;
+  assuranceOffset?: number;
   recheckTrigger?: boolean;
 };

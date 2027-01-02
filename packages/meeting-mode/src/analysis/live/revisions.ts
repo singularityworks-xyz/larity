@@ -46,10 +46,28 @@ export function replaces(current: Utterance, prior: Utterance) {
   );
 }
 
+function supportOf(id: string, r?: Tier4Response): Receipt["support"] {
+  if (r?.assuranceClause !== undefined) {
+    return {
+      utteranceId: r.assuranceEvidenceId?.slice("utterance:".length) ?? id,
+      claimIndex: r.assuranceClause,
+    };
+  }
+  if (
+    r?.evidenceClause !== undefined &&
+    r.evidenceId?.startsWith("utterance:")
+  ) {
+    return {
+      utteranceId: r.evidenceId.slice("utterance:".length),
+      claimIndex: r.evidenceClause,
+    };
+  }
+}
 interface Entry {
   alert: Alert;
   failed?: boolean;
   sent: Promise<void>;
+  support?: Receipt["support"];
   withdrawal?: Promise<void>;
 }
 
@@ -103,7 +121,9 @@ export class LiveRevisions {
     for (const entry of this.entries.get(id)?.values() ?? []) {
       const route = deliveryReceipt(entry.alert);
       if (route && !(entry.failed && this.suppressed(entry.alert))) {
-        (entry.failed ? undelivered : delivered).push(route);
+        (entry.failed ? undelivered : delivered).push(
+          entry.support ? { ...route, support: entry.support } : route
+        );
       }
     }
     const corrections = this.corrected
@@ -128,16 +148,17 @@ export class LiveRevisions {
     }
     const routes: NonNullable<Outcome["withdrawalRoutes"]> = [];
     for (const { utteranceId, claimIndex } of this.corrected.get(id) ?? []) {
-      for (const { alert } of this.entries.get(utteranceId)?.values() ?? []) {
-        if (
-          alert.category === "information_risk" ||
-          alert.claimIndex !== claimIndex
-        ) {
+      for (const { alert, support } of this.affected(utteranceId, claimIndex)) {
+        if (alert.category === "information_risk") {
           continue;
         }
         const route = deliveryReceipt(alert);
         if (route) {
-          routes.push({ ...route, utteranceId });
+          routes.push({
+            ...route,
+            utteranceId: alert.triggerUtteranceId,
+            ...(support ? { support } : {}),
+          });
         }
       }
     }
@@ -194,8 +215,12 @@ export class LiveRevisions {
     for (const route of outcome.withdrawalRoutes ?? []) {
       const verified = targets?.some(
         (t) =>
-          t.utteranceId === route.utteranceId &&
-          t.claimIndex === route.claimIndex
+          (t.utteranceId === route.utteranceId &&
+            t.claimIndex === route.claimIndex) ||
+          (route.support?.utteranceId === t.utteranceId &&
+            route.support.claimIndex === t.claimIndex &&
+            route.targetUserId === turn.speaker.userId &&
+            !!route.targetUserId)
       );
       if (
         verified &&
@@ -233,7 +258,12 @@ export class LiveRevisions {
       return false;
     }
     const group = this.entries.get(utteranceId) ?? new Map<string, Entry>();
-    group.set(alert.id, { alert, sent: Promise.resolve(), failed });
+    group.set(alert.id, {
+      alert,
+      sent: Promise.resolve(),
+      failed,
+      support: route.support,
+    });
     this.entries.set(utteranceId, group);
     return true;
   }
@@ -370,17 +400,29 @@ export class LiveRevisions {
     return receipt;
   }
 
-  hasVisibleWarning(target: ClaimReference) {
-    const entries = this.entries.get(target.utteranceId);
-    if (!entries) {
-      return false;
+  private *affected(id: string, index?: number) {
+    for (const [trigger, group] of this.entries) {
+      for (const entry of group.values()) {
+        const support = entry.support;
+        if (
+          (trigger === id &&
+            (index === undefined || entry.alert.claimIndex === index)) ||
+          (support?.utteranceId === id &&
+            (index === undefined || support.claimIndex === index))
+        ) {
+          yield entry;
+        }
+      }
     }
-    return Array.from(entries.values()).some(
+  }
+
+  hasVisibleWarning(target: ClaimReference) {
+    return Array.from(
+      this.affected(target.utteranceId, target.claimIndex)
+    ).some(
       // A rejected publish may already be visible to one recipient.
       ({ alert }) =>
-        alert.category !== "information_risk" &&
-        alert.claimIndex === target.claimIndex &&
-        !this.suppressed(alert)
+        alert.category !== "information_risk" && !this.suppressed(alert)
     );
   }
 
@@ -403,8 +445,19 @@ export class LiveRevisions {
     );
   }
 
-  async publish(pub: Tier4AlertsPublisher, sessionId: string, alert: Alert) {
-    if (this.suppressed(alert)) {
+  async publish(
+    pub: Tier4AlertsPublisher,
+    sessionId: string,
+    alert: Alert,
+    response?: Tier4Response
+  ) {
+    const support = supportOf(alert.triggerUtteranceId, response);
+    if (
+      this.suppressed(alert) ||
+      (support &&
+        (this.superseded(support.utteranceId) ||
+          this.claims.retired(support.utteranceId, support.claimIndex)))
+    ) {
       return false;
     }
     const id = alert.triggerUtteranceId;
@@ -419,7 +472,7 @@ export class LiveRevisions {
     const sent = Promise.resolve().then(() =>
       this.closed ? undefined : pub.publish(sessionId, alert)
     );
-    const entry: Entry = { alert, sent };
+    const entry: Entry = { alert, sent, support };
     group.set(alert.id, entry);
     try {
       await sent;
@@ -427,7 +480,7 @@ export class LiveRevisions {
       entry.failed = true;
       throw error;
     }
-    return !this.suppressed(alert);
+    return !(entry.withdrawal || this.suppressed(alert));
   }
 
   private withdraw(
@@ -437,11 +490,8 @@ export class LiveRevisions {
     index?: number
   ) {
     const pending: Promise<void>[] = [];
-    for (const entry of this.entries.get(id)?.values() ?? []) {
-      if (
-        entry.alert.category === "information_risk" ||
-        (index !== undefined && entry.alert.claimIndex !== index)
-      ) {
+    for (const entry of this.affected(id, index)) {
+      if (entry.alert.category === "information_risk") {
         continue;
       }
       // A failed publish may have reached one of several recipients.

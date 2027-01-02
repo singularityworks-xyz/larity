@@ -31,10 +31,12 @@ import {
   assessRuleAmount,
   comparableAmounts,
   supportedTerm,
+  verifiedFigures,
 } from "./amounts";
 import {
   assuranceRejection,
   containsOutcome,
+  forceRejection,
   mismatchedRefusal,
 } from "./assurance";
 import { revisionClauses } from "./claim-index";
@@ -62,7 +64,7 @@ import {
 import { DecisionRequests } from "./decision-requests";
 import { supportsDisclosure } from "./disclosure";
 import { recentEvidence } from "./evidence";
-import { pairedReason } from "./excerpts";
+import { pairedReason, sentence } from "./excerpts";
 import {
   type FollowUp,
   type FollowUpTrace,
@@ -843,6 +845,49 @@ function buildRisk(
 const unresolvedOutcomeRef =
   /^(?:(?:this|that|the|same|those|these|it|all|is|s|are|was|were|be|guarantee[ds]?|promis(?:e[ds]?|ing)|assured?|results?|outcomes?|targets?|numbers?|goals?|benefits?|terms?)\b[\s\p{P}]*)+$/iu;
 
+function assuranceSupport(
+  context: Tier4Context,
+  span: ClaimSpan,
+  proof: NonNullable<RiskDecision["assurance"]>,
+  cited: Evidence,
+  ref: number
+) {
+  const full = sentence(context.utterance, span);
+  const current = full.text;
+  if (
+    forceRejection(proof, full, context.utterance) ||
+    !verifiedFigures(currentSource(context), full, current)
+  ) {
+    return;
+  }
+  const matches = claimSpans(cited.text).filter(
+    (part) =>
+      (ref !== 0 || part.index <= span.index) &&
+      containsOutcome(part.text, proof.outcome)
+  );
+  const [part] = matches;
+  if (!part || matches.length !== 1) {
+    return;
+  }
+  const start = part.start + part.text.indexOf(proof.outcome);
+  const source = ref === 0 ? currentSource(context) : cited[speechSource];
+  if (!verifiedFigures(source, { ...part, start }, proof.outcome)) {
+    return;
+  }
+  const reason =
+    ref === 0 && part.index === span.index
+      ? `Commitment “${current}”`
+      : `Promised outcome “${proof.outcome}”. Commitment “${current}”`;
+  if (reason.length > 240) {
+    return;
+  }
+  return {
+    surfaceReason: reason,
+    assuranceClause: part.index,
+    assuranceOffset: start,
+  };
+}
+
 function groundedAssurance(
   result: Tier4Response,
   context: Tier4Context,
@@ -867,15 +912,16 @@ function groundedAssurance(
     incrementCounter("pipeline.live_unsupported_assurance_total");
     return null;
   }
-  const outcome = `Promised outcome “${proof.outcome}”`;
-  const reason = containsOutcome(span.text, proof.outcome)
-    ? `Commitment “${span.text}”`
-    : `${outcome}. Commitment “${span.text}”`;
+  const support = assuranceSupport(context, span, proof, cited, outcomeRef);
+  if (!support) {
+    incrementCounter("pipeline.live_unsupported_assurance_total");
+    return null;
+  }
   return {
     ...result,
     recheckTrigger: true,
     assuranceEvidenceId: outcomeRef === 0 ? undefined : cited.id,
-    surfaceReason: reason.length <= 240 ? reason : outcome,
+    ...support,
     suggestion:
       "Confirm how this outcome will be measured and what applies if it is missed.",
   };

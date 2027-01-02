@@ -641,10 +641,19 @@ export class RecoverySession {
     }
   }
 
-  private async publishRecovered(sessionId: string, alert: Alert) {
+  private async publishRecovered(
+    sessionId: string,
+    alert: Alert,
+    response: Tier4Response
+  ) {
     const { revisions, alerts } = this.options;
     if (
-      await revisions.publish(alerts, sessionId, { ...alert, recovered: true })
+      await revisions.publish(
+        alerts,
+        sessionId,
+        { ...alert, recovered: true },
+        response
+      )
     ) {
       incrementCounter("pipeline.recovered_alerts_total");
     }
@@ -715,7 +724,7 @@ export class RecoverySession {
       // An ordinary late finding belongs in review. An active warning may
       // only be replaced after the replacement is actually published.
       if (replacingLive || alert.severity === "critical") {
-        await this.publishRecovered(turn.sessionId, alert).catch(
+        await this.publishRecovered(turn.sessionId, alert, response).catch(
           (error: unknown) => {
             failures.push(error);
           }

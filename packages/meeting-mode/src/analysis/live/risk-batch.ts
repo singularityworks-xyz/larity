@@ -163,6 +163,8 @@ export function distinctRisks(valid: Tier4Response[]) {
       response.guardrail?.id ?? response.alertType,
       response.evidenceId,
       response.evidenceClause,
+      response.guardrail ? undefined : response.assuranceEvidenceId,
+      response.guardrail ? undefined : response.assuranceOffset,
     ]);
     const prior = distinct.get(key);
     // Continuation pages can classify the same rule twice. Prefer the

@@ -462,7 +462,10 @@ export function comparisonCheck(
         ? active === prior.text
         : stillCited(prior.text, active, clause);
     };
-    if (r?.assuranceEvidenceId && !checkHistory(r.assuranceEvidenceId)) {
+    if (
+      r?.assuranceEvidenceId &&
+      !checkHistory(r.assuranceEvidenceId, r.assuranceClause)
+    ) {
       return false;
     }
     if (r?.evidenceClause === undefined) {

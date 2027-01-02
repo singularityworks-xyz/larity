@@ -170,6 +170,9 @@ function liveAlertId(
     claimIndex,
     category,
     response.evidenceId,
+    ...(response.guardrail || response.assuranceOffset === undefined
+      ? []
+      : [response.assuranceEvidenceId, response.assuranceOffset]),
     ...(response.evidenceClause === undefined ? [] : [response.evidenceClause]),
   ]);
   return `alert_${createHash("sha256").update(key).digest("base64url").slice(0, 24)}`;

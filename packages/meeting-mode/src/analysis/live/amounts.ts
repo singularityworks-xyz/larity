@@ -489,6 +489,29 @@ export function assessRuleAmount(
     : "compatible";
 }
 
+// Quoting a number requires matching speech tokens, not a unit conversion.
+const figures = /\S*[\d$£€₹%]\S*/gu;
+export function verifiedFigures(
+  source: TurnSource | undefined,
+  span: ClaimSpan,
+  text: string
+) {
+  for (const match of text.matchAll(figures)) {
+    const literal = match[0].replace(punctuation, "");
+    if (
+      !literalSpan(
+        source,
+        { ...span, text, end: span.start + text.length },
+        match.index,
+        literal
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A calendar date carries its own unit. Validate both tokens together
 // without assigning a unit to other bare numbers in the same sentence.
 export function literalSpan(
