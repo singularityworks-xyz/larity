@@ -98,11 +98,17 @@ const home: HomeData = {
     },
   ],
 };
+const contacts = ["Maya Chen", "Sam Rivera", "Aki Mori"].map((name, i) => ({
+  name,
+  id: `contact-${i}`,
+  clientId: client.id,
+  role: "CONTACT",
+}));
 const fixtures = new Map<string, unknown>([
   ["/api/home", home],
   ["/api/clients", [client]],
   ["/api/clients/atlas", client],
-  ["/api/clients/atlas/members", []],
+  ["/api/clients/atlas/members", contacts],
 
   ["/api/orgs/studio", org],
 
@@ -287,7 +293,80 @@ const previewMeetings = [
     };
   }),
 ];
-function handleMeetings(url: URL, method: string) {
+function previewSetup(path: string, body: string) {
+  if (
+    !(
+      path.startsWith("/api/meetings") ||
+      path === "/api/meeting-session/start-adhoc" ||
+      path === "/api/clients/atlas/members"
+    )
+  ) {
+    return;
+  }
+  const fields = JSON.parse(body);
+  const id = crypto.randomUUID();
+  if (path === "/api/clients/atlas/members") {
+    const contact = { ...fields, id, clientId: client.id };
+    contacts.push(contact);
+    return reply({ success: true, data: contact });
+  }
+  if (path.endsWith("/participants")) {
+    const entry = previewMeetings.find(
+      (m) => path === `/api/meetings/${m.id}/participants`
+    );
+    if (entry) {
+      entry._count.participants++;
+      return reply({ success: true, data: { ...fields, id } });
+    }
+  }
+  const live = path === "/api/meeting-session/start-adhoc";
+  if (!live && path !== "/api/meetings") {
+    return;
+  }
+  const entry = {
+    ...meeting,
+    ...fields,
+    id,
+    title: fields.title || "Untitled meeting",
+    scheduledAt: fields.scheduledAt || time(0),
+    status: live ? "LIVE" : "SCHEDULED",
+    createdAt: time(0),
+    _count: { participants: 0, tasks: 0, decisions: 0 },
+  };
+  previewMeetings.unshift(entry);
+  fixtures.set(`/api/meetings/${id}`, entry);
+  fixtures.set(`/api/meetings/${id}/brief`, {
+    meetingId: id,
+    commitments: { mine: [], theirs: [] },
+    landmines: [],
+    sentiment: "Neutral",
+    suggestedAgenda: [],
+    tldr: fields.description || entry.title,
+  });
+  if (
+    new Date(entry.scheduledAt).toDateString() === new Date().toDateString()
+  ) {
+    home.todayMeetings.push(entry);
+  }
+  if (!live) {
+    return reply({ success: true, data: entry });
+  }
+  const session = {
+    sessionId: id,
+    meetingId: id,
+    startedAt: Date.now(),
+    status: "initializing",
+    allowNameCustomization: false,
+  };
+  fixtures.set(`/api/meeting-session/${id}/status`, session);
+  return reply({ success: true, data: session });
+}
+
+function handleMeetings(url: URL, method: string, init?: RequestInit) {
+  const path = url.pathname;
+  if (method === "POST" && typeof init?.body === "string") {
+    return previewSetup(path, init.body);
+  }
   const params = url.searchParams;
   if (url.pathname === "/api/meetings" && method === "GET") {
     const offset = Number(params.get("offset") ?? 0);
@@ -543,7 +622,7 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
-  const meetingResponse = handleMeetings(url, method);
+  const meetingResponse = handleMeetings(url, method, init);
   if (meetingResponse) {
     return meetingResponse;
   }
