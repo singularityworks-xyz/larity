@@ -30,12 +30,14 @@ export type TranscriptReviewTurnAvgAggregateOutputType = {
   position: number | null
   timestamp: number | null
   endTime: number | null
+  byteSize: number | null
 }
 
 export type TranscriptReviewTurnSumAggregateOutputType = {
   position: number | null
   timestamp: number | null
   endTime: number | null
+  byteSize: number | null
 }
 
 export type TranscriptReviewTurnMinAggregateOutputType = {
@@ -45,6 +47,7 @@ export type TranscriptReviewTurnMinAggregateOutputType = {
   endTime: number | null
   speaker: string | null
   searchText: string | null
+  byteSize: number | null
 }
 
 export type TranscriptReviewTurnMaxAggregateOutputType = {
@@ -54,6 +57,7 @@ export type TranscriptReviewTurnMaxAggregateOutputType = {
   endTime: number | null
   speaker: string | null
   searchText: string | null
+  byteSize: number | null
 }
 
 export type TranscriptReviewTurnCountAggregateOutputType = {
@@ -64,6 +68,7 @@ export type TranscriptReviewTurnCountAggregateOutputType = {
   speaker: number
   searchText: number
   turn: number
+  byteSize: number
   _all: number
 }
 
@@ -72,12 +77,14 @@ export type TranscriptReviewTurnAvgAggregateInputType = {
   position?: true
   timestamp?: true
   endTime?: true
+  byteSize?: true
 }
 
 export type TranscriptReviewTurnSumAggregateInputType = {
   position?: true
   timestamp?: true
   endTime?: true
+  byteSize?: true
 }
 
 export type TranscriptReviewTurnMinAggregateInputType = {
@@ -87,6 +94,7 @@ export type TranscriptReviewTurnMinAggregateInputType = {
   endTime?: true
   speaker?: true
   searchText?: true
+  byteSize?: true
 }
 
 export type TranscriptReviewTurnMaxAggregateInputType = {
@@ -96,6 +104,7 @@ export type TranscriptReviewTurnMaxAggregateInputType = {
   endTime?: true
   speaker?: true
   searchText?: true
+  byteSize?: true
 }
 
 export type TranscriptReviewTurnCountAggregateInputType = {
@@ -106,6 +115,7 @@ export type TranscriptReviewTurnCountAggregateInputType = {
   speaker?: true
   searchText?: true
   turn?: true
+  byteSize?: true
   _all?: true
 }
 
@@ -203,6 +213,7 @@ export type TranscriptReviewTurnGroupByOutputType = {
   speaker: string
   searchText: string
   turn: runtime.JsonValue
+  byteSize: number | null
   _count: TranscriptReviewTurnCountAggregateOutputType | null
   _avg: TranscriptReviewTurnAvgAggregateOutputType | null
   _sum: TranscriptReviewTurnSumAggregateOutputType | null
@@ -236,6 +247,7 @@ export type TranscriptReviewTurnWhereInput = {
   speaker?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   searchText?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   turn?: Prisma.JsonFilter<"TranscriptReviewTurn">
+  byteSize?: Prisma.IntNullableFilter<"TranscriptReviewTurn"> | number | null
   review?: Prisma.XOR<Prisma.TranscriptReviewScalarRelationFilter, Prisma.TranscriptReviewWhereInput>
 }
 
@@ -247,6 +259,7 @@ export type TranscriptReviewTurnOrderByWithRelationInput = {
   speaker?: Prisma.SortOrder
   searchText?: Prisma.SortOrder
   turn?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrderInput | Prisma.SortOrder
   review?: Prisma.TranscriptReviewOrderByWithRelationInput
 }
 
@@ -262,6 +275,7 @@ export type TranscriptReviewTurnWhereUniqueInput = Prisma.AtLeast<{
   speaker?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   searchText?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   turn?: Prisma.JsonFilter<"TranscriptReviewTurn">
+  byteSize?: Prisma.IntNullableFilter<"TranscriptReviewTurn"> | number | null
   review?: Prisma.XOR<Prisma.TranscriptReviewScalarRelationFilter, Prisma.TranscriptReviewWhereInput>
 }, "transcriptId_position">
 
@@ -273,6 +287,7 @@ export type TranscriptReviewTurnOrderByWithAggregationInput = {
   speaker?: Prisma.SortOrder
   searchText?: Prisma.SortOrder
   turn?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.TranscriptReviewTurnCountOrderByAggregateInput
   _avg?: Prisma.TranscriptReviewTurnAvgOrderByAggregateInput
   _max?: Prisma.TranscriptReviewTurnMaxOrderByAggregateInput
@@ -291,6 +306,7 @@ export type TranscriptReviewTurnScalarWhereWithAggregatesInput = {
   speaker?: Prisma.StringWithAggregatesFilter<"TranscriptReviewTurn"> | string
   searchText?: Prisma.StringWithAggregatesFilter<"TranscriptReviewTurn"> | string
   turn?: Prisma.JsonWithAggregatesFilter<"TranscriptReviewTurn">
+  byteSize?: Prisma.IntNullableWithAggregatesFilter<"TranscriptReviewTurn"> | number | null
 }
 
 export type TranscriptReviewTurnCreateInput = {
@@ -300,6 +316,7 @@ export type TranscriptReviewTurnCreateInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
   review: Prisma.TranscriptReviewCreateNestedOneWithoutTurnsInput
 }
 
@@ -311,6 +328,7 @@ export type TranscriptReviewTurnUncheckedCreateInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
 }
 
 export type TranscriptReviewTurnUpdateInput = {
@@ -320,6 +338,7 @@ export type TranscriptReviewTurnUpdateInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   review?: Prisma.TranscriptReviewUpdateOneRequiredWithoutTurnsNestedInput
 }
 
@@ -331,6 +350,7 @@ export type TranscriptReviewTurnUncheckedUpdateInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 export type TranscriptReviewTurnCreateManyInput = {
@@ -341,6 +361,7 @@ export type TranscriptReviewTurnCreateManyInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
 }
 
 export type TranscriptReviewTurnUpdateManyMutationInput = {
@@ -350,6 +371,7 @@ export type TranscriptReviewTurnUpdateManyMutationInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 export type TranscriptReviewTurnUncheckedUpdateManyInput = {
@@ -360,6 +382,7 @@ export type TranscriptReviewTurnUncheckedUpdateManyInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 export type TranscriptReviewTurnListRelationFilter = {
@@ -385,12 +408,14 @@ export type TranscriptReviewTurnCountOrderByAggregateInput = {
   speaker?: Prisma.SortOrder
   searchText?: Prisma.SortOrder
   turn?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrder
 }
 
 export type TranscriptReviewTurnAvgOrderByAggregateInput = {
   position?: Prisma.SortOrder
   timestamp?: Prisma.SortOrder
   endTime?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrder
 }
 
 export type TranscriptReviewTurnMaxOrderByAggregateInput = {
@@ -400,6 +425,7 @@ export type TranscriptReviewTurnMaxOrderByAggregateInput = {
   endTime?: Prisma.SortOrder
   speaker?: Prisma.SortOrder
   searchText?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrder
 }
 
 export type TranscriptReviewTurnMinOrderByAggregateInput = {
@@ -409,12 +435,14 @@ export type TranscriptReviewTurnMinOrderByAggregateInput = {
   endTime?: Prisma.SortOrder
   speaker?: Prisma.SortOrder
   searchText?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrder
 }
 
 export type TranscriptReviewTurnSumOrderByAggregateInput = {
   position?: Prisma.SortOrder
   timestamp?: Prisma.SortOrder
   endTime?: Prisma.SortOrder
+  byteSize?: Prisma.SortOrder
 }
 
 export type TranscriptReviewTurnCreateNestedManyWithoutReviewInput = {
@@ -474,6 +502,7 @@ export type TranscriptReviewTurnCreateWithoutReviewInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
 }
 
 export type TranscriptReviewTurnUncheckedCreateWithoutReviewInput = {
@@ -483,6 +512,7 @@ export type TranscriptReviewTurnUncheckedCreateWithoutReviewInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
 }
 
 export type TranscriptReviewTurnCreateOrConnectWithoutReviewInput = {
@@ -522,6 +552,7 @@ export type TranscriptReviewTurnScalarWhereInput = {
   speaker?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   searchText?: Prisma.StringFilter<"TranscriptReviewTurn"> | string
   turn?: Prisma.JsonFilter<"TranscriptReviewTurn">
+  byteSize?: Prisma.IntNullableFilter<"TranscriptReviewTurn"> | number | null
 }
 
 export type TranscriptReviewTurnCreateManyReviewInput = {
@@ -531,6 +562,7 @@ export type TranscriptReviewTurnCreateManyReviewInput = {
   speaker: string
   searchText: string
   turn: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: number | null
 }
 
 export type TranscriptReviewTurnUpdateWithoutReviewInput = {
@@ -540,6 +572,7 @@ export type TranscriptReviewTurnUpdateWithoutReviewInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 export type TranscriptReviewTurnUncheckedUpdateWithoutReviewInput = {
@@ -549,6 +582,7 @@ export type TranscriptReviewTurnUncheckedUpdateWithoutReviewInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 export type TranscriptReviewTurnUncheckedUpdateManyWithoutReviewInput = {
@@ -558,6 +592,7 @@ export type TranscriptReviewTurnUncheckedUpdateManyWithoutReviewInput = {
   speaker?: Prisma.StringFieldUpdateOperationsInput | string
   searchText?: Prisma.StringFieldUpdateOperationsInput | string
   turn?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  byteSize?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
 }
 
 
@@ -570,6 +605,7 @@ export type TranscriptReviewTurnSelect<ExtArgs extends runtime.Types.Extensions.
   speaker?: boolean
   searchText?: boolean
   turn?: boolean
+  byteSize?: boolean
   review?: boolean | Prisma.TranscriptReviewDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["transcriptReviewTurn"]>
 
@@ -581,6 +617,7 @@ export type TranscriptReviewTurnSelectCreateManyAndReturn<ExtArgs extends runtim
   speaker?: boolean
   searchText?: boolean
   turn?: boolean
+  byteSize?: boolean
   review?: boolean | Prisma.TranscriptReviewDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["transcriptReviewTurn"]>
 
@@ -592,6 +629,7 @@ export type TranscriptReviewTurnSelectUpdateManyAndReturn<ExtArgs extends runtim
   speaker?: boolean
   searchText?: boolean
   turn?: boolean
+  byteSize?: boolean
   review?: boolean | Prisma.TranscriptReviewDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["transcriptReviewTurn"]>
 
@@ -603,9 +641,10 @@ export type TranscriptReviewTurnSelectScalar = {
   speaker?: boolean
   searchText?: boolean
   turn?: boolean
+  byteSize?: boolean
 }
 
-export type TranscriptReviewTurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"transcriptId" | "position" | "timestamp" | "endTime" | "speaker" | "searchText" | "turn", ExtArgs["result"]["transcriptReviewTurn"]>
+export type TranscriptReviewTurnOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"transcriptId" | "position" | "timestamp" | "endTime" | "speaker" | "searchText" | "turn" | "byteSize", ExtArgs["result"]["transcriptReviewTurn"]>
 export type TranscriptReviewTurnInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   review?: boolean | Prisma.TranscriptReviewDefaultArgs<ExtArgs>
 }
@@ -629,6 +668,7 @@ export type $TranscriptReviewTurnPayload<ExtArgs extends runtime.Types.Extension
     speaker: string
     searchText: string
     turn: runtime.JsonValue
+    byteSize: number | null
   }, ExtArgs["result"]["transcriptReviewTurn"]>
   composites: {}
 }
@@ -1060,6 +1100,7 @@ export interface TranscriptReviewTurnFieldRefs {
   readonly speaker: Prisma.FieldRef<"TranscriptReviewTurn", 'String'>
   readonly searchText: Prisma.FieldRef<"TranscriptReviewTurn", 'String'>
   readonly turn: Prisma.FieldRef<"TranscriptReviewTurn", 'Json'>
+  readonly byteSize: Prisma.FieldRef<"TranscriptReviewTurn", 'Int'>
 }
     
 

@@ -4,7 +4,7 @@ import {
   type TranscriptReviewPage,
   transcriptPageLimit,
 } from "@larity/contracts/transcript";
-import type { Prisma } from "@larity/db/prisma";
+import { Prisma } from "@larity/db/prisma";
 import { prepareTranscriptReview } from "@larity/db/transcript-review";
 import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
@@ -75,26 +75,59 @@ async function seek(
     : after.position;
 }
 
-function boundedTurns(
-  rows: { position: number; turn: Prisma.JsonValue }[],
-  limit: number,
-  focus: number | null
+// Select the page from row sizes first. PostgreSQL only sends turn bodies that fit.
+async function readPage(
+  tx: Prisma.TransactionClient,
+  transcriptId: string,
+  query: Query,
+  offset: number,
+  focus: number | null,
+  search: string
 ) {
-  let bytes = 0;
-  const turns: ReviewTurn[] = [];
-  for (const row of rows.slice(0, limit)) {
-    bytes += Buffer.byteLength(JSON.stringify(row.turn));
-    if (bytes > pageBudget && turns.length) {
-      if (focus !== null && row.position <= focus) {
-        turns.length = 0;
-        bytes = Buffer.byteLength(JSON.stringify(row.turn));
-      } else {
-        break;
-      }
-    }
-    turns.push(row.turn as unknown as ReviewTurn);
+  const conditions = [
+    Prisma.sql`"transcriptId" = ${transcriptId}`,
+    Prisma.sql`position > ${offset}`,
+  ];
+  if (query.speaker) {
+    conditions.push(Prisma.sql`speaker = ${query.speaker}`);
   }
-  return turns;
+  if (search) {
+    conditions.push(Prisma.sql`"searchText" LIKE ${`%${search}%`}`);
+  }
+  return await tx.$queryRaw<
+    Array<{ position: number; turn: ReviewTurn; more: boolean }>
+  >`
+    WITH candidates AS MATERIALIZED (
+      SELECT position, COALESCE("byteSize", octet_length(turn::text)) AS bytes
+      FROM transcript_review_turns
+      WHERE ${Prisma.join(conditions, " AND ")}
+      ORDER BY position
+      OFFSET ${query.skip ?? 0}
+      LIMIT ${query.limit + 1}
+    ), numbered AS (
+      SELECT position, bytes,
+        row_number() OVER (ORDER BY position) AS ordinal,
+        sum(bytes) OVER (ORDER BY position) AS running_size
+      FROM candidates
+    ), start_at AS (
+      SELECT COALESCE(
+        (SELECT ordinal FROM numbered WHERE position = ${focus}::int
+          AND running_size > ${pageBudget}),
+        1
+      ) AS ordinal
+    ), page AS (
+      SELECT position, ordinal,
+        sum(bytes) OVER (ORDER BY position) AS page_size
+      FROM numbered
+      WHERE ordinal >= (SELECT ordinal FROM start_at) AND ordinal <= ${query.limit}
+    )
+    SELECT t.position, t.turn,
+      t.position < (SELECT max(position) FROM candidates) AS more
+    FROM page p
+      JOIN transcript_review_turns t ON t."transcriptId" = ${transcriptId} AND t.position = p.position
+    WHERE p.ordinal = (SELECT ordinal FROM start_at) OR p.page_size <= ${pageBudget}
+    ORDER BY t.position
+  `;
 }
 
 async function read(meetingId: string, orgId: string, query: Query) {
@@ -127,40 +160,26 @@ async function read(meetingId: string, orgId: string, query: Query) {
         focus === null
           ? query.after
           : Math.max(-1, focus - Math.floor(query.limit / 2) - 1);
+      const search = query.q.toLocaleLowerCase().replace(likeSpecial, "\\$&");
       const where = {
         transcriptId,
         speaker: query.speaker || undefined,
-        searchText: query.q
-          ? {
-              contains: query.q
-                .toLocaleLowerCase()
-                .replace(likeSpecial, "\\$&"),
-            }
-          : undefined,
+        searchText: search ? { contains: search } : undefined,
       } satisfies Prisma.TranscriptReviewTurnWhereInput;
       const [rows, total] = await Promise.all([
-        tx.transcriptReviewTurn.findMany({
-          where: { ...where, position: { gt: offset } },
-          orderBy: { position: "asc" },
-          take: query.limit + 1,
-          skip: query.skip,
-          select: { position: true, turn: true },
-        }),
+        readPage(tx, transcriptId, query, offset, focus, search),
         query.q || query.speaker
           ? tx.transcriptReviewTurn.count({ where })
           : review.turnCount,
       ]);
-      const turns = boundedTurns(rows, query.limit, focus);
+      const last = rows.at(-1);
       return {
         focus,
-        next:
-          rows.at(-1)?.position === turns.at(-1)?.index
-            ? null
-            : (turns.at(-1)?.index ?? null),
+        next: last?.more ? last.position : null,
         overview,
         revision,
         total,
-        turns,
+        turns: rows.map(({ turn }) => turn),
       };
     },
     { isolationLevel: "RepeatableRead" }

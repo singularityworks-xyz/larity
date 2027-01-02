@@ -328,6 +328,7 @@ model TranscriptReviewTurn {
   speaker      String
   searchText   String
   turn         Json
+  byteSize     Int?
 
   @@id([transcriptId, position])
   @@index([transcriptId, timestamp, position])

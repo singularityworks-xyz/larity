@@ -2816,7 +2816,8 @@ export const TranscriptReviewTurnScalarFieldEnum = {
   endTime: 'endTime',
   speaker: 'speaker',
   searchText: 'searchText',
-  turn: 'turn'
+  turn: 'turn',
+  byteSize: 'byteSize'
 } as const
 
 export type TranscriptReviewTurnScalarFieldEnum = (typeof TranscriptReviewTurnScalarFieldEnum)[keyof typeof TranscriptReviewTurnScalarFieldEnum]
