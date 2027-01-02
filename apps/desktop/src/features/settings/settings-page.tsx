@@ -11,10 +11,9 @@ import {
   Shield,
   ShieldCheck,
   UserRound,
-  Users,
   Video,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import {
   type Appearance,
@@ -25,7 +24,8 @@ import {
 import { useAuthSession } from "../auth/use-session";
 import { useWorkspaceSidebar } from "../home/use-workspace-sidebar";
 import { workspaceThemeStyle } from "../home/workspace-theme";
-import { TeamSettings } from "../org-invites/team-settings";
+import { TeamInvites } from "../org-invites/team-invites";
+import { TeamMembers } from "../org-invites/team-settings";
 import { useOrg } from "../orgs/use-org";
 import { AppearanceSettings } from "./appearance-settings";
 import { AudioSettings } from "./audio-settings";
@@ -68,24 +68,9 @@ const personalTabs = [
   },
 ] as const;
 
-const workspaceOverview = {
-  id: "workspace",
-  label: "Workspace profile",
-  icon: Building2,
-} as const;
-
 const workspaceTabs = [
-  workspaceOverview,
-  {
-    id: "team",
-    label: "Team & invites",
-    icon: Users,
-  },
-  {
-    id: "guardrails",
-    label: "Guardrails",
-    icon: ShieldCheck,
-  },
+  { id: "workspace", label: "Workspace", icon: Building2 },
+  { id: "guardrails", label: "Guardrails", icon: ShieldCheck },
 ] as const;
 
 const supportTab = {
@@ -98,8 +83,6 @@ type SettingsTab =
   | (typeof workspaceTabs)[number]
   | typeof supportTab;
 const appearanceTab = personalTabs[1];
-const auditTab = workspaceTabs[2];
-const memberWorkspaceTabs = [workspaceOverview, auditTab];
 
 function SettingsNavigation({
   activeTab,
@@ -279,13 +262,31 @@ export function SettingsPage() {
   const { sidebarCollapsed } = useWorkspaceSidebar();
   const groups: { label: string; tabs: readonly SettingsTab[] }[] = [
     { label: "Personal", tabs: personalTabs },
-    { label: orgName, tabs: canManage ? workspaceTabs : memberWorkspaceTabs },
+    { label: orgName, tabs: workspaceTabs },
     { label: "Larity", tabs: [supportTab] },
   ];
+  const requestedTab = search.get("tab");
+  const legacyTeamLink = requestedTab === "team";
+  const panelRef = useRef<HTMLElement>(null);
   const tab =
     groups
       .flatMap(({ tabs }) => tabs)
-      .find(({ id }) => id === search.get("tab")) ?? appearanceTab;
+      .find(({ id }) => id === (legacyTeamLink ? "workspace" : requestedTab)) ??
+    appearanceTab;
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (tab.id !== "workspace" || !panel) {
+      return;
+    }
+    if (legacyTeamLink && user?.orgId && canManage) {
+      panel
+        .querySelector("#workspace-invites")
+        ?.scrollIntoView({ block: "start" });
+    } else {
+      panel.scrollTop = 0;
+    }
+  }, [canManage, legacyTeamLink, tab.id, user?.orgId]);
 
   function updateAppearance(change: Partial<Appearance>) {
     const next = { ...appearance, ...change };
@@ -308,6 +309,7 @@ export function SettingsPage() {
         aria-labelledby="settings-heading"
         className="settings-panel workspace-scroll"
         key={tab.id}
+        ref={panelRef}
       >
         <div className="settings-content @container">
           <header className="settings-header">
@@ -328,9 +330,41 @@ export function SettingsPage() {
               orgId={user?.orgId}
             />
           )}
-          {tab.id === "team" && user && <TeamSettings user={user} />}
           {tab.id === "workspace" && (
-            <WorkspaceTab canManage={canManage} organization={organization} />
+            <>
+              <section
+                aria-labelledby="workspace-profile"
+                className="workspace-settings-section"
+              >
+                <h2
+                  className="workspace-settings-title mb-3"
+                  id="workspace-profile"
+                >
+                  Profile
+                </h2>
+                <WorkspaceTab
+                  canManage={canManage}
+                  organization={organization}
+                />
+              </section>
+              {canManage && user?.orgId && (
+                <>
+                  <TeamMembers orgId={user.orgId} user={user} />
+                  <section
+                    aria-labelledby="workspace-invites"
+                    className="workspace-settings-section"
+                  >
+                    <h2
+                      className="workspace-settings-title mb-3"
+                      id="workspace-invites"
+                    >
+                      Invites
+                    </h2>
+                    <TeamInvites showHistory user={user} />
+                  </section>
+                </>
+              )}
+            </>
           )}
           {tab.id === "account" && user && (
             <AccountSettings

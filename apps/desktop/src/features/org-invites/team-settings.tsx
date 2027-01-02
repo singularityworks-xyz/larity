@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, Ticket, Users } from "lucide-react";
+import { Search } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
@@ -7,7 +7,6 @@ import { api } from "../../lib/api";
 import type { AuthUser } from "../auth/use-session";
 import { settingsInput } from "../settings/profile-settings";
 import { settingsAction } from "../settings/settings-styles";
-import { TeamInvites } from "./team-invites";
 
 interface Member {
   email: string;
@@ -24,7 +23,13 @@ type MemberChange =
 const roles = { OWNER: "Owner", ADMIN: "Admin", MEMBER: "Member" };
 const secondary = "settings-muted text-xs";
 
-function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
+export function TeamMembers({
+  user,
+  orgId,
+}: {
+  user: AuthUser;
+  orgId: string;
+}) {
   const queryClient = useQueryClient();
   const queryKey = ["workspace-members", orgId];
   const path = `/workspace/${orgId}/members`;
@@ -70,16 +75,19 @@ function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
   );
 
   return (
-    <>
+    <section
+      aria-labelledby="workspace-members"
+      className="workspace-settings-section"
+    >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-sm">
+        <h2 className="workspace-settings-title" id="workspace-members">
           Members{" "}
           {members.data && (
             <span className="settings-muted ml-1 font-medium tabular-nums">
               {members.data.length}
             </span>
           )}
-        </h3>
+        </h2>
         <label className="relative min-w-0">
           <Search
             aria-hidden
@@ -231,44 +239,6 @@ function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
           );
         })}
       </ul>
-    </>
-  );
-}
-
-const teamSections = [
-  { key: "members", label: "Members", icon: Users },
-  { key: "invites", label: "Invite codes", icon: Ticket },
-] as const;
-
-export function TeamSettings({ user }: { user: AuthUser }) {
-  const [section, setSection] = useState<"members" | "invites">("invites");
-  if (!user.orgId) {
-    return null;
-  }
-  return (
-    <>
-      <fieldset
-        aria-label="Team settings"
-        className="mb-4 inline-flex max-w-full flex-wrap gap-1 border-(--workspace-line) border-b border-dashed pb-3"
-      >
-        {teamSections.map(({ key, label, icon: Icon }) => (
-          <button
-            aria-pressed={key === section}
-            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-semibold text-xs hover:bg-(--workspace-hover) aria-pressed:bg-(--workspace-tint)"
-            key={key}
-            onClick={() => setSection(key)}
-            type="button"
-          >
-            <Icon aria-hidden size={14} />
-            {label}
-          </button>
-        ))}
-      </fieldset>
-      {section === "members" ? (
-        <TeamMembers orgId={user.orgId} user={user} />
-      ) : (
-        <TeamInvites showHistory user={user} />
-      )}
-    </>
+    </section>
   );
 }

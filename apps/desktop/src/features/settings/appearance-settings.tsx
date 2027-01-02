@@ -19,7 +19,7 @@ export function AppearanceSettings({
         <p className="flex items-center gap-2 font-semibold text-xs">
           <Sunrise aria-hidden size={16} /> Dashboard preview
         </p>
-        <p className="mt-1 font-['Space_Grotesk'] font-semibold text-[clamp(1.4rem,4cqw,2.1rem)] tracking-tight">
+        <p className="mt-1 font-semibold text-[clamp(1.4rem,4cqw,2.1rem)] tracking-tight">
           Good morning{name ? `, ${name}` : ""}.
         </p>
       </div>
