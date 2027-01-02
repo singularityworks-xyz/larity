@@ -12,6 +12,14 @@ import {
   mapSpeakerToParticipant,
 } from "../mappers";
 import {
+  addSuggestion,
+  type IdentityGuess,
+  readRoleChange,
+  readSuggestion,
+  updateSpeakerRoster,
+  withoutConfirmed,
+} from "../speaker-display";
+import {
   pendingOverlapsSttRange,
   upsertLiveUtterance,
 } from "../transcript-state";
@@ -24,23 +32,18 @@ import type {
 } from "../types";
 import { subscribeToMeetingEvents } from "./meeting-event-subscriptions";
 
-interface SystemEvent {
+export interface SystemEvent {
   code: string;
   eventId: string;
   message: string;
   severity: "info" | "warning" | "error";
-  source: "deepgram" | "generalcompute" | "gemini";
+  source: "deepgram" | "generalcompute" | "gemini" | "meta";
   timestamp: number;
-}
-
-interface IdentityGuess {
-  id: string;
-  index: string;
-  memberId: string;
 }
 
 interface UseMeetingLiveEventsOptions {
   addAlert: (alert: MeetingAlert) => void;
+  retractAlert: (id: string) => void;
   sessionId: string;
   streamingClient: AudioStreamingClient;
   userId: string;
@@ -98,6 +101,7 @@ function upsertSystemEvent(
 
 export function useMeetingLiveEvents({
   addAlert,
+  retractAlert,
   sessionId,
   streamingClient,
   userId,
@@ -129,6 +133,8 @@ export function useMeetingLiveEvents({
     final: [],
     partial: [],
   });
+  const retractRef = useRef(retractAlert);
+  retractRef.current = retractAlert;
   const addAlertRef = useRef(addAlert);
   addAlertRef.current = addAlert;
 
@@ -160,11 +166,15 @@ export function useMeetingLiveEvents({
           const raw = data as unknown as {
             duration?: number;
             retracted?: boolean;
+            revision?: number;
             speaker?: Record<string, unknown>;
             startOffset?: number;
             utteranceId: string;
           };
 
+          if (data.sessionId !== undefined && data.sessionId !== sessionId) {
+            return;
+          }
           if (raw.retracted) {
             setUtterances((previous) =>
               previous.filter((utterance) => utterance.id !== raw.utteranceId)
@@ -173,7 +183,8 @@ export function useMeetingLiveEvents({
           }
 
           const utterance = mapBackendUtteranceToLive(
-            data as unknown as Parameters<typeof mapBackendUtteranceToLive>[0]
+            data as unknown as Parameters<typeof mapBackendUtteranceToLive>[0],
+            userId
           );
           setUtterances((previous) => upsertLiveUtterance(previous, utterance));
           if (
@@ -191,34 +202,30 @@ export function useMeetingLiveEvents({
               )
             );
           }
-          setParticipants((previous) => {
-            if (!raw.speaker) {
-              return previous;
-            }
-            const participant = mapSpeakerToParticipant(
-              raw.speaker as unknown as Parameters<
-                typeof mapSpeakerToParticipant
-              >[0],
-              userId
-            );
-            const index = previous.findIndex(
-              (item) => item.id === participant.id
-            );
-            if (index >= 0) {
-              const updated = [...previous];
-              updated[index] = participant;
-              return updated;
-            }
-            return [...previous, participant];
-          });
-          if (raw.speaker) {
-            emitTo("meeting-overlay", "overlay-data", {
-              type: "utterance",
-              payload: { speaker: raw.speaker },
-            }).catch((error) =>
-              console.warn("overlay-data utterance emit failed:", error)
-            );
+          if (!raw.speaker) {
+            return;
           }
+          const participant = mapSpeakerToParticipant(
+            raw.speaker as unknown as Parameters<
+              typeof mapSpeakerToParticipant
+            >[0],
+            userId
+          );
+          setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
+          setParticipants((previous) =>
+            updateSpeakerRoster(previous, participant)
+          );
+          emitTo("meeting-overlay", "overlay-data", {
+            type: "utterance",
+            payload: {
+              sessionId,
+              speaker: raw.speaker,
+              revised: (raw.revision ?? 1) > 1,
+              utteranceId: raw.utteranceId,
+            },
+          }).catch((error) =>
+            console.warn("overlay-data utterance emit failed:", error)
+          );
         },
         topic: (data) => {
           if (isUtteranceTopicDelta(data)) {
@@ -335,21 +342,45 @@ export function useMeetingLiveEvents({
             { key, text: transcript, channel, startSec, durationSec, ts },
           ]);
         },
-        alert: (data) => {
-          const alert = mapBackendAlertToMeetingAlert(data);
+        alert: (data, accept) => {
+          if (data.type === "alert_retracted" && typeof data.id === "string") {
+            retractRef.current(data.id);
+            accept?.();
+            emitTo("meeting-overlay", "overlay-data", {
+              type: "alert_retracted",
+              payload: { id: data.id, sessionId },
+            }).catch((error) =>
+              console.warn("overlay retraction failed", error)
+            );
+            return;
+          }
+
+          const alert = mapBackendAlertToMeetingAlert(data, {
+            sessionId,
+            userId,
+          });
           if (alert) {
             addAlertRef.current(alert);
+            accept?.();
             emitTo("meeting-overlay", "overlay-data", {
               type: "alert",
-              payload: alert,
+              payload: data,
             }).catch((error) =>
               console.warn("overlay-data alert emit failed:", error)
             );
           }
         },
         participant_event: (data) => {
-          const participantData: Record<string, unknown> = {};
-          if (
+          let participantData: Record<string, unknown> = {};
+          if (data.type === "participant_role_changed") {
+            const change = readRoleChange(data, sessionId, userId);
+            if (!change) {
+              return;
+            }
+            setParticipants(change.roster);
+            setIdentityGuesses(change.guesses);
+            participantData = data;
+          } else if (
             data.type === "participant_list" &&
             Array.isArray(data.participants)
           ) {
@@ -371,24 +402,14 @@ export function useMeetingLiveEvents({
           }
         },
         speaker_identity_guessed: (data) => {
-          const payload = data.payload as Record<string, unknown>;
-          if (
-            !payload ||
-            typeof payload.deepgramIndex !== "string" ||
-            typeof payload.clientMemberId !== "string"
-          ) {
+          const guess = readSuggestion(data.payload, sessionId);
+          if (!guess) {
             return;
           }
-          const index = payload.deepgramIndex;
-          const memberId = payload.clientMemberId;
-          const id = Date.now().toString() + Math.random();
-          setIdentityGuesses((previous) => [
-            ...previous,
-            { id, index, memberId },
-          ]);
+          setIdentityGuesses((previous) => addSuggestion(previous, guess));
           emitTo("meeting-overlay", "overlay-data", {
             type: "speaker_identity_guessed",
-            payload: { id, index, memberId },
+            payload: data.payload,
           }).catch((error) =>
             console.warn(
               "overlay-data speaker_identity_guessed emit failed:",
@@ -409,7 +430,7 @@ export function useMeetingLiveEvents({
           }
         },
       }),
-    [streamingClient, userId]
+    [streamingClient, userId, sessionId]
   );
 
   useEffect(() => {
@@ -456,7 +477,7 @@ export function useMeetingLiveEvents({
     constraintCount,
     dismissIdentityGuess,
     dismissSystemEvent,
-    identityGuesses,
+    identityGuesses: identityGuesses.filter((g) => g.sessionId === sessionId),
     livePartial,
     participants,
     setParticipants,

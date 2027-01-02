@@ -1,0 +1,794 @@
+{
+  "releaseEvidence": false,
+  "revision": "eecf61a5",
+  "purpose": "Wall-clock engine and queue test with deterministic delays and injected failures. Speech recognition, model outputs, transport and storage simulated. Chromium renders two viewers in two rooms only. The clock starts at final turn submission. All target risks are scripted critical cases. Cost is modeled token usage at list prices, with no actual provider spend.",
+  "finished": true,
+  "command": "LIVE_ALERT_MODE=grouped bun scripts/verification/alerts/soak.js --render",
+  "groups": {
+    "normal": {
+      "turns": 259080,
+      "expected": 6477,
+      "live": 6474,
+      "livePublishedUnder2s": 6161,
+      "recovered": 3,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 6740,
+      "classifierFailures": 8167,
+      "analyzedLate": 13355,
+      "rateLimits": 1889,
+      "peakBacklog": 7,
+      "worstRoomP95Ms": 2964,
+      "liveRecall": 0.999536822603057
+    },
+    "forcedSlow": {
+      "turns": 3920,
+      "expected": 98,
+      "live": 96,
+      "livePublishedUnder2s": 0,
+      "recovered": 2,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 100,
+      "classifierFailures": 91,
+      "analyzedLate": 1571,
+      "rateLimits": 29,
+      "peakBacklog": 11,
+      "worstRoomP95Ms": 3673,
+      "liveRecall": 0.9795918367346939
+    },
+    "restarted": {
+      "turns": 1200,
+      "expected": 30,
+      "live": 30,
+      "livePublishedUnder2s": 30,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 32,
+      "classifierFailures": 39,
+      "analyzedLate": 31,
+      "rateLimits": 9,
+      "peakBacklog": 2,
+      "worstRoomP95Ms": 1565,
+      "liveRecall": 1.0
+    },
+    "onePerSecond": {
+      "turns": 90000,
+      "expected": 2250,
+      "live": 2248,
+      "livePublishedUnder2s": 2058,
+      "recovered": 2,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 2341,
+      "classifierFailures": 2889,
+      "analyzedLate": 2655,
+      "rateLimits": 657,
+      "peakBacklog": 5,
+      "worstRoomP95Ms": 2914,
+      "liveRecall": 0.9991111111111111
+    },
+    "onePerTwoSeconds": {
+      "turns": 45000,
+      "expected": 1125,
+      "live": 1125,
+      "livePublishedUnder2s": 1105,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 1169,
+      "classifierFailures": 1450,
+      "analyzedLate": 1139,
+      "rateLimits": 327,
+      "peakBacklog": 3,
+      "worstRoomP95Ms": 1734,
+      "liveRecall": 1.0
+    },
+    "onePerThreeSeconds": {
+      "turns": 30000,
+      "expected": 750,
+      "live": 749,
+      "livePublishedUnder2s": 688,
+      "recovered": 1,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 780,
+      "classifierFailures": 975,
+      "analyzedLate": 761,
+      "rateLimits": 218,
+      "peakBacklog": 2,
+      "worstRoomP95Ms": 2964,
+      "liveRecall": 0.9986666666666667
+    },
+    "burstsExceptSlow": {
+      "turns": 94080,
+      "expected": 2352,
+      "live": 2352,
+      "livePublishedUnder2s": 2310,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 2450,
+      "classifierFailures": 2853,
+      "analyzedLate": 8800,
+      "rateLimits": 687,
+      "peakBacklog": 7,
+      "worstRoomP95Ms": 1657,
+      "liveRecall": 1.0
+    }
+  },
+  "stages": [
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "ramp",
+      "n": 1,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12001,
+      "drainedMs": 289,
+      "maxDriftMs": 6,
+      "peakRss": 85774336,
+      "totals": {
+        "turns": 12,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 0,
+        "expected": 1,
+        "live": 1,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 2047,
+          "p95": 2047,
+          "max": 2047
+        },
+        "allPublishMs": {
+          "median": 2047,
+          "p95": 2047,
+          "max": 2047
+        },
+        "livePublishedUnder2s": 0,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 8,
+          "p95": 23,
+          "max": 23
+        },
+        "recoveryMs": null,
+        "starts": 13,
+        "providerErrors": 1,
+        "rateLimits": 0,
+        "classifierFailures": 1,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 3,
+        "estimatedUsd": 0.00155897,
+        "estimatedTokens": {
+          "input": 15381,
+          "output": 1378
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 2047,
+        "p95": 2047,
+        "max": 2047
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "ramp",
+      "n": 10,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12001,
+      "drainedMs": 6527,
+      "restart": "room-2",
+      "maxDriftMs": 3,
+      "peakRss": 87891968,
+      "totals": {
+        "turns": 94,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 15,
+        "expected": 10,
+        "live": 10,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1251,
+          "p95": 3509,
+          "max": 3509
+        },
+        "allPublishMs": {
+          "median": 1251,
+          "p95": 3509,
+          "max": 3509
+        },
+        "livePublishedUnder2s": 9,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 7,
+          "p95": 3158,
+          "max": 5820
+        },
+        "recoveryMs": {
+          "median": 3710,
+          "p95": 8574,
+          "max": 8574
+        },
+        "starts": 99,
+        "providerErrors": 6,
+        "rateLimits": 3,
+        "classifierFailures": 3,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.011561620000000002,
+        "estimatedTokens": {
+          "input": 114671,
+          "output": 10099
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1251,
+        "p95": 3509,
+        "max": 3509
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "ramp",
+      "n": 25,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12001,
+      "drainedMs": 6533,
+      "restart": "room-2",
+      "maxDriftMs": 3,
+      "peakRss": 98336768,
+      "totals": {
+        "turns": 240,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 28,
+        "expected": 25,
+        "live": 25,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1210,
+          "p95": 2762,
+          "max": 3509
+        },
+        "allPublishMs": {
+          "median": 1210,
+          "p95": 2762,
+          "max": 3509
+        },
+        "livePublishedUnder2s": 22,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 12,
+          "p95": 1213,
+          "max": 5818
+        },
+        "recoveryMs": {
+          "median": 2749,
+          "p95": 7577,
+          "max": 8577
+        },
+        "starts": 246,
+        "providerErrors": 7,
+        "rateLimits": 4,
+        "classifierFailures": 7,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.030277239999999997,
+        "estimatedTokens": {
+          "input": 300197,
+          "output": 26467
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1210,
+        "p95": 2762,
+        "max": 3509
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "ramp",
+      "n": 50,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12000,
+      "drainedMs": 6536,
+      "restart": "room-2",
+      "maxDriftMs": 4,
+      "peakRss": 99115008,
+      "totals": {
+        "turns": 474,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 50,
+        "expected": 50,
+        "live": 50,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1182,
+          "p95": 2760,
+          "max": 3512
+        },
+        "allPublishMs": {
+          "median": 1182,
+          "p95": 2760,
+          "max": 3512
+        },
+        "livePublishedUnder2s": 46,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 10,
+          "p95": 1211,
+          "max": 5817
+        },
+        "recoveryMs": {
+          "median": 2602,
+          "p95": 7535,
+          "max": 8573
+        },
+        "starts": 484,
+        "providerErrors": 11,
+        "rateLimits": 4,
+        "classifierFailures": 13,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.060240880000000004,
+        "estimatedTokens": {
+          "input": 596589,
+          "output": 52799
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1182,
+        "p95": 2760,
+        "max": 3512
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "target",
+      "n": 100,
+      "speed": 1,
+      "length": 3600,
+      "heldMs": 3600000,
+      "drainedMs": 3064,
+      "restart": "room-2",
+      "maxDriftMs": 120,
+      "begin": {
+        "jsBytes": 10645118,
+        "rss": 92028928
+      },
+      "peakRss": 708788224,
+      "beforeClose": {
+        "jsBytes": 417504048,
+        "rss": 625672192
+      },
+      "afterClose": {
+        "jsBytes": 67852806,
+        "rss": 477929472
+      },
+      "totals": {
+        "turns": 263000,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 14926,
+        "expected": 6575,
+        "live": 6570,
+        "recovered": 5,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1272,
+          "p95": 2744,
+          "max": 3747
+        },
+        "allPublishMs": {
+          "median": 1273,
+          "p95": 2764,
+          "max": 6623
+        },
+        "livePublishedUnder2s": 6161,
+        "recoveredPublishMs": {
+          "median": 5853,
+          "p95": 6623,
+          "max": 6623
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 102,
+          "p95": 323,
+          "max": 10129
+        },
+        "recoveryMs": {
+          "median": 2515,
+          "p95": 6827,
+          "max": 14907
+        },
+        "starts": 269602,
+        "providerErrors": 6840,
+        "rateLimits": 1918,
+        "classifierFailures": 8258,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 11,
+        "estimatedUsd": 55.47669428000001,
+        "estimatedTokens": {
+          "input": 640100524,
+          "output": 30484736
+        },
+        "displaySample": {
+          "turns": 5400,
+          "unaccounted": 0,
+          "unresolved": 0,
+          "analyzedLate": 152,
+          "expected": 135,
+          "live": 135,
+          "recovered": 0,
+          "missing": 0,
+          "livePublishMs": {
+            "median": 1257,
+            "p95": 1643,
+            "max": 2556
+          },
+          "allPublishMs": {
+            "median": 1257,
+            "p95": 1643,
+            "max": 2556
+          },
+          "livePublishedUnder2s": 133,
+          "recoveredPublishMs": null,
+          "liveDisplayMs": {
+            "median": 1274,
+            "p95": 1656,
+            "max": 2561
+          },
+          "displayedLive": 135,
+          "liveUnder2s": 133,
+          "queueWaitMs": {
+            "median": 97,
+            "p95": 229,
+            "max": 1523
+          },
+          "recoveryMs": {
+            "median": 2203,
+            "p95": 3291,
+            "max": 5855
+          }
+        }
+      },
+      "window": 600,
+      "first": {
+        "turns": 43900,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 2396,
+        "expected": 1125,
+        "live": 1125,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1226,
+          "p95": 2613,
+          "max": 3747
+        },
+        "allPublishMs": {
+          "median": 1226,
+          "p95": 2613,
+          "max": 3747
+        },
+        "livePublishedUnder2s": 1054,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 37,
+          "p95": 239,
+          "max": 7051
+        },
+        "recoveryMs": {
+          "median": 2492,
+          "p95": 6525,
+          "max": 13448
+        }
+      },
+      "last": {
+        "turns": 43800,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 2635,
+        "expected": 1075,
+        "live": 1074,
+        "recovered": 1,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1344,
+          "p95": 2680,
+          "max": 3684
+        },
+        "allPublishMs": {
+          "median": 1345,
+          "p95": 2705,
+          "max": 6623
+        },
+        "livePublishedUnder2s": 1002,
+        "recoveredPublishMs": {
+          "median": 6623,
+          "p95": 6623,
+          "max": 6623
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 160,
+          "p95": 431,
+          "max": 7376
+        },
+        "recoveryMs": {
+          "median": 2555,
+          "p95": 6885,
+          "max": 13210
+        }
+      },
+      "progress": [
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 0,
+          "jsBytes": 10645118,
+          "rss": 92422144,
+          "waiting": 100
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 300,
+          "jsBytes": 61091328,
+          "rss": 165232640,
+          "waiting": 149
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 600,
+          "jsBytes": 103827197,
+          "rss": 196788224,
+          "waiting": 151
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 900,
+          "jsBytes": 97554013,
+          "rss": 210698240,
+          "waiting": 148
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1200,
+          "jsBytes": 166663667,
+          "rss": 271708160,
+          "waiting": 144
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1500,
+          "jsBytes": 174633496,
+          "rss": 308359168,
+          "waiting": 150
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1800,
+          "jsBytes": 187221534,
+          "rss": 326361088,
+          "waiting": 149
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2100,
+          "jsBytes": 221403187,
+          "rss": 370184192,
+          "waiting": 153
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2400,
+          "jsBytes": 232650582,
+          "rss": 448618496,
+          "waiting": 158
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2700,
+          "jsBytes": 265026432,
+          "rss": 434524160,
+          "waiting": 151
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 3000,
+          "jsBytes": 285747007,
+          "rss": 432967680,
+          "waiting": 151
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 3300,
+          "jsBytes": 324710897,
+          "rss": 488128512,
+          "waiting": 158
+        }
+      ],
+      "counters": {
+        "pipeline.decision_requests_total": 269602,
+        "pipeline.decision_unmetered_failures_total": 6840,
+        "pipeline.analysis_errors_total": 6672,
+        "pipeline.live_decision_requests_total": 269434,
+        "pipeline.live_decision_incomplete_total": 6672,
+        "pipeline.live_deferred_total": 14926,
+        "pipeline.tier4_gemini_input_tokens_total": 430775274,
+        "pipeline.tier4_gemini_output_tokens_total": 932936,
+        "pipeline.live_decision_input_tokens_total": 430775274,
+        "pipeline.live_decision_output_tokens_total": 932936,
+        "pipeline.recovered_turns_total": 14926,
+        "pipeline.decision_retries_total": 168,
+        "pipeline.live_queue_expired_total": 4215,
+        "pipeline.live_queue_overflow_total": 4030,
+        "pipeline.live_queue_preempted_total": 232,
+        "pipeline.recovered_alerts_total": 5,
+        "pipeline.live_above_legacy_warning_total": 28824
+      },
+      "perRoomP95": {
+        "median": 1602,
+        "p95": 2914,
+        "max": 3673
+      },
+      "roomsFile": "simulated-hour-burst-rooms.csv"
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "phase": "overload",
+      "n": 110,
+      "speed": 1,
+      "length": 60,
+      "heldMs": 60000,
+      "drainedMs": 5723,
+      "restart": "room-2",
+      "maxDriftMs": 11,
+      "peakRss": 124051456,
+      "totals": {
+        "turns": 4896,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 304,
+        "expected": 165,
+        "live": 165,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1174,
+          "p95": 2662,
+          "max": 3537
+        },
+        "allPublishMs": {
+          "median": 1174,
+          "p95": 2662,
+          "max": 3537
+        },
+        "livePublishedUnder2s": 156,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "queueWaitMs": {
+          "median": 22,
+          "p95": 216,
+          "max": 6128
+        },
+        "recoveryMs": {
+          "median": 2551,
+          "p95": 6422,
+          "max": 8882
+        },
+        "starts": 5017,
+        "providerErrors": 125,
+        "rateLimits": 32,
+        "classifierFailures": 138,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 10,
+        "estimatedUsd": 0.82116461,
+        "estimatedTokens": {
+          "input": 8897393,
+          "output": 566706
+        },
+        "displaySample": null
+      },
+      "window": 30,
+      "perRoomP95": {
+        "median": 1298,
+        "p95": 2762,
+        "max": 3537
+      }
+    }
+  ],
+  "observations": {
+    "scriptedLiveRecall": 0.9992395437262357,
+    "liveWithinTwoSeconds": 0.9370342205323194,
+    "unrecoveredMisses": 0,
+    "criticalLiveTargetMet": true,
+    "scope": "Percentiles exclude recovered results. Scripted outcomes cannot measure model accuracy. The slow room and injected provider errors count in the live denominator. The 110 room overload stage is a separate run after the target rooms close."
+  }
+}

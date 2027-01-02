@@ -7,7 +7,12 @@ const log = createSttLogger("session-manager");
 interface SessionConnection {
   close(): void | Promise<void>;
   preconnect?(): void;
-  sendAudio(audioBuffer: Buffer, sequence?: number): void;
+  reserveRemoteSpeakers?(count: number): void;
+  sendAudio(
+    audioBuffer: Buffer,
+    sequence?: number,
+    capturedAtMs?: number
+  ): void;
   setAudioStreamStart(serverAudioStartTs: number): void;
 }
 
@@ -47,6 +52,14 @@ export class SessionManager {
     return true;
   }
 
+  reserveRemoteSpeakers(sessionId: string, count: number) {
+    const connection = this.connections.get(sessionId);
+    if (!connection?.reserveRemoteSpeakers) {
+      throw new Error("Cannot reserve remote speakers");
+    }
+    connection.reserveRemoteSpeakers(count);
+  }
+
   connectSession(sessionId: string): void {
     const connection = this.connections.get(sessionId);
     if (!connection) {
@@ -78,7 +91,12 @@ export class SessionManager {
     );
   }
 
-  sendAudio(sessionId: string, audioBuffer: Buffer, sequence?: number): void {
+  sendAudio(
+    sessionId: string,
+    audioBuffer: Buffer,
+    sequence?: number,
+    capturedAtMs?: number
+  ): void {
     const connection = this.connections.get(sessionId);
     if (!connection) {
       return;
@@ -90,7 +108,7 @@ export class SessionManager {
       if (sequence < next[channel]) {
         return;
       }
-      connection.sendAudio(audioBuffer, sequence);
+      connection.sendAudio(audioBuffer, sequence, capturedAtMs);
       next[channel] = sequence + 1;
       this.relayed.set(sessionId, next);
       return;

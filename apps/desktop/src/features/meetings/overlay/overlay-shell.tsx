@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertRegion } from "./alert-region";
 import { AmbientStrip } from "./ambient-strip";
 import { OverlayFooter } from "./overlay-footer";
@@ -65,6 +65,24 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
     };
   }, []);
 
+  const reportVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      getCurrentWindow()
+        .isVisible()
+        .then((visible) => {
+          if (visible) {
+            return emitTo("main", "overlay:alert-visible", {
+              sessionId: params.sessionId,
+              id,
+              deliveryId,
+            });
+          }
+        })
+        .catch(() => undefined);
+    },
+    [params.sessionId]
+  );
+
   async function request(action: "end" | "alerts" | "focus") {
     setActionError("");
     try {
@@ -125,6 +143,19 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
                 {actionError}
               </p>
             )}
+            {data.expandable && !data.alertsMuted && (
+              <div className="island-actions">
+                <button
+                  aria-expanded={data.groupExpanded}
+                  onClick={data.toggleGroup}
+                  type="button"
+                >
+                  {data.groupExpanded
+                    ? "Show fewer alerts"
+                    : "Show all active alerts"}
+                </button>
+              </div>
+            )}
             <RecentAlerts alerts={data.dismissed} />
           </section>
         )}
@@ -138,6 +169,7 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
             expandedAlertId={data.expandedAlertId}
             onDismiss={data.dismissAlert}
             onToggleExpand={data.setExpandedAlertId}
+            onVisible={reportVisible}
             visibleAlerts={data.visibleAlerts}
           />
         </div>
@@ -149,9 +181,7 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
                 className="flex flex-col gap-2 rounded border border-border bg-bg/80 p-2 shadow-lg backdrop-blur"
                 key={guess.id}
               >
-                <p className="text-fg text-xs">
-                  Map Speaker {guess.index} to Client Member {guess.memberId}?
-                </p>
+                <p className="text-fg text-xs">{guess.question}</p>
                 {cardErrors[guess.id] && (
                   <p className="text-[10px] text-red-400 leading-tight">
                     {cardErrors[guess.id]}

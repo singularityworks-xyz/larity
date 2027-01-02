@@ -14,7 +14,12 @@ export function BrowserAlerts({
   alerts: MeetingAlert[];
   muted: boolean;
 }) {
-  const queue = useAlertQueue(Number.POSITIVE_INFINITY, true, true);
+  const queue = useAlertQueue({
+    sessionId: "preview",
+    userId: "preview",
+    chronological: true,
+    disableExpiry: true,
+  });
   const [expanded, setExpanded] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   function notify() {
@@ -43,7 +48,7 @@ export function BrowserAlerts({
         <div className="island-window browser-alerts">
           <AlertRegion
             autoExpiryEnabled
-            exitingIds={queue.exitingIds}
+            exitingIds={new Set()}
             expandedAlertId={expanded}
             onDismiss={queue.dismissAlert}
             onToggleExpand={setExpanded}

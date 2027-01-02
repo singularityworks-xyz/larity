@@ -23,7 +23,7 @@ type Query = z.infer<typeof transcriptReviewQuery>;
 const pageBudget = 192 * 1024;
 const likeSpecial = /[\\%_]/g;
 
-async function prepare(meetingId: string, orgId: string) {
+async function prepare(meetingId: string, orgId: string, userId: string) {
   return await prisma.$transaction(
     async (tx) => {
       const [source] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -31,6 +31,8 @@ async function prepare(meetingId: string, orgId: string) {
       JOIN meetings m ON t."meetingId" = m.id
       JOIN clients c ON m."clientId" = c.id
       WHERE m.id = ${meetingId} AND c."orgId" = ${orgId}
+      AND EXISTS (SELECT 1 FROM meeting_participants p WHERE p."meetingId" = m.id AND p."userId" = ${userId})
+      AND EXISTS (SELECT 1 FROM users u WHERE u.id = ${userId} AND u."orgId" = c."orgId")
       FOR UPDATE OF t
     `;
       if (!source) {
@@ -131,11 +133,24 @@ async function readPage(
   `;
 }
 
-async function read(meetingId: string, orgId: string, query: Query) {
+async function read(
+  meetingId: string,
+  orgId: string,
+  userId: string,
+  query: Query
+) {
   return await prisma.$transaction(
     async (tx): Promise<TranscriptReviewSlice | "changed" | null> => {
       const review = await tx.transcriptReview.findFirst({
-        where: { transcript: { meetingId, meeting: { client: { orgId } } } },
+        where: {
+          transcript: {
+            meetingId,
+            meeting: {
+              client: { orgId, org: { users: { some: { id: userId } } } },
+              participants: { some: { userId } },
+            },
+          },
+        },
         select: {
           transcriptId: true,
           revision: true,
@@ -199,11 +214,12 @@ async function read(meetingId: string, orgId: string, query: Query) {
 export async function readTranscriptReview(
   meetingId: string,
   orgId: string,
+  userId: string,
   query: Query
 ) {
-  const page = await read(meetingId, orgId, query);
-  if (page || !(await prepare(meetingId, orgId))) {
+  const page = await read(meetingId, orgId, userId, query);
+  if (page || !(await prepare(meetingId, orgId, userId))) {
     return page;
   }
-  return await read(meetingId, orgId, query);
+  return await read(meetingId, orgId, userId, query);
 }

@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { cx } from "../../lib/ui";
 import { useWindowVisible } from "../../lib/use-window-visible";
+import { useAuthSession } from "../auth/use-session";
 import { useActiveSessions } from "../meetings/use-active-sessions";
 import { meetingHeaderOptions } from "../meetings/use-meeting";
 import type { Meeting } from "../meetings/use-meetings";
@@ -181,6 +182,7 @@ function MeetingRow({
   onDelete?: () => void;
   sessionId?: string;
 }) {
+  const viewer = useAuthSession().user;
   const cache = useQueryClient();
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function cancelPrefetch() {
@@ -190,7 +192,7 @@ function MeetingRow({
   function planPrefetch() {
     cancelPrefetch();
     hover.current = setTimeout(
-      () => cache.prefetchQuery(meetingHeaderOptions(entry.id)),
+      () => cache.prefetchQuery(meetingHeaderOptions(entry.id, viewer)),
       150
     );
   }

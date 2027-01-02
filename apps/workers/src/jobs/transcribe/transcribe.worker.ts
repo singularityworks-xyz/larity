@@ -17,6 +17,7 @@ import type { Redis } from "ioredis";
 import {
   type BatchUtteranceSegment,
   processOfflineCorrelation,
+  readSpeakerMappings,
   type SessionSpeakerStatePayload,
   type Utterance,
 } from "meeting-mode";
@@ -29,6 +30,7 @@ type WorkerLogger = ReturnType<typeof createWorkerLogger>;
 
 interface NormalizedUtterance {
   channel: number;
+  clientMemberId?: string;
   duration: number; // in seconds
   id: string;
   speaker: string;
@@ -49,7 +51,7 @@ async function fetchTranscriptState(
   log: WorkerLogger
 ): Promise<{
   liveUtterances: Utterance[];
-  sessionState: SessionSpeakerStatePayload;
+  vadHistory: SessionSpeakerStatePayload["vadHistory"];
 }> {
   const turns = await prisma.canonicalTurn.findMany({
     where: { meetingId, runtime: { sessionId } },
@@ -81,20 +83,23 @@ async function fetchTranscriptState(
 
   const stateKey = redisKeys.meetingSessionState(sessionId);
   const sessionStateJson = await redis.get(stateKey);
-  let sessionState: SessionSpeakerStatePayload = {
-    vadHistory: [],
-    speakerMappings: {},
-    teamMembers: [],
-  };
+  let vadHistory: SessionSpeakerStatePayload["vadHistory"] = [];
   if (sessionStateJson) {
     try {
-      sessionState = JSON.parse(sessionStateJson) as SessionSpeakerStatePayload;
+      const raw = JSON.parse(sessionStateJson)?.vadHistory;
+      if (Array.isArray(raw)) {
+        vadHistory = raw.filter(
+          (signal) =>
+            typeof signal?.userId === "string" &&
+            Number.isFinite(signal.adjustedTs) &&
+            (signal.type === "vad_speaking" || signal.type === "vad_silence")
+        );
+      }
     } catch {
       log.warn("Invalid session state JSON in Redis");
     }
   }
-
-  return { liveUtterances, sessionState };
+  return { liveUtterances, vadHistory };
 }
 
 function buildBatchSegments(
@@ -126,7 +131,8 @@ function buildBatchSegments(
         timestamp: u.start,
         duration: u.end - u.start,
         channel: 1,
-        speaker: `Speaker ${u.speaker}`,
+        speaker: u.speaker >= 0 ? `Speaker ${u.speaker}` : "Unknown speaker",
+        unresolvedSpeaker: u.speaker < 0,
       });
     }
   }
@@ -162,46 +168,84 @@ export class TranscribeWorker extends BaseWorker<
 
     try {
       const result = await fetchAndTranscribeAudio(job.data);
+      const meeting = await prisma.meeting.findUnique({
+        where: { id: meetingId, client: { orgId }, runtime: { sessionId } },
+        select: {
+          startedAt: true,
+          speakerMappings: true,
+          client: {
+            select: {
+              name: true,
+              members: { select: { id: true, name: true } },
+            },
+          },
+          participants: {
+            where: {
+              role: { in: ["HOST", "PARTICIPANT"] },
+              OR: [{ userId: null }, { user: { orgId } }],
+            },
+            select: {
+              role: true,
+              externalName: true,
+              user: { select: { id: true, name: true } },
+            },
+          },
+        },
+      });
+      if (!meeting) {
+        throw new Error("Meeting unavailable for transcription");
+      }
+      const verified = readSpeakerMappings(
+        meeting.speakerMappings,
+        meeting.client.members
+      );
+      const memberIds = new Set<string>();
+      for (const entry of verified.values()) {
+        if (entry.clientMemberId) {
+          memberIds.add(entry.clientMemberId);
+        }
+      }
       if (!result) {
-        const meeting = await prisma.meeting.findUnique({
-          where: { id: meetingId, client: { orgId } },
-          select: { speakerMappings: true },
-        });
-        await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
+        await this.enqueuePersonas(meetingId, memberIds);
         await setJobStatus(sessionId, "transcribe", "done");
         return { success: true };
       }
       const { ch0Result, ch1Result, revision } = result;
 
-      const { liveUtterances, sessionState } = await fetchTranscriptState(
+      const { liveUtterances, vadHistory } = await fetchTranscriptState(
         redis,
         meetingId,
         sessionId,
         this.log
       );
 
-      const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        include: {
-          client: true,
-          participants: {
-            where: { role: "HOST" },
-            include: { user: true },
-          },
-        },
-      });
+      // Only the database and the current client directory can authorize
+      // contact links. A stale cache cannot reinstate a removed contact.
+      const host = meeting.participants.find((p) => p.role === "HOST");
+      const hostName = host?.user?.name || host?.externalName || "Host";
+      const teamMembers: SessionSpeakerStatePayload["teamMembers"] =
+        meeting.participants.flatMap((p) =>
+          p.user
+            ? [
+                {
+                  userId: p.user.id,
+                  name: p.user.name,
+                  role: p.role === "HOST" ? "host" : "participant",
+                },
+              ]
+            : []
+        );
+      const roles = new Map(teamMembers.map((m) => [m.userId, m.role]));
+      const sessionState: SessionSpeakerStatePayload = {
+        speakerMappings: Object.fromEntries(verified),
+        teamMembers,
+        vadHistory: vadHistory
+          .filter((v) => roles.has(v.userId))
+          .map((v) => ({ ...v, role: roles.get(v.userId) })),
+      };
+      const clientName = meeting.client.name;
 
-      if (meeting?.speakerMappings) {
-        Object.assign(sessionState.speakerMappings, meeting.speakerMappings);
-      }
-
-      const clientName = meeting?.client?.name;
-      const hostName =
-        meeting?.participants?.[0]?.user?.name ||
-        meeting?.participants?.[0]?.externalName ||
-        "Host";
-
-      let connectionStartTime = meeting?.startedAt
+      let connectionStartTime = meeting.startedAt
         ? meeting.startedAt.getTime()
         : Date.now();
       if (liveUtterances.length > 0) {
@@ -237,6 +281,7 @@ export class TranscribeWorker extends BaseWorker<
         (seg) => ({
           id: seg.id,
           speaker: seg.speaker,
+          clientMemberId: seg.clientMemberId,
           text: seg.text,
           timestamp: seg.timestamp,
           duration: seg.duration,
@@ -259,7 +304,7 @@ export class TranscribeWorker extends BaseWorker<
         meetingId,
       });
 
-      await this.enqueuePersonas(meetingId, meeting?.speakerMappings);
+      await this.enqueuePersonas(meetingId, memberIds);
       await setJobStatus(sessionId, "transcribe", "done");
       return { success: true };
     } catch (error) {
@@ -269,26 +314,25 @@ export class TranscribeWorker extends BaseWorker<
     }
   }
 
-  private async enqueuePersonas(meetingId: string, speakerMappings: unknown) {
-    if (speakerMappings) {
-      const mappings = speakerMappings as Record<string, string>;
-      const uniqueMemberIds = Array.from(new Set(Object.values(mappings)));
-      for (const memberId of uniqueMemberIds) {
-        this.log.info(
-          { meetingId, clientMemberId: memberId },
-          "Chaining client persona extraction job"
-        );
-        await clientPersonaQueue.add(
-          "client.personaExtraction",
-          {
-            meetingId,
-            clientMemberId: memberId,
-          },
-          {
-            jobId: `client.personaExtraction-${meetingId}-${memberId}`,
-          }
-        );
-      }
+  private async enqueuePersonas(
+    meetingId: string,
+    memberIds: ReadonlySet<string>
+  ) {
+    for (const memberId of memberIds) {
+      this.log.info(
+        { meetingId, clientMemberId: memberId },
+        "Chaining client persona extraction job"
+      );
+      await clientPersonaQueue.add(
+        "client.personaExtraction",
+        {
+          meetingId,
+          clientMemberId: memberId,
+        },
+        {
+          jobId: `client.personaExtraction-${meetingId}-${memberId}`,
+        }
+      );
     }
   }
   private async saveTranscriptToPostgres(

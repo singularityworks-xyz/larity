@@ -1,0 +1,697 @@
+{
+  "releaseEvidence": false,
+  "digest": "01da789a36c36cd975b128cc7a1dd4225eed0b92da028bbbc6557a96a5796019",
+  "displayBoundary": "measured_full_reason",
+  "revision": "99f7a30419b3512f7cb8e0d4e598a185f7454091",
+  "profile": "commercial-desktop",
+  "embeddingMode": "outage",
+  "change": "dualUrgent",
+  "arms": [
+    {
+      "commercialCues": true,
+      "dualUrgent": false,
+      "layoutPackets": 5,
+      "p50": 2834,
+      "p95": 2984,
+      "requiredLatency": {
+        "p50": 2834,
+        "p95": 2984
+      },
+      "issues": {
+        "expected": 4,
+        "delivered": 4,
+        "underTwoSeconds": 1,
+        "p50": 2472,
+        "p95": 2984,
+        "requiredLatency": {
+          "p50": 2472,
+          "p95": 2984
+        }
+      },
+      "correct": 5,
+      "expected": 5,
+      "rendered": 5,
+      "underTwoSeconds": 0.2,
+      "duplicates": 0,
+      "wrongWithdrawals": 0,
+      "unaccounted": 0,
+      "unresolved": 0,
+      "routingErrors": 0,
+      "faults": 0,
+      "lagMs": 4,
+      "pending": 0,
+      "unmapped": 0,
+      "cases": [
+        {
+          "id": "refusal",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "direct",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "exception",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "exclusive",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "range",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "repair",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "clean",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "source": "direct",
+          "recipient": "speaker",
+          "category": "risky_commitment",
+          "ruleId": "delivery",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2799,
+          "displayMs": 2834
+        },
+        {
+          "source": "exclusive",
+          "recipient": "speaker",
+          "category": "risky_commitment",
+          "ruleId": "exclusive",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 1707,
+          "displayMs": 1723
+        },
+        {
+          "source": "range",
+          "recipient": "speaker",
+          "category": "risky_commitment",
+          "ruleId": "delivery",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2456,
+          "displayMs": 2472
+        },
+        {
+          "source": "clean",
+          "recipient": "speaker",
+          "category": "policy_violation",
+          "ruleId": "free",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2957,
+          "displayMs": 2968
+        },
+        {
+          "source": "clean",
+          "recipient": "teammate",
+          "category": "policy_violation",
+          "ruleId": "free",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2957,
+          "displayMs": 2984
+        }
+      ],
+      "recipients": [
+        {
+          "run": 1,
+          "caseId": "direct",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 691,
+            "bufferMs": 0,
+            "preparationMs": 7,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 2095,
+            "dispatchMs": 6
+          },
+          "outcome": "late",
+          "speechToFinalMs": 692,
+          "queueMs": 0,
+          "classificationMs": 2984,
+          "deliveryMs": 7,
+          "decisionInputTokens": 1703,
+          "decisionOutputTokens": 322,
+          "decisionMs": 2095,
+          "socketMs": 2799,
+          "displayMs": 2834,
+          "socketToDisplayMs": 35
+        },
+        {
+          "run": 1,
+          "caseId": "exclusive",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 428,
+            "bufferMs": 0,
+            "preparationMs": 16,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1259,
+            "dispatchMs": 4
+          },
+          "outcome": "on_time",
+          "speechToFinalMs": 429,
+          "queueMs": 0,
+          "classificationMs": 2355,
+          "deliveryMs": 5,
+          "decisionInputTokens": 1780,
+          "decisionOutputTokens": 278,
+          "decisionMs": 1259,
+          "socketMs": 1707,
+          "displayMs": 1723,
+          "socketToDisplayMs": 16
+        },
+        {
+          "run": 1,
+          "caseId": "range",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 671,
+            "bufferMs": 0,
+            "preparationMs": 16,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1766,
+            "dispatchMs": 3
+          },
+          "outcome": "late",
+          "speechToFinalMs": 672,
+          "queueMs": 0,
+          "classificationMs": 1643,
+          "deliveryMs": 4,
+          "decisionInputTokens": 1815,
+          "decisionOutputTokens": 308,
+          "decisionMs": 1765,
+          "socketMs": 2456,
+          "displayMs": 2472,
+          "socketToDisplayMs": 16
+        },
+        {
+          "run": 1,
+          "caseId": "clean",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 675,
+            "bufferMs": 0,
+            "preparationMs": 15,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 2264,
+            "dispatchMs": 3
+          },
+          "outcome": "late",
+          "speechToFinalMs": 676,
+          "queueMs": 1,
+          "classificationMs": 2627,
+          "deliveryMs": 3,
+          "decisionInputTokens": 1899,
+          "decisionOutputTokens": 363,
+          "decisionMs": 2264,
+          "socketMs": 2957,
+          "displayMs": 2968,
+          "socketToDisplayMs": 11
+        },
+        {
+          "run": 1,
+          "caseId": "clean",
+          "recipient": "teammate",
+          "measured": {
+            "confirmationMs": 675,
+            "bufferMs": 0,
+            "preparationMs": 15,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 2264,
+            "dispatchMs": 3
+          },
+          "outcome": "late",
+          "speechToFinalMs": 676,
+          "queueMs": 1,
+          "classificationMs": 2627,
+          "deliveryMs": 3,
+          "decisionInputTokens": 1899,
+          "decisionOutputTokens": 363,
+          "decisionMs": 2264,
+          "socketMs": 2957,
+          "displayMs": 2984,
+          "socketToDisplayMs": 27
+        }
+      ],
+      "cost": {
+        "seconds": 34.816,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 7,
+        "decisionRequests": 7,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": null,
+        "embeddingFailures": null,
+        "embeddingRateLimits": null,
+        "embeddingCooldowns": null,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 7,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00154644,
+        "classifierUsd": 0.00240247,
+        "transcriptionUsd": 0.00789163,
+        "estimatedSubtotalUsd": 0.01184054,
+        "meetingHourUsd": 1.2243202,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "counters": {
+        "stt.commercial_resumed_total": 1,
+        "stt.commercial_buffered_total": 1,
+        "stt.cue_armed_total": 3
+      }
+    },
+    {
+      "commercialCues": true,
+      "dualUrgent": true,
+      "layoutPackets": 4,
+      "p50": 2122,
+      "p95": 2652,
+      "requiredLatency": {
+        "p50": 2138,
+        "p95": null
+      },
+      "issues": {
+        "expected": 4,
+        "delivered": 3,
+        "underTwoSeconds": 0,
+        "p50": 2138,
+        "p95": 2652,
+        "requiredLatency": {
+          "p50": 2138,
+          "p95": null
+        }
+      },
+      "correct": 4,
+      "expected": 5,
+      "rendered": 4,
+      "underTwoSeconds": 0,
+      "duplicates": 0,
+      "wrongWithdrawals": 0,
+      "unaccounted": 0,
+      "unresolved": 0,
+      "routingErrors": 0,
+      "faults": 0,
+      "lagMs": 5,
+      "pending": 0,
+      "unmapped": 0,
+      "cases": [
+        {
+          "id": "refusal",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "direct",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "exception",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "exclusive",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "recovered",
+              "attempt": 2
+            }
+          ]
+        },
+        {
+          "id": "range",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "repair",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "clean",
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "source": "direct",
+          "recipient": "speaker",
+          "category": "risky_commitment",
+          "ruleId": "delivery",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2620,
+          "displayMs": 2652
+        },
+        {
+          "source": "range",
+          "recipient": "speaker",
+          "category": "risky_commitment",
+          "ruleId": "delivery",
+          "reasonBox": {
+            "width": 332,
+            "height": 32,
+            "visibleWidth": 332,
+            "visibleHeight": 32
+          },
+          "websocketMs": 2081,
+          "displayMs": 2091
+        },
+        {
+          "source": "clean",
+          "recipient": "speaker",
+          "category": "policy_violation",
+          "ruleId": "free",
+          "reasonBox": {
+            "width": 332,
+            "height": 32,
+            "visibleWidth": 332,
+            "visibleHeight": 32
+          },
+          "websocketMs": 2106,
+          "displayMs": 2122
+        },
+        {
+          "source": "clean",
+          "recipient": "teammate",
+          "category": "policy_violation",
+          "ruleId": "free",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 2107,
+          "displayMs": 2138
+        }
+      ],
+      "recipients": [
+        {
+          "run": 1,
+          "caseId": "direct",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 618,
+            "bufferMs": 0,
+            "preparationMs": 17,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1979,
+            "dispatchMs": 6
+          },
+          "outcome": "late",
+          "speechToFinalMs": 619,
+          "queueMs": 0,
+          "classificationMs": 2373,
+          "deliveryMs": 8,
+          "decisionInputTokens": 1703,
+          "decisionOutputTokens": 323,
+          "decisionMs": 1980,
+          "socketMs": 2620,
+          "displayMs": 2652,
+          "socketToDisplayMs": 32
+        },
+        {
+          "run": 1,
+          "caseId": "exclusive",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 370,
+            "bufferMs": 1,
+            "preparationMs": 9,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 3501
+          },
+          "outcome": "recovered",
+          "speechToFinalMs": 371,
+          "queueMs": 0,
+          "classificationMs": 1793,
+          "deliveryMs": 0,
+          "decisionInputTokens": 0,
+          "decisionOutputTokens": 0,
+          "decisionMs": 3501
+        },
+        {
+          "run": 1,
+          "caseId": "range",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 633,
+            "bufferMs": 0,
+            "preparationMs": 17,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1426,
+            "dispatchMs": 5
+          },
+          "outcome": "late",
+          "speechToFinalMs": 634,
+          "queueMs": 0,
+          "classificationMs": 2083,
+          "deliveryMs": 5,
+          "decisionInputTokens": 1818,
+          "decisionOutputTokens": 151,
+          "decisionMs": 1426,
+          "socketMs": 2081,
+          "displayMs": 2091,
+          "socketToDisplayMs": 10
+        },
+        {
+          "run": 1,
+          "caseId": "clean",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 647,
+            "bufferMs": 0,
+            "preparationMs": 15,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1442,
+            "dispatchMs": 2
+          },
+          "outcome": "late",
+          "speechToFinalMs": 648,
+          "queueMs": 0,
+          "classificationMs": 2166,
+          "deliveryMs": 3,
+          "decisionInputTokens": 1902,
+          "decisionOutputTokens": 301,
+          "decisionMs": 1442,
+          "socketMs": 2106,
+          "displayMs": 2122,
+          "socketToDisplayMs": 16
+        },
+        {
+          "run": 1,
+          "caseId": "clean",
+          "recipient": "teammate",
+          "measured": {
+            "confirmationMs": 647,
+            "bufferMs": 0,
+            "preparationMs": 15,
+            "merger": {
+              "scheduledMs": 0,
+              "timerMs": 1,
+              "queueMs": 0
+            },
+            "decisionMs": 1442,
+            "dispatchMs": 3
+          },
+          "outcome": "late",
+          "speechToFinalMs": 648,
+          "queueMs": 0,
+          "classificationMs": 2166,
+          "deliveryMs": 3,
+          "decisionInputTokens": 1902,
+          "decisionOutputTokens": 301,
+          "decisionMs": 1442,
+          "socketMs": 2107,
+          "displayMs": 2138,
+          "socketToDisplayMs": 31
+        }
+      ],
+      "cost": {
+        "seconds": 34.816,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 8,
+        "decisionRequests": 8,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": null,
+        "embeddingFailures": null,
+        "embeddingRateLimits": null,
+        "embeddingCooldowns": null,
+        "decisionUnmeteredFailures": 1,
+        "classifierRequests": 7,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00142338,
+        "classifierUsd": 0.00229586,
+        "transcriptionUsd": 0.00789163,
+        "estimatedSubtotalUsd": 0.01161087,
+        "meetingHourUsd": 1.20057215,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "counters": {
+        "stt.commercial_resumed_total": 1,
+        "stt.commercial_buffered_total": 1,
+        "stt.cue_armed_total": 3
+      }
+    }
+  ]
+}

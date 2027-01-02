@@ -7,9 +7,19 @@ import type {
   CreateClientInput,
   UpdateClientInput,
 } from "./client.validator";
+import type { ClientAccess } from "./client-access";
 
 export const ClientService = {
-  create({ members, slug, requestId, policies, ...data }: CreateClientInput) {
+  create(
+    access: ClientAccess,
+    {
+      members,
+      slug,
+      requestId,
+      policies,
+      ...data
+    }: Omit<CreateClientInput, "orgId">
+  ) {
     const generated = data.name
       .normalize("NFKD")
       .toLowerCase()
@@ -19,13 +29,14 @@ export const ClientService = {
     return prisma.client.create({
       data: {
         ...data,
+        org: { connect: { id: access.orgId, ...access.client.org } },
         ...(requestId ? { id: requestId } : {}),
         ...(policies?.length
           ? {
               policyGuardrails: {
                 create: policies.map((policy) => ({
                   ...policy,
-                  orgId: data.orgId,
+                  org: { connect: { id: access.orgId, ...access.client.org } },
                   sourceType: "MANUAL" as const,
                 })),
               },
@@ -42,9 +53,9 @@ export const ClientService = {
     });
   },
 
-  findCreated(id: string, orgId: string) {
+  findCreated(access: ClientAccess, id: string) {
     return prisma.client.findUnique({
-      where: { id, orgId },
+      where: { id, ...access.client },
       include: {
         members: true,
         org: { select: { id: true, name: true, slug: true } },
@@ -52,9 +63,9 @@ export const ClientService = {
     });
   },
 
-  findById(id: string, orgId: string) {
+  findById(access: ClientAccess, id: string) {
     return prisma.client.findUnique({
-      where: { id, orgId },
+      where: { id, ...access.client },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -71,9 +82,9 @@ export const ClientService = {
     });
   },
 
-  findByOrgAndSlug(orgId: string, slug: string) {
+  findByOrgAndSlug(access: ClientAccess, orgId: string, slug: string) {
     return prisma.client.findUnique({
-      where: { orgId_slug: { orgId, slug } },
+      where: { ...access.client, orgId_slug: { orgId, slug } },
       include: {
         org: { select: { id: true, name: true, slug: true } },
         _count: {
@@ -88,7 +99,7 @@ export const ClientService = {
     });
   },
 
-  findAll(query?: ClientQueryInput, userId?: string) {
+  findAll(access: ClientAccess, query?: ClientQueryInput) {
     const openStatus = {
       in: ["OPEN", "IN_PROGRESS", "BLOCKED"] as (
         | "OPEN"
@@ -98,8 +109,8 @@ export const ClientService = {
     };
     return prisma.client.findMany({
       where: {
-        orgId: query?.orgId,
-        ...(query?.pinned && userId ? { pins: { some: { userId } } } : {}),
+        ...access.client,
+        ...(query?.pinned ? { pins: { some: { userId: access.userId } } } : {}),
         ...(query?.search
           ? {
               OR: [
@@ -158,9 +169,9 @@ export const ClientService = {
     });
   },
 
-  overview(id: string, orgId: string) {
+  overview(access: ClientAccess, id: string) {
     return prisma.client.findUnique({
-      where: { id, orgId },
+      where: { id, ...access.client },
       select: {
         members: {
           take: 4,
@@ -169,13 +180,30 @@ export const ClientService = {
         },
         tasks: {
           take: 4,
-          where: { status: "DONE", completedAt: { not: null } },
+          where: {
+            status: "DONE",
+            completedAt: { not: null },
+            OR: [
+              { meetingId: null },
+              {
+                meeting: { participants: { some: { userId: access.userId } } },
+              },
+            ],
+          },
           orderBy: { completedAt: "desc" },
           select: { id: true, title: true, completedAt: true, meetingId: true },
         },
 
         decisions: {
-          where: { status: "ACTIVE" },
+          where: {
+            status: "ACTIVE",
+            OR: [
+              { meetingId: null },
+              {
+                meeting: { participants: { some: { userId: access.userId } } },
+              },
+            ],
+          },
           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
           take: 5,
           select: {
@@ -187,13 +215,24 @@ export const ClientService = {
           },
         },
         openQuestions: {
-          where: { status: "OPEN" },
+          where: {
+            status: "OPEN",
+            OR: [
+              { meetingId: null },
+              {
+                meeting: { participants: { some: { userId: access.userId } } },
+              },
+            ],
+          },
           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
           take: 5,
           select: { id: true, question: true, meetingId: true },
         },
         meetings: {
-          where: { status: "ENDED" },
+          where: {
+            status: "ENDED",
+            participants: { some: { userId: access.userId } },
+          },
           orderBy: [
             { endedAt: { sort: "desc", nulls: "last" } },
             { id: "asc" },
@@ -211,11 +250,15 @@ export const ClientService = {
     });
   },
 
-  getTasks(clientId: string, orgId: string, query: ClientTaskQuery) {
+  getTasks(clientId: string, access: ClientAccess, query: ClientTaskQuery) {
     return prisma.task.findMany({
       where: {
         clientId,
-        client: { orgId },
+        client: access.client,
+        OR: [
+          { meetingId: null },
+          { meeting: { participants: { some: { userId: access.userId } } } },
+        ],
         ...(query.overdue ? { dueAt: { lt: new Date() } } : {}),
         ...(query.taskStatus ? { status: query.taskStatus } : {}),
         ...(query.commitments || query.overdue
@@ -244,12 +287,20 @@ export const ClientService = {
 
   updateTask(
     clientId: string,
-    orgId: string,
+    access: ClientAccess,
     id: string,
     data: ClientTaskInput
   ) {
     return prisma.task.updateMany({
-      where: { id, clientId, client: { orgId } },
+      where: {
+        id,
+        clientId,
+        client: access.client,
+        OR: [
+          { meetingId: null },
+          { meeting: { participants: { some: { userId: access.userId } } } },
+        ],
+      },
       data: {
         ...data,
         completedAt: data.status === "DONE" ? new Date() : null,
@@ -257,9 +308,23 @@ export const ClientService = {
     });
   },
 
-  setTaskDone(clientId: string, orgId: string, id: string, done: boolean) {
+  setTaskDone(
+    clientId: string,
+    access: ClientAccess,
+    id: string,
+    done: boolean
+  ) {
     return prisma.task.updateMany({
-      where: { id, clientId, client: { orgId }, status: { not: "CANCELLED" } },
+      where: {
+        id,
+        clientId,
+        client: access.client,
+        OR: [
+          { meetingId: null },
+          { meeting: { participants: { some: { userId: access.userId } } } },
+        ],
+        status: { not: "CANCELLED" },
+      },
       data: {
         status: done ? "DONE" : "OPEN",
         completedAt: done ? new Date() : null,
@@ -267,9 +332,9 @@ export const ClientService = {
     });
   },
 
-  update(id: string, orgId: string, data: UpdateClientInput) {
+  update(access: ClientAccess, id: string, data: UpdateClientInput) {
     return prisma.client.update({
-      where: { id, orgId },
+      where: { id, ...access.client },
       data,
       include: {
         org: { select: { id: true, name: true, slug: true } },
@@ -277,9 +342,9 @@ export const ClientService = {
     });
   },
 
-  delete(id: string, orgId: string) {
+  delete(access: ClientAccess, id: string) {
     return prisma.client.delete({
-      where: { id, orgId },
+      where: { id, ...access.client },
     });
   },
 };

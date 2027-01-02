@@ -3061,7 +3061,9 @@ export const MeetingRuntimeScalarFieldEnum = {
   endedAt: 'endedAt',
   deleteBy: 'deleteBy',
   revision: 'revision',
-  manifest: 'manifest'
+  manifest: 'manifest',
+  alertContract: 'alertContract',
+  alertsStopped: 'alertsStopped'
 } as const
 
 export type MeetingRuntimeScalarFieldEnum = (typeof MeetingRuntimeScalarFieldEnum)[keyof typeof MeetingRuntimeScalarFieldEnum]
@@ -3088,7 +3090,8 @@ export const CanonicalTurnScalarFieldEnum = {
   offsetSamples: 'offsetSamples',
   lengthSamples: 'lengthSamples',
   speaker: 'speaker',
-  text: 'text'
+  text: 'text',
+  analysis: 'analysis'
 } as const
 
 export type CanonicalTurnScalarFieldEnum = (typeof CanonicalTurnScalarFieldEnum)[keyof typeof CanonicalTurnScalarFieldEnum]

@@ -4,6 +4,7 @@ import {
   FileDigit,
   HelpCircle,
   Lightbulb,
+  LockKeyhole,
   Target,
   Zap,
 } from "lucide-react";
@@ -12,12 +13,12 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { cx } from "../../../lib/ui";
 import { useAuthSession } from "../../auth/use-session";
 import { notesKey } from "../notes";
-
 import type {
   Decision,
   ImportantPoint,
   ImportantPointCategory,
   OpenQuestion,
+  RecoveryReview,
   Task,
   TaskPriority,
 } from "./types";
@@ -491,4 +492,49 @@ export function TabContent({
     default:
       return null;
   }
+}
+
+export function RecoveredRisks({ review }: { review?: RecoveryReview }) {
+  if (!(review?.incomplete || review?.findings.length)) {
+    return null;
+  }
+  return (
+    <section
+      aria-label="Risks found after live analysis"
+      className="mb-5 overflow-hidden rounded-xl border border-border/60 bg-bg-elevated"
+    >
+      <h3 className="flex items-center gap-2 px-5 py-4 font-heading font-semibold text-fg text-sm">
+        <AlertTriangle aria-hidden="true" className="h-4 w-4 text-warning" />
+        Follow-up review
+      </h3>
+      {review.incomplete && (
+        <p className="px-5 pb-4 text-fg-muted text-sm">
+          Some speech could not be checked. Review the transcript before relying
+          on these findings.
+        </p>
+      )}
+      {review.findings.length > 0 && (
+        <ul className="divide-y divide-border/50 border-border/50 border-t">
+          {review.findings.map((risk) => (
+            <li className="flex items-start gap-3 px-5 py-3" key={risk.id}>
+              <span className="pt-0.5 font-mono text-fg-subtle text-xs tabular-nums">
+                {`${Math.floor(risk.timestamp / 1000)}s`}
+              </span>
+              <div className="min-w-0 flex-1">
+                {risk.personal && (
+                  <span className="mb-1 flex items-center gap-1 font-semibold text-accent text-xs">
+                    <LockKeyhole aria-hidden="true" className="h-3 w-3" />
+                    Only you
+                  </span>
+                )}
+                <p className="wrap-anywhere text-fg text-sm leading-relaxed">
+                  {risk.description}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }

@@ -25,9 +25,15 @@ export const saveBriefSchema = z.object({
   sections,
 });
 
-export function briefHistory(meetingId: string, orgId: string) {
+export function briefHistory(meetingId: string, orgId: string, userId: string) {
   return prisma.meetingBriefVersion.findMany({
-    where: { meetingId, meeting: { client: { orgId } } },
+    where: {
+      meetingId,
+      meeting: {
+        client: { orgId, org: { users: { some: { id: userId } } } },
+        participants: { some: { userId } },
+      },
+    },
     orderBy: { version: "desc" },
     select: { version: true, sections: true, createdAt: true },
   });
@@ -41,9 +47,16 @@ export const briefHistoryQuery = z.object({
 export function readBriefHistory(
   meetingId: string,
   orgId: string,
+  userId: string,
   query: z.infer<typeof briefHistoryQuery>
 ) {
-  const where = { meetingId, meeting: { client: { orgId } } };
+  const where = {
+    meetingId,
+    meeting: {
+      client: { orgId, org: { users: { some: { id: userId } } } },
+      participants: { some: { userId } },
+    },
+  };
   if (query.version !== undefined || query.view === "latest") {
     return prisma.meetingBriefVersion.findFirst({
       where: { ...where, version: query.version },
@@ -58,18 +71,21 @@ export function readBriefHistory(
       select: { version: true, createdAt: true },
     });
   }
-  return briefHistory(meetingId, orgId);
+  return briefHistory(meetingId, orgId, userId);
 }
 
 export function saveBrief(
   meetingId: string,
   orgId: string,
+  userId: string,
   body: z.infer<typeof saveBriefSchema>
 ) {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT m.id FROM meetings m JOIN clients c ON m."clientId" = c.id
-      WHERE m.id = ${meetingId} AND c."orgId" = ${orgId} FOR UPDATE OF m
+      WHERE m.id = ${meetingId} AND c."orgId" = ${orgId}
+      AND EXISTS (SELECT 1 FROM meeting_participants p WHERE p."meetingId" = m.id AND p."userId" = ${userId})
+      AND EXISTS (SELECT 1 FROM users u WHERE u.id = ${userId} AND u."orgId" = c."orgId") FOR UPDATE OF m
     `;
     if (!rows.length) {
       return "missing";

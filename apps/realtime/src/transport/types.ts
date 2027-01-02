@@ -1,6 +1,7 @@
 export interface SocketData {
   connectedAt: number;
   lastFrameTs: number;
+  membershipCheck?: symbol;
   name: string;
   orgId: string;
   role: "host" | "participant";
@@ -18,6 +19,7 @@ export interface RealtimeSocket {
 
 export interface SessionConnection {
   connectedAt: number;
+  lastCheck?: symbol;
   role: "host" | "participant";
   socket: RealtimeSocket;
   userId: string;

@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
+import { requireRecordAccess } from "../record-auth";
 import { OpenQuestionService } from "./open-question.service";
 import {
   createOpenQuestionSchema,
@@ -9,18 +10,19 @@ import {
 } from "./open-question.validator";
 
 export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
+  .use(requireRecordAccess)
   .get(
     "/",
-    async ({ query }) => {
-      const questions = await OpenQuestionService.findAll(query);
+    async ({ access, query }) => {
+      const questions = await OpenQuestionService.findAll(access, query);
       return { success: true, data: questions };
     },
     { query: openQuestionQuerySchema }
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const question = await OpenQuestionService.findById(params.id);
+    async ({ access, params, set }) => {
+      const question = await OpenQuestionService.findById(access, params.id);
       if (!question) {
         set.status = 404;
         return { success: false, error: "Open question not found" };
@@ -31,13 +33,13 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ access, body, set }) => {
       try {
-        const question = await OpenQuestionService.create(body);
+        const question = await OpenQuestionService.create(access, body);
         return { success: true, data: question };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return {
             success: false,
@@ -51,9 +53,13 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ access, params, body, set }) => {
       try {
-        const question = await OpenQuestionService.update(params.id, body);
+        const question = await OpenQuestionService.update(
+          access,
+          params.id,
+          body
+        );
         return { success: true, data: question };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -68,9 +74,9 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        await OpenQuestionService.delete(params.id);
+        await OpenQuestionService.delete(access, params.id);
         return { success: true, message: "Open question deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -85,9 +91,10 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .post(
     "/:id/resolve",
-    async ({ params, body, set }) => {
+    async ({ access, params, body, set }) => {
       try {
         const question = await OpenQuestionService.resolve(
+          access,
           params.id,
           body?.decisionId
         );
@@ -108,9 +115,9 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .post(
     "/:id/defer",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        const question = await OpenQuestionService.defer(params.id);
+        const question = await OpenQuestionService.defer(access, params.id);
         return { success: true, data: question };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -125,9 +132,9 @@ export const openQuestionsRoutes = new Elysia({ prefix: "/open-questions" })
   )
   .post(
     "/:id/reopen",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        const question = await OpenQuestionService.reopen(params.id);
+        const question = await OpenQuestionService.reopen(access, params.id);
         return { success: true, data: question };
       } catch (e: unknown) {
         const err = e as { code?: string };

@@ -160,12 +160,22 @@ try {
 const { AudioStreamingClient } = await import(
   "../../apps/desktop/src/features/meetings/live/capture/audio-streaming"
 );
+const closed = Promise.withResolvers();
 const stalled = serve({
   hostname: "127.0.0.1",
   port: 0,
-  async fetch() {
-    await sleep(10_000);
-    return new Response(null, { status: 503 });
+  fetch(request, instance) {
+    if (!instance.upgrade(request)) {
+      return new Response(null, { status: 400 });
+    }
+  },
+  websocket: {
+    message() {
+      // Accept the connection without acknowledging readiness.
+    },
+    close(_socket, code) {
+      closed.resolve(code);
+    },
   },
 });
 const client = new AudioStreamingClient({
@@ -175,8 +185,12 @@ const client = new AudioStreamingClient({
 });
 try {
   client.connect("stalled");
-  await sleep(6300);
-  assert.match(client.getWarning(), /timed out/);
+  const result = await Promise.race([closed.promise, sleep(8500)]);
+  assert.equal(
+    result,
+    4000,
+    "A stalled audio handshake must close with code 4000"
+  );
 } finally {
   client.disconnect();
   stalled.stop(true);

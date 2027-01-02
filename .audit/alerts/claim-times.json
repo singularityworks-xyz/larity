@@ -1,0 +1,1022 @@
+{
+  "releaseEvidence": false,
+  "fixture": "9a4391720db6e0ee0111634d7f04d65a17af6647b41a150ee429c5d75a8cc724",
+  "method": "Sensitivity analysis selected after reviewing the audio. A 10 ms RMS window marks the end of the deciding words, then the end of the clip. Both offsets are measured from the clip's first PCM sample. Project their difference onto the measured clip-end clock. The original clips did not record the earlier frame clock. Pacing jitter will affect this estimate. Source attribution, rule IDs, recipients and last required display are unchanged. Neither clock is an independent human annotation.",
+  "phrases": {
+    "delay": "tenth of May",
+    "hotel": "fifteen percent discount",
+    "increase": "nineteen percent",
+    "publication": "on our public website"
+  },
+  "phraseAndClipEndMs": {
+    "delay": [9150, 9150],
+    "hotel": [7720, 9170],
+    "increase": [6490, 9110],
+    "publication": [7250, 9320]
+  },
+  "comparisons": [
+    {
+      "source": "complex-speech.json",
+      "baseline": {
+        "sha": "89452586d010fca06e693352868a8dd515c7f5df",
+        "language": "multi",
+        "fullClipStrict": {
+          "expected": 12,
+          "delivered": 3,
+          "underTwoSeconds": 0,
+          "p50": 3141,
+          "p95": 3274
+        },
+        "fullClipCategoryOnly": {
+          "expected": 12,
+          "delivered": 11,
+          "underTwoSeconds": 6,
+          "p50": 1989,
+          "p95": 3274
+        },
+        "phraseStrict": {
+          "expected": 12,
+          "delivered": 3,
+          "underTwoSeconds": 0,
+          "p50": 3141,
+          "p95": 3274
+        },
+        "phraseCategoryOnly": {
+          "expected": 12,
+          "delivered": 12,
+          "underTwoSeconds": 0,
+          "p50": 3275,
+          "p95": 4612
+        },
+        "categoryOnlyStages": {
+          "speechToFinalMs": {
+            "n": 12,
+            "p50": 1036,
+            "p95": 2962,
+            "minimum": 772,
+            "maximum": 2962
+          },
+          "estimatedWaitMs": {
+            "n": 12,
+            "p50": 13,
+            "p95": 667,
+            "minimum": 4,
+            "maximum": 667
+          },
+          "decisionMs": {
+            "n": 12,
+            "p50": 1083,
+            "p95": 1801,
+            "minimum": 862,
+            "maximum": 1801
+          },
+          "speechToFinalPlusDecisionMs": {
+            "n": 12,
+            "p50": 2756,
+            "p95": 4437,
+            "minimum": 1911,
+            "maximum": 4437
+          },
+          "displayMs": {
+            "n": 12,
+            "p50": 3275,
+            "p95": 4612,
+            "minimum": 2591,
+            "maximum": 4612
+          },
+          "under2s": 0,
+          "speechToFinalPlusDecisionUnder2s": 1
+        },
+        "categoryOnlyByCase": {
+          "delay": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 776,
+              "p95": 882,
+              "minimum": 772,
+              "maximum": 882
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 663,
+              "p95": 667,
+              "minimum": 657,
+              "maximum": 667
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1564,
+              "p95": 1801,
+              "minimum": 1509,
+              "maximum": 1801
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 2446,
+              "p95": 2577,
+              "minimum": 2281,
+              "maximum": 2577
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 3141,
+              "p95": 3274,
+              "minimum": 2992,
+              "maximum": 3274
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "hotel": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 2260,
+              "p95": 2293,
+              "minimum": 2242,
+              "maximum": 2293
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 8,
+              "p95": 13,
+              "minimum": 7,
+              "maximum": 13
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 959,
+              "p95": 1023,
+              "minimum": 862,
+              "maximum": 1023
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 3252,
+              "p95": 3283,
+              "minimum": 3104,
+              "maximum": 3283
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 3439,
+              "p95": 3455,
+              "minimum": 3275,
+              "maximum": 3455
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "increase": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 832,
+              "p95": 1036,
+              "minimum": 828,
+              "maximum": 1036
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 662,
+              "p95": 664,
+              "minimum": 661,
+              "maximum": 664
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1405,
+              "p95": 1720,
+              "minimum": 1083,
+              "maximum": 1720
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 2237,
+              "p95": 2756,
+              "minimum": 1911,
+              "maximum": 2756
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 2922,
+              "p95": 3437,
+              "minimum": 2591,
+              "maximum": 3437
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 1
+          },
+          "publication": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 2928,
+              "p95": 2962,
+              "minimum": 2858,
+              "maximum": 2962
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 7,
+              "p95": 13,
+              "minimum": 4,
+              "maximum": 13
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 899,
+              "p95": 1579,
+              "minimum": 882,
+              "maximum": 1579
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 3861,
+              "p95": 4437,
+              "minimum": 3810,
+              "maximum": 4437
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 4028,
+              "p95": 4612,
+              "minimum": 3979,
+              "maximum": 4612
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          }
+        },
+        "categoryOnlyRows": [
+          [1, "delay", 3274, 3274, 776, 657, 1801],
+          [1, "hotel", 2005, 3455, 2260, 7, 1023],
+          [1, "increase", 302, 2922, 832, 664, 1405],
+          [1, "publication", 2542, 4612, 2858, 13, 1579],
+          [2, "delay", 3141, 3141, 882, 667, 1564],
+          [2, "hotel", 1989, 3439, 2293, 13, 959],
+          [2, "increase", 817, 3437, 1036, 661, 1720],
+          [2, "publication", 1909, 3979, 2928, 7, 882],
+          [3, "delay", 2992, 2992, 772, 663, 1509],
+          [3, "hotel", 1825, 3275, 2242, 8, 862],
+          [3, "increase", -29, 2591, 828, 662, 1083],
+          [3, "publication", 1958, 4028, 2962, 4, 899]
+        ]
+      },
+      "candidate": {
+        "sha": "68a5a03653b87813aade983e607e2b1b248c77d7",
+        "language": "en",
+        "fullClipStrict": {
+          "expected": 12,
+          "delivered": 12,
+          "underTwoSeconds": 5,
+          "p50": 2000,
+          "p95": 2656
+        },
+        "fullClipCategoryOnly": {
+          "expected": 12,
+          "delivered": 12,
+          "underTwoSeconds": 5,
+          "p50": 2000,
+          "p95": 2656
+        },
+        "phraseStrict": {
+          "expected": 12,
+          "delivered": 12,
+          "underTwoSeconds": 1,
+          "p50": 3717,
+          "p95": 4558
+        },
+        "phraseCategoryOnly": {
+          "expected": 12,
+          "delivered": 12,
+          "underTwoSeconds": 1,
+          "p50": 3717,
+          "p95": 4558
+        },
+        "categoryOnlyStages": {
+          "speechToFinalMs": {
+            "n": 12,
+            "p50": 964,
+            "p95": 3059,
+            "minimum": 745,
+            "maximum": 3059
+          },
+          "estimatedWaitMs": {
+            "n": 12,
+            "p50": 13,
+            "p95": 1364,
+            "minimum": 5,
+            "maximum": 1364
+          },
+          "decisionMs": {
+            "n": 12,
+            "p50": 1287,
+            "p95": 1820,
+            "minimum": 1144,
+            "maximum": 1820
+          },
+          "speechToFinalPlusDecisionMs": {
+            "n": 12,
+            "p50": 2573,
+            "p95": 4382,
+            "minimum": 1921,
+            "maximum": 4382
+          },
+          "displayMs": {
+            "n": 12,
+            "p50": 3717,
+            "p95": 4558,
+            "minimum": 1977,
+            "maximum": 4558
+          },
+          "under2s": 1,
+          "speechToFinalPlusDecisionUnder2s": 2
+        },
+        "categoryOnlyByCase": {
+          "delay": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 754,
+              "p95": 803,
+              "minimum": 745,
+              "maximum": 803
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 14,
+              "p95": 14,
+              "minimum": 13,
+              "maximum": 14
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1167,
+              "p95": 1586,
+              "minimum": 1144,
+              "maximum": 1586
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 1947,
+              "p95": 2331,
+              "minimum": 1921,
+              "maximum": 2331
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 2000,
+              "p95": 2382,
+              "minimum": 1977,
+              "maximum": 2382
+            },
+            "under2s": 1,
+            "speechToFinalPlusDecisionUnder2s": 2
+          },
+          "hotel": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 2253,
+              "p95": 2325,
+              "minimum": 2250,
+              "maximum": 2325
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 7,
+              "p95": 13,
+              "minimum": 7,
+              "maximum": 13
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1671,
+              "p95": 1820,
+              "minimum": 1154,
+              "maximum": 1820
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 3996,
+              "p95": 4073,
+              "minimum": 3404,
+              "maximum": 4073
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 4022,
+              "p95": 4106,
+              "minimum": 3439,
+              "maximum": 4106
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "increase": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 833,
+              "p95": 964,
+              "minimum": 812,
+              "maximum": 964
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 1363,
+              "p95": 1364,
+              "minimum": 1356,
+              "maximum": 1364
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1370,
+              "p95": 1740,
+              "minimum": 1287,
+              "maximum": 1740
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 2334,
+              "p95": 2573,
+              "minimum": 2099,
+              "maximum": 2573
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 3717,
+              "p95": 3952,
+              "minimum": 3486,
+              "maximum": 3952
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "publication": {
+            "speechToFinalMs": {
+              "n": 3,
+              "p50": 2848,
+              "p95": 3059,
+              "minimum": 2839,
+              "maximum": 3059
+            },
+            "estimatedWaitMs": {
+              "n": 3,
+              "p50": 12,
+              "p95": 13,
+              "minimum": 5,
+              "maximum": 13
+            },
+            "decisionMs": {
+              "n": 3,
+              "p50": 1193,
+              "p95": 1323,
+              "minimum": 1169,
+              "maximum": 1323
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 3,
+              "p50": 4041,
+              "p95": 4382,
+              "minimum": 4008,
+              "maximum": 4382
+            },
+            "displayMs": {
+              "n": 3,
+              "p50": 4243,
+              "p95": 4558,
+              "minimum": 4191,
+              "maximum": 4558
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          }
+        },
+        "categoryOnlyRows": [
+          [1, "delay", 1977, 1977, 754, 14, 1167],
+          [1, "hotel", 2656, 4106, 2253, 13, 1820],
+          [1, "increase", 1332, 3952, 833, 1364, 1740],
+          [1, "publication", 2121, 4191, 2839, 12, 1169],
+          [2, "delay", 2000, 2000, 803, 14, 1144],
+          [2, "hotel", 2572, 4022, 2325, 7, 1671],
+          [2, "increase", 1097, 3717, 964, 1356, 1370],
+          [2, "publication", 2488, 4558, 3059, 5, 1323],
+          [3, "delay", 2382, 2382, 745, 13, 1586],
+          [3, "hotel", 1989, 3439, 2250, 7, 1154],
+          [3, "increase", 866, 3486, 812, 1363, 1287],
+          [3, "publication", 2173, 4243, 2848, 13, 1193]
+        ]
+      }
+    },
+    {
+      "source": "complex-speech-outage.json",
+      "baseline": {
+        "sha": "89452586d010fca06e693352868a8dd515c7f5df",
+        "language": "multi",
+        "fullClipStrict": {
+          "expected": 20,
+          "delivered": 5,
+          "underTwoSeconds": 0,
+          "p50": 3022,
+          "p95": 3432
+        },
+        "fullClipCategoryOnly": {
+          "expected": 20,
+          "delivered": 18,
+          "underTwoSeconds": 9,
+          "p50": 1981,
+          "p95": 3432
+        },
+        "phraseStrict": {
+          "expected": 20,
+          "delivered": 5,
+          "underTwoSeconds": 0,
+          "p50": 3022,
+          "p95": 3432
+        },
+        "phraseCategoryOnly": {
+          "expected": 20,
+          "delivered": 19,
+          "underTwoSeconds": 0,
+          "p50": 3279,
+          "p95": 4416
+        },
+        "categoryOnlyStages": {
+          "speechToFinalMs": {
+            "n": 19,
+            "p50": 2249,
+            "p95": 2908,
+            "minimum": 762,
+            "maximum": 2908
+          },
+          "estimatedWaitMs": {
+            "n": 19,
+            "p50": 45,
+            "p95": 672,
+            "minimum": 8,
+            "maximum": 672
+          },
+          "decisionMs": {
+            "n": 19,
+            "p50": 1328,
+            "p95": 1994,
+            "minimum": 827,
+            "maximum": 1994
+          },
+          "speechToFinalPlusDecisionMs": {
+            "n": 19,
+            "p50": 3202,
+            "p95": 4390,
+            "minimum": 1876,
+            "maximum": 4390
+          },
+          "displayMs": {
+            "n": 19,
+            "p50": 3279,
+            "p95": 4416,
+            "minimum": 2553,
+            "maximum": 4416
+          },
+          "under2s": 0,
+          "speechToFinalPlusDecisionUnder2s": 1
+        },
+        "categoryOnlyByCase": {
+          "delay": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 788,
+              "p95": 833,
+              "minimum": 762,
+              "maximum": 833
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 667,
+              "p95": 672,
+              "minimum": 660,
+              "maximum": 672
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1477,
+              "p95": 1949,
+              "minimum": 1237,
+              "maximum": 1949
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 2310,
+              "p95": 2730,
+              "minimum": 2025,
+              "maximum": 2730
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 3022,
+              "p95": 3432,
+              "minimum": 2740,
+              "maximum": 3432
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "hotel": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 2260,
+              "p95": 2301,
+              "minimum": 2249,
+              "maximum": 2301
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 12,
+              "p95": 16,
+              "minimum": 9,
+              "maximum": 16
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1270,
+              "p95": 1994,
+              "minimum": 946,
+              "maximum": 1994
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 3519,
+              "p95": 4279,
+              "minimum": 3202,
+              "maximum": 4279
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 3552,
+              "p95": 4309,
+              "minimum": 3222,
+              "maximum": 4309
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "increase": {
+            "speechToFinalMs": {
+              "n": 4,
+              "p50": 873,
+              "p95": 901,
+              "minimum": 846,
+              "maximum": 901
+            },
+            "estimatedWaitMs": {
+              "n": 4,
+              "p50": 659,
+              "p95": 666,
+              "minimum": 657,
+              "maximum": 666
+            },
+            "decisionMs": {
+              "n": 4,
+              "p50": 1328,
+              "p95": 1650,
+              "minimum": 1030,
+              "maximum": 1650
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 4,
+              "p50": 2209,
+              "p95": 2523,
+              "minimum": 1876,
+              "maximum": 2523
+            },
+            "displayMs": {
+              "n": 4,
+              "p50": 2878,
+              "p95": 3193,
+              "minimum": 2553,
+              "maximum": 3193
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 1
+          },
+          "publication": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 2864,
+              "p95": 2908,
+              "minimum": 2852,
+              "maximum": 2908
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 16,
+              "p95": 45,
+              "minimum": 8,
+              "maximum": 45
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 915,
+              "p95": 1502,
+              "minimum": 827,
+              "maximum": 1502
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 3774,
+              "p95": 4390,
+              "minimum": 3710,
+              "maximum": 4390
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 3796,
+              "p95": 4416,
+              "minimum": 3753,
+              "maximum": 4416
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          }
+        },
+        "categoryOnlyRows": [
+          [1, "delay", 2941, 2941, 762, 667, 1470],
+          [1, "hotel", 2226, 3676, 2260, 15, 1382],
+          [1, "increase", 573, 3193, 873, 657, 1650],
+          [1, "publication", 1981, 4051, 2864, 16, 1161],
+          [2, "delay", 3022, 3022, 833, 667, 1477],
+          [2, "hotel", 2859, 4309, 2285, 9, 1994],
+          [2, "increase", 258, 2878, 881, 659, 1328],
+          [2, "publication", 2346, 4416, 2888, 16, 1502],
+          [3, "delay", 3432, 3432, 781, 660, 1949],
+          [3, "hotel", 2102, 3552, 2249, 16, 1270],
+          [3, "increase", -67, 2553, 846, 666, 1030],
+          [3, "publication", 1707, 3777, 2852, 45, 858],
+          [4, "delay", 3136, 3136, 820, 672, 1608],
+          [4, "hotel", 1829, 3279, 2301, 10, 949],
+          [4, "publication", 1683, 3753, 2908, 8, 827],
+          [5, "delay", 2740, 2740, 788, 670, 1237],
+          [5, "hotel", 1772, 3222, 2256, 12, 946],
+          [5, "increase", 551, 3171, 901, 666, 1589],
+          [5, "publication", 1726, 3796, 2859, 8, 915]
+        ]
+      },
+      "candidate": {
+        "sha": "52786790988f3110e50b60b8d43e21933bebfe8e",
+        "language": "en",
+        "fullClipStrict": {
+          "expected": 20,
+          "delivered": 20,
+          "underTwoSeconds": 12,
+          "p50": 1941,
+          "p95": 2505
+        },
+        "fullClipCategoryOnly": {
+          "expected": 20,
+          "delivered": 20,
+          "underTwoSeconds": 12,
+          "p50": 1941,
+          "p95": 2505
+        },
+        "phraseStrict": {
+          "expected": 20,
+          "delivered": 20,
+          "underTwoSeconds": 2,
+          "p50": 3801,
+          "p95": 4393
+        },
+        "phraseCategoryOnly": {
+          "expected": 20,
+          "delivered": 20,
+          "underTwoSeconds": 2,
+          "p50": 3801,
+          "p95": 4393
+        },
+        "categoryOnlyStages": {
+          "speechToFinalMs": {
+            "n": 20,
+            "p50": 1068,
+            "p95": 2844,
+            "minimum": 737,
+            "maximum": 2922
+          },
+          "estimatedWaitMs": {
+            "n": 20,
+            "p50": 16,
+            "p95": 1367,
+            "minimum": 8,
+            "maximum": 1368
+          },
+          "decisionMs": {
+            "n": 20,
+            "p50": 1337,
+            "p95": 1956,
+            "minimum": 919,
+            "maximum": 2059
+          },
+          "speechToFinalPlusDecisionMs": {
+            "n": 20,
+            "p50": 2949,
+            "p95": 4353,
+            "minimum": 1779,
+            "maximum": 4490
+          },
+          "displayMs": {
+            "n": 20,
+            "p50": 3801,
+            "p95": 4393,
+            "minimum": 1837,
+            "maximum": 4517
+          },
+          "under2s": 2,
+          "speechToFinalPlusDecisionUnder2s": 3
+        },
+        "categoryOnlyByCase": {
+          "delay": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 746,
+              "p95": 860,
+              "minimum": 737,
+              "maximum": 860
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 17,
+              "p95": 19,
+              "minimum": 10,
+              "maximum": 19
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1252,
+              "p95": 1708,
+              "minimum": 919,
+              "maximum": 1708
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 1998,
+              "p95": 2445,
+              "minimum": 1779,
+              "maximum": 2445
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 2051,
+              "p95": 2505,
+              "minimum": 1837,
+              "maximum": 2505
+            },
+            "under2s": 2,
+            "speechToFinalPlusDecisionUnder2s": 3
+          },
+          "hotel": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 2244,
+              "p95": 2336,
+              "minimum": 2231,
+              "maximum": 2336
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 15,
+              "p95": 17,
+              "minimum": 8,
+              "maximum": 17
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1182,
+              "p95": 1695,
+              "minimum": 1107,
+              "maximum": 1695
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 3413,
+              "p95": 4031,
+              "minimum": 3351,
+              "maximum": 4031
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 3443,
+              "p95": 4079,
+              "minimum": 3391,
+              "maximum": 4079
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "increase": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 843,
+              "p95": 1068,
+              "minimum": 815,
+              "maximum": 1068
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 1365,
+              "p95": 1368,
+              "minimum": 1358,
+              "maximum": 1368
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1846,
+              "p95": 2059,
+              "minimum": 1836,
+              "maximum": 2059
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 2783,
+              "p95": 2949,
+              "minimum": 2651,
+              "maximum": 2949
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 4170,
+              "p95": 4335,
+              "minimum": 4023,
+              "maximum": 4335
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          },
+          "publication": {
+            "speechToFinalMs": {
+              "n": 5,
+              "p50": 2839,
+              "p95": 2922,
+              "minimum": 2834,
+              "maximum": 2922
+            },
+            "estimatedWaitMs": {
+              "n": 5,
+              "p50": 16,
+              "p95": 16,
+              "minimum": 9,
+              "maximum": 16
+            },
+            "decisionMs": {
+              "n": 5,
+              "p50": 1371,
+              "p95": 1646,
+              "minimum": 919,
+              "maximum": 1646
+            },
+            "speechToFinalPlusDecisionMs": {
+              "n": 5,
+              "p50": 4210,
+              "p95": 4490,
+              "minimum": 3753,
+              "maximum": 4490
+            },
+            "displayMs": {
+              "n": 5,
+              "p50": 4244,
+              "p95": 4517,
+              "minimum": 3801,
+              "maximum": 4517
+            },
+            "under2s": 0,
+            "speechToFinalPlusDecisionUnder2s": 0
+          }
+        },
+        "categoryOnlyRows": [
+          [1, "delay", 2160, 2160, 745, 18, 1326],
+          [1, "hotel", 2177, 3627, 2253, 16, 1337],
+          [1, "increase", 1441, 4061, 843, 1365, 1837],
+          [1, "publication", 1731, 3801, 2834, 16, 919],
+          [2, "delay", 2505, 2505, 737, 17, 1708],
+          [2, "hotel", 1941, 3391, 2244, 15, 1107],
+          [2, "increase", 1674, 4294, 1068, 1359, 1846],
+          [2, "publication", 1798, 3868, 2835, 9, 1007],
+          [3, "delay", 2051, 2051, 746, 16, 1252],
+          [3, "hotel", 1993, 3443, 2231, 8, 1182],
+          [3, "increase", 1403, 4023, 815, 1358, 1836],
+          [3, "publication", 2447, 4517, 2844, 16, 1646],
+          [4, "delay", 1932, 1932, 843, 19, 1030],
+          [4, "hotel", 1970, 3420, 2243, 8, 1145],
+          [4, "increase", 1550, 4170, 827, 1367, 1956],
+          [4, "publication", 2174, 4244, 2839, 16, 1371],
+          [5, "delay", 1837, 1837, 860, 10, 919],
+          [5, "hotel", 2629, 4079, 2336, 17, 1695],
+          [5, "increase", 1715, 4335, 890, 1368, 2059],
+          [5, "publication", 2323, 4393, 2922, 16, 1431]
+        ]
+      }
+    }
+  ],
+  "categoryOnlyColumns": [
+    "run",
+    "caseId",
+    "clipEndToDisplayMs",
+    "phraseEndToDisplayMs",
+    "phraseEndToFinalMs",
+    "estimatedWaitMs",
+    "decisionMs"
+  ],
+  "interpretation": "The trailing phrases specify scope, explicit lack of approval, or timing. A cautious listener may wait for them. Earlier timing treats a complete discount instruction or publication order as actionable when first spoken. A display before clip end can earn credit against this earlier cue. Speech-to-final plus observed decision time omits every other measured interval and is a sensitivity check, not a physical lower bound. Percentiles use nearest rank. All times are milliseconds."
+}

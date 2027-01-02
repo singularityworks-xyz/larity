@@ -1,10 +1,18 @@
 import type { Alert } from "../alerts/types";
-import type { Commitment } from "../commitment/types";
+import type {
+  ClaimRevision,
+  Commitment,
+  CommitmentInsertInput,
+} from "../commitment/types";
 import type { Constraint, PreloadedContextPayload } from "../constraint/types";
 import type { CostManager } from "../cost/manager";
 import type { TopicState } from "../topic/types";
 import type { Utterance } from "../transcript/utterances/types";
+import type { AnalysisStore } from "./live/checkpoints";
+import type { ClassifierTrace } from "./live/enrichment";
+import type { FollowUpTrace } from "./live/follow-up";
 import type { LiveAnalyzer } from "./live/live-analyzer";
+import type { LiveTier2Enricher } from "./live/tier2-enrichment";
 import type { PreFilter } from "./pre-filter";
 import type { SpeakerStateTracker } from "./speaker-state/tracker";
 import type { PredictivePreloader } from "./speculative/predictive-preloader";
@@ -22,6 +30,7 @@ import type {
 
 export interface Tier4AlertsPublisher {
   publish(sessionId: string, alert: Alert): Promise<void>;
+  retract?(sessionId: string, alert: Alert): Promise<void>;
 }
 
 export interface PipelineFinalizerAdapter {
@@ -41,6 +50,9 @@ export interface PipelineFinalizerAdapter {
     sessionId: string,
     options?: { excludeUtteranceId?: string; limit?: number }
   ): Utterance[];
+  speakerForAnalysis?(
+    turn: Pick<Utterance, "sessionId" | "speaker">
+  ): Utterance["speaker"] | undefined;
 }
 
 export interface ConstraintManagerAdapter {
@@ -50,37 +62,17 @@ export interface ConstraintManagerAdapter {
   ): Promise<void>;
   getAll(sessionId: string): Constraint[];
   processUtterance(utterance: Utterance): Promise<unknown>;
+  reviseUtterance?(sessionId: string, revision: ClaimRevision): Promise<void>;
 }
 
 export interface CommitmentManagerAdapter {
   addCommitment(
     sessionId: string,
-    input: {
-      statement: string;
-      normalizedStatement?: string;
-      speaker: Utterance["speaker"];
-      topicId: string;
-      type:
-        | "timeline"
-        | "scope"
-        | "resource"
-        | "price"
-        | "capability"
-        | "general";
-      timestamp: number;
-      utteranceId: string;
-      embedding: number[];
-      extractedData?: {
-        deadline?: string;
-        quantity?: number;
-        scope?: string[];
-        amount?: number;
-        currency?: string;
-      };
-    }
+    input: CommitmentInsertInput
   ): Promise<unknown>;
   getAll(sessionId: string): Commitment[];
   hydrateSession(sessionId: string): Promise<unknown>;
+  reviseUtterance?(sessionId: string, revision: ClaimRevision): Promise<void>;
   search(
     sessionId: string,
     embedding: number[],
@@ -88,7 +80,7 @@ export interface CommitmentManagerAdapter {
   ): Array<{ commitment: { id: string }; similarity: number }>;
 }
 
-export interface PipelineEngineDependencies {
+export interface PipelineDependencies {
   commitmentManager: CommitmentManagerAdapter;
   constraintManager: ConstraintManagerAdapter;
   costManager?: CostManager;
@@ -105,40 +97,69 @@ export interface PipelineEngineDependencies {
     sessionId: string
   ) => Promise<Array<{ id: string; name: string }>>;
   getTopics?: (sessionId: string) => TopicState[];
-  liveAnalyzer?: LiveAnalyzer;
-  liveConcurrency?: number;
-  /** Offline comparison only; production always uses the live analyzer. */
-  offlineLegacyMode?: true;
   onPipelineSessionClosed?: (sessionId: string) => void;
   onSpeakerIdentityGuessed?: (
     sessionId: string,
     index: string,
-    memberId: string
+    memberId: string,
+    name: string
   ) => void;
-  predictivePreloader?: PredictivePreloader;
   preFilter?: PreFilter;
   speakerStateTracker?: SpeakerStateTracker;
-  speculativeProcessor?: SpeculativeProcessor;
   tier1?: Tier1StructuralDetector;
   tier2?: Tier2Classifier;
   tier3?: Tier3SearchEngine;
-  tier4?: Tier4DeepReasoner;
   tier4Alerts?: Tier4AlertsPublisher;
 }
 
+export interface PipelineEngineDependencies extends PipelineDependencies {
+  analysisStore?: (sessionId: string) => AnalysisStore;
+  liveAnalyzer?: LiveAnalyzer;
+  liveConcurrency?: number;
+  liveCostPolicy?: "legacy" | "meter";
+  liveTier2Enricher?: LiveTier2Enricher;
+  onLiveTier2Degraded?: (sessionId: string) => Promise<void>;
+  recoveryDelayMs?: number;
+}
+
+export interface OfflinePipelineDependencies extends PipelineDependencies {
+  predictivePreloader?: PredictivePreloader;
+  speculativeProcessor?: SpeculativeProcessor;
+  tier4?: Tier4DeepReasoner;
+}
+
+export interface LiveDelivery {
+  alertId?: string;
+  category: Tier4Response["alertType"];
+  claimIndex?: number;
+  failed?: boolean;
+  surfaced: boolean;
+}
+
 export interface Tier4EvaluationSummary {
+  decisionTrace?: import("./live/live-analyzer").CandidateTrace[];
+  deliveries?: LiveDelivery[];
+  followUpTrace?: FollowUpTrace;
+  incomplete?: boolean;
   invoked: boolean;
   latencyMs?: number;
   surfaced?: boolean;
+  tokens?: { input: number; output: number };
+  withdrawalPending?: boolean;
 }
 
 export interface PipelineEvaluationResult {
+  classifierTrace?: ClassifierTrace;
   dropped: boolean;
   dropReason?: string;
   latencies: {
     preFilterMs: number;
     retrievalMs?: number;
     analysisMs?: number;
+    decisionRequestMs?: number;
+    validationMs?: number;
+    queueMs?: number;
+    deliveryMs?: number;
     tier1Ms?: number;
     tier2Ms?: number;
     gateMs?: number;

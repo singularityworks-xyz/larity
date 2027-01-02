@@ -1,3 +1,4 @@
+import { attributable } from "./identity";
 import type { EngagementLevel, SpeakerState, SpeakerStateAlert } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG } from "./types";
 
@@ -16,7 +17,7 @@ export function detectDisengagement(
     return { level: "active", alert: null };
   }
 
-  if (speaker.type !== "EXTERNAL") {
+  if (speaker.type !== "EXTERNAL" || !attributable(speaker)) {
     return { level: "active", alert: null };
   }
 
@@ -34,7 +35,7 @@ export function detectDisengagement(
     const alert: SpeakerStateAlert = {
       category: "client_disengagement",
       severity: "high",
-      message: `${speaker.name} appears disengaged — only brief responses recently.`,
+      message: "The client’s recent replies have been brief.",
       surfaceReason: `Last ${consecutiveShort} responses were ${config.disengagementShortResponseWords} words or fewer.`,
       suggestion:
         "Pause the current topic and ask an open-ended question to re-engage them.",
@@ -44,41 +45,31 @@ export function detectDisengagement(
     return { level: "disengaged", alert };
   }
 
-  const sessionDuration = (state.lastSpoke - state.sessionStart) / 60_000;
-  if (sessionDuration < 2) {
+  // Split the retained history into equal time windows. Someone who
+  // yields the floor and then gives a full answer is still participating.
+  const start = toneHistory[0]?.timestamp ?? state.lastSpoke;
+  const duration = state.lastSpoke - start;
+  if (duration < 120_000 || consecutiveShort < 2) {
     return { level: "active", alert: null };
   }
-
-  const firstHalfCount = Math.floor(utteranceCount / 2);
-  const firstHalfEntry =
-    firstHalfCount > 0 && toneHistory.length > firstHalfCount
-      ? toneHistory[firstHalfCount - 1]
-      : undefined;
-  const firstHalfDuration = firstHalfEntry
-    ? (firstHalfEntry.timestamp - state.sessionStart) / 60_000
-    : sessionDuration / 2;
-
-  const secondHalfDuration = sessionDuration - firstHalfDuration;
-
-  if (firstHalfDuration <= 0 || secondHalfDuration <= 0) {
-    return { level: "active", alert: null };
-  }
-
-  const firstHalfFreq = firstHalfCount / firstHalfDuration;
-  const secondHalfCount = utteranceCount - firstHalfCount;
-  const secondHalfFreq = secondHalfCount / secondHalfDuration;
-
+  const earlier = toneHistory.filter((t) => t.timestamp < start + duration / 2);
+  const later = toneHistory.length - earlier.length;
+  const wasSubstantive = earlier.some(
+    (t) => t.wordCount > config.disengagementShortResponseWords
+  );
   if (
-    firstHalfFreq > 0 &&
-    secondHalfFreq / firstHalfFreq < 1 - config.disengagementFrequencyDropRatio
+    wasSubstantive &&
+    later >= 2 &&
+    later / earlier.length < 1 - config.disengagementFrequencyDropRatio
   ) {
+    const firstHalfFreq = (earlier.length * 120_000) / duration;
+    const secondHalfFreq = (later * 120_000) / duration;
     const alert: SpeakerStateAlert = {
       category: "client_disengagement",
       severity: "medium",
-      message: `${speaker.name}'s participation has dropped significantly.`,
+      message: "The client is responding less often.",
       surfaceReason: `Response frequency fell from ${firstHalfFreq.toFixed(1)}/min to ${secondHalfFreq.toFixed(1)}/min.`,
-      suggestion:
-        "Check in with them directly — they may have concerns they haven't voiced.",
+      suggestion: "Ask whether they have questions before moving on.",
       speakerId: speaker.speakerId,
       confidence: 0.75,
     };

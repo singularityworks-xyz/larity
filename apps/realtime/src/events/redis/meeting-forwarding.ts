@@ -1,7 +1,17 @@
-import { createRealtimeLogger } from "../../logger";
-import { broadcast, sendToUser } from "../../sessions/session";
-
-const log = createRealtimeLogger("subscriber");
+import { alertPriority, personalCategory } from "@larity/contracts/alerts";
+import {
+  speakerRoleChange,
+  verifiedTeamSpeaker,
+} from "@larity/contracts/speakers";
+import { broadcast } from "../../sessions/session";
+import type { ActiveAlertJournal } from "./active-alerts";
+import {
+  deliverGrouped,
+  forwardAlert,
+  invalidateSpeakerGrants,
+  type ReadAudience,
+  type ReceiptOverflow,
+} from "./alert-audience";
 
 /**
  * Forward meeting processed events to WebSocket clients.
@@ -32,6 +42,21 @@ export function handleBroadcastSessionChannel(
   channel: string,
   message: string
 ): boolean {
+  if (channel.startsWith("meeting.speaker.")) {
+    try {
+      const update = speakerRoleChange.safeParse(JSON.parse(message));
+      if (
+        update.success &&
+        channel === `meeting.speaker.${update.data.sessionId}`
+      ) {
+        invalidateSpeakerGrants(update.data.sessionId, update.data.speakers);
+        broadcast(update.data.sessionId, message);
+      }
+    } catch {
+      return true;
+    }
+    return true;
+  }
   const isBroadcastChannel = [
     "meeting.utterance.",
     "meeting.topic.",
@@ -70,43 +95,124 @@ export function handleSystemEventChannel(
   return true;
 }
 
-export function handleAlertChannel(channel: string, message: string): void {
+function validCategory(category: unknown) {
+  return typeof category === "string" && Object.hasOwn(alertPriority, category);
+}
+
+function allowedAlert(
+  alert: Record<string, unknown>,
+  sessionId: string,
+  recipient?: string,
+  grouped = false
+) {
+  if (!alert || typeof alert.id !== "string" || !alert.id) {
+    return false;
+  }
+  if (alert.type === "alert_retracted") {
+    return Object.keys(alert).every((k) => k === "type" || k === "id");
+  }
+  if (alert.type !== "alert") {
+    return false;
+  }
+  const strict = alert.grouped || grouped;
+  if (
+    (strict || alert.sessionId !== undefined) &&
+    alert.sessionId !== sessionId
+  ) {
+    return false;
+  }
+  const category = alert.category ?? alert.alertType;
+  if (alert.alertType !== undefined && alert.alertType !== category) {
+    return false;
+  }
+  if (strict && !validCategory(category)) {
+    return false;
+  }
+  if (alert.targetUserId && alert.targetUserId !== recipient) {
+    return false;
+  }
+  if (personalCategory(category)) {
+    return (
+      !!recipient &&
+      alert.routing === "personal" &&
+      recipient === alert.targetUserId &&
+      verifiedTeamSpeaker(alert.speaker, recipient)
+    );
+  }
+  return strict
+    ? !recipient && alert.routing === "shared"
+    : !!recipient || alert.routing !== "personal";
+}
+
+function validatedRoute(channel: string, message: string, grouped = false) {
+  if (!channel.startsWith("meeting.alert.")) {
+    return;
+  }
   const parts = channel.split(".");
   const sessionId = parts[2];
   const route = parts[3];
 
-  if (sessionId === undefined || route === undefined) {
+  if (!(sessionId && route)) {
     return;
   }
 
-  let wrapped: string;
+  const shared = route === "shared" && parts.length === 4;
+  const personal = route === "user" && parts.length === 5 && parts[4];
+  if (!(shared || personal)) {
+    return;
+  }
   try {
-    JSON.parse(message) as unknown;
-    wrapped = message;
+    const alert = JSON.parse(message);
+    if (allowedAlert(alert, sessionId, parts[4], grouped)) {
+      const recipient = parts[4];
+      // Withdrawing an existing personal card still targets its original
+      // recipient. Only new content depends on the current voice assignment.
+      const source =
+        recipient && alert.type === "alert" ? alert.speaker : undefined;
+      return { sessionId, recipient, alert, source };
+    }
   } catch {
     return;
   }
+}
 
-  if (route === "shared") {
-    broadcast(sessionId, wrapped);
-    log.info(
-      {
-        sessionId,
-        channelLen: channel.length,
-      },
-      "handleAlertChannel: broadcast alert to session"
+export async function handleAlertChannel(
+  channel: string,
+  message: string,
+  load?: ReadAudience
+) {
+  const route = validatedRoute(channel, message);
+  if (route) {
+    await forwardAlert(
+      route.sessionId,
+      route.recipient,
+      message,
+      load,
+      route.source
     );
-    return;
   }
+}
 
-  if (route !== "user") {
-    return;
+export async function publishGroupedAlert(
+  channel: string,
+  message: string,
+  load?: ReadAudience,
+  timeoutMs?: number,
+  overflow?: ReceiptOverflow,
+  journal?: ActiveAlertJournal
+) {
+  const route = validatedRoute(channel, message, true);
+  if (!route) {
+    throw new Error("Invalid grouped alert route");
   }
-
-  const userId = parts[4];
-  if (!userId) {
-    return;
-  }
-
-  sendToUser(sessionId, userId, wrapped);
+  return await deliverGrouped(
+    route.sessionId,
+    route.recipient,
+    route.alert,
+    load,
+    timeoutMs,
+    route.source,
+    overflow,
+    journal
+  );
 }

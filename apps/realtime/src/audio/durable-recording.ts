@@ -10,8 +10,28 @@ import {
 } from "@larity/db/meeting-runtime";
 import { PutObjectCommand, type S3Client } from "@larity/infra/s3";
 
+import { RecordingWrites } from "./recording-writes";
+
+// Uploads can wait on the network without tying up database capacity.
+const uploads = new RecordingWrites(24, "realtime.recording_upload_wait_ms", {
+  count: 4,
+  intervalMs: 12,
+});
+const commits = new RecordingWrites(8);
 const batchFrames = 128;
 const maxPendingBatches = 8;
+
+// Spread synchronized microphones across the latter half of the first
+// segment. Subsequent writes stay 128 frames apart, preserving the phase
+// without timers, smaller steady-state objects or an extra copy of PCM.
+function initialBatchFrames(id: string) {
+  const half = batchFrames / 2;
+  let slot = 0;
+  for (let i = 0; i < id.length; i++) {
+    slot = (slot * 31 + id.charCodeAt(i)) % half;
+  }
+  return half + slot;
+}
 
 export async function openRecording(
   lease: Lease,
@@ -24,9 +44,18 @@ export async function openRecording(
   if (!checkpoint) {
     throw new Error("No active recording lease");
   }
+  const owner = new AbortController();
   const channel = (id: Channel, offset: bigint) =>
     new ChannelWriter(
-      { id, lease, client, bucket, onRecorded, onFailure },
+      {
+        id,
+        lease,
+        client,
+        bucket,
+        onRecorded,
+        onFailure,
+        signal: owner.signal,
+      },
       Number(offset)
     );
   const channels = [
@@ -34,6 +63,7 @@ export async function openRecording(
     channel(1, checkpoint.system),
   ] as const;
   return {
+    abort: () => owner.abort(),
     state: checkpoint.state,
     cursors: [
       Number(checkpoint.mic) / frameSamples,
@@ -47,7 +77,17 @@ export async function openRecording(
       return channels[id].append(sequence, pcm);
     },
     async flush(): Promise<[number, number]> {
-      return await Promise.all([channels[0].flush(), channels[1].flush()]);
+      const [mic, system] = await Promise.allSettled([
+        channels[0].flush(),
+        channels[1].flush(),
+      ]);
+      if (mic.status === "rejected") {
+        throw mic.reason;
+      }
+      if (system.status === "rejected") {
+        throw system.reason;
+      }
+      return [mic.value, system.value];
     },
   };
 }
@@ -59,6 +99,7 @@ interface Destination {
   lease: Lease;
   onFailure?: (error: Error) => void;
   onRecorded: (channel: Channel, nextSequence: number) => void;
+  signal: AbortSignal;
 }
 
 class ChannelWriter {
@@ -67,6 +108,7 @@ class ChannelWriter {
   private frames: Buffer[] = [];
   private queue = Promise.resolve();
   private pending = 0;
+  private target: number;
   private failure: Error | null = null;
 
   constructor(destination: Destination, offset: number) {
@@ -75,6 +117,9 @@ class ChannelWriter {
     }
     this.destination = destination;
     this.next = offset / frameSamples;
+    this.target = offset
+      ? batchFrames
+      : initialBatchFrames(destination.lease.meetingId);
   }
   append(sequence: number, pcm: Uint8Array) {
     if (this.failure) {
@@ -97,7 +142,7 @@ class ChannelWriter {
     }
     this.frames.push(Buffer.from(pcm));
     this.next++;
-    if (this.frames.length === batchFrames) {
+    if (this.frames.length === this.target) {
       this.enqueue(0);
     }
     return true;
@@ -110,9 +155,13 @@ class ChannelWriter {
     this.next = end;
   }
   async flush() {
-    this.enqueue(0);
     const end = this.next * frameSamples;
-    await this.queue;
+    try {
+      this.enqueue(0);
+    } finally {
+      // A full backlog can reject the last batch while a prior write is active.
+      await this.queue;
+    }
     if (this.failure) {
       throw this.failure;
     }
@@ -129,15 +178,16 @@ class ChannelWriter {
       throw this.failure;
     }
     const start = this.next - this.frames.length;
-    const bytes = Buffer.concat(this.frames);
+    const batch = this.frames;
     this.frames = [];
+    this.target = batchFrames;
     this.pending++;
     this.queue = this.queue
       .then(async () => {
         if (this.failure) {
           return;
         }
-        const next = await this.write(start, bytes, missing);
+        const next = await this.write(start, batch, missing);
         this.destination.onRecorded(this.destination.id, next);
       })
       .catch((error: unknown) => {
@@ -150,39 +200,53 @@ class ChannelWriter {
       });
   }
 
-  private async write(start: number, body: Buffer, missing: number) {
-    const { lease, id: channel, bucket, client } = this.destination;
-    const end = start + body.length / frameBytes;
-    if (body.length) {
+  private async write(start: number, batch: Buffer[], missing: number) {
+    const { lease, id: channel, bucket, client, signal } = this.destination;
+    const end = start + batch.length;
+    if (batch.length) {
       const objectKey = `${lease.orgId}/${lease.meetingId}/${lease.generation}/${channel}/${start}-${crypto.randomUUID()}.pcm16`;
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: objectKey,
-          Body: body,
-          IfNoneMatch: "*",
-          ContentType: "application/octet-stream",
-        }),
-        { abortSignal: AbortSignal.timeout(10_000) }
-      );
-      const recorded = await recordSegment(lease, {
-        kind: "audio",
-        objectKey,
-        channel,
-        offsetSamples: BigInt(start * frameSamples),
-        lengthSamples: body.length / 2,
+      await uploads.run(() => {
+        signal.throwIfAborted();
+        // Copy only once admitted, then release the individual frame buffers.
+        const body = Buffer.concat(batch);
+        batch.length = 0;
+        return client.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: objectKey,
+            Body: body,
+            IfNoneMatch: "*",
+            ContentType: "application/octet-stream",
+          }),
+          {
+            abortSignal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          }
+        );
+      });
+      const recorded = await commits.run(() => {
+        signal.throwIfAborted();
+        return recordSegment(lease, {
+          kind: "audio",
+          objectKey,
+          channel,
+          offsetSamples: BigInt(start * frameSamples),
+          lengthSamples: (end - start) * frameSamples,
+        });
       });
       if (!recorded) {
         throw new Error("Recording ownership changed");
       }
     }
     if (missing) {
-      const recorded = await recordSegment(lease, {
-        kind: "gap",
-        reason: "missing capture frames",
-        channel,
-        offsetSamples: BigInt(end * frameSamples),
-        lengthSamples: missing * frameSamples,
+      const recorded = await commits.run(() => {
+        signal.throwIfAborted();
+        return recordSegment(lease, {
+          kind: "gap",
+          reason: "missing capture frames",
+          channel,
+          offsetSamples: BigInt(end * frameSamples),
+          lengthSamples: missing * frameSamples,
+        });
       });
       if (!recorded) {
         throw new Error("Gap ownership changed");

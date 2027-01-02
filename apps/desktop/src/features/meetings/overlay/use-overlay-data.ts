@@ -4,6 +4,14 @@ import { mapBackendAlertToMeetingAlert } from "../alerts/mapper";
 import type { MeetingAlert } from "../alerts/types";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { mapSpeakerToParticipant } from "../live/mappers";
+import {
+  addSuggestion,
+  type IdentityGuess,
+  readRoleChange,
+  readSuggestion,
+  updateSpeakerRoster,
+  withoutConfirmed,
+} from "../live/speaker-display";
 import type { LiveParticipant } from "../live/types";
 import type { OverlaySnapshot } from "./snapshot";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
@@ -55,20 +63,25 @@ export function useOverlayData(params: OverlayWindowParams) {
     confirming: false,
   });
   const alertsMuted = controls.alertsMuted;
-  const [identityGuesses, setIdentityGuesses] = useState<
-    Array<{ id: string; index: string; memberId: string }>
-  >([]);
+  const [identityGuesses, setIdentityGuesses] = useState<IdentityGuess[]>([]);
   const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(true);
   const [captureActive, setCaptureActive] = useState(false);
 
-  const alertQueue = useAlertQueue(Number.POSITIVE_INFINITY, true, true);
+  const alertQueue = useAlertQueue({
+    sessionId: params.sessionId,
+    userId: params.userId,
+    chronological: true,
+    disableExpiry: true,
+  });
 
   const visibleAlerts = useMemo(() => {
     if (alertsMuted) {
       return [];
     }
-    return alertQueue.visibleAlerts.slice(0, 2).reverse();
-  }, [alertQueue.visibleAlerts, alertsMuted]);
+    return alertQueue.expanded
+      ? alertQueue.visibleAlerts
+      : alertQueue.visibleAlerts.slice(0, 2).reverse();
+  }, [alertQueue.visibleAlerts, alertQueue.expanded, alertsMuted]);
 
   const connectedTeammates = useMemo(
     () =>
@@ -78,28 +91,52 @@ export function useOverlayData(params: OverlayWindowParams) {
     [participants]
   );
 
+  const [exitingIds, setExitingIds] = useState(() => new Set<string>());
+  const exitTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = exitTimers.current;
+    return () => {
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
+    };
+  }, []);
   const [dismissed, setDismissed] = useState<MeetingAlert[]>([]);
   const currentQueue = useRef(alertQueue);
   currentQueue.current = alertQueue;
   const clearAlerts = useCallback(() => {
     const queue = currentQueue.current;
-    const recent = queue.visibleAlerts
-      .filter((alert) => !queue.exitingIds.has(alert.id))
-      .reverse();
-    setDismissed((previous) => [...recent, ...previous]);
+    const recent = [...queue.visibleAlerts].reverse();
+    setDismissed((previous) => [
+      ...recent,
+      ...previous.filter(
+        (alert) => !recent.some((item) => item.id === alert.id)
+      ),
+    ]);
     setExpandedAlertId(null);
     queue.clearAll();
   }, []);
   const dismissAlert = useCallback(
     (id: string) => {
       const item = alertQueue.visibleAlerts.find((alert) => alert.id === id);
-      if (item && !alertQueue.exitingIds.has(id)) {
-        setDismissed((previous) => [
-          item,
-          ...previous.filter((alert) => alert.id !== id),
-        ]);
+      if (!item || exitTimers.current.has(id)) {
+        return;
       }
-      alertQueue.dismissAlert(id);
+      setDismissed((previous) => [
+        item,
+        ...previous.filter((alert) => alert.id !== id),
+      ]);
+      setExitingIds((previous) => new Set(previous).add(id));
+      exitTimers.current.set(
+        id,
+        setTimeout(() => {
+          exitTimers.current.delete(id);
+          currentQueue.current.dismissAlert(id);
+          setExitingIds(
+            (previous) => new Set([...previous].filter((item) => item !== id))
+          );
+        }, 220)
+      );
       setExpandedAlertId((current) => (current === id ? null : current));
     },
     [alertQueue]
@@ -117,7 +154,7 @@ export function useOverlayData(params: OverlayWindowParams) {
       if (!payload || hiddenRef.current) {
         return;
       }
-      const alert = mapBackendAlertToMeetingAlert(payload);
+      const alert = mapBackendAlertToMeetingAlert(payload, params);
       if (alert) {
         addAlertRef.current(alert);
       }
@@ -137,6 +174,8 @@ export function useOverlayData(params: OverlayWindowParams) {
       }
     }
 
+    let currentTurnId: string | undefined;
+    let currentVoice: string | undefined;
     function handleUtterance(
       payload: Record<string, unknown> | undefined
     ): void {
@@ -144,20 +183,39 @@ export function useOverlayData(params: OverlayWindowParams) {
         return;
       }
       const raw = payload as { speaker?: Record<string, unknown> };
-      if (!raw.speaker) {
+      if (payload.sessionId !== params.sessionId || !raw.speaker) {
         return;
       }
       const participant = mapSpeakerToParticipant(
         raw.speaker as unknown as Parameters<typeof mapSpeakerToParticipant>[0],
         params.userId
       );
-      setCurrentSpeaker({ name: participant.name, type: participant.type });
-      setParticipants((prev) => {
-        if (prev.some((p) => p.id === participant.id)) {
-          return prev;
-        }
-        return [...prev, participant];
-      });
+      setIdentityGuesses((prev) => withoutConfirmed(prev, participant));
+      const turnId = extractStringField(payload, "utteranceId") ?? undefined;
+      if (!(payload.revised && currentTurnId) || turnId === currentTurnId) {
+        setCurrentSpeaker({ name: participant.name, type: participant.type });
+        currentTurnId = turnId;
+        currentVoice = participant.id;
+      }
+      setParticipants((prev) => updateSpeakerRoster(prev, participant));
+    }
+
+    function handleRoleChange(data: Record<string, unknown>) {
+      const change = readRoleChange(data, params.sessionId, params.userId);
+      if (!change) {
+        return;
+      }
+      setParticipants(change.roster);
+      setIdentityGuesses(change.guesses);
+      if (currentVoice !== change.previousId) {
+        return;
+      }
+      const unique =
+        change.participants.length === 1 ? change.participants[0] : undefined;
+      currentVoice = unique?.id;
+      setCurrentSpeaker(
+        unique ? { name: unique.name, type: unique.type } : null
+      );
     }
 
     function handleParticipantEvent(
@@ -167,6 +225,10 @@ export function useOverlayData(params: OverlayWindowParams) {
         return;
       }
       const data = payload as Record<string, unknown>;
+      if (data.type === "participant_role_changed") {
+        handleRoleChange(data);
+        return;
+      }
       if (
         data.type === "participant_list" &&
         Array.isArray(data.participants)
@@ -185,22 +247,16 @@ export function useOverlayData(params: OverlayWindowParams) {
     function handleSpeakerGuess(
       payload: Record<string, unknown> | undefined
     ): void {
-      if (!payload) {
-        return;
-      }
-      const id =
-        typeof payload.id === "string" ? payload.id : Date.now().toString();
-      const index = typeof payload.index === "string" ? payload.index : null;
-      const memberId =
-        typeof payload.memberId === "string" ? payload.memberId : null;
-      if (index && memberId) {
-        setIdentityGuesses((prev) => [...prev, { id, index, memberId }]);
+      const guess = readSuggestion(payload, params.sessionId);
+      if (guess) {
+        setIdentityGuesses((previous) => addSuggestion(previous, guess));
       }
     }
 
     const unlisten = listen<{
       type: string;
       payload?: Record<string, unknown>;
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Explicit dispatch for the overlay wire protocol.
     }>("overlay-data", (event) => {
       const { type, payload } = event.payload;
       if (!type) {
@@ -208,6 +264,14 @@ export function useOverlayData(params: OverlayWindowParams) {
       }
 
       switch (type) {
+        case "alert_retracted":
+          if (typeof payload?.id === "string") {
+            currentQueue.current.retractAlert(payload.id);
+            setDismissed((previous) =>
+              previous.filter((alert) => alert.id !== payload.id)
+            );
+          }
+          break;
         case "alert":
           handleAlert(payload);
           break;
@@ -233,6 +297,11 @@ export function useOverlayData(params: OverlayWindowParams) {
           setCommitmentCount((prev) => prev + 1);
           break;
         }
+        case "speaker_role_changed":
+          if (payload) {
+            handleRoleChange(payload);
+          }
+          break;
         case "participant_event":
           handleParticipantEvent(payload);
           break;
@@ -300,7 +369,7 @@ export function useOverlayData(params: OverlayWindowParams) {
         pending.then((f) => f()).catch(() => undefined);
       }
     };
-  }, [params.userId, params.sessionId, clearAlerts]);
+  }, [params, clearAlerts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -371,8 +440,13 @@ export function useOverlayData(params: OverlayWindowParams) {
     captureActive,
     clearAlerts,
     dismissed,
-    pendingCount: Math.max(0, alertQueue.visibleAlerts.length - 2),
-    exitingIds: alertQueue.exitingIds,
+    pendingCount:
+      alertQueue.pendingCount ||
+      Math.max(0, alertQueue.visibleAlerts.length - 2),
+    expandable: alertQueue.groupSize > 1,
+    groupExpanded: alertQueue.expanded,
+    toggleGroup: alertQueue.toggleGroup,
+    exitingIds,
     identityGuesses,
     setIdentityGuesses,
     autoExpiryEnabled,

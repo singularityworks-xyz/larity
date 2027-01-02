@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
-import { MeetingPipelineEngine } from "./engine";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 
 const VALID_CLASSIFICATION = JSON.stringify({
@@ -44,12 +44,11 @@ function makeFinal(text: string, id: string): Utterance {
 }
 
 function makeEngine(costManager: CostManager = new CostManager()): {
-  engine: MeetingPipelineEngine;
+  engine: OfflinePipelineEngine;
   tier2Calls: number[];
 } {
   const tier2Calls: number[] = [];
-  const engine = new MeetingPipelineEngine({
-    offlineLegacyMode: true,
+  const engine = new OfflinePipelineEngine({
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

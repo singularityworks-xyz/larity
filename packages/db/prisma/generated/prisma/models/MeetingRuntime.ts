@@ -46,6 +46,8 @@ export type MeetingRuntimeMinAggregateOutputType = {
   endedAt: Date | null
   deleteBy: Date | null
   revision: number | null
+  alertContract: string | null
+  alertsStopped: boolean | null
 }
 
 export type MeetingRuntimeMaxAggregateOutputType = {
@@ -58,6 +60,8 @@ export type MeetingRuntimeMaxAggregateOutputType = {
   endedAt: Date | null
   deleteBy: Date | null
   revision: number | null
+  alertContract: string | null
+  alertsStopped: boolean | null
 }
 
 export type MeetingRuntimeCountAggregateOutputType = {
@@ -71,6 +75,8 @@ export type MeetingRuntimeCountAggregateOutputType = {
   deleteBy: number
   revision: number
   manifest: number
+  alertContract: number
+  alertsStopped: number
   _all: number
 }
 
@@ -95,6 +101,8 @@ export type MeetingRuntimeMinAggregateInputType = {
   endedAt?: true
   deleteBy?: true
   revision?: true
+  alertContract?: true
+  alertsStopped?: true
 }
 
 export type MeetingRuntimeMaxAggregateInputType = {
@@ -107,6 +115,8 @@ export type MeetingRuntimeMaxAggregateInputType = {
   endedAt?: true
   deleteBy?: true
   revision?: true
+  alertContract?: true
+  alertsStopped?: true
 }
 
 export type MeetingRuntimeCountAggregateInputType = {
@@ -120,6 +130,8 @@ export type MeetingRuntimeCountAggregateInputType = {
   deleteBy?: true
   revision?: true
   manifest?: true
+  alertContract?: true
+  alertsStopped?: true
   _all?: true
 }
 
@@ -220,6 +232,8 @@ export type MeetingRuntimeGroupByOutputType = {
   deleteBy: Date | null
   revision: number
   manifest: runtime.JsonValue | null
+  alertContract: string | null
+  alertsStopped: boolean
   _count: MeetingRuntimeCountAggregateOutputType | null
   _avg: MeetingRuntimeAvgAggregateOutputType | null
   _sum: MeetingRuntimeSumAggregateOutputType | null
@@ -256,6 +270,8 @@ export type MeetingRuntimeWhereInput = {
   deleteBy?: Prisma.DateTimeNullableFilter<"MeetingRuntime"> | Date | string | null
   revision?: Prisma.IntFilter<"MeetingRuntime"> | number
   manifest?: Prisma.JsonNullableFilter<"MeetingRuntime">
+  alertContract?: Prisma.StringNullableFilter<"MeetingRuntime"> | string | null
+  alertsStopped?: Prisma.BoolFilter<"MeetingRuntime"> | boolean
   meeting?: Prisma.XOR<Prisma.MeetingScalarRelationFilter, Prisma.MeetingWhereInput>
   segments?: Prisma.RecordingSegmentListRelationFilter
   turns?: Prisma.CanonicalTurnListRelationFilter
@@ -273,6 +289,8 @@ export type MeetingRuntimeOrderByWithRelationInput = {
   deleteBy?: Prisma.SortOrderInput | Prisma.SortOrder
   revision?: Prisma.SortOrder
   manifest?: Prisma.SortOrderInput | Prisma.SortOrder
+  alertContract?: Prisma.SortOrderInput | Prisma.SortOrder
+  alertsStopped?: Prisma.SortOrder
   meeting?: Prisma.MeetingOrderByWithRelationInput
   segments?: Prisma.RecordingSegmentOrderByRelationAggregateInput
   turns?: Prisma.CanonicalTurnOrderByRelationAggregateInput
@@ -293,6 +311,8 @@ export type MeetingRuntimeWhereUniqueInput = Prisma.AtLeast<{
   deleteBy?: Prisma.DateTimeNullableFilter<"MeetingRuntime"> | Date | string | null
   revision?: Prisma.IntFilter<"MeetingRuntime"> | number
   manifest?: Prisma.JsonNullableFilter<"MeetingRuntime">
+  alertContract?: Prisma.StringNullableFilter<"MeetingRuntime"> | string | null
+  alertsStopped?: Prisma.BoolFilter<"MeetingRuntime"> | boolean
   meeting?: Prisma.XOR<Prisma.MeetingScalarRelationFilter, Prisma.MeetingWhereInput>
   segments?: Prisma.RecordingSegmentListRelationFilter
   turns?: Prisma.CanonicalTurnListRelationFilter
@@ -310,6 +330,8 @@ export type MeetingRuntimeOrderByWithAggregationInput = {
   deleteBy?: Prisma.SortOrderInput | Prisma.SortOrder
   revision?: Prisma.SortOrder
   manifest?: Prisma.SortOrderInput | Prisma.SortOrder
+  alertContract?: Prisma.SortOrderInput | Prisma.SortOrder
+  alertsStopped?: Prisma.SortOrder
   _count?: Prisma.MeetingRuntimeCountOrderByAggregateInput
   _avg?: Prisma.MeetingRuntimeAvgOrderByAggregateInput
   _max?: Prisma.MeetingRuntimeMaxOrderByAggregateInput
@@ -331,6 +353,8 @@ export type MeetingRuntimeScalarWhereWithAggregatesInput = {
   deleteBy?: Prisma.DateTimeNullableWithAggregatesFilter<"MeetingRuntime"> | Date | string | null
   revision?: Prisma.IntWithAggregatesFilter<"MeetingRuntime"> | number
   manifest?: Prisma.JsonNullableWithAggregatesFilter<"MeetingRuntime">
+  alertContract?: Prisma.StringNullableWithAggregatesFilter<"MeetingRuntime"> | string | null
+  alertsStopped?: Prisma.BoolWithAggregatesFilter<"MeetingRuntime"> | boolean
 }
 
 export type MeetingRuntimeCreateInput = {
@@ -343,6 +367,8 @@ export type MeetingRuntimeCreateInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   meeting: Prisma.MeetingCreateNestedOneWithoutRuntimeInput
   segments?: Prisma.RecordingSegmentCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnCreateNestedManyWithoutRuntimeInput
@@ -360,6 +386,8 @@ export type MeetingRuntimeUncheckedCreateInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   segments?: Prisma.RecordingSegmentUncheckedCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnUncheckedCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageUncheckedCreateNestedManyWithoutRuntimeInput
@@ -375,6 +403,8 @@ export type MeetingRuntimeUpdateInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   meeting?: Prisma.MeetingUpdateOneRequiredWithoutRuntimeNestedInput
   segments?: Prisma.RecordingSegmentUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUpdateManyWithoutRuntimeNestedInput
@@ -392,6 +422,8 @@ export type MeetingRuntimeUncheckedUpdateInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   segments?: Prisma.RecordingSegmentUncheckedUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUncheckedUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUncheckedUpdateManyWithoutRuntimeNestedInput
@@ -408,6 +440,8 @@ export type MeetingRuntimeCreateManyInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
 }
 
 export type MeetingRuntimeUpdateManyMutationInput = {
@@ -420,6 +454,8 @@ export type MeetingRuntimeUpdateManyMutationInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
 }
 
 export type MeetingRuntimeUncheckedUpdateManyInput = {
@@ -433,6 +469,8 @@ export type MeetingRuntimeUncheckedUpdateManyInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
 }
 
 export type MeetingRuntimeNullableScalarRelationFilter = {
@@ -451,6 +489,8 @@ export type MeetingRuntimeCountOrderByAggregateInput = {
   deleteBy?: Prisma.SortOrder
   revision?: Prisma.SortOrder
   manifest?: Prisma.SortOrder
+  alertContract?: Prisma.SortOrder
+  alertsStopped?: Prisma.SortOrder
 }
 
 export type MeetingRuntimeAvgOrderByAggregateInput = {
@@ -468,6 +508,8 @@ export type MeetingRuntimeMaxOrderByAggregateInput = {
   endedAt?: Prisma.SortOrder
   deleteBy?: Prisma.SortOrder
   revision?: Prisma.SortOrder
+  alertContract?: Prisma.SortOrder
+  alertsStopped?: Prisma.SortOrder
 }
 
 export type MeetingRuntimeMinOrderByAggregateInput = {
@@ -480,6 +522,8 @@ export type MeetingRuntimeMinOrderByAggregateInput = {
   endedAt?: Prisma.SortOrder
   deleteBy?: Prisma.SortOrder
   revision?: Prisma.SortOrder
+  alertContract?: Prisma.SortOrder
+  alertsStopped?: Prisma.SortOrder
 }
 
 export type MeetingRuntimeSumOrderByAggregateInput = {
@@ -580,6 +624,8 @@ export type MeetingRuntimeCreateWithoutMeetingInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   segments?: Prisma.RecordingSegmentCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageCreateNestedManyWithoutRuntimeInput
@@ -595,6 +641,8 @@ export type MeetingRuntimeUncheckedCreateWithoutMeetingInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   segments?: Prisma.RecordingSegmentUncheckedCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnUncheckedCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageUncheckedCreateNestedManyWithoutRuntimeInput
@@ -626,6 +674,8 @@ export type MeetingRuntimeUpdateWithoutMeetingInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   segments?: Prisma.RecordingSegmentUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUpdateManyWithoutRuntimeNestedInput
@@ -641,6 +691,8 @@ export type MeetingRuntimeUncheckedUpdateWithoutMeetingInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   segments?: Prisma.RecordingSegmentUncheckedUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUncheckedUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUncheckedUpdateManyWithoutRuntimeNestedInput
@@ -656,6 +708,8 @@ export type MeetingRuntimeCreateWithoutSegmentsInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   meeting: Prisma.MeetingCreateNestedOneWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageCreateNestedManyWithoutRuntimeInput
@@ -672,6 +726,8 @@ export type MeetingRuntimeUncheckedCreateWithoutSegmentsInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   turns?: Prisma.CanonicalTurnUncheckedCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageUncheckedCreateNestedManyWithoutRuntimeInput
 }
@@ -702,6 +758,8 @@ export type MeetingRuntimeUpdateWithoutSegmentsInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   meeting?: Prisma.MeetingUpdateOneRequiredWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUpdateManyWithoutRuntimeNestedInput
@@ -718,6 +776,8 @@ export type MeetingRuntimeUncheckedUpdateWithoutSegmentsInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   turns?: Prisma.CanonicalTurnUncheckedUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUncheckedUpdateManyWithoutRuntimeNestedInput
 }
@@ -732,6 +792,8 @@ export type MeetingRuntimeCreateWithoutTurnsInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   meeting: Prisma.MeetingCreateNestedOneWithoutRuntimeInput
   segments?: Prisma.RecordingSegmentCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageCreateNestedManyWithoutRuntimeInput
@@ -748,6 +810,8 @@ export type MeetingRuntimeUncheckedCreateWithoutTurnsInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   segments?: Prisma.RecordingSegmentUncheckedCreateNestedManyWithoutRuntimeInput
   stages?: Prisma.MeetingStageUncheckedCreateNestedManyWithoutRuntimeInput
 }
@@ -778,6 +842,8 @@ export type MeetingRuntimeUpdateWithoutTurnsInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   meeting?: Prisma.MeetingUpdateOneRequiredWithoutRuntimeNestedInput
   segments?: Prisma.RecordingSegmentUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUpdateManyWithoutRuntimeNestedInput
@@ -794,6 +860,8 @@ export type MeetingRuntimeUncheckedUpdateWithoutTurnsInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   segments?: Prisma.RecordingSegmentUncheckedUpdateManyWithoutRuntimeNestedInput
   stages?: Prisma.MeetingStageUncheckedUpdateManyWithoutRuntimeNestedInput
 }
@@ -808,6 +876,8 @@ export type MeetingRuntimeCreateWithoutStagesInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   meeting: Prisma.MeetingCreateNestedOneWithoutRuntimeInput
   segments?: Prisma.RecordingSegmentCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnCreateNestedManyWithoutRuntimeInput
@@ -824,6 +894,8 @@ export type MeetingRuntimeUncheckedCreateWithoutStagesInput = {
   deleteBy?: Date | string | null
   revision?: number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: string | null
+  alertsStopped?: boolean
   segments?: Prisma.RecordingSegmentUncheckedCreateNestedManyWithoutRuntimeInput
   turns?: Prisma.CanonicalTurnUncheckedCreateNestedManyWithoutRuntimeInput
 }
@@ -854,6 +926,8 @@ export type MeetingRuntimeUpdateWithoutStagesInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   meeting?: Prisma.MeetingUpdateOneRequiredWithoutRuntimeNestedInput
   segments?: Prisma.RecordingSegmentUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUpdateManyWithoutRuntimeNestedInput
@@ -870,6 +944,8 @@ export type MeetingRuntimeUncheckedUpdateWithoutStagesInput = {
   deleteBy?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revision?: Prisma.IntFieldUpdateOperationsInput | number
   manifest?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  alertContract?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  alertsStopped?: Prisma.BoolFieldUpdateOperationsInput | boolean
   segments?: Prisma.RecordingSegmentUncheckedUpdateManyWithoutRuntimeNestedInput
   turns?: Prisma.CanonicalTurnUncheckedUpdateManyWithoutRuntimeNestedInput
 }
@@ -934,6 +1010,8 @@ export type MeetingRuntimeSelect<ExtArgs extends runtime.Types.Extensions.Intern
   deleteBy?: boolean
   revision?: boolean
   manifest?: boolean
+  alertContract?: boolean
+  alertsStopped?: boolean
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
   segments?: boolean | Prisma.MeetingRuntime$segmentsArgs<ExtArgs>
   turns?: boolean | Prisma.MeetingRuntime$turnsArgs<ExtArgs>
@@ -952,6 +1030,8 @@ export type MeetingRuntimeSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   deleteBy?: boolean
   revision?: boolean
   manifest?: boolean
+  alertContract?: boolean
+  alertsStopped?: boolean
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["meetingRuntime"]>
 
@@ -966,6 +1046,8 @@ export type MeetingRuntimeSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   deleteBy?: boolean
   revision?: boolean
   manifest?: boolean
+  alertContract?: boolean
+  alertsStopped?: boolean
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["meetingRuntime"]>
 
@@ -980,9 +1062,11 @@ export type MeetingRuntimeSelectScalar = {
   deleteBy?: boolean
   revision?: boolean
   manifest?: boolean
+  alertContract?: boolean
+  alertsStopped?: boolean
 }
 
-export type MeetingRuntimeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"sessionId" | "meetingId" | "state" | "generation" | "owner" | "leaseUntil" | "endedAt" | "deleteBy" | "revision" | "manifest", ExtArgs["result"]["meetingRuntime"]>
+export type MeetingRuntimeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"sessionId" | "meetingId" | "state" | "generation" | "owner" | "leaseUntil" | "endedAt" | "deleteBy" | "revision" | "manifest" | "alertContract" | "alertsStopped", ExtArgs["result"]["meetingRuntime"]>
 export type MeetingRuntimeInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
   segments?: boolean | Prisma.MeetingRuntime$segmentsArgs<ExtArgs>
@@ -1016,6 +1100,8 @@ export type $MeetingRuntimePayload<ExtArgs extends runtime.Types.Extensions.Inte
     deleteBy: Date | null
     revision: number
     manifest: runtime.JsonValue | null
+    alertContract: string | null
+    alertsStopped: boolean
   }, ExtArgs["result"]["meetingRuntime"]>
   composites: {}
 }
@@ -1453,6 +1539,8 @@ export interface MeetingRuntimeFieldRefs {
   readonly deleteBy: Prisma.FieldRef<"MeetingRuntime", 'DateTime'>
   readonly revision: Prisma.FieldRef<"MeetingRuntime", 'Int'>
   readonly manifest: Prisma.FieldRef<"MeetingRuntime", 'Json'>
+  readonly alertContract: Prisma.FieldRef<"MeetingRuntime", 'String'>
+  readonly alertsStopped: Prisma.FieldRef<"MeetingRuntime", 'Boolean'>
 }
     
 

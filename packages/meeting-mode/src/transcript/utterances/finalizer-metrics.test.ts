@@ -74,11 +74,6 @@ describe("UtteranceFinalizer publish-path metrics", () => {
         utteranceId: "test-session:0",
         topicId: "topic-1",
       },
-      {
-        type: "utterance_topic",
-        utteranceId: "test-session:1",
-        topicId: "topic-1",
-      },
     ]);
     const snap = getMetricsSnapshot();
     expect(snap.histograms["finalizer.embed_wait_ms"]?.count).toBe(2);

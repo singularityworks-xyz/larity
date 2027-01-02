@@ -26,6 +26,8 @@ export const redisKeys = {
     `meeting:ledger:${sessionId}` as const,
   meetingConstraintLedger: (sessionId: string) =>
     `meeting:constraint:${sessionId}` as const,
+  meetingSpeakerConfirmed: (sessionId: string) =>
+    `meeting.speaker_confirmed.${sessionId}` as const,
   meetingContext: (sessionId: string) =>
     `meeting:context:${sessionId}` as const,
   meetingSpeaker: (sessionId: string) =>

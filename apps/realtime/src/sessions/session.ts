@@ -1,4 +1,10 @@
+import { alertAcknowledgement } from "@larity/contracts/alerts";
 import { createRealtimeLogger } from "../logger";
+import {
+  closeAlertReceipts,
+  receiveAlertReceipt,
+  receiveAlertVisibility,
+} from "../transport/alert-receipts";
 import { type OutboundKind, sendSocketMessage } from "../transport/outbound";
 import type {
   RealtimeSocket,
@@ -9,6 +15,9 @@ import type {
 const log = createRealtimeLogger("session");
 
 const sessions = new Map<string, SessionEntry>();
+
+// Only this gate may be cleared by a fresh per-alert membership lookup.
+export const staleSweep = Symbol("roster unavailable");
 
 export function addConnection(sessionId: string, socket: RealtimeSocket): void {
   const now = Date.now();
@@ -25,6 +34,7 @@ export function addConnection(sessionId: string, socket: RealtimeSocket): void {
     sessions.set(sessionId, session);
   }
 
+  closeAlertReceipts(session.connections.get(userId));
   session.connections.set(userId, {
     socket,
     userId,
@@ -50,6 +60,7 @@ export function removeConnection(
       socketIdentity(currentConnection.socket) ===
         socketIdentity(closingSocket))
   ) {
+    closeAlertReceipts(currentConnection);
     session.connections.delete(userId);
   }
 
@@ -171,4 +182,30 @@ export function __test_only_reset(): void {
 
 function socketIdentity(socket: RealtimeSocket): unknown {
   return (socket as { raw?: unknown }).raw ?? socket;
+}
+
+export function acknowledgeAlert(
+  socket: RealtimeSocket,
+  payload: Record<string, unknown>
+) {
+  if (
+    (payload.type !== "alert_ack" && payload.type !== "alert_visible") ||
+    Object.keys(payload).length !== 3
+  ) {
+    return;
+  }
+  const { sessionId, userId } = socket.data;
+  const current = getConnection(sessionId, userId);
+  const ack = alertAcknowledgement(payload);
+  if (
+    current &&
+    ack &&
+    socketIdentity(current.socket) === socketIdentity(socket)
+  ) {
+    if (payload.type === "alert_ack") {
+      receiveAlertReceipt(current, ack);
+    } else {
+      receiveAlertVisibility(current, ack);
+    }
+  }
 }

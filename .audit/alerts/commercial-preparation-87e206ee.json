@@ -1,0 +1,191 @@
+{
+  "releaseEvidence": false,
+  "arm": "commercial",
+  "digest": "28b79df46ff0922310084ff8352a042adf8b4d86e931dc9b5ea47a002a1cdade",
+  "revision": "87e206eee2aa37ce48080fbfdd5a3aa4b338b792",
+  "seconds": 34.816,
+  "estimatedUsd": 0.003945815,
+  "options": {
+    "model": "nova-3",
+    "language": "en",
+    "punctuate": "true",
+    "interim_results": "true",
+    "smart_format": "true",
+    "endpointing": "180",
+    "vad_events": "true",
+    "utterance_end_ms": "1000",
+    "encoding": "linear16",
+    "sample_rate": "16000",
+    "channels": "1",
+    "diarize": "true",
+    "no_delay": "true",
+    "reconnectAttempts": 0
+  },
+  "partials": 20,
+  "errors": 0,
+  "maxLagMs": 3,
+  "counters": {
+    "stt.cue_armed_total": 3,
+    "stt.commercial_buffered_total": 1,
+    "stt.cue_buffered_final_total": 1,
+    "stt.commercial_resumed_total": 1
+  },
+  "unassignedPartials": 0,
+  "unassigned": 0,
+  "cases": [
+    {
+      "id": "direct",
+      "preparation": {
+        "partials": 1,
+        "wordLeadMs": 0,
+        "exactLeadMs": 0,
+        "quietLeadMs": 0
+      },
+      "continued": false,
+      "finals": 1,
+      "cueFlushes": 0,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 609,
+      "turnMs": 612
+    },
+    {
+      "id": "exception",
+      "preparation": {
+        "partials": 5,
+        "wordLeadMs": 0,
+        "exactLeadMs": 0,
+        "quietLeadMs": 0
+      },
+      "continued": true,
+      "finals": 1,
+      "cueFlushes": 0,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 624,
+      "turnMs": 626
+    },
+    {
+      "id": "exclusive",
+      "preparation": {
+        "partials": 3,
+        "wordLeadMs": 0,
+        "exactLeadMs": 0,
+        "quietLeadMs": 0
+      },
+      "continued": false,
+      "finals": 1,
+      "cueFlushes": 1,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 374,
+      "turnMs": 376
+    },
+    {
+      "id": "refusal",
+      "preparation": {
+        "partials": 2,
+        "wordLeadMs": 591,
+        "exactLeadMs": 591,
+        "quietLeadMs": 431
+      },
+      "continued": false,
+      "finals": 1,
+      "cueFlushes": 0,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 623,
+      "turnMs": 624
+    },
+    {
+      "id": "range",
+      "preparation": {
+        "partials": 3,
+        "wordLeadMs": 535,
+        "exactLeadMs": 535,
+        "quietLeadMs": 442
+      },
+      "continued": false,
+      "finals": 1,
+      "cueFlushes": 0,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 634,
+      "turnMs": 636
+    },
+    {
+      "id": "repair",
+      "preparation": {
+        "partials": 4,
+        "wordLeadMs": 0,
+        "exactLeadMs": 0,
+        "quietLeadMs": 0
+      },
+      "continued": true,
+      "finals": 2,
+      "cueFlushes": 0,
+      "resumed": 1,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 590,
+      "turnMs": 592
+    },
+    {
+      "id": "clean",
+      "preparation": {
+        "partials": 2,
+        "wordLeadMs": 0,
+        "exactLeadMs": 0,
+        "quietLeadMs": 0
+      },
+      "continued": false,
+      "finals": 1,
+      "cueFlushes": 0,
+      "resumed": 0,
+      "turns": 1,
+      "words": true,
+      "providerWords": true,
+      "drained": false,
+      "split": false,
+      "early": false,
+      "usable": true,
+      "finalMs": 647,
+      "turnMs": 649
+    }
+  ]
+}

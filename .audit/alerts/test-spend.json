@@ -1,0 +1,310 @@
+{
+  "releaseEvidence": false,
+  "accountStatementUsd": null,
+  "method": "Count each complete live capture once and use the recorded token totals. Apply the streaming and token prices from scripts/verification/alerts/{usage,classification}.js and round after summing. Repeated reports, diagnostic counters and subsets are excluded from the sum.",
+  "rates": {
+    "novaEnglishPerMinute": 0.0048,
+    "novaMultiPerMinute": 0.0058,
+    "diarizationPerMinute": 0.002,
+    "batchNovaMultiPerMinute": 0.0052,
+    "emberPerMillion": [0.07, 0.35],
+    "clefPerMillion": [0.038, 0],
+    "geminiComparisonPerMillion": [0.3, 2.5]
+  },
+  "liveTwoChannels": {
+    "complexEarlierMeasured": {
+      "runs": 6,
+      "streamSeconds": 1671.936,
+      "speechUsd": 0.20341888,
+      "decisionEvaluations": 87,
+      "decisionInput": 103675,
+      "decisionOutput": 10806,
+      "decisionUsd": 0.01103935,
+      "classifierEvaluations": 87,
+      "classifierInput": 175673,
+      "classifierOutput": 28506,
+      "classifierUsd": 0.02227421,
+      "subtotalUsd": 0.23673244
+    },
+    "complexExtraReference": {
+      "runs": 1,
+      "streamSeconds": 278.656,
+      "speechUsd": 0.03622528,
+      "decisionEvaluations": 14,
+      "decisionInput": 18698,
+      "decisionOutput": 1580,
+      "decisionUsd": 0.00186186,
+      "classifierEvaluations": 14,
+      "classifierInput": 34786,
+      "classifierOutput": 5337,
+      "classifierUsd": 0.00430297,
+      "subtotalUsd": 0.04239011
+    },
+    "complexOutageMeasured": {
+      "runs": 10,
+      "streamSeconds": 2786.56,
+      "speechUsd": 0.339031467,
+      "decisionEvaluations": 147,
+      "decisionInput": 170588,
+      "decisionOutput": 18505,
+      "decisionUsd": 0.01841791,
+      "classifierEvaluations": 146,
+      "classifierInput": 269787,
+      "classifierOutput": 45374,
+      "classifierUsd": 0.03476599,
+      "subtotalUsd": 0.392215367
+    },
+    "complexOutageWarmup": {
+      "runs": 2,
+      "streamSeconds": 557.312,
+      "speechUsd": 0.067806293,
+      "decisionEvaluations": 29,
+      "decisionInput": 35207,
+      "decisionOutput": 3643,
+      "decisionUsd": 0.00373954,
+      "classifierEvaluations": 29,
+      "classifierInput": 44872,
+      "classifierOutput": 7645,
+      "classifierUsd": 0.00581679,
+      "subtotalUsd": 0.077362623
+    },
+    "complexEarlierWarmup": {
+      "runs": 2,
+      "streamSeconds": 557.312,
+      "speechUsd": 0.067806293,
+      "decisionEvaluations": 29,
+      "decisionInput": 34332,
+      "decisionOutput": 3269,
+      "decisionUsd": 0.00354739,
+      "classifierEvaluations": 29,
+      "classifierInput": 57604,
+      "classifierOutput": 9350,
+      "classifierUsd": 0.00730478,
+      "subtotalUsd": 0.078658463
+    },
+    "complexPilots": {
+      "runs": 4,
+      "streamSeconds": 1114.624,
+      "speechUsd": 0.140256853,
+      "decisionEvaluations": 57,
+      "decisionInput": 82164,
+      "decisionOutput": 6586,
+      "decisionUsd": 0.00805658,
+      "classifierEvaluations": 57,
+      "classifierInput": 104279,
+      "classifierOutput": 15635,
+      "classifierUsd": 0.01277178,
+      "subtotalUsd": 0.161085213
+    },
+    "publicMeeting": {
+      "runs": 9,
+      "streamSeconds": 26311.68,
+      "speechUsd": 3.030715733,
+      "decisionEvaluations": 1736,
+      "decisionInput": 2618896,
+      "decisionOutput": 119312,
+      "decisionUsd": 0.22508192,
+      "classifierEvaluations": 1704,
+      "classifierInput": 4181846,
+      "classifierOutput": 558766,
+      "classifierUsd": 0.48829732,
+      "subtotalUsd": 3.744094973
+    },
+    "namesAndVoices": {
+      "runs": 12,
+      "streamSeconds": 1508.864,
+      "speechUsd": 0.171004587,
+      "decisionEvaluations": 190,
+      "decisionInput": 142543,
+      "decisionOutput": 10085,
+      "decisionUsd": 0.01350776,
+      "classifierEvaluations": 190,
+      "classifierInput": 475448,
+      "classifierOutput": 46020,
+      "classifierUsd": 0.04938836,
+      "subtotalUsd": 0.233900707
+    }
+  },
+  "liveIncludedSubsetsUsd": {
+    "fourPilots": 0.161085213,
+    "fourWarmups": 0.156021087,
+    "earlierThreePairs": 0.23673244,
+    "extraAdaptiveReplay": 0.04239011,
+    "outageFivePairsWithWarmups": 0.46957799
+  },
+  "textOnly": {
+    "decisions": {
+      "emberEvaluations": 80,
+      "emberInput": 48027,
+      "emberOutput": 11150,
+      "emberUsd": 0.00726439,
+      "subtotalUsd": 0.00726439,
+      "failedOrFallback": 1
+    },
+    "corrections": {
+      "emberEvaluations": 24,
+      "emberInput": 17153,
+      "emberOutput": 2885,
+      "emberUsd": 0.00221046,
+      "subtotalUsd": 0.00221046
+    },
+    "periods": {
+      "emberEvaluations": 78,
+      "emberInput": 52062,
+      "emberOutput": 10688,
+      "emberUsd": 0.00738514,
+      "subtotalUsd": 0.00738514
+    },
+    "promptComparison": {
+      "emberEvaluations": 348,
+      "emberInput": 197435,
+      "emberOutput": 51065,
+      "emberUsd": 0.0316932,
+      "subtotalUsd": 0.0316932,
+      "failedOrFallback": 4
+    },
+    "classifierHoldout": {
+      "emberEvaluations": 302,
+      "emberInput": 551334,
+      "emberOutput": 112749,
+      "emberUsd": 0.07805553,
+      "subtotalUsd": 0.07805553,
+      "noTokenReceipt": 6,
+      "failedOrFallback": 6
+    },
+    "classifierRace": {
+      "emberEvaluations": 162,
+      "emberInput": 271671,
+      "emberOutput": 63996,
+      "emberUsd": 0.04141557,
+      "subtotalUsd": 0.04141557,
+      "noTokenReceipt": 10,
+      "failedOrFallback": 10
+    },
+    "classifierGuide": {
+      "emberEvaluations": 162,
+      "emberInput": 305360,
+      "emberOutput": 65589,
+      "emberUsd": 0.04433135,
+      "subtotalUsd": 0.04433135,
+      "noTokenReceipt": 2,
+      "failedOrFallback": 2
+    },
+    "followups": {
+      "emberEvaluations": 20,
+      "emberInput": 42370,
+      "emberOutput": 3789,
+      "emberUsd": 0.00429205,
+      "subtotalUsd": 0.00429205
+    },
+    "quotaProbe": {
+      "emberEvaluations": 1,
+      "emberInput": 29,
+      "emberOutput": 79,
+      "emberUsd": 2.968e-5,
+      "subtotalUsd": 2.968e-5
+    },
+    "classifierComparisonEmber": {
+      "emberEvaluations": 51,
+      "emberInput": 132567,
+      "emberOutput": 15670,
+      "emberUsd": 0.01476419,
+      "subtotalUsd": 0.01476419
+    },
+    "classifierComparisonAlternative": {
+      "requests": 102,
+      "missingReceipts": 33,
+      "geminiResponses": 18,
+      "geminiInput": 39692,
+      "geminiOutput": 2369,
+      "geminiUsd": 0.0178301,
+      "clefResponses": 51,
+      "clefInput": 109117,
+      "clefOutput": 0,
+      "clefUsd": 0.004146446,
+      "subtotalUsd": 0.021976546
+    }
+  },
+  "extraEnglishStreams": {
+    "endpointWarmups": {
+      "streams": 6,
+      "streamSeconds": 420.0,
+      "subtotalUsd": 0.0476
+    },
+    "endpointPhase": {
+      "streams": 15,
+      "streamSeconds": 1055.76,
+      "subtotalUsd": 0.1196528
+    },
+    "singleChannelClipProbes": {
+      "streams": 3,
+      "streamSeconds": 417.984,
+      "subtotalUsd": 0.04737152
+    }
+  },
+  "totalsUsd": {
+    "live": 4.966439897,
+    "decisions": 0.28525231,
+    "classifiers": 0.6249222,
+    "streaming": 4.056265387,
+    "textOnly": 0.253418106,
+    "extraEnglishStreams": 0.21462432,
+    "subtotalBeforeBatch": 5.434482323,
+    "batchBeforeDiarization": 0.251333333,
+    "estimatedIncludingBatch": 5.685815656
+  },
+  "batchAssumptions": {
+    "calls": 10,
+    "monoSeconds": 2900.0,
+    "source": "https://deepgram.com/pricing",
+    "assumption": "The base estimate uses the prerecorded multilingual Nova-3 rate with diarization included. Separate API pricing for diarization remains unconfirmed.",
+    "extraIfDiarizationChargedUsd": 0.096666667,
+    "estimatedIncludingSeparateDiarizationUsd": 5.782482323
+  },
+  "audit": {
+    "loggedReplays": 46,
+    "monoSecondsInFullReplays": 34786.944,
+    "totalDecisionEvaluations": 2289,
+    "totalClassifierEvaluations": 2256,
+    "textEmberEvaluations": 1228,
+    "textEmberMissingReceipts": 18,
+    "textAlternativeMissingReceipts": 33,
+    "billedUnmeteredUsd": null,
+    "checkedPriorReplays": 44,
+    "additionalCompletedReplays": 2,
+    "pendingOrIncompleteLogs": 0,
+    "offlineCasesExcluded": 24,
+    "liveQuality": {
+      "languageAssumedMulti": 2,
+      "metaErrorViewerEvents": 422,
+      "recordedFalse": 1,
+      "degradedClassifications": 211,
+      "classifierTimeouts": 211,
+      "missingClassifierUnmeteredMetricRuns": 44,
+      "missingDecisionTransportMetricRuns": 22,
+      "decisionTransportRequestsWhenMeasured": 1256,
+      "decisionRetriesWhenMeasured": 0,
+      "decisionFailuresWithoutUsageWhenMeasured": 1,
+      "missingEmbeddingRequestMetricRuns": 46,
+      "embeddingRequestsWhenMeasured": null,
+      "embeddingFailuresWhenMeasured": null,
+      "embeddingDeadlineEvents": 623,
+      "injectedEmbeddingFailures": 1094,
+      "injectedOutageRuns": 19,
+      "classifierWithoutReceiptWhenMeasured": 32
+    },
+    "textWarmupSubsets": {
+      "emberEvaluations": 22,
+      "usd": 0.00322546,
+      "classifierProfileUsd": 0.001447196
+    }
+  },
+  "assumptions": [
+    "English for the three clip probes is confirmed by the launcher. Two early pilots apply the multilingual default. Streaming prices assume diarization on each connected channel.",
+    "The transport counters cover only runs where the underlying counters were recorded. A missing counter does not imply free usage."
+  ],
+  "excluded": [
+    "Unobserved retries, missing token usage, embeddings, infrastructure, synthesized audio, account pricing, cache and billing differences, incomplete captures and unlogged calls.",
+    "Simulated load, transport-only traffic, capacity forecasts, local mock tests and repeated scoring exports."
+  ]
+}

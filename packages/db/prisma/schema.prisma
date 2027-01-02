@@ -684,6 +684,8 @@ model MeetingRuntime {
   deleteBy     DateTime?    @db.Timestamptz(3)
   revision     Int          @default(1)
   manifest     Json?
+  alertContract String?
+  alertsStopped Boolean @default(false)
   segments     RecordingSegment[]
   turns        CanonicalTurn[]
   stages       MeetingStage[]
@@ -717,6 +719,7 @@ model CanonicalTurn {
   lengthSamples Int
   speaker       Json
   text          String
+  analysis      Json?
   evidence      TurnEvidence[]
 
   @@id([meetingId, turnId, revision])

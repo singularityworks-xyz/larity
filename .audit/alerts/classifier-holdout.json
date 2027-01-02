@@ -1,0 +1,170 @@
+{
+  "releaseEvidence": false,
+  "revision": "e889339b",
+  "labels": "scripts/verification/alerts/english-classification.js",
+  "command": "LIVE_AI_PROVIDER=meta LIVE_ALERT_MODE=grouped TIER2_REASONING_EFFORT=low GENERALCOMPUTE_TIER2_TIMEOUT_MS=3000 bun scripts/verification/alerts/classifier-trial.js --live .audit/alerts/compact-classifier.txt",
+  "scope": "30 additional English cases repeated five times per prompt. Paired order alternates. Exclude one warmup per variant. Failed requests have unknown cost. Classifier time is measured separately from alert delivery.",
+  "prompts": {
+    "model": "muse-ember-1.1",
+    "base": "88d3ea9adffc0b0c6225c4f3cb90dc43a55fb89afebc54a2d89ef151379b8871",
+    "candidate": "006872178e3c7569a48024d0a7100952e8c41535dac8fb3c93f8c0a6f0959250"
+  },
+  "results": {
+    "base": {
+      "count": 150,
+      "passed": 142,
+      "failures": 3,
+      "mismatches": {
+        "handoff": 5,
+        "simplify": 1,
+        "chosen": 1,
+        "support-delay": 1
+      },
+      "decisionMs": {
+        "min": 893,
+        "median": 1576,
+        "p95": 2753,
+        "max": 3016
+      },
+      "input": 370902,
+      "output": 46899,
+      "knownUsd": 0.04237779,
+      "rounds": [
+        {
+          "round": 1,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 893,
+            "median": 1408,
+            "p95": 2550,
+            "max": 2562
+          }
+        },
+        {
+          "round": 2,
+          "cases": 30,
+          "passed": 28,
+          "decisionMs": {
+            "min": 1048,
+            "median": 1474,
+            "p95": 2955,
+            "max": 3015
+          }
+        },
+        {
+          "round": 3,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 969,
+            "median": 1490,
+            "p95": 2753,
+            "max": 2763
+          }
+        },
+        {
+          "round": 4,
+          "cases": 30,
+          "passed": 27,
+          "decisionMs": {
+            "min": 915,
+            "median": 1906,
+            "p95": 3008,
+            "max": 3016
+          }
+        },
+        {
+          "round": 5,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 1038,
+            "median": 1771,
+            "p95": 2735,
+            "max": 2766
+          }
+        }
+      ]
+    },
+    "compact": {
+      "count": 150,
+      "passed": 142,
+      "failures": 3,
+      "mismatches": {
+        "handoff": 5,
+        "negative": 1,
+        "sprint-squeeze": 1,
+        "conditional": 1
+      },
+      "decisionMs": {
+        "min": 1052,
+        "median": 1837,
+        "p95": 2652,
+        "max": 3018
+      },
+      "input": 176713,
+      "output": 65091,
+      "knownUsd": 0.03515176,
+      "rounds": [
+        {
+          "round": 1,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 1114,
+            "median": 1951,
+            "p95": 2629,
+            "max": 2757
+          }
+        },
+        {
+          "round": 2,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 1143,
+            "median": 1776,
+            "p95": 2502,
+            "max": 2652
+          }
+        },
+        {
+          "round": 3,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 1052,
+            "median": 1656,
+            "p95": 2399,
+            "max": 2799
+          }
+        },
+        {
+          "round": 4,
+          "cases": 30,
+          "passed": 29,
+          "decisionMs": {
+            "min": 1125,
+            "median": 1828,
+            "p95": 2598,
+            "max": 2746
+          }
+        },
+        {
+          "round": 5,
+          "cases": 30,
+          "passed": 26,
+          "decisionMs": {
+            "min": 1278,
+            "median": 2059,
+            "p95": 3016,
+            "max": 3018
+          }
+        }
+      ]
+    }
+  },
+  "warmupUsd": 0.00052598,
+  "verdict": "Keep the existing classifier for now. Both variants misclassified the routine handoff as filler in all five rounds and degraded on three requests each. The shorter prompt lowers measured token cost by 17 percent, adds 261 ms to the median and saves 101 ms at p95."
+}

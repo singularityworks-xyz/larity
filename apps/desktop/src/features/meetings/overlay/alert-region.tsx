@@ -13,6 +13,7 @@ interface AlertRegionProps {
   expandedAlertId: string | null;
   onDismiss: (id: string) => void;
   onToggleExpand: (id: string | null) => void;
+  onVisible?: (id: string, deliveryId: string) => void;
   visibleAlerts: MeetingAlert[];
 }
 
@@ -28,6 +29,7 @@ function Notice({
     exitingIds,
     expandedAlertId,
     onDismiss,
+    onVisible,
     onToggleExpand,
   } = controls;
   const reduced = useReducedMotion();
@@ -35,7 +37,9 @@ function Notice({
   const exiting = exitingIds.has(alert.id);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
-  const [remaining, setRemaining] = useState(ALERT_EXPIRY_MS[alert.severity]);
+  const [remaining, setRemaining] = useState<number>(
+    ALERT_EXPIRY_MS[alert.severity]
+  );
   const card = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(true);
   useEffect(() => {
@@ -53,6 +57,28 @@ function Notice({
     observer.observe(card.current);
     return () => observer.disconnect();
   }, []);
+  const reason = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const deliveryId = alert.deliveryId;
+    const target = reason.current;
+    if (!(target && deliveryId && onVisible && !exiting)) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          document.visibilityState === "visible" &&
+          entries.some((entry) => entry.intersectionRatio === 1)
+        ) {
+          observer.disconnect();
+          onVisible(alert.id, deliveryId);
+        }
+      },
+      { threshold: 1 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [alert.deliveryId, alert.id, exiting, onVisible]);
   const paused = expanded || hover || focus || !inView;
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
@@ -116,7 +142,9 @@ function Notice({
             <X size={15} />
           </button>
         </div>
-        <h3 aria-live="polite">{alert.message || alert.title}</h3>
+        <h3 aria-live="polite" ref={reason}>
+          {alert.message || alert.title}
+        </h3>
         {alert.suggestion && <p>{alert.suggestion}</p>}
         {expanded && (
           <div className="notice-evidence">

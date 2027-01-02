@@ -2,6 +2,8 @@
 
 This guide and the [codebase map](../.context/codebase.md) describe the current layout and workflows.
 
+See the [single-VM deployment guide](DEPLOYMENT.md) for Google Compute Engine sizing, monthly costs, staging tests and release limits.
+
 ## Local setup
 
 Use the Bun version in [package.json](../package.json). On Linux, use the native development dependencies in [CI](../.github/workflows/ci.yml). Create a local `.env` from [the example](../.env.example) and point it at a disposable development stack. The [development Compose file](../docker-compose.yml) configures Postgres with pgvector, Redis, and RustFS. Confirm all endpoints before applying migrations or starting capture.

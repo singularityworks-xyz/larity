@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
-import { MeetingPipelineEngine } from "./engine";
 import { getMetricsSnapshot, resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 import { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 
@@ -31,7 +31,7 @@ function makeUtterance(): Utterance {
   };
 }
 
-function makeEngine(onAlert: () => void): MeetingPipelineEngine {
+function makeEngine(onAlert: () => void): OfflinePipelineEngine {
   const tier2 = new Tier2Classifier({
     invoke: () =>
       Promise.resolve({
@@ -63,8 +63,7 @@ function makeEngine(onAlert: () => void): MeetingPipelineEngine {
         })
       ),
   });
-  return new MeetingPipelineEngine({
-    offlineLegacyMode: true,
+  return new OfflinePipelineEngine({
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],

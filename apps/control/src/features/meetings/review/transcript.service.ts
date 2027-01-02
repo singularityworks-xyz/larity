@@ -1,20 +1,26 @@
 import { isPrismaError, PrismaErrorCode } from "../../../lib/errors";
 import { prisma } from "../../../lib/prisma";
+import { meetingAccess } from "../meeting-access";
 import type {
   CreateTranscriptInput,
   UpdateTranscriptInput,
 } from "./transcript.validator";
 
+const metadata = {
+  meeting: { select: { id: true, title: true, clientId: true } },
+};
+
 export const TranscriptService = {
-  async create(data: CreateTranscriptInput) {
-    // Use try/catch with unique constraint instead of check-then-create
-    // This avoids race condition where two concurrent requests could both pass a check
+  async create(data: CreateTranscriptInput, actorId: string | undefined) {
+    const { meetingId, ...fields } = data;
+    const access = await meetingAccess(meetingId, actorId);
+    if (!(access?.canManage && access.reviewScope)) {
+      return null;
+    }
     try {
       return await prisma.transcript.create({
-        data,
-        include: {
-          meeting: { select: { id: true, title: true, clientId: true } },
-        },
+        data: { ...fields, meeting: { connect: access.reviewScope } },
+        include: metadata,
       });
     } catch (e) {
       if (isPrismaError(e) && e.code === PrismaErrorCode.UNIQUE_CONSTRAINT) {
@@ -24,37 +30,40 @@ export const TranscriptService = {
     }
   },
 
-  findById(id: string) {
+  async findByMeeting(meetingId: string, actorId: string | undefined) {
+    const access = await meetingAccess(meetingId, actorId);
+    if (!access?.reviewScope) {
+      return null;
+    }
     return prisma.transcript.findUnique({
-      where: { id },
-      include: {
-        meeting: { select: { id: true, title: true, clientId: true } },
-      },
+      where: { meetingId, meeting: access.reviewScope },
+      include: metadata,
     });
   },
 
-  findByMeeting(meetingId: string) {
-    return prisma.transcript.findUnique({
-      where: { meetingId },
-      include: {
-        meeting: { select: { id: true, title: true, clientId: true } },
-      },
-    });
-  },
-
-  update(id: string, data: UpdateTranscriptInput) {
+  async update(
+    meetingId: string,
+    data: UpdateTranscriptInput,
+    actorId: string | undefined
+  ) {
+    const access = await meetingAccess(meetingId, actorId);
+    if (!(access?.canManage && access.reviewScope)) {
+      return null;
+    }
     return prisma.transcript.update({
-      where: { id },
+      where: { meetingId, meeting: access.reviewScope },
       data,
-      include: {
-        meeting: { select: { id: true, title: true, clientId: true } },
-      },
+      include: metadata,
     });
   },
 
-  delete(id: string) {
+  async delete(meetingId: string, actorId: string | undefined) {
+    const access = await meetingAccess(meetingId, actorId);
+    if (!(access?.canManage && access.reviewScope)) {
+      return null;
+    }
     return prisma.transcript.delete({
-      where: { id },
+      where: { meetingId, meeting: access.reviewScope },
     });
   },
 };

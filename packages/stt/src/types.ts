@@ -34,3 +34,25 @@ export interface SttResult {
    */
   type: "stt_partial" | "stt_final";
 }
+
+// Private to the in-process finalization path. Never serialize with SttResult.
+export interface SpeechWord {
+  readonly confidence: number | null;
+  readonly endSample: number;
+  readonly formatted: string;
+  readonly raw: string;
+  readonly speaker: number | null;
+  readonly startSample: number;
+}
+export interface SpeechPart {
+  readonly text: string;
+  readonly words: readonly SpeechWord[];
+}
+export interface SpeechEvidence {
+  readonly complete: boolean;
+  readonly parts: readonly SpeechPart[];
+  // A timing hint only. Never evidence of who spoke or what was said.
+  readonly resumedPromise?: true;
+  // A revocable, in-process measure of contiguous silent PCM after this final.
+  readonly silence?: { readonly ms: number };
+}

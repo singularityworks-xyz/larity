@@ -12,6 +12,7 @@
   "dependencies": {
     "@elysiajs/cors": "^1.4.2",
     "@elysiajs/cron": "^1.4.2",
+    "@larity/contracts": "workspace:*",
     "@larity/db": "workspace:*",
     "@larity/infra": "workspace:*",
     "@larity/jobs": "workspace:*",

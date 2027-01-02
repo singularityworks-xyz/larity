@@ -1,15 +1,11 @@
 import { z } from "zod";
+import { accountId } from "../../../lib/user-id";
 
 export const UserRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
 export type UserRole = z.infer<typeof UserRole>;
 
-const betterAuthId = z
-  .string()
-  .length(32, "Invalid user ID")
-  .regex(/^[a-zA-Z0-9]+$/, "Invalid user ID");
-
 export const userIdSchema = z.object({
-  id: betterAuthId,
+  id: accountId,
 });
 
 export const createUserSchema = z.object({

@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
+import { requireRecordAccess } from "../record-auth";
 import { DecisionService } from "./decision.service";
 import {
   createDecisionSchema,
@@ -10,18 +11,19 @@ import {
 } from "./decision.validator";
 
 export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
+  .use(requireRecordAccess)
   .get(
     "/",
-    async ({ query }) => {
-      const decisions = await DecisionService.findAll(query);
+    async ({ access, query }) => {
+      const decisions = await DecisionService.findAll(access, query);
       return { success: true, data: decisions };
     },
     { query: decisionQuerySchema }
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const decision = await DecisionService.findById(params.id);
+    async ({ access, params, set }) => {
+      const decision = await DecisionService.findById(access, params.id);
       if (!decision) {
         set.status = 404;
         return { success: false, error: "Decision not found" };
@@ -32,8 +34,9 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .get(
     "/ref/:decisionRef",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       const decision = await DecisionService.findLatestByRef(
+        access,
         params.decisionRef
       );
       if (!decision) {
@@ -46,8 +49,9 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .get(
     "/ref/:decisionRef/history",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       const versions = await DecisionService.findAllVersions(
+        access,
         params.decisionRef
       );
       if (versions.length === 0) {
@@ -60,8 +64,9 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .get(
     "/ref/:decisionRef/version/:version",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       const decision = await DecisionService.findByRefAndVersion(
+        access,
         params.decisionRef,
         params.version
       );
@@ -80,13 +85,13 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ access, body, set }) => {
       try {
-        const decision = await DecisionService.create(body);
+        const decision = await DecisionService.create(access, body);
         return { success: true, data: decision };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return {
             success: false,
@@ -100,16 +105,17 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .post(
     "/ref/:decisionRef/revise",
-    async ({ params, body, set }) => {
+    async ({ access, params, body, set }) => {
       try {
         const decision = await DecisionService.createRevision(
+          access,
           params.decisionRef,
           body
         );
         return { success: true, data: decision };
       } catch (e: unknown) {
-        const err = e as Error;
-        if (err.message === "Decision not found") {
+        const err = e as { code?: string; message?: string };
+        if (err.code === "P2025" || err.message === "Decision not found") {
           set.status = 404;
           return { success: false, error: "Decision not found" };
         }
@@ -123,13 +129,19 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .post(
     "/ref/:decisionRef/revoke",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        const decision = await DecisionService.revoke(params.decisionRef);
+        const decision = await DecisionService.revoke(
+          access,
+          params.decisionRef
+        );
         return { success: true, data: decision };
       } catch (e: unknown) {
-        const err = e as Error;
-        if (err.message === "Active decision not found") {
+        const err = e as { code?: string; message?: string };
+        if (
+          err.code === "P2025" ||
+          err.message === "Active decision not found"
+        ) {
           set.status = 404;
           return { success: false, error: "Active decision not found" };
         }
@@ -140,8 +152,11 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .delete(
     "/ref/:decisionRef",
-    async ({ params, set }) => {
-      const result = await DecisionService.deleteByRef(params.decisionRef);
+    async ({ access, params, set }) => {
+      const result = await DecisionService.deleteByRef(
+        access,
+        params.decisionRef
+      );
       if (result.count === 0) {
         set.status = 404;
         return { success: false, error: "Decision not found" };
@@ -152,9 +167,9 @@ export const decisionsRoutes = new Elysia({ prefix: "/decisions" })
   )
   .delete(
     "/:id",
-    async ({ params, set }) => {
+    async ({ access, params, set }) => {
       try {
-        await DecisionService.deleteById(params.id);
+        await DecisionService.deleteById(access, params.id);
         return { success: true, message: "Decision deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };

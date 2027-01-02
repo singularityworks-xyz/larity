@@ -29,6 +29,9 @@ globalThis.WebSocket = class {
 const client = new AudioStreamingClient({ wsBaseUrl: "ws://example.invalid" });
 client.connect("meeting");
 await bunSleep(0);
+socket.onmessage({
+  data: JSON.stringify({ type: "audio_ready", nextSequence: [0, 0] }),
+});
 const send = (i) =>
   client.handleRawAudioFrame(
     { tag: 0, ts: t + i * 32, samples: new Uint8Array(1024) },

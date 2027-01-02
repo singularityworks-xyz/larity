@@ -3,7 +3,10 @@ import type {
   Constraint,
   PreloadedContextPayload,
 } from "../../../constraint/types";
+import { sourceFor, speechSource } from "../../../transcript/utterances/source";
 import type { Utterance } from "../../../transcript/utterances/types";
+import { directCommitments, preloadedEvidence } from "../../live/evidence";
+import { selectGuardrails } from "../../live/guardrails";
 import type { SpeakerStateSummary } from "../../speaker-state/types";
 import type {
   Tier1Result,
@@ -207,7 +210,7 @@ export function hydrateTier4LedgerMatches(
   return out;
 }
 
-function capConstraints(
+export function capConstraints(
   constraints: readonly Constraint[],
   limit: number
 ): Constraint[] {
@@ -250,6 +253,7 @@ function capConstraints(
 export interface Tier4AssemblyInput {
   allCommitments: readonly Commitment[];
   allConstraints: readonly Constraint[];
+  grouped?: boolean;
   maxConstraints?: number;
   payload: PreloadedContextPayload | null;
   recentUtterances: Utterance[];
@@ -263,20 +267,66 @@ export interface Tier4AssemblyInput {
 
 export function assembleTier4Context(input: Tier4AssemblyInput): Tier4Context {
   const maxConstraints = input.maxConstraints ?? 24;
+  const activeRules = input.grouped
+    ? selectGuardrails(
+        input.payload?.sessionId === input.utterance.sessionId
+          ? input.payload
+          : null,
+        input.utterance.text,
+        input.tier3.memoryMatches
+          .filter((m) => m.type === "policy_guardrail")
+          .map((m) => m.id),
+        maxConstraints
+      )
+    : undefined;
+  const memoryMatches =
+    input.grouped && input.payload && input.tier3.memoryStatus === "unavailable"
+      ? preloadedEvidence(input.payload, input.utterance)
+      : input.tier3.memoryMatches;
   const matchedHistoricalItems = hydrateTier4HistoricalMatches(
     input.payload,
-    input.tier3.memoryMatches
+    input.grouped
+      ? memoryMatches.filter((m) => m.type !== "policy_guardrail")
+      : memoryMatches
   );
   const matchedCommitments = hydrateTier4LedgerMatches(
     input.tier3.ledgerMatches,
     input.allCommitments
   );
-  const relevantConstraints = capConstraints(
-    input.allConstraints,
-    maxConstraints
-  );
+  if (input.grouped) {
+    const { commitments } = directCommitments(
+      input.allCommitments,
+      input.recentUtterances,
+      input.utterance.text,
+      matchedCommitments.map(({ commitment }) => commitment)
+    );
+    matchedCommitments.push(
+      ...commitments.map((commitment) => ({
+        commitment,
+        similarity: null,
+      }))
+    );
+  }
+  const base = input.grouped
+    ? input.allConstraints.filter(
+        (c) => !c.id.startsWith("preloaded-guardrail-")
+      )
+    : input.allConstraints;
+  const relevantConstraints = [
+    ...(activeRules?.rules ?? []),
+    ...capConstraints(
+      base,
+      Math.max(0, maxConstraints - (activeRules?.rules.length ?? 0))
+    ),
+  ];
 
   return {
+    omittedGuardrails: activeRules?.omitted,
+    deferredGuardrails: activeRules?.deferred.length
+      ? activeRules.deferred
+      : undefined,
+    [speechSource]: sourceFor(input.utterance),
+    triggerTimestamp: input.utterance.timestamp,
     triggerUtteranceId: input.utterance.utteranceId,
     sessionId: input.utterance.sessionId,
     utterance: input.utterance.text,

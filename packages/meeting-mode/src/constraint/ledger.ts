@@ -79,6 +79,9 @@ export class ConstraintLedger {
           confidence: mergedConfidence,
           speaker: existing.speaker ?? input.speaker,
           utteranceId: existing.utteranceId ?? input.utteranceId,
+          utteranceTimestamp: existing.utteranceId
+            ? existing.utteranceTimestamp
+            : input.utteranceTimestamp,
         };
 
         this.constraints.set(existing.id, mergedConstraint);
@@ -94,6 +97,7 @@ export class ConstraintLedger {
       value: input.value.trim(),
       source: input.source,
       utteranceId: input.utteranceId,
+      utteranceTimestamp: input.utteranceTimestamp,
       speaker: input.speaker,
       confidence: input.confidence,
       topicIds: dedupeValues(input.topicIds ?? []),
@@ -105,6 +109,28 @@ export class ConstraintLedger {
     }
     await this.persistSnapshotAfterMutation();
     return constraint;
+  }
+
+  async reviseUtterance(
+    utteranceId: string,
+    remaining: string,
+    keep: (type: ConstraintType) => boolean
+  ) {
+    let changed = false;
+    for (const c of [...this.constraints.values()]) {
+      if (c.source !== "meeting" || c.utteranceId !== utteranceId) {
+        continue;
+      }
+      changed = true;
+      this.constraints.delete(c.id);
+      this.indexByNormalizedValue.delete(constraintIndexKey(c.type, c.value));
+      if (remaining && keep(c.type) && !this.findByValue(remaining, c.type)) {
+        this.addToIndex({ ...c, value: remaining });
+      }
+    }
+    if (changed) {
+      await this.persistSnapshotAfterMutation();
+    }
   }
 
   getAll(): Constraint[] {
@@ -143,7 +169,11 @@ export class ConstraintLedger {
     }
 
     const snapshot = parsed as Partial<ConstraintLedgerSnapshot>;
-    if (!Array.isArray(snapshot.constraints)) {
+    if (
+      snapshot?.version !== SNAPSHOT_VERSION ||
+      snapshot.sessionId !== this.sessionId ||
+      !Array.isArray(snapshot.constraints)
+    ) {
       return { loaded: 0, skipped: 0 };
     }
 
@@ -218,10 +248,6 @@ export class ConstraintLedger {
   }
 
   private async flushSnapshotNow(): Promise<void> {
-    if (this.constraints.size === 0) {
-      return;
-    }
-
     const snapshot: ConstraintLedgerSnapshot = {
       version: SNAPSHOT_VERSION,
       sessionId: this.sessionId,
@@ -291,6 +317,9 @@ function deserializeConstraint(candidate: unknown): Constraint {
     value: value.value,
     source: value.source,
     utteranceId: value.utteranceId,
+    utteranceTimestamp: Number.isFinite(value.utteranceTimestamp)
+      ? value.utteranceTimestamp
+      : undefined,
     speaker: value.speaker,
     confidence: value.confidence ?? 0,
     topicIds: value.topicIds ?? [],

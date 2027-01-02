@@ -66,7 +66,9 @@ const fakeDb = {
     update: async () => ({}),
     findFirstOrThrow: () => ({
       meetingId: "m",
+      meeting: { clientId: "c" },
       revision: 1,
+      alertContract: null,
       manifest: { commitments },
     }),
   },
@@ -175,7 +177,11 @@ mock.module(`${root}/packages/infra/s3/index.ts`, () => {
     }),
   };
 });
+const settleSealedMeeting = mock(async () => ({
+  revisions: [{ utteranceId: "s:ch0:0-2", remaining: "" }],
+}));
 mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
+  settleSealedMeeting,
   unpackEmbeddingFromBase64: () => [],
 }));
 mock.module(`${worker}/runtime/worker.ts`, () => ({
@@ -194,6 +200,10 @@ mock.module(`${summary}/extraction-llm.ts`, () => ({
 }));
 mock.module(`${summary}/final-analysis-llm.ts`, () => ({
   generateMeetingAnalysis: async () => ({}),
+}));
+mock.module("@larity/db/meeting-runtime", () => ({
+  currentAlertContract: () =>
+    process.env.LIVE_ALERT_MODE === "grouped" ? "grouped-v1" : "baseline-v1",
 }));
 const { SummaryWorker } = await import(`${summary}/summary.worker.ts`);
 const { AudioCleanupWorker } = await import(
@@ -228,4 +238,31 @@ test("sealed commitments survive audio cleanup and summary replay", async () => 
   console.log(
     "expected original ledger commitment remains retrievable and survives summary replay"
   );
+});
+
+test("only grouped jobs project recovered corrections from the scheduled review", async () => {
+  expect(settleSealedMeeting).not.toHaveBeenCalled();
+  const { getSessionLedger } = await import(`${summary}/commitments.ts`);
+  process.env.LIVE_ALERT_MODE = "grouped";
+  try {
+    const ledger = await getSessionLedger("o", "s", 1);
+    expect(settleSealedMeeting).toHaveBeenCalledWith(
+      {
+        orgId: "o",
+        sessionId: "s",
+        meetingId: "m",
+        clientId: "c",
+        revision: 1,
+      },
+      {
+        commitmentUtteranceIds: new Set([commitments[0].utteranceId]),
+        onCommitmentSource: expect.any(Function),
+      }
+    );
+    expect(ledger.sources).toEqual([]);
+    expect(ledger.commitments).toEqual([]);
+    expect(commitments).toHaveLength(1);
+  } finally {
+    delete process.env.LIVE_ALERT_MODE;
+  }
 });

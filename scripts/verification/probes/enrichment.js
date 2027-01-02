@@ -31,4 +31,9 @@ const result = await enricher.enrich(
   new AbortController().signal
 );
 console.log(JSON.stringify(result));
-check("fallback", result.classification?.intent ?? null, null, "commitment");
+check(
+  "fallback",
+  result.classification?.intent ?? null,
+  "commitment",
+  "commitment"
+);

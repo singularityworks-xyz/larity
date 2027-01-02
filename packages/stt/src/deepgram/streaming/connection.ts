@@ -1,9 +1,11 @@
 import { publishSystemEvent } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import { DEEPGRAM_CUE_ENDPOINTS } from "../../env";
 import { publishLocalEvent } from "../../local-events";
 import { createSttLogger } from "../../logger";
 import { incrementCounter, recordHistogram } from "../../metrics";
-import type { SttResult } from "../../types";
+import { replayFor, sessionAlertProfile } from "../../replay";
+import type { SpeechEvidence, SttResult } from "../../types";
 import { getDeepgramClient } from "../client";
 import type {
   DeepgramWord,
@@ -15,14 +17,18 @@ import {
   shouldSendKeepAlive,
   streamingOptions,
 } from "./connect-policy";
+import { CueEndpoint } from "./cue-endpoint";
 import { SampleClock } from "./sample-clock";
 import { speakerTurns } from "./speaker-turns";
+import { SpeechEvidenceBuffer } from "./speech-evidence";
 import { TranscriptAccumulator } from "./transcript-accumulator";
 
 interface LiveConnection {
   close(): void;
   connect(): void;
   on(event: string, callback: (...args: unknown[]) => void): void;
+  sendCloseStream?(message: { type: "CloseStream" }): void;
+  sendFinalize?(message: { type: "Finalize" }): void;
   sendKeepAlive(message: { type: string }): void;
   sendMedia(message: ArrayBuffer | Blob | ArrayBufferView): void;
   waitForOpen(): Promise<unknown>;
@@ -58,6 +64,8 @@ export class DeepgramConnection {
   private isConnecting = false;
   private readonly deliveries = new Set<Promise<void>>();
   private isClosed = false;
+  private closePromise?: Promise<void>;
+  private finishDrain?: () => void;
   private connectionStartTime = 0;
   private connectStartMs = 0;
   private streamStartServerTs = 0;
@@ -95,9 +103,11 @@ export class DeepgramConnection {
   private transitEstimateMs = 0;
   private transitCaptured = false;
 
+  private evidence?: SpeechEvidenceBuffer;
   private readonly transcript = new TranscriptAccumulator();
 
   private retryCount = 0;
+  private retryState: "idle" | "backoff" | "exhausted" = "idle";
   private readonly maxRetries = 5;
 
   private lastAudioSendMs = 0;
@@ -105,8 +115,14 @@ export class DeepgramConnection {
   private readonly baseDelay = 100;
 
   private samples = new SampleClock();
-  private readonly pendingFrames: { pcm: Buffer; sequence?: number }[] = [];
+  private readonly pendingFrames: {
+    pcm: Buffer;
+    sequence?: number;
+    capturedAtMs?: number;
+  }[] = [];
   private static readonly MAX_PENDING_FRAMES = 64;
+  // Eight seconds of 32 ms PCM at cold start. Keep the shorter reconnect backlog.
+  private static readonly STARTUP_FRAMES = 256;
 
   /**
    * Monotonic generation of the live socket. Incremented every time the
@@ -118,9 +134,37 @@ export class DeepgramConnection {
    */
   private connectionGeneration = 0;
 
-  constructor(sessionId: string, logicalChannel = 0) {
+  private cue?: CueEndpoint;
+  private speakerBase = 0;
+  private nextSpeaker = 0;
+
+  reserveSpeakers(count: number) {
+    if (
+      this.hasOpened ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > 999
+    ) {
+      throw new Error("Invalid initial diarization offset");
+    }
+    this.nextSpeaker = Math.max(this.nextSpeaker, count);
+  }
+
+  constructor(
+    sessionId: string,
+    logicalChannel = 0,
+    useCues = DEEPGRAM_CUE_ENDPOINTS,
+    captureEvidence = sessionAlertProfile(sessionId).evidence
+  ) {
     this.sessionId = sessionId;
     this.logicalChannel = logicalChannel;
+    if (captureEvidence) {
+      this.evidence = new SpeechEvidenceBuffer();
+    }
+    const commercial = sessionAlertProfile(sessionId).commercialCues;
+    if (useCues || commercial) {
+      this.cue = new CueEndpoint({ transitions: useCues, commercial });
+    }
   }
 
   /**
@@ -140,29 +184,44 @@ export class DeepgramConnection {
   }
 
   private async connect(): Promise<void> {
-    if (this.isClosed || this.isConnecting || this.isConnected) {
+    if (
+      this.isClosed ||
+      this.isConnecting ||
+      this.isConnected ||
+      this.retryState !== "idle"
+    ) {
       return;
     }
 
     this.isConnecting = true;
     this.connectStartMs = Date.now();
+    const generation = this.connectionGeneration;
 
     try {
       const client = getDeepgramClient();
-      this.connection = await client.listen.v1.connect(
+      const socket = await client.listen.v1.connect(
         streamingOptions(this.logicalChannel) as Parameters<
           typeof client.listen.v1.connect
         >[0]
       );
+      if (this.isClosed && !this.finishDrain) {
+        socket.close();
+        return;
+      }
+      this.connection = socket;
       this.setupEventHandlers();
       this.connection.connect();
       await this.connection.waitForOpen();
     } catch (error) {
+      if (generation !== this.connectionGeneration) {
+        return;
+      }
       log.error(
         error as Error,
         `Failed to create connection for ${this.sessionId}`
       );
       this.isConnecting = false;
+      this.finishDrain?.();
       await this.reconnect();
     }
   }
@@ -196,7 +255,7 @@ export class DeepgramConnection {
     };
 
     socket.on("open", () => {
-      if (ignoreStale("open")) {
+      if (ignoreStale("open") || (this.isClosed && !this.finishDrain)) {
         try {
           socket.close();
         } catch {
@@ -226,9 +285,18 @@ export class DeepgramConnection {
         this.anchorRebased = true;
       }
       this.hasOpened = true;
+      // A reconnect gives the provider a new clustering space. Even a
+      // partial on this socket must never adopt a previous speaker's name.
+      this.speakerBase = this.nextSpeaker;
       this.genAnchorMs = 0;
       this.samples = new SampleClock();
+      if (this.cue) {
+        this.cue = this.cue.fresh();
+      }
       this.flushPendingFrames();
+      if (this.finishDrain) {
+        this.requestCloseStream();
+      }
     });
 
     socket.on("close", (event: unknown) => {
@@ -246,6 +314,7 @@ export class DeepgramConnection {
       );
       this.isConnected = false;
       this.isConnecting = false;
+      this.cue?.revokeSilence();
 
       // Safety flush: a transient close must not discard intermediate finals
       // already accumulated for the in-flight utterance (no-op when empty).
@@ -258,6 +327,7 @@ export class DeepgramConnection {
         );
       });
 
+      this.finishDrain?.();
       if (closeEvent?.code === 1011) {
         this.connection = null;
         this.connectionGeneration += 1;
@@ -276,12 +346,16 @@ export class DeepgramConnection {
     });
 
     socket.on("message", (data: unknown) => {
-      if (this.isClosed || ignoreStale("message")) {
+      if ((this.isClosed && !this.finishDrain) || ignoreStale("message")) {
         return;
       }
-      const result = data as TranscriptResult | { type: "UtteranceEnd" };
+      const result = data as
+        | TranscriptResult
+        | { type: "UtteranceEnd" | "Metadata" };
       if (result.type === "Results") {
         this.handleTranscript(result as TranscriptResult);
+      } else if (result.type === "Metadata") {
+        this.finishDrain?.();
       } else if (result.type === "UtteranceEnd") {
         log.info(`UtteranceEnd received for ${this.sessionId}`);
         this.flushAccumulatedFinal();
@@ -309,14 +383,17 @@ export class DeepgramConnection {
    *
    * Each live connection is mono (see dual-channel session on the server).
    */
-  sendAudio(buffer: Buffer, sequence?: number): void {
+  sendAudio(buffer: Buffer, sequence?: number, capturedAtMs?: number): void {
     if (this.isClosed) {
       return;
     }
 
-    this.enqueueFrame(buffer, sequence);
+    this.enqueueFrame(buffer, sequence, capturedAtMs);
 
-    if (!(this.isConnected || this.isConnecting)) {
+    if (
+      !(this.isConnected || this.isConnecting) &&
+      this.retryState === "idle"
+    ) {
       log.info(`Lazy connecting for ${this.sessionId} (first audio received)`);
       this.connect();
     }
@@ -324,18 +401,25 @@ export class DeepgramConnection {
     this.flushPendingFrames();
   }
 
-  private enqueueFrame(buffer: Buffer, sequence?: number): void {
+  private enqueueFrame(
+    buffer: Buffer,
+    sequence?: number,
+    capturedAtMs?: number
+  ): void {
     if (this.genFirstEnqueueMs === 0) {
       this.genFirstEnqueueMs = Date.now();
     }
-    if (this.pendingFrames.length >= DeepgramConnection.MAX_PENDING_FRAMES) {
+    const capacity = this.hasOpened
+      ? DeepgramConnection.MAX_PENDING_FRAMES
+      : DeepgramConnection.STARTUP_FRAMES;
+    while (this.pendingFrames.length >= capacity) {
       const dropped = this.pendingFrames.shift();
       const droppedBytes = dropped?.pcm.length ?? 0;
       this.droppedBytesCurrentGen += droppedBytes;
       this.droppedBytesTotal += droppedBytes;
       incrementCounter("ingest.frames_dropped_connecting_total");
     }
-    this.pendingFrames.push({ pcm: buffer, sequence });
+    this.pendingFrames.push({ pcm: buffer, sequence, capturedAtMs });
   }
 
   private snapshotGenerationAnchor(): void {
@@ -424,7 +508,11 @@ export class DeepgramConnection {
       try {
         this.snapshotGenerationAnchor();
         socket.sendMedia(DeepgramConnection.toByteView(frame.pcm));
-        this.samples.sentFrame(frame.sequence, frame.pcm.length / 2);
+        this.samples.sentFrame(
+          frame.sequence,
+          frame.pcm.length / 2,
+          frame.capturedAtMs
+        );
         this.lastAudioSendMs = Date.now();
       } catch (error) {
         // Keep the frame queued so a transient send failure loses no audio;
@@ -436,6 +524,22 @@ export class DeepgramConnection {
         break;
       }
       this.pendingFrames.shift();
+      const action = this.cue?.sent(frame.pcm, frame.sequence);
+      if (action === "request" && this.pendingFrames.length > 0) {
+        this.cue?.takeRequest();
+      }
+      if (action && this.pendingFrames.length === 0) {
+        if (action === "flush") {
+          this.flushConfirmedCue().catch((error: unknown) => {
+            log.error(
+              error as Error,
+              `Error flushing cue for ${this.sessionId}`
+            );
+          });
+        } else {
+          this.requestFinal();
+        }
+      }
     }
     if (this.pendingFrames.length === 0) {
       this.genFirstEnqueueMs = 0;
@@ -453,79 +557,172 @@ export class DeepgramConnection {
     return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   }
 
-  private async handleTranscript(result: TranscriptResult): Promise<void> {
-    const { is_final, channel, start, duration } = result;
-    const alternative = channel?.alternatives?.[0];
-
-    if (!alternative) {
+  private requestFinal() {
+    const socket = this.connection;
+    if (!(this.isConnected && socket?.sendFinalize)) {
+      this.cue?.takeRequest();
       return;
     }
+    try {
+      socket.sendFinalize({ type: "Finalize" });
+      incrementCounter("stt.cue_finalize_sent_total");
+    } catch {
+      // The audio was already accepted. Preserve normal endpointing and
+      // never retry a media frame because an optional control frame failed.
+      this.cue?.takeRequest();
+      incrementCounter("stt.cue_finalize_failed_total");
+    }
+  }
 
-    const transcript = alternative.transcript?.trim() || "";
-    if (!transcript) {
+  private publishPartial(
+    transcript: string,
+    alternative: TranscriptAlternative,
+    start: number,
+    duration: number
+  ) {
+    const diarizationIndex = this.computeDiarizationIndex(alternative);
+    const partialText = this.transcript.partialText(
+      transcript,
+      diarizationIndex
+    );
+    if (this.cue?.partial(partialText, start + duration, diarizationIndex)) {
+      this.requestFinal();
+    }
+    const range = this.samples.range(start, duration);
+    const anchorBaseMs = this.captureAnchor();
+
+    const sttResult: SttResult = {
+      sessionId: this.sessionId,
+      isFinal: false,
+      transcript: partialText,
+      confidence: Math.round((alternative.confidence || 0) * 100) / 100,
+      diarizationIndex,
+      channel: this.logicalChannel,
+      ...range,
+      ts: Date.now(),
+      speechTimestamp:
+        this.samples.captureTime(start) ?? anchorBaseMs + range.start * 1000,
+      type: "stt_partial",
+    };
+    const diarizeSummary = log.isLevelEnabled("debug")
+      ? summarizeDiarizedSpeakers(alternative.words)
+      : "";
+    log.debug(
+      `Partial speech | session=${this.sessionId} ` +
+        `capture_ch=${this.logicalChannel} ` +
+        `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
+        `speech_final=false partial conf=${(alternative.confidence || 0).toFixed(2)}`
+    );
+    return this.publishTranscript(sttResult);
+  }
+
+  private async handleTranscript(result: TranscriptResult): Promise<void> {
+    const { is_final, channel, start, duration } = result;
+    if (is_final) {
+      this.cue?.revokeSilence();
+    }
+    const endpoint = result.speech_final || result.from_finalize;
+    const alternative = channel?.alternatives?.[0];
+
+    const transcript = alternative?.transcript?.trim();
+    if (!(is_final || transcript)) {
+      this.cue?.revise("");
+    }
+    const request =
+      is_final && result.from_finalize ? this.cue?.takeRequest() : undefined;
+    if (is_final || !transcript) {
+      this.cue?.cancel();
+    }
+    if (is_final && result.from_finalize) {
+      incrementCounter("stt.cue_finalize_received_total");
+    }
+    if (!(alternative && transcript)) {
+      if (is_final && endpoint && !this.deferRequest(request)) {
+        await this.flushAccumulatedFinal();
+      }
       return;
     }
 
     if (!is_final) {
-      const partialText = this.transcript.partialText(transcript);
-      const diarizationIndex = this.computeDiarizationIndex(alternative);
-      const range = this.samples.range(start, duration);
-      const anchorBaseMs = this.captureAnchor();
-
-      const sttResult: SttResult = {
-        sessionId: this.sessionId,
-        isFinal: false,
-        transcript: partialText,
-        confidence: Math.round((alternative.confidence || 0) * 100) / 100,
-        diarizationIndex,
-        channel: this.logicalChannel,
-        ...range,
-        ts: Date.now(),
-        speechTimestamp: anchorBaseMs + range.start * 1000,
-        type: "stt_partial",
-      };
-      const diarizeSummary = log.isLevelEnabled("debug")
-        ? summarizeDiarizedSpeakers(alternative.words)
-        : "";
-      log.debug(
-        `Partial speech | session=${this.sessionId} ` +
-          `capture_ch=${this.logicalChannel} ` +
-          `dg_speaker=${diarizationIndex} dg_speakers=[${diarizeSummary}] ` +
-          `speech_final=false partial conf=${(alternative.confidence || 0).toFixed(2)}`
-      );
-      await this.publishTranscript(sttResult);
-      return;
+      return this.publishPartial(transcript, alternative, start, duration);
     }
 
+    return this.acceptFinal(result, alternative, request);
+  }
+
+  private deferRequest(request: ReturnType<CueEndpoint["takeRequest"]>) {
+    if (
+      !request ||
+      (!request.invalid &&
+        this.transcript.matchesConfirmed(request.text, request.voice))
+    ) {
+      return false;
+    }
+    incrementCounter("stt.commercial_deferred_total");
+    return true;
+  }
+
+  private async acceptFinal(
+    result: TranscriptResult,
+    alternative: TranscriptAlternative,
+    request: ReturnType<CueEndpoint["takeRequest"]>
+  ) {
+    const { start, duration } = result;
+    const endpoint = result.speech_final || result.from_finalize;
     const turns = speakerTurns(alternative, start, duration);
     const deliveries: Promise<void>[] = [];
     for (const [i, turn] of turns.entries()) {
-      const diarizationIndex =
-        turn.speaker < 0
-          ? this.logicalChannel * 1000 + 999
-          : this.logicalChannel * 1000 + turn.speaker;
+      replayFor(this.sessionId)?.mark?.({
+        stage: "confirmed",
+        ch: this.logicalChannel,
+        endSample: Math.round(
+          this.samples.seconds(turn.start + turn.duration, true) * 16_000
+        ),
+      });
+      const diarizationIndex = this.voiceIndex(turn.speaker);
       if (this.transcript.changesSpeaker(diarizationIndex)) {
         deliveries.push(this.flushAccumulatedFinal());
       }
-      this.transcript.append({
+      this.evidence?.append(turn.text, turn.words, this.samples);
+      const accumulated = this.transcript.append({
         ...turn,
         diarizationIndex,
         confidence: alternative.confidence || 0,
       });
-      if (result.speech_final || i < turns.length - 1) {
+      if (i === turns.length - 1 && this.deferRequest(request)) {
+        continue;
+      }
+      if (endpoint || i < turns.length - 1) {
         deliveries.push(this.flushAccumulatedFinal());
+      } else if (
+        this.cue?.confirmedFinal(
+          accumulated,
+          start + duration,
+          diarizationIndex
+        )
+      ) {
+        // The text is already provider-final. Do not wait for speech_final
+        // when a fresh complete cue coincides with observed silence.
+        deliveries.push(this.flushConfirmedCue());
       }
     }
     await Promise.all(deliveries);
   }
 
-  private async publishTranscript(result: SttResult): Promise<void> {
+  private async publishTranscript(
+    result: SttResult,
+    evidence?: SpeechEvidence
+  ): Promise<void> {
     const channel = result.isFinal
       ? redisKeys.meetingSttFinal(result.sessionId)
       : redisKeys.meetingSttPartial(result.sessionId);
 
     try {
-      const delivery = publishLocalEvent(channel, JSON.stringify(result));
+      const delivery = publishLocalEvent(
+        channel,
+        JSON.stringify(result),
+        evidence
+      );
       this.deliveries.add(delivery);
       try {
         await delivery;
@@ -540,7 +737,14 @@ export class DeepgramConnection {
     }
   }
 
-  private async flushAccumulatedFinal(): Promise<void> {
+  private flushConfirmedCue() {
+    incrementCounter("stt.cue_buffered_final_total");
+    return this.flushAccumulatedFinal(true);
+  }
+
+  private async flushAccumulatedFinal(cueFlush = false): Promise<void> {
+    this.cue?.takeRequest();
+    this.cue?.cancel();
     const segment = this.transcript.flush();
     if (!segment) {
       return;
@@ -551,9 +755,16 @@ export class DeepgramConnection {
       start,
       diarizationIndex,
       duration: flushDuration,
+      confirmationEnd,
     } = segment;
 
     const range = this.samples.range(start, flushDuration);
+    replayFor(this.sessionId)?.mark?.({
+      stage: "flush",
+      ...(cueFlush ? { cueFlush: true as const } : {}),
+      ch: this.logicalChannel,
+      endSample: Math.round((range.start + range.duration) * 16_000),
+    });
     const anchorBaseMs = this.captureAnchor();
 
     const sttResult: SttResult = {
@@ -565,7 +776,8 @@ export class DeepgramConnection {
       channel: this.logicalChannel,
       ...range,
       ts: Date.now(),
-      speechTimestamp: anchorBaseMs + range.start * 1000,
+      speechTimestamp:
+        this.samples.captureTime(start) ?? anchorBaseMs + range.start * 1000,
       type: "stt_final",
     };
 
@@ -574,8 +786,36 @@ export class DeepgramConnection {
         `capture_ch=${this.logicalChannel} ` +
         `dg_speaker=${diarizationIndex}`
     );
-    this.recordAudioEndToFinal(anchorBaseMs, range.start, range.duration);
-    await this.publishTranscript(sttResult);
+    this.recordAudioEndToFinal(
+      anchorBaseMs,
+      range.start,
+      range.duration,
+      this.samples.captureTime(start + flushDuration, true)
+    );
+    const evidence = this.evidence?.snapshot();
+    if (evidence) {
+      this.evidence = new SpeechEvidenceBuffer();
+    }
+    if (this.cue?.resumedPromise(text, confirmationEnd)) {
+      incrementCounter("stt.commercial_resumed_total");
+      await this.publishTranscript(sttResult, {
+        ...(evidence ?? { complete: false, parts: [] }),
+        resumedPromise: true,
+      });
+      return;
+    }
+    const silence =
+      this.isConnected &&
+      !this.isClosed &&
+      !replayFor(this.sessionId)?.holdAmount
+        ? this.cue?.silenceAfter(confirmationEnd, diarizationIndex)
+        : undefined;
+    await this.publishTranscript(
+      sttResult,
+      silence
+        ? { ...(evidence ?? { complete: false, parts: [] }), silence }
+        : evidence
+    );
   }
 
   private captureAnchor() {
@@ -601,12 +841,14 @@ export class DeepgramConnection {
   private recordAudioEndToFinal(
     anchorBaseMs: number,
     start: number,
-    duration: number
+    duration: number,
+    capturedEndMs?: number
   ): void {
     if (!(anchorBaseMs > 0)) {
       return;
     }
-    const delayMs = Date.now() - (anchorBaseMs + (start + duration) * 1000);
+    const delayMs =
+      Date.now() - (capturedEndMs ?? anchorBaseMs + (start + duration) * 1000);
     if (Number.isFinite(delayMs) && delayMs >= 0) {
       recordHistogram("stt.audio_end_to_final_ms", delayMs);
     }
@@ -618,16 +860,38 @@ export class DeepgramConnection {
    * (1000-1999) speaker indices.
    */
   private computeDiarizationIndex(alternative: TranscriptAlternative): number {
-    const raw = alternative.words?.[0]?.speaker ?? -1;
-    return this.logicalChannel * 1000 + (raw >= 0 ? raw : 999);
+    return this.voiceIndex(alternative.words?.[0]?.speaker ?? -1);
+  }
+
+  private voiceIndex(raw: number) {
+    const index = this.speakerBase + raw;
+    const channel = this.logicalChannel * 1000;
+    if (!Number.isInteger(raw) || raw < 0 || index >= 999) {
+      return channel + 999;
+    }
+    this.nextSpeaker = Math.max(this.nextSpeaker, index + 1);
+    return channel + index;
   }
 
   private async reconnect(): Promise<void> {
-    if (this.isClosed) {
+    if (this.isClosed || this.retryState !== "idle") {
       return;
     }
 
+    this.retryState = "backoff";
+    const stale = this.connection;
+    this.connection = null;
+    this.connectionGeneration += 1;
+    if (stale) {
+      try {
+        stale.close();
+      } catch {
+        // The old socket is already unavailable.
+      }
+    }
+
     if (this.retryCount >= this.maxRetries) {
+      this.retryState = "exhausted";
       log.error(`Max retries exceeded for ${this.sessionId}`);
       publishSystemEvent(this.sessionId, {
         source: "deepgram",
@@ -643,17 +907,6 @@ export class DeepgramConnection {
     this.retryCount++;
     incrementCounter("stt.reconnects_total");
 
-    const stale = this.connection;
-    this.connection = null;
-    this.connectionGeneration += 1;
-    if (stale) {
-      try {
-        stale.close();
-      } catch {
-        // Already dead; the replacement proceeds regardless.
-      }
-    }
-
     log.info(
       `Reconnecting ${this.sessionId} in ${delay}ms (attempt ${this.retryCount})`
     );
@@ -666,12 +919,57 @@ export class DeepgramConnection {
     }).catch(() => undefined);
 
     await sleep(delay);
+    this.retryState = "idle";
     await this.connect();
   }
 
-  async close(): Promise<void> {
+  private requestCloseStream(): void {
+    const socket = this.connection;
+    if (!socket?.sendCloseStream) {
+      this.finishDrain?.();
+      return;
+    }
+    try {
+      socket.sendCloseStream({ type: "CloseStream" });
+    } catch (error) {
+      log.warn(
+        { err: error, sessionId: this.sessionId },
+        "Deepgram CloseStream failed"
+      );
+      this.finishDrain?.();
+    }
+  }
+
+  close(): Promise<void> {
+    this.closePromise ??= this.drainAndClose();
+    return this.closePromise;
+  }
+
+  private async drainAndClose(): Promise<void> {
+    // Stop accepting audio and reconnecting, but keep the current socket's
+    // results until Deepgram acknowledges the tail with Metadata or close.
     this.isClosed = true;
+    this.cue?.revokeSilence();
     this.stopKeepAlive();
+    let finalizationTimedOut = false;
+    if (this.isConnected || (this.isConnecting && this.pendingFrames.length)) {
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(() => {
+          finalizationTimedOut = true;
+          incrementCounter("stt.close_stream_timeout_total");
+          this.finishDrain?.();
+        }, 3000);
+        this.finishDrain = () => {
+          clearTimeout(timeout);
+          this.finishDrain = undefined;
+          resolve();
+        };
+        if (this.isConnected) {
+          this.flushPendingFrames();
+          this.requestCloseStream();
+        }
+      });
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -694,6 +992,33 @@ export class DeepgramConnection {
     }
 
     clearTimeout(timer);
+    if (
+      this.droppedBytesTotal ||
+      this.pendingFrames.length ||
+      finalizationTimedOut
+    ) {
+      incrementCounter("stt.incomplete_stream_total");
+      publishSystemEvent(this.sessionId, {
+        source: "deepgram",
+        severity: "warning",
+        code: "DEEPGRAM_INCOMPLETE",
+        message: "Some recorded audio may be missing from the transcript.",
+      }).catch(() => undefined);
+    }
+    if (this.pendingFrames.length) {
+      const lost = this.pendingFrames.splice(0);
+      incrementCounter("stt.frames_dropped_drain_total", lost.length);
+      log.warn(
+        {
+          sessionId: this.sessionId,
+          channel: this.logicalChannel,
+          frames: lost.length,
+          firstSequence: lost[0]?.sequence,
+          lastSequence: lost.at(-1)?.sequence,
+        },
+        "Speech-to-text closed with unsent audio"
+      );
+    }
     this.isConnected = false;
     this.isConnecting = false;
 

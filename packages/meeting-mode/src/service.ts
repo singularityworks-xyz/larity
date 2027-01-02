@@ -1,35 +1,61 @@
 import { prisma } from "@larity/db/client";
 import { type Lease, recordTurn } from "@larity/db/meeting-runtime";
-import { getRedisClient } from "@larity/db/redis";
-import { redisKeys } from "@larity/db/redis/keys";
+import { getRedisClient, publishSystemEvent } from "@larity/db/redis";
 import type { Redis } from "ioredis";
-import { AlertPublisher } from "./alerts/publisher";
-import type { Alert } from "./alerts/types";
+import {
+  AlertPublisher,
+  type AlertPublisherConfig,
+  sessionAlertPublisher,
+} from "./alerts/publisher";
 import { MeetingPipelineEngine } from "./analysis/engine";
-import { LiveDecisionAnalyzer } from "./analysis/live/live-decision";
+import { analysisStore } from "./analysis/live/checkpoints";
+import { sessionAnalyzer } from "./analysis/live/live-decision";
+import {
+  createGeminiTier2Extractor,
+  createLiveTier2Enricher,
+} from "./analysis/live/tier2-enrichment";
 import { getMetricsSnapshot } from "./analysis/metrics";
 import { publishPipelineEvaluationTrace } from "./analysis/pipeline-trace";
 import { PreFilter } from "./analysis/pre-filter";
+import { SpeakerStateTracker } from "./analysis/speaker-state/tracker";
 import { Tier1StructuralDetector } from "./analysis/tiers/tier1/tier1";
+import { requestClefTier2 } from "./analysis/tiers/tier2/clef";
 import { Tier2Classifier } from "./analysis/tiers/tier2/tier2";
+import { Tier3SearchEngine } from "./analysis/tiers/tier3/tier3";
 import { CommitmentManager } from "./commitment/manager";
+import { loadMeetingContext } from "./constraint/context";
 import { ConstraintManager } from "./constraint/manager";
-import type { PreloadedContextPayload } from "./constraint/types";
 import { CostManager, hasPricingForModel } from "./cost/manager";
 import {
+  CLEF_TIER2_MODEL,
+  CLOUDFLARE_ACCOUNT_ID,
+  CLOUDFLARE_AUTH_TOKEN,
+  EMBER_ENABLED,
   GEMINI_TIER4_MODEL,
-  GENERALCOMPUTE_TIER2_MODEL,
+  LIVE_ALERT_MODE,
+  LIVE_CLASSIFIER_MODEL,
+  LIVE_DECISION_MODEL,
+  LIVE_TIER2_PROVIDER,
   validateEnv,
 } from "./env";
 import { startSubscriber, stopSubscriber } from "./events/subscriber";
 import { rootLogger } from "./logger";
+import type { GoogleGenAIEmbedder } from "./topic/embedder";
 import { SpeakerManager } from "./transcript/speakers/manager";
 import { UtteranceFinalizer } from "./transcript/utterances/finalizer";
 
 const METRICS_DUMP_INTERVAL_MS = 30_000;
 
 function assertModelPricing(): void {
-  const models = [GENERALCOMPUTE_TIER2_MODEL, GEMINI_TIER4_MODEL];
+  const models = [LIVE_DECISION_MODEL];
+  if (EMBER_ENABLED || LIVE_TIER2_PROVIDER === "generalcompute") {
+    models.push(LIVE_CLASSIFIER_MODEL);
+  } else {
+    models.push(GEMINI_TIER4_MODEL);
+    if (LIVE_TIER2_PROVIDER === "clef") {
+      models.push(CLEF_TIER2_MODEL);
+    }
+  }
   for (const model of models) {
     if (!hasPricingForModel(model)) {
       throw new Error(
@@ -37,6 +63,23 @@ function assertModelPricing(): void {
       );
     }
   }
+}
+
+function createConfiguredLiveTier2Enricher() {
+  if (EMBER_ENABLED || LIVE_TIER2_PROVIDER === "generalcompute") {
+    return;
+  }
+  return createLiveTier2Enricher({
+    extract: createGeminiTier2Extractor(),
+    classify:
+      LIVE_TIER2_PROVIDER === "clef"
+        ? (input, signal) =>
+            requestClefTier2(input, signal, {
+              accountId: CLOUDFLARE_ACCOUNT_ID,
+              token: CLOUDFLARE_AUTH_TOKEN,
+            })
+        : undefined,
+  });
 }
 
 let finalizer: UtteranceFinalizer | null = null;
@@ -75,7 +118,35 @@ export async function shutdown(signal: string): Promise<void> {
   costManager = null;
 }
 
-export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
+export async function resumeLiveAnalysis(sessionId: string) {
+  if (LIVE_ALERT_MODE === "grouped") {
+    await pipelineEngine?.resumeAnalysis(sessionId);
+  }
+}
+
+export function abandonLiveAnalysis(sessionId: string) {
+  if (LIVE_ALERT_MODE === "grouped") {
+    pipelineEngine?.closeSession(sessionId);
+  }
+}
+
+export function startMeetingModeService(
+  leaseFor: (id: string) => Lease,
+  publishGroupedAlert?: AlertPublisherConfig["redis"]["publish"],
+  replayMiniLM?: Pick<GoogleGenAIEmbedder, "embed">
+): void {
+  if (
+    replayMiniLM &&
+    (process.env.NODE_ENV !== "test" ||
+      process.env.LARITY_RELEASE !== "fixture")
+  ) {
+    throw new Error("Local embedding replay requires an isolated test fixture");
+  }
+  if (LIVE_ALERT_MODE === "grouped" && !publishGroupedAlert) {
+    throw new Error(
+      "Grouped alerts require an acknowledged delivery transport"
+    );
+  }
   rootLogger.info("Starting Larity Meeting Mode service...");
   validateEnv();
   assertModelPricing();
@@ -85,7 +156,7 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     throw new Error("Redis client is not available");
   }
 
-  speakerManager = new SpeakerManager();
+  speakerManager = new SpeakerManager(redisClient);
   commitmentManager = new CommitmentManager(
     redisClient as unknown as ConstructorParameters<typeof CommitmentManager>[0]
   );
@@ -122,24 +193,51 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
             kind = "team";
           }
         }
-        return recordTurn(lease, {
-          sessionId: turn.sessionId,
-          turnId: turn.utteranceId,
-          revision: turn.revision,
-          channel: turn.channel,
-          offsetSamples: Math.round(turn.startOffset * 16_000),
-          lengthSamples: Math.max(1, Math.round(turn.duration * 16_000)),
-          text: turn.text,
-          speaker: { ...speaker, kind, speechTimestamp: turn.timestamp },
-        });
+        return recordTurn(
+          lease,
+          {
+            sessionId: turn.sessionId,
+            turnId: turn.utteranceId,
+            revision: turn.revision,
+            channel: turn.channel,
+            offsetSamples: Math.round(turn.startOffset * 16_000),
+            lengthSamples: Math.max(1, Math.round(turn.duration * 16_000)),
+            text: turn.text,
+            speaker: { ...speaker, kind, speechTimestamp: turn.timestamp },
+          },
+          LIVE_ALERT_MODE === "grouped"
+        );
       },
+      dependencies: replayMiniLM ? { embedder: replayMiniLM } : undefined,
       topicManager: {
+        minilm: !!replayMiniLM,
+        embedder: replayMiniLM,
         enableAsyncSummarization: false,
       },
     }
   );
 
+  function publisher(sessionId: string) {
+    if (LIVE_ALERT_MODE === "grouped") {
+      leaseFor(sessionId);
+    }
+    let pub = alertPublisherCache.get(sessionId);
+    if (!pub) {
+      const transport =
+        LIVE_ALERT_MODE === "grouped" && publishGroupedAlert
+          ? { publish: publishGroupedAlert }
+          : (redisClient as Redis);
+      pub = new AlertPublisher({ redis: transport, sessionId });
+      alertPublisherCache.set(sessionId, pub);
+    }
+    return pub;
+  }
+
   pipelineEngine = new MeetingPipelineEngine({
+    analysisStore:
+      LIVE_ALERT_MODE === "grouped"
+        ? (sessionId) => analysisStore(leaseFor(sessionId), sessionId)
+        : undefined,
     finalizer,
     constraintManager,
     commitmentManager,
@@ -147,47 +245,41 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
     preFilter: new PreFilter(),
     tier1: new Tier1StructuralDetector(),
     tier2: new Tier2Classifier(),
-    liveAnalyzer: new LiveDecisionAnalyzer(),
-    tier4Alerts: {
-      publish: async (sessionId: string, alert: Alert) => {
-        let pub = alertPublisherCache.get(sessionId);
-        if (!pub) {
-          pub = new AlertPublisher({
-            redis: redisClient as Redis,
-            sessionId,
-          });
-          alertPublisherCache.set(sessionId, pub);
-        }
-        await pub.publish(alert);
-      },
-    },
+    tier3: new Tier3SearchEngine({ minilm: !!replayMiniLM }),
+    // Grouped decisions check unresolved work at explicit handoffs.
+    speakerStateTracker:
+      LIVE_ALERT_MODE === "grouped"
+        ? new SpeakerStateTracker({ clarityFromTopicShift: false })
+        : undefined,
+    liveAnalyzer: sessionAnalyzer(),
+    liveCostPolicy: LIVE_ALERT_MODE === "grouped" ? "meter" : "legacy",
+    liveTier2Enricher: createConfiguredLiveTier2Enricher(),
+    onLiveTier2Degraded: (sessionId) =>
+      publishSystemEvent(sessionId, {
+        source: "gemini",
+        severity: "warning",
+        code: "TIER2_EXTRACTION_DEGRADED",
+        message:
+          "Meeting detail extraction was unavailable for a recent utterance. Live alert checks can continue.",
+      }),
+    tier4Alerts: sessionAlertPublisher(LIVE_ALERT_MODE, publisher),
     onPipelineSessionClosed: (sessionId) => {
       alertPublisherCache.delete(sessionId);
     },
     getContextPayload: async (sessionId) => {
-      const payload = await redisClient.get(
-        redisKeys.meetingContext(sessionId)
-      );
-      if (!payload) {
-        return null;
+      const payload = await loadMeetingContext(redisClient, sessionId);
+      if (!payload && LIVE_ALERT_MODE === "grouped") {
+        throw new Error("Live policy context unavailable");
       }
-
-      try {
-        return JSON.parse(payload) as PreloadedContextPayload;
-      } catch {
-        rootLogger.warn({ sessionId }, "Invalid meeting context payload");
-        return null;
-      }
+      return payload;
     },
+    getTopics: (sessionId) => finalizer?.getTopics(sessionId) ?? [],
     getCurrentTopicLabel: async (sessionId, topicId) =>
       finalizer?.getTopicLabel(sessionId, topicId),
     getKnownClientMembers: async (sessionId) => {
       try {
-        const sessionKey = redisKeys.meetingSession(sessionId);
-        const meetingId =
-          (await redisClient.hget(sessionKey, "meetingId")) || sessionId;
-        const meeting = await prisma.meeting.findUnique({
-          where: { id: meetingId },
+        const meeting = await prisma.meeting.findFirst({
+          where: { runtime: { sessionId } },
           select: {
             client: {
               select: { members: { select: { id: true, name: true } } },
@@ -203,10 +295,15 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
         return [];
       }
     },
-    onSpeakerIdentityGuessed: (sessionId, index, memberId) => {
+    onSpeakerIdentityGuessed: (sessionId, index, memberId, name) => {
       const event = {
         type: "SPEAKER_IDENTITY_GUESSED",
-        payload: { deepgramIndex: index, clientMemberId: memberId },
+        payload: {
+          sessionId,
+          deepgramIndex: index,
+          clientMemberId: memberId,
+          name,
+        },
       };
       (async () => {
         try {
@@ -225,6 +322,12 @@ export function startMeetingModeService(leaseFor: (id: string) => Lease): void {
   });
 
   finalizer.onUtterancePublished((utterance, options) => {
+    if (
+      pipelineEngine &&
+      (options?.republish === "echo" || options?.republish === "qualification")
+    ) {
+      return pipelineEngine.resumeRevisedTurn(utterance);
+    }
     if (!pipelineEngine || options?.republish) {
       return Promise.resolve();
     }

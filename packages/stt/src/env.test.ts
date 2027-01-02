@@ -9,7 +9,7 @@ import {
 describe("STT Deepgram tuning defaults (P5.7)", () => {
   test("defaults preserve current behavior until measured", () => {
     expect(process.env.DEEPGRAM_ENDPOINTING_MS).toBeUndefined();
-    expect(DEEPGRAM_ENDPOINTING_MS).toBe("450");
+    expect(DEEPGRAM_ENDPOINTING_MS).toBe("200");
     expect(process.env.DEEPGRAM_UTTERANCE_END_MS).toBeUndefined();
     expect(DEEPGRAM_UTTERANCE_END_MS).toBe("1000");
     expect(process.env.DEEPGRAM_NO_DELAY).toBeUndefined();

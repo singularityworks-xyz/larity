@@ -1,7 +1,6 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma";
-import { requireAuth, requireOwnerOrAdmin } from "../../middleware/auth";
 import { changeImage } from "../identity/settings/identity-settings.routes";
 import { ClientService } from "./client.service";
 import {
@@ -12,6 +11,7 @@ import {
   createClientRequest,
   updateClientSchema,
 } from "./client.validator";
+import { requireClientAccess } from "./client-access";
 import { ClientMemberService } from "./members/client-member.service";
 import {
   clientMemberIdSchema,
@@ -76,10 +76,10 @@ async function contactImage(
 }
 
 export const clientsRoutes = new Elysia({ prefix: "/clients" })
-  .use(requireAuth)
+  .use(requireClientAccess)
   .get(
     "/",
-    async ({ query, user, set }) => {
+    async ({ directory, query, user, set }) => {
       const orgId = user?.orgId as string | undefined;
       if (!orgId) {
         set.status = 400;
@@ -90,10 +90,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
         };
       }
 
-      const clients = await ClientService.findAll(
-        { ...query, orgId },
-        user?.id
-      );
+      const clients = await ClientService.findAll(directory, query);
       return { success: true, data: clients };
     },
     { query: clientQuerySchema }
@@ -109,9 +106,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   })
   .post(
     "/:id/pin",
-    async ({ params, user, body, set }) => {
+    async ({ directory, params, body, user, set }) => {
       if (
-        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+        !(user?.orgId && (await ClientService.findById(directory, params.id)))
       ) {
         set.status = 404;
         return { success: false, error: "Client not found" };
@@ -132,9 +129,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .get(
     "/:id",
-    async ({ params, user, set }) => {
+    async ({ directory, params, user, set }) => {
       const client =
-        user?.orgId && (await ClientService.findById(params.id, user.orgId));
+        user?.orgId && (await ClientService.findById(directory, params.id));
       if (!client) {
         set.status = 404;
         return { success: false, error: "Client not found" };
@@ -145,41 +142,41 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .get(
     "/:id/members",
-    async ({ params, user, set }) => {
+    async ({ directory, params, user, set }) => {
       if (
-        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+        !(user?.orgId && (await ClientService.findById(directory, params.id)))
       ) {
         set.status = 404;
         return { success: false, error: "Client not found" };
       }
       return {
         success: true,
-        data: await ClientMemberService.findByClient(params.id),
+        data: await ClientMemberService.findByClient(directory, params.id),
       };
     },
     { params: clientIdSchema }
   )
   .get(
     "/:id/tasks",
-    async ({ params, user, query, set }) => {
+    async ({ directory, params, user, query, set }) => {
       if (
-        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+        !(user?.orgId && (await ClientService.findById(directory, params.id)))
       ) {
         set.status = 404;
         return { success: false, error: "Client not found" };
       }
       return {
         success: true,
-        data: await ClientService.getTasks(params.id, user.orgId, query),
+        data: await ClientService.getTasks(params.id, directory, query),
       };
     },
     { params: clientIdSchema, query: clientTaskQuery }
   )
   .get(
     "/:id/overview",
-    async ({ user, params, set }) => {
+    async ({ directory, user, params, set }) => {
       const data =
-        user?.orgId && (await ClientService.overview(params.id, user.orgId));
+        user?.orgId && (await ClientService.overview(directory, params.id));
       if (!data) {
         set.status = 404;
         return { success: false, error: "Client not found" };
@@ -188,7 +185,12 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema }
   )
-  .use(requireOwnerOrAdmin)
+  .onBeforeHandle(({ directory, set }) => {
+    if (!directory.manager) {
+      set.status = 403;
+      return { success: false, error: "Workspace manager required" };
+    }
+  })
   .put(
     "/:id/image",
     ({ params, user, request, set }) =>
@@ -213,9 +215,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .post(
     "/:id/tasks",
-    async ({ params, user, body, set }) => {
+    async ({ directory, params, body, user, set }) => {
       if (
-        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+        !(user?.orgId && (await ClientService.findById(directory, params.id)))
       ) {
         set.status = 404;
         return { success: false, error: "Client not found" };
@@ -229,10 +231,10 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .put(
     "/:id/tasks/:taskId",
-    async ({ params, user, body, set }) => {
+    async ({ directory, params, body, set }) => {
       const result = await ClientService.updateTask(
         params.id,
-        user?.orgId ?? "",
+        directory,
         params.taskId,
         body
       );
@@ -249,10 +251,10 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/:id/tasks/:taskId",
-    async ({ params, user, body, set }) => {
+    async ({ directory, params, body, set }) => {
       const result = await ClientService.setTaskDone(
         params.id,
-        user?.orgId ?? "",
+        directory,
         params.taskId,
         body.done
       );
@@ -269,7 +271,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .post(
     "/",
-    async ({ body, user, set }) => {
+    async ({ directory, body, user, set }) => {
       try {
         const orgId = user?.orgId as string | undefined;
         if (!orgId) {
@@ -281,7 +283,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
           };
         }
 
-        const client = await ClientService.create({ ...body, orgId });
+        const client = await ClientService.create(directory, body);
         return { success: true, data: client };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -289,7 +291,7 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
           const prior =
             body.requestId &&
             user?.orgId &&
-            (await ClientService.findCreated(body.requestId, user.orgId));
+            (await ClientService.findCreated(directory, body.requestId));
           if (prior && prior.name === body.name) {
             return { success: true, data: prior };
           }
@@ -310,13 +312,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/:id",
-    async ({ params, body, user, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
-        const client = await ClientService.update(
-          params.id,
-          user?.orgId ?? "",
-          body
-        );
+        const client = await ClientService.update(directory, params.id, body);
         return { success: true, data: client };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -338,9 +336,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/:id",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       try {
-        await ClientService.delete(params.id, user?.orgId ?? "");
+        await ClientService.delete(directory, params.id);
         return { success: true, message: "Client deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -355,15 +353,15 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .post(
     "/:id/members",
-    async ({ params, body, user, set }) => {
+    async ({ directory, params, body, user, set }) => {
       if (
-        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+        !(user?.orgId && (await ClientService.findById(directory, params.id)))
       ) {
         set.status = 404;
         return { success: false, error: "Client not found" };
       }
       try {
-        const member = await ClientMemberService.create({
+        const member = await ClientMemberService.create(directory, {
           ...body,
           clientId: params.id,
         });
@@ -391,12 +389,12 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .patch(
     "/members/:id",
-    async ({ params, body, user, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
         const member = await ClientMemberService.update(
+          directory,
           params.id,
-          body,
-          user?.orgId ?? ""
+          body
         );
         return { success: true, data: member };
       } catch (e: unknown) {
@@ -419,9 +417,9 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
   )
   .delete(
     "/members/:id",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       try {
-        await ClientMemberService.delete(params.id, user?.orgId ?? "");
+        await ClientMemberService.delete(directory, params.id);
         return { success: true, message: "Contact removed from client" };
       } catch (e: unknown) {
         const err = e as { code?: string };

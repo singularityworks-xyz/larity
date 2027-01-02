@@ -38,7 +38,12 @@ function installFakeSocket(): void {
     constructor(url: string) {
       super(url);
       sockets.push(this);
-      queueMicrotask(() => this.onopen?.());
+      queueMicrotask(() => {
+        this.onopen?.();
+        this.onmessage?.({
+          data: JSON.stringify({ type: "audio_ready", nextSequence: [0, 0] }),
+        });
+      });
     }
   } as unknown as typeof WebSocket;
 }
@@ -58,7 +63,7 @@ describe("AudioStreamingClient", () => {
       });
       const change = () =>
         client.changeParticipantRole("meeting", "speaker-2", "EXTERNAL");
-      expect(change()).toBe(false);
+      expect(change()).toEqual(false);
       client.connect("meeting");
       await new Promise((resolve) => setTimeout(resolve, 0));
       const socket = sockets.pop();
@@ -66,7 +71,7 @@ describe("AudioStreamingClient", () => {
         throw new Error("Missing meeting socket");
       }
       const count = socket.sent.length;
-      expect(change()).toBe(role === "host");
+      expect(change()).toEqual(role === "host");
       if (role === "host") {
         expect(JSON.parse(String(socket.sent[count]))).toMatchObject({
           type: "participant_role_change",
@@ -253,6 +258,9 @@ class ManualSocket {
   open(): void {
     this.readyState = ManualSocket.OPEN;
     this.onopen?.();
+    this.onmessage?.({
+      data: JSON.stringify({ type: "audio_ready", nextSequence: [0, 0] }),
+    });
   }
 }
 
@@ -285,7 +293,7 @@ describe("flush on open and timer (P4.9)", () => {
     client.disconnect();
   });
 
-  test("50ms pump drains the queue when the socket opens silently", async () => {
+  test("50ms pump drains queued audio when backpressure clears", async () => {
     installManualSocket();
     const client = new AudioStreamingClient({
       role: "host",
@@ -299,7 +307,10 @@ describe("flush on open and timer (P4.9)", () => {
     expect(sock?.sent.length).toBe(0);
 
     if (sock) {
-      sock.readyState = ManualSocket.OPEN;
+      sock.bufferedAmount = 100_000;
+      sock.open();
+      expect(sock.sent.length).toBe(0);
+      sock.bufferedAmount = 0;
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(sock?.sent.length).toBe(2);
@@ -387,7 +398,7 @@ test("a recording gap remains visible after later audio is acknowledged", async 
     }),
   });
   expect(await client.drain(100)).toBe(false);
-  expect(client.getWarning()).toContain("incomplete");
+  expect(client.getWarning()).toContain("gaps");
   client.disconnect();
 });
 
@@ -413,7 +424,7 @@ test("dual-channel restart matches the Rust loopback replay trace", async () => 
       nextSequence: 1,
     }),
   });
-  first?.onclose?.({ code: 1000 });
+  first?.onclose?.({ code: 1006 });
   client.beginCapture();
   client.handleRawAudioFrame({ tag: 0, sequence: 0, ts: 1032, samples }, "s");
   client.connect("s");

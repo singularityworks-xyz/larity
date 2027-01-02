@@ -1,0 +1,1146 @@
+{
+  "releaseEvidence": false,
+  "revision": "cf4bf760a45dcca8c684c8f3e67071892492e999",
+  "purpose": "Wall-clock engine and queue test with deterministic delays and injected failures. Speech recognition, model outputs, transport and storage simulated. Chromium renders two viewers in two rooms only. The clock starts at final turn submission. All target risks are scripted critical cases. Cost is modeled token usage at list prices, with no actual provider spend.",
+  "finished": true,
+  "command": "LIVE_AI_PROVIDER=meta LOG_LEVEL=silent NODE_ENV=test SOAK_SECONDS=3600 SOAK_SPEED=1 SOAK_COUNT=100 bun scripts/verification/alerts/soak.js --render",
+  "groups": {
+    "normal": {
+      "turns": 259080,
+      "expected": 6477,
+      "live": 6474,
+      "livePublishedUnder2s": 6179,
+      "recovered": 3,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 6740,
+      "classifierFailures": 8195,
+      "analyzedLate": 12383,
+      "rateLimits": 1889,
+      "peakBacklog": 7,
+      "worstRoomP95Ms": 2783,
+      "liveRecall": 0.999536822603057
+    },
+    "forcedSlow": {
+      "turns": 3920,
+      "expected": 98,
+      "live": 96,
+      "livePublishedUnder2s": 0,
+      "recovered": 2,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 100,
+      "classifierFailures": 92,
+      "analyzedLate": 1571,
+      "rateLimits": 29,
+      "peakBacklog": 10,
+      "worstRoomP95Ms": 3520,
+      "liveRecall": 0.9795918367346939
+    },
+    "restarted": {
+      "turns": 1200,
+      "expected": 30,
+      "live": 30,
+      "livePublishedUnder2s": 30,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 32,
+      "classifierFailures": 39,
+      "analyzedLate": 31,
+      "rateLimits": 9,
+      "peakBacklog": 2,
+      "worstRoomP95Ms": 1478,
+      "liveRecall": 1.0
+    },
+    "onePerSecond": {
+      "turns": 90000,
+      "expected": 2250,
+      "live": 2248,
+      "livePublishedUnder2s": 2067,
+      "recovered": 2,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 2341,
+      "classifierFailures": 2899,
+      "analyzedLate": 2287,
+      "rateLimits": 657,
+      "peakBacklog": 3,
+      "worstRoomP95Ms": 2783,
+      "liveRecall": 0.9991111111111111
+    },
+    "onePerTwoSeconds": {
+      "turns": 45000,
+      "expected": 1125,
+      "live": 1125,
+      "livePublishedUnder2s": 1108,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 1169,
+      "classifierFailures": 1450,
+      "analyzedLate": 1139,
+      "rateLimits": 327,
+      "peakBacklog": 2,
+      "worstRoomP95Ms": 1507,
+      "liveRecall": 1.0
+    },
+    "onePerThreeSeconds": {
+      "turns": 30000,
+      "expected": 750,
+      "live": 749,
+      "livePublishedUnder2s": 689,
+      "recovered": 1,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 780,
+      "classifierFailures": 975,
+      "analyzedLate": 761,
+      "rateLimits": 218,
+      "peakBacklog": 2,
+      "worstRoomP95Ms": 2783,
+      "liveRecall": 0.9986666666666667
+    },
+    "burstsExceptSlow": {
+      "turns": 94080,
+      "expected": 2352,
+      "live": 2352,
+      "livePublishedUnder2s": 2315,
+      "recovered": 0,
+      "missing": 0,
+      "unresolved": 0,
+      "unaccounted": 0,
+      "violations": 0,
+      "duplicates": 0,
+      "errors": 2450,
+      "classifierFailures": 2871,
+      "analyzedLate": 8196,
+      "rateLimits": 687,
+      "peakBacklog": 7,
+      "worstRoomP95Ms": 1518,
+      "liveRecall": 1.0
+    }
+  },
+  "stages": [
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "ramp",
+      "n": 1,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12001,
+      "drainedMs": 284,
+      "maxDriftMs": 5,
+      "peakRss": 94945280,
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 12,
+        "all": {
+          "median": 47,
+          "p95": 71,
+          "max": 71
+        },
+        "first": {
+          "median": 52,
+          "p95": 71,
+          "max": 71
+        },
+        "last": {
+          "median": 42,
+          "p95": 65,
+          "max": 65
+        }
+      },
+      "totals": {
+        "turns": 12,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 0,
+        "expected": 1,
+        "live": 1,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 2042,
+          "p95": 2042,
+          "max": 2042
+        },
+        "allPublishMs": {
+          "median": 2042,
+          "p95": 2042,
+          "max": 2042
+        },
+        "livePublishedUnder2s": 0,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 12,
+        "schedulerWaitMs": {
+          "median": 0,
+          "p95": 18,
+          "max": 18
+        },
+        "firstModelSamples": 12,
+        "firstModelInvokeMs": {
+          "median": 1,
+          "p95": 19,
+          "max": 19
+        },
+        "queueWaitMs": {
+          "median": 1,
+          "p95": 19,
+          "max": 19
+        },
+        "recoveryMs": null,
+        "starts": 13,
+        "providerErrors": 1,
+        "rateLimits": 0,
+        "classifierFailures": 1,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 3,
+        "estimatedUsd": 0.00155897,
+        "estimatedTokens": {
+          "input": 15381,
+          "output": 1378
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 2042,
+        "p95": 2042,
+        "max": 2042
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "ramp",
+      "n": 10,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12000,
+      "drainedMs": 6524,
+      "restart": "room-2",
+      "maxDriftMs": 2,
+      "peakRss": 88875008,
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 12,
+        "all": {
+          "median": 45,
+          "p95": 221,
+          "max": 221
+        },
+        "first": {
+          "median": 41,
+          "p95": 72,
+          "max": 72
+        },
+        "last": {
+          "median": 51,
+          "p95": 221,
+          "max": 221
+        }
+      },
+      "totals": {
+        "turns": 94,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 15,
+        "expected": 10,
+        "live": 10,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1244,
+          "p95": 3508,
+          "max": 3508
+        },
+        "allPublishMs": {
+          "median": 1244,
+          "p95": 3508,
+          "max": 3508
+        },
+        "livePublishedUnder2s": 8,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 83,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 2,
+          "max": 755
+        },
+        "firstModelSamples": 94,
+        "firstModelInvokeMs": {
+          "median": 2,
+          "p95": 3157,
+          "max": 5814
+        },
+        "queueWaitMs": {
+          "median": 2,
+          "p95": 3157,
+          "max": 5814
+        },
+        "recoveryMs": {
+          "median": 3707,
+          "p95": 8568,
+          "max": 8568
+        },
+        "starts": 99,
+        "providerErrors": 6,
+        "rateLimits": 3,
+        "classifierFailures": 3,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.011554060000000001,
+        "estimatedTokens": {
+          "input": 114563,
+          "output": 10099
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1244,
+        "p95": 3508,
+        "max": 3508
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "ramp",
+      "n": 25,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12001,
+      "drainedMs": 6531,
+      "restart": "room-2",
+      "maxDriftMs": 3,
+      "peakRss": 93224960,
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 12,
+        "all": {
+          "median": 49,
+          "p95": 107,
+          "max": 107
+        },
+        "first": {
+          "median": 39,
+          "p95": 74,
+          "max": 74
+        },
+        "last": {
+          "median": 56,
+          "p95": 107,
+          "max": 107
+        }
+      },
+      "totals": {
+        "turns": 240,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 28,
+        "expected": 25,
+        "live": 25,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1204,
+          "p95": 2754,
+          "max": 3511
+        },
+        "allPublishMs": {
+          "median": 1204,
+          "p95": 2754,
+          "max": 3511
+        },
+        "livePublishedUnder2s": 22,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 217,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 2,
+          "max": 757
+        },
+        "firstModelSamples": 240,
+        "firstModelInvokeMs": {
+          "median": 3,
+          "p95": 1195,
+          "max": 5818
+        },
+        "queueWaitMs": {
+          "median": 3,
+          "p95": 1195,
+          "max": 5818
+        },
+        "recoveryMs": {
+          "median": 2745,
+          "p95": 7574,
+          "max": 8574
+        },
+        "starts": 246,
+        "providerErrors": 7,
+        "rateLimits": 4,
+        "classifierFailures": 7,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.03026968,
+        "estimatedTokens": {
+          "input": 300089,
+          "output": 26467
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1204,
+        "p95": 2754,
+        "max": 3511
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "ramp",
+      "n": 50,
+      "speed": 1,
+      "length": 12,
+      "heldMs": 12000,
+      "drainedMs": 6518,
+      "restart": "room-2",
+      "maxDriftMs": 3,
+      "peakRss": 100098048,
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 12,
+        "all": {
+          "median": 43,
+          "p95": 91,
+          "max": 91
+        },
+        "first": {
+          "median": 41,
+          "p95": 91,
+          "max": 91
+        },
+        "last": {
+          "median": 43,
+          "p95": 90,
+          "max": 90
+        }
+      },
+      "totals": {
+        "turns": 474,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 50,
+        "expected": 50,
+        "live": 50,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1178,
+          "p95": 2755,
+          "max": 3513
+        },
+        "allPublishMs": {
+          "median": 1178,
+          "p95": 2755,
+          "max": 3513
+        },
+        "livePublishedUnder2s": 46,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 432,
+        "schedulerWaitMs": {
+          "median": 1,
+          "p95": 3,
+          "max": 761
+        },
+        "firstModelSamples": 474,
+        "firstModelInvokeMs": {
+          "median": 4,
+          "p95": 1195,
+          "max": 5810
+        },
+        "queueWaitMs": {
+          "median": 4,
+          "p95": 1195,
+          "max": 5810
+        },
+        "recoveryMs": {
+          "median": 2593,
+          "p95": 7516,
+          "max": 8562
+        },
+        "starts": 484,
+        "providerErrors": 11,
+        "rateLimits": 4,
+        "classifierFailures": 13,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 8,
+        "estimatedUsd": 0.06023332000000001,
+        "estimatedTokens": {
+          "input": 596481,
+          "output": 52799
+        },
+        "displaySample": null
+      },
+      "window": 6,
+      "perRoomP95": {
+        "median": 1178,
+        "p95": 2755,
+        "max": 3513
+      }
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "target",
+      "n": 100,
+      "speed": 1,
+      "length": 3600,
+      "heldMs": 3600002,
+      "drainedMs": 2005,
+      "restart": "room-2",
+      "maxDriftMs": 7,
+      "begin": {
+        "rss": 95985664,
+        "heapUsedBytes": 10152153,
+        "heapTotalBytes": 12847104,
+        "externalBytes": 2620361,
+        "arrayBufferBytes": 1268,
+        "jsBytes": 10152153
+      },
+      "peakRss": 784220160,
+      "beforeClose": {
+        "rss": 842104832,
+        "heapUsedBytes": 478985352,
+        "heapTotalBytes": 332077056,
+        "externalBytes": 45651096,
+        "arrayBufferBytes": 1268,
+        "jsBytes": 478985352
+      },
+      "afterClose": {
+        "rss": 843231232,
+        "heapUsedBytes": 478985352,
+        "heapTotalBytes": 129202176,
+        "externalBytes": 6201193,
+        "arrayBufferBytes": 1268,
+        "jsBytes": 79235177
+      },
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 3600,
+        "all": {
+          "median": 63,
+          "p95": 118,
+          "max": 1557
+        },
+        "first": {
+          "median": 63,
+          "p95": 116,
+          "max": 267
+        },
+        "last": {
+          "median": 61,
+          "p95": 111,
+          "max": 197
+        }
+      },
+      "totals": {
+        "turns": 263000,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 13954,
+        "expected": 6575,
+        "live": 6570,
+        "recovered": 5,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1182,
+          "p95": 2622,
+          "max": 3521
+        },
+        "allPublishMs": {
+          "median": 1182,
+          "p95": 2734,
+          "max": 6471
+        },
+        "livePublishedUnder2s": 6179,
+        "recoveredPublishMs": {
+          "median": 5730,
+          "p95": 6471,
+          "max": 6471
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 255520,
+        "schedulerWaitMs": {
+          "median": 4,
+          "p95": 8,
+          "max": 769
+        },
+        "firstModelSamples": 263000,
+        "firstModelInvokeMs": {
+          "median": 16,
+          "p95": 75,
+          "max": 9407
+        },
+        "queueWaitMs": {
+          "median": 16,
+          "p95": 76,
+          "max": 9407
+        },
+        "recoveryMs": {
+          "median": 2495,
+          "p95": 6525,
+          "max": 13423
+        },
+        "starts": 269649,
+        "providerErrors": 6840,
+        "rateLimits": 1918,
+        "classifierFailures": 8287,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 10,
+        "estimatedUsd": 55.58234178,
+        "estimatedTokens": {
+          "input": 641028269,
+          "output": 30601037
+        },
+        "displaySample": {
+          "turns": 5400,
+          "unaccounted": 0,
+          "unresolved": 0,
+          "analyzedLate": 137,
+          "expected": 135,
+          "live": 135,
+          "recovered": 0,
+          "missing": 0,
+          "livePublishMs": {
+            "median": 1162,
+            "p95": 1492,
+            "max": 2373
+          },
+          "allPublishMs": {
+            "median": 1162,
+            "p95": 1492,
+            "max": 2373
+          },
+          "livePublishedUnder2s": 133,
+          "recoveredPublishMs": null,
+          "liveDisplayMs": {
+            "median": 1170,
+            "p95": 1507,
+            "max": 2382
+          },
+          "displayedLive": 135,
+          "liveUnder2s": 133,
+          "schedulerSamples": 5400,
+          "schedulerWaitMs": {
+            "median": 3,
+            "p95": 5,
+            "max": 486
+          },
+          "firstModelSamples": 5400,
+          "firstModelInvokeMs": {
+            "median": 14,
+            "p95": 22,
+            "max": 487
+          },
+          "queueWaitMs": {
+            "median": 15,
+            "p95": 22,
+            "max": 487
+          },
+          "recoveryMs": {
+            "median": 2064,
+            "p95": 3151,
+            "max": 5732
+          }
+        }
+      },
+      "window": 600,
+      "first": {
+        "turns": 43900,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 2367,
+        "expected": 1125,
+        "live": 1125,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1179,
+          "p95": 2616,
+          "max": 3520
+        },
+        "allPublishMs": {
+          "median": 1179,
+          "p95": 2616,
+          "max": 3520
+        },
+        "livePublishedUnder2s": 1056,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 42601,
+        "schedulerWaitMs": {
+          "median": 4,
+          "p95": 8,
+          "max": 768
+        },
+        "firstModelSamples": 43900,
+        "firstModelInvokeMs": {
+          "median": 15,
+          "p95": 101,
+          "max": 6973
+        },
+        "queueWaitMs": {
+          "median": 15,
+          "p95": 101,
+          "max": 6973
+        },
+        "recoveryMs": {
+          "median": 2493,
+          "p95": 6476,
+          "max": 13423
+        }
+      },
+      "last": {
+        "turns": 43800,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 2311,
+        "expected": 1075,
+        "live": 1074,
+        "recovered": 1,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1187,
+          "p95": 2452,
+          "max": 3520
+        },
+        "allPublishMs": {
+          "median": 1187,
+          "p95": 2534,
+          "max": 6471
+        },
+        "livePublishedUnder2s": 1009,
+        "recoveredPublishMs": {
+          "median": 6471,
+          "p95": 6471,
+          "max": 6471
+        },
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 42572,
+        "schedulerWaitMs": {
+          "median": 4,
+          "p95": 8,
+          "max": 765
+        },
+        "firstModelSamples": 43800,
+        "firstModelInvokeMs": {
+          "median": 17,
+          "p95": 57,
+          "max": 9265
+        },
+        "queueWaitMs": {
+          "median": 17,
+          "p95": 58,
+          "max": 9265
+        },
+        "recoveryMs": {
+          "median": 2495,
+          "p95": 6522,
+          "max": 12664
+        }
+      },
+      "progress": [
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 0,
+          "rss": 96067584,
+          "heapUsedBytes": 10152153,
+          "heapTotalBytes": 13393920,
+          "externalBytes": 2620361,
+          "arrayBufferBytes": 1268,
+          "waiting": 100
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 300,
+          "rss": 193187840,
+          "heapUsedBytes": 72954667,
+          "heapTotalBytes": 54714368,
+          "externalBytes": 9379115,
+          "arrayBufferBytes": 5116,
+          "waiting": 147
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 600,
+          "rss": 237658112,
+          "heapUsedBytes": 94368635,
+          "heapTotalBytes": 78950400,
+          "externalBytes": 10438827,
+          "arrayBufferBytes": 1268,
+          "waiting": 145
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 900,
+          "rss": 287154176,
+          "heapUsedBytes": 129912776,
+          "heapTotalBytes": 99102720,
+          "externalBytes": 14482488,
+          "arrayBufferBytes": 1268,
+          "waiting": 145
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1200,
+          "rss": 380985344,
+          "heapUsedBytes": 199642227,
+          "heapTotalBytes": 125142016,
+          "externalBytes": 14717731,
+          "arrayBufferBytes": 1268,
+          "waiting": 142
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1500,
+          "rss": 441720832,
+          "heapUsedBytes": 258449788,
+          "heapTotalBytes": 158125056,
+          "externalBytes": 24723708,
+          "arrayBufferBytes": 5140,
+          "waiting": 146
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 1800,
+          "rss": 459538432,
+          "heapUsedBytes": 245656803,
+          "heapTotalBytes": 170764288,
+          "externalBytes": 20621123,
+          "arrayBufferBytes": 1268,
+          "waiting": 143
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2100,
+          "rss": 556875776,
+          "heapUsedBytes": 343405581,
+          "heapTotalBytes": 214177792,
+          "externalBytes": 34813789,
+          "arrayBufferBytes": 12885,
+          "waiting": 147
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2400,
+          "rss": 571555840,
+          "heapUsedBytes": 334235149,
+          "heapTotalBytes": 216262656,
+          "externalBytes": 29383453,
+          "arrayBufferBytes": 5141,
+          "waiting": 144
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 2700,
+          "rss": 611020800,
+          "heapUsedBytes": 364114800,
+          "heapTotalBytes": 238024704,
+          "externalBytes": 33663552,
+          "arrayBufferBytes": 9013,
+          "waiting": 142
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 3000,
+          "rss": 641060864,
+          "heapUsedBytes": 365519550,
+          "heapTotalBytes": 259555328,
+          "externalBytes": 32259022,
+          "arrayBufferBytes": 1268,
+          "waiting": 142
+        },
+        {
+          "phase": "target",
+          "n": 100,
+          "second": 3300,
+          "rss": 727461888,
+          "heapUsedBytes": 454381776,
+          "heapTotalBytes": 287230976,
+          "externalBytes": 42573008,
+          "arrayBufferBytes": 9166,
+          "waiting": 143
+        }
+      ],
+      "counters": {
+        "pipeline.decision_requests_total": 269649,
+        "pipeline.decision_unmetered_failures_total": 6840,
+        "pipeline.analysis_errors_total": 6672,
+        "pipeline.live_decision_requests_total": 269481,
+        "pipeline.live_decision_incomplete_total": 6672,
+        "pipeline.live_deferred_total": 13954,
+        "pipeline.live_decision_input_tokens_total": 430880219,
+        "pipeline.live_decision_output_tokens_total": 933077,
+        "pipeline.recovered_turns_total": 13954,
+        "pipeline.decision_retries_total": 168,
+        "pipeline.live_queue_expired_total": 3438,
+        "pipeline.live_queue_overflow_total": 3820,
+        "pipeline.live_queue_preempted_total": 222,
+        "pipeline.recovered_alerts_total": 5
+      },
+      "perRoomP95": {
+        "median": 1486,
+        "p95": 2777,
+        "max": 3520
+      },
+      "roomsFile": "simulated-hour-burst-repeat-rooms.csv"
+    },
+    {
+      "event": "stage",
+      "profile": "simulated-providers",
+      "faultInjection": true,
+      "phase": "overload",
+      "n": 110,
+      "speed": 1,
+      "length": 60,
+      "heldMs": 60002,
+      "drainedMs": 5671,
+      "restart": "room-2",
+      "maxDriftMs": 4,
+      "peakRss": 841678848,
+      "memorySources": {
+        "jsBytes": "bun:jsc heapStats.heapSize at boundaries only",
+        "rss": "process.memoryUsage.rss",
+        "heapUsedBytes": "process.memoryUsage.heapUsed",
+        "heapTotalBytes": "process.memoryUsage.heapTotal",
+        "externalBytes": "process.memoryUsage.external",
+        "arrayBufferBytes": "process.memoryUsage.arrayBuffers"
+      },
+      "timingSources": {
+        "schedulerWaitMs": "engine enqueue to live scheduler start for measured live jobs",
+        "firstModelInvokeMs": "turn submission to first simulated model invocation, including recovery",
+        "queueWaitMs": "turn submission to first decoded simulated model request, including recovery",
+        "memoryProbeUs": "synchronous process memory sample in microseconds"
+      },
+      "memoryProbeUs": {
+        "samples": 60,
+        "all": {
+          "median": 41,
+          "p95": 124,
+          "max": 304
+        },
+        "first": {
+          "median": 41,
+          "p95": 103,
+          "max": 109
+        },
+        "last": {
+          "median": 41,
+          "p95": 299,
+          "max": 304
+        }
+      },
+      "totals": {
+        "turns": 4896,
+        "unaccounted": 0,
+        "unresolved": 0,
+        "analyzedLate": 303,
+        "expected": 165,
+        "live": 165,
+        "recovered": 0,
+        "missing": 0,
+        "livePublishMs": {
+          "median": 1166,
+          "p95": 2683,
+          "max": 3515
+        },
+        "allPublishMs": {
+          "median": 1166,
+          "p95": 2683,
+          "max": 3515
+        },
+        "livePublishedUnder2s": 155,
+        "recoveredPublishMs": null,
+        "liveDisplayMs": null,
+        "displayedLive": null,
+        "liveUnder2s": null,
+        "schedulerSamples": 4710,
+        "schedulerWaitMs": {
+          "median": 3,
+          "p95": 6,
+          "max": 763
+        },
+        "firstModelSamples": 4896,
+        "firstModelInvokeMs": {
+          "median": 11,
+          "p95": 209,
+          "max": 6117
+        },
+        "queueWaitMs": {
+          "median": 11,
+          "p95": 209,
+          "max": 6117
+        },
+        "recoveryMs": {
+          "median": 2525,
+          "p95": 6428,
+          "max": 8868
+        },
+        "starts": 5016,
+        "providerErrors": 125,
+        "rateLimits": 32,
+        "classifierFailures": 138,
+        "violations": 0,
+        "duplicates": 0,
+        "peakBacklog": 10,
+        "estimatedUsd": 0.8213071300000001,
+        "estimatedTokens": {
+          "input": 8898244,
+          "output": 566943
+        },
+        "displaySample": null
+      },
+      "window": 30,
+      "perRoomP95": {
+        "median": 1286,
+        "p95": 2758,
+        "max": 3515
+      }
+    }
+  ],
+  "observations": {
+    "scriptedLiveRecall": 0.9992395437262357,
+    "liveWithinTwoSeconds": 0.9397718631178708,
+    "unrecoveredMisses": 0,
+    "criticalLiveTargetMet": true,
+    "scope": "Percentiles exclude recovered results. Scripted outcomes cannot measure model accuracy. The slow room and injected provider errors count in the live denominator. The 110 room overload stage is a separate run after the target rooms close."
+  },
+  "runtime": "Bun 1.3.14"
+}

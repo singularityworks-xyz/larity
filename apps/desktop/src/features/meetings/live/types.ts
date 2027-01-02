@@ -29,6 +29,7 @@ export interface LiveUtterance {
   hasMemory?: boolean;
   id: string;
   isCommitment?: boolean;
+  nameHint?: string;
   speakerId: string;
   speakerName: string;
   speakerType: SpeakerSide;
@@ -44,6 +45,8 @@ export interface LiveParticipant {
   isHost: boolean;
   isSelf: boolean;
   name: string;
+  nameDisputed?: boolean;
+  remoteVoice?: boolean;
   type: "TEAM" | "EXTERNAL";
 }
 

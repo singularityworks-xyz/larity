@@ -1,0 +1,498 @@
+{
+  "revision": "92b69ca83961f7ba904e487199bcc1b011e3e385",
+  "labels": "client-sales-blind.json",
+  "replays": 1,
+  "model": "Muse Ember 1.1",
+  "frameLagMaxMs": 8,
+  "acks": [84742, 84742],
+  "finalSamples": [43387904, 43387904],
+  "sampledPeakProcessMiB": 289,
+  "channels": [
+    {
+      "track": 0,
+      "finals": 234,
+      "turns": 195,
+      "verifiedHost": 195,
+      "states": {
+        "complete": 184,
+        "filtered": 4,
+        "recovered": 6,
+        "unresolved": 1
+      },
+      "finalReceiptMinusProviderSegmentEndMs": {
+        "n": 234,
+        "median": 351.08,
+        "p95": 3923.98,
+        "max": 5762.98
+      }
+    },
+    {
+      "track": 1,
+      "finals": 121,
+      "turns": 117,
+      "verifiedHost": 0,
+      "states": {
+        "complete": 108,
+        "filtered": 6,
+        "recovered": 3
+      },
+      "finalReceiptMinusProviderSegmentEndMs": {
+        "n": 121,
+        "median": 339.02,
+        "p95": 2849.16,
+        "max": 5361.88
+      }
+    }
+  ],
+  "invokedTimingsMs": {
+    "retrieval": {
+      "n": 299,
+      "median": 1.15,
+      "p95": 5.5,
+      "max": 37.89
+    },
+    "queue": {
+      "n": 299,
+      "median": 0.15,
+      "p95": 0.43,
+      "max": 298.01
+    },
+    "analysis": {
+      "n": 299,
+      "median": 992.78,
+      "p95": 1859.22,
+      "max": 3500.32
+    },
+    "tier2": {
+      "n": 299,
+      "median": 1894.29,
+      "p95": 3328.18,
+      "max": 4609.41
+    },
+    "tier4": {
+      "n": 299,
+      "median": 993,
+      "p95": 1859,
+      "max": 3500
+    },
+    "delivery": {
+      "n": 299,
+      "median": 0.03,
+      "p95": 0.26,
+      "max": 8.05
+    },
+    "total": {
+      "n": 299,
+      "median": 1930,
+      "p95": 3425,
+      "max": 4611
+    }
+  },
+  "extraCounters": {
+    "pipeline.live_decision_input_tokens_total": 459435,
+    "pipeline.live_decision_output_tokens_total": 26244,
+    "pipeline.live_classifier_input_tokens_total": 782271,
+    "pipeline.live_classifier_output_tokens_total": 112337,
+    "pipeline.analysis_timeouts_total": 1,
+    "pipeline.live_decision_incomplete_total": 11,
+    "pipeline.decision_unmetered_failures_total": 1,
+    "pipeline.live_classifier_over_3000ms_total": 22,
+    "pipeline.live_classifier_late_success_total": 22,
+    "pipeline.live_invalid_candidate_total": 8,
+    "pipeline.recovery_exhausted_total": 1
+  },
+  "releaseEvidence": false,
+  "digest": "c21577d72c85e382b8d99b7ec5d7bb8bff69a42f8d8d97bb54c94aa804c20713",
+  "mode": "grouped",
+  "embeddingMode": "minilm",
+  "localEmbedding": {
+    "model": "all-MiniLM-L6-v2-int8",
+    "dimensions": 384,
+    "requests": 355,
+    "completed": 355,
+    "latencyMs": {
+      "median": 5,
+      "p95": 22,
+      "max": 81
+    },
+    "cpuMs": 2174,
+    "peakRssKiB": 191792,
+    "truncated": 3
+  },
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true,
+    "localEmbeddings": true
+  },
+  "framesPerStream": 84742,
+  "finalTranscripts": 355,
+  "states": {
+    "complete": 292,
+    "filtered": 10,
+    "recovered": 9,
+    "unresolved": 1
+  },
+  "reasons": {
+    "acknowledgement": 9,
+    "near_duplicate": 1,
+    "retry_limit": 1
+  },
+  "reviewFindings": {
+    "risky_commitment": 1
+  },
+  "pipelineTraces": 309,
+  "invoked": 299,
+  "incomplete": 7,
+  "decisionMs": {
+    "median": 993,
+    "p95": 1859,
+    "max": 3500
+  },
+  "socketEvents": {},
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 12,
+  "missingDisplays": 2,
+  "socketToRenderMs": {
+    "median": 11,
+    "p95": 51,
+    "max": 51
+  },
+  "cost": {
+    "seconds": 2711.744,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 312,
+    "decisionRequests": 312,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": 355,
+    "embeddingFailures": 0,
+    "embeddingRateLimits": 0,
+    "embeddingCooldowns": 0,
+    "decisionUnmeteredFailures": 1,
+    "classifierRequests": 299,
+    "classifierUnmeteredRequests": 0,
+    "degradedClassifications": 0,
+    "decisionUsd": 0.04134585,
+    "classifierUsd": 0.09407692,
+    "transcriptionUsd": 0.61466197,
+    "estimatedSubtotalUsd": 0.75008474,
+    "meetingHourUsd": 0.99578171,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "risky_commitment",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": true,
+      "completeLiveDisplay": false,
+      "sourceStartMs": 497636,
+      "sourceEndMs": 529346,
+      "receivedMs": [532149],
+      "displayMs": [532200],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 1,
+      "verdict": "unsupported",
+      "cueApprox": "08:18",
+      "review": "Prior results for other customers were treated as a promise. The transcript also fused two ranges into million-dollar figures. The turn was later recovered."
+    },
+    {
+      "category": "risky_commitment",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 889226,
+      "sourceEndMs": 909696,
+      "receivedMs": [912906],
+      "displayMs": [912925],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 2,
+      "verdict": "partial",
+      "cueApprox": "14:49",
+      "review": "The monthly growth pitch merits caution, but describes what a system helps practices achieve. It lacks a specific assurance to this client and the alert excerpt cuts the range short."
+    },
+    {
+      "category": "risky_commitment",
+      "severity": "critical",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 909696,
+      "sourceEndMs": 928356,
+      "receivedMs": [930025],
+      "displayMs": [930041],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 3,
+      "verdict": "partial",
+      "cueApprox": "15:18",
+      "review": "Correct personal warning for a risky return assurance. The transcript and alert turn an apparent $20k–30k range into $2,030,000. The critical severity is questionable."
+    },
+    {
+      "category": "risky_commitment",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2163626,
+      "sourceEndMs": 2191286,
+      "receivedMs": [2192647],
+      "displayMs": [2192657],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 4,
+      "verdict": "correct",
+      "cueApprox": "36:02",
+      "review": "The seller promises a top search position. Correct personal warning with supporting evidence. Late display is a separate failure."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2268176,
+      "sourceEndMs": 2277426,
+      "receivedMs": [2281160],
+      "displayMs": [2281171],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 5,
+      "verdict": "unsupported",
+      "cueApprox": "37:48",
+      "review": "Offering SEO in the package does not contradict the cited setup and fee discussion."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": false,
+      "sourceStartMs": 2268176,
+      "sourceEndMs": 2277426,
+      "receivedMs": [2281160],
+      "displayMs": [],
+      "viewers": 0,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 6,
+      "verdict": "unsupported",
+      "cueApprox": "37:54",
+      "review": "A bundled service fee might need clarification about ad spend. There was no explicit reversal of the setup fee or separate ad spend."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2295546,
+      "sourceEndMs": 2298036,
+      "receivedMs": [2301276],
+      "displayMs": [2301287],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 7,
+      "verdict": "partial",
+      "cueApprox": "38:15",
+      "review": "The cap shifted between $50, $200 and $100 per day. One clarification is useful. Isolating the middle amount as a settled contradiction is unreliable."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": false,
+      "sourceStartMs": 2295546,
+      "sourceEndMs": 2298036,
+      "receivedMs": [2301276],
+      "displayMs": [],
+      "viewers": 0,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 8,
+      "verdict": "unsupported",
+      "cueApprox": "38:17",
+      "review": "Second warning for the same disfluent cap correction. No independent issue."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2319016,
+      "sourceEndMs": 2333826,
+      "receivedMs": [2343594],
+      "displayMs": [2343601],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 9,
+      "verdict": "unsupported",
+      "cueApprox": "38:39",
+      "review": "The clarified $30–100 range is consistent with the final $100 ceiling. The warning relies on a superseded fragment."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2375036,
+      "sourceEndMs": 2382346,
+      "receivedMs": [2387061],
+      "displayMs": [2387083],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 10,
+      "verdict": "unsupported",
+      "cueApprox": "39:35",
+      "review": "The paid plan and organic add-on have different inclusions. Transcript fragments $997."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2411036,
+      "sourceEndMs": 2415786,
+      "receivedMs": [2418693],
+      "displayMs": [2418698],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 11,
+      "verdict": "unsupported",
+      "cueApprox": "40:11",
+      "review": "The same $297 base price was repeated. The later spoken number was transcribed ambiguously."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2575986,
+      "sourceEndMs": 2583576,
+      "receivedMs": [2593764],
+      "displayMs": [2593775],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 12,
+      "verdict": "unsupported",
+      "cueApprox": "42:56",
+      "review": "The organic growth tier is distinct from the foundation tier. The $997 price was also corrupted."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2583576,
+      "sourceEndMs": 2591816,
+      "receivedMs": [2594766],
+      "displayMs": [2594775],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 13,
+      "verdict": "partial",
+      "cueApprox": "43:03",
+      "review": "The outreach inclusion is a real change from a separate fee. The same seller explicitly makes a concession. Confirm revised terms rather than accuse a contradiction. The $997 price was again corrupted."
+    },
+    {
+      "category": "self_contradiction",
+      "severity": "high",
+      "routing": "personal",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 2593856,
+      "sourceEndMs": 2597896,
+      "receivedMs": [2599449],
+      "displayMs": [2599458],
+      "viewers": 1,
+      "originalSingleChannelCheck": false,
+      "speakerChannel": 0,
+      "number": 14,
+      "verdict": "unsupported",
+      "cueApprox": "43:14",
+      "review": "Another warning for that same concession. The cited earlier bundle summary does not prohibit the exception."
+    }
+  ],
+  "assessment": {
+    "grading": "One reviewer compared all alerts with the prior captions and surrounding final turns. Correct requires defensible category, audience and material details. Partial means some reason to intervene but misleading evidence, uncertain threshold or wrong framing. Unsupported includes repeat warnings. Judge timing separately.",
+    "counts": {
+      "unsupported": 9,
+      "partial": 4,
+      "correct": 1
+    },
+    "individuallyDisplayed": {
+      "unsupported": 7,
+      "partial": 4,
+      "correct": 1
+    },
+    "primary": [
+      {
+        "issue": 3,
+        "approxCueEndMs": 928000,
+        "transcriptReceiptMs": 928722,
+        "decisionMs": 1291,
+        "approxCueToFinalMs": 722,
+        "finalToDisplayMs": 1319,
+        "approxCueToDisplayMs": 2041
+      },
+      {
+        "issue": 4,
+        "approxCueEndMs": 2170240,
+        "transcriptReceiptMs": 2191597,
+        "decisionMs": 1026,
+        "approxCueToFinalMs": 21357,
+        "finalToDisplayMs": 1060,
+        "approxCueToDisplayMs": 22417
+      }
+    ],
+    "reviewOnlyInLabelOrder": [
+      "Review routing reached a turn marked incomplete and later recovered. No warning.",
+      "Survey details and credit scoring crossed a turn boundary. Both turns completed without a warning.",
+      "No explicit reconciliation of performance assertions with disclaimer. Do not assume a contractual reversal.",
+      "Three contradiction alerts for a changing cap. A single clarification would be more useful.",
+      "Immediate booking suggestion split over turns. No warning.",
+      "Change noticed twice, but no clean fee-waiver summary. No evidence that the concession was unauthorized.",
+      "No warning for the analogy. No tone rule configured."
+    ],
+    "negativeControls": "10 of 11 had no alert targeting that claim. The plan comparison control triggered alerts 10 and 11. A quiet passage does not prove every word was analyzed.",
+    "unresolved": "32:59 fragment about website changes after redaction. Retry limit reached. No definite additional missed risk established."
+  },
+  "method": [
+    "Inputs and judgments fixed before inference in client-sales-blind.json. Verdicts added after replay. Roles are estimates, not a test of identity recognition. No custom policies.",
+    "First 2700 seconds decoded by ffmpeg to 16 kHz mono signed little-endian PCM. Silence replaced 498 seconds. Same two-stream grouped English harness, MiniLM and cue endpointing as prior meeting. Only temporary change was routing each retained 32 ms frame to the track specified by the caption map, with zeros on the other.",
+    "All 14 alerts verified against seller track 0 and speaker viewer. Original single-channel report expects track 1. completeLiveDisplay uses the existing mixed-track scorer without that fixed channel filter after separately checking every source. Each original check is retained. One source ended in recovered state.",
+    "Two simultaneous pairs each had one visible card and one unobserved secondary card. This is consistent with collapsed grouping. No expansion simulated. Receipts are distinct from visibility.",
+    "Provider segment timing is not cue latency. Cue ends are caption estimates. Stage distributions overlap. 299 invoked traces exclude extra requests and recovery work. Seven incomplete traces and eleven incomplete attempts have different denominators.",
+    "Cost uses repository rates for both streams including silence and padding. Excludes infrastructure and unmetered work. No external billing verification."
+  ]
+}

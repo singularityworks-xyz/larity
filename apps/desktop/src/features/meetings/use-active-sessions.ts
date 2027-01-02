@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { viewerQuery } from "../../lib/query";
 import { useWindowVisible } from "../../lib/use-window-visible";
+import { useAuthSession } from "../auth/use-session";
 import type { ActiveSession } from "./types";
 
 export function useActiveSessions(enabled = true) {
   const visible = useWindowVisible();
+  const viewer = useAuthSession().user;
   return useQuery({
-    enabled,
-    queryKey: ["meeting-sessions", "active"],
+    ...viewerQuery(["meeting-sessions", "active"], viewer, enabled),
     queryFn: ({ signal }) =>
       api.get<ActiveSession[]>("/meeting-session/active", { signal }),
     staleTime: 5000,

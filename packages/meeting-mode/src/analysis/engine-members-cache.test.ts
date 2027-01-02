@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
-import { MeetingPipelineEngine } from "./engine";
 import { resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 
 function makeUtterance(id: string): Utterance {
@@ -48,8 +48,7 @@ describe("Tier 2 client-members session cache (P2.6)", () => {
     const getKnownClientMembers = mock(() =>
       Promise.resolve([{ id: "c1", name: "Client One" }])
     );
-    const engine = new MeetingPipelineEngine({
-      offlineLegacyMode: true,
+    const engine = new OfflinePipelineEngine({
       commitmentManager: {
         addCommitment: () => Promise.resolve(null),
         getAll: () => [],

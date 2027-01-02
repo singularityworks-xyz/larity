@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountId } from "../../../lib/user-id";
 
 export const GuardrailRuleType = z.enum([
   "NDA",
@@ -26,7 +27,7 @@ export const policyGuardrailIdSchema = z.object({
 export const createPolicyGuardrailSchema = z.object({
   orgId: z.uuid("Invalid organization ID"),
   clientId: z.uuid("Invalid client ID").optional(),
-  createdById: z.uuid("Invalid user ID").optional(),
+  createdById: accountId.optional(),
   name: z.string().min(1, "Name is required").max(255),
   description: z.string().min(1, "Description is required").max(2000),
   ruleType: GuardrailRuleType,
@@ -55,7 +56,10 @@ export const policyGuardrailQuerySchema = z
     clientId: z.uuid().optional(),
     ruleType: GuardrailRuleType.optional(),
     severity: GuardrailSeverity.optional(),
-    isActive: z.coerce.boolean().optional(),
+    isActive: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
   })
   .optional();
 

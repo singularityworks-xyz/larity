@@ -1,8 +1,10 @@
+import { incrementCounter } from "../analysis/metrics";
 import type { Tier2TopicDelta } from "../analysis/types";
 import { topicChannel } from "../events/channels";
 import { createMeetingModeLogger } from "../logger";
 import type { Utterance } from "../transcript/utterances/types";
 import { GoogleGenAIEmbedder } from "./embedder";
+import { miniLMTopicThreshold } from "./minilm";
 import { cosineSimilarity, updateCentroid } from "./similarity";
 import { TopicSummarizer } from "./summarizer";
 import type { TopicState } from "./types";
@@ -30,11 +32,15 @@ export interface TopicPublisher {
 }
 
 export interface TopicManagerOptions {
+  embedder?: Pick<GoogleGenAIEmbedder, "embed">;
   enableAsyncSummarization?: boolean;
+  minilm?: boolean;
 }
 
 export class TopicManager {
-  private readonly embedder: GoogleGenAIEmbedder;
+  private readonly embedder: Pick<GoogleGenAIEmbedder, "embed">;
+  private readonly minilm: boolean;
+  private readonly priorTopic = new Map<string, { id: string; at: number }>();
   private readonly summarizer: TopicSummarizer;
   private readonly publisher: TopicPublisher;
   private readonly enableAsyncSummarization: boolean;
@@ -58,7 +64,8 @@ export class TopicManager {
   private readonly lastSummarizedHash = new Map<string, string>();
 
   constructor(publisher: TopicPublisher, options: TopicManagerOptions = {}) {
-    this.embedder = new GoogleGenAIEmbedder();
+    this.minilm = options.minilm ?? false;
+    this.embedder = options.embedder ?? new GoogleGenAIEmbedder();
     this.summarizer = new TopicSummarizer();
     this.publisher = publisher;
     this.enableAsyncSummarization = options.enableAsyncSummarization ?? true;
@@ -82,6 +89,26 @@ export class TopicManager {
     return this.embedder.embed(utterance.text).catch(() => []);
   }
 
+  private matchTopic(topics: TopicState[], turn: Utterance, vector: number[]) {
+    let bestTopic: TopicState | undefined;
+    let maxSimilarity = -1;
+    const previous = this.priorTopic.get(turn.sessionId);
+    for (const topic of topics) {
+      if (!(vector.length && topic.centroid?.length)) {
+        continue;
+      }
+      const similarity = cosineSimilarity(topic.centroid, vector);
+      const threshold = this.minilm
+        ? miniLMTopicThreshold(topic.topicId, turn.timestamp, previous)
+        : this.SIMILARITY_THRESHOLD;
+      if (similarity >= threshold && similarity > maxSimilarity) {
+        maxSimilarity = similarity;
+        bestTopic = topic;
+      }
+    }
+    return { bestTopic, maxSimilarity };
+  }
+
   async assignTopic(utterance: Utterance): Promise<string> {
     const { sessionId, text } = utterance;
 
@@ -89,25 +116,15 @@ export class TopicManager {
     utterance.embedding = newVector;
 
     const sessionTopics = this.activeTopics.get(sessionId) || [];
-    let bestTopic: TopicState | null = null;
-    let maxSimilarity = -1;
-
-    if (newVector.length > 0) {
-      for (const topic of sessionTopics) {
-        if (!topic.centroid || topic.centroid.length === 0) {
-          continue;
-        }
-        const sim = cosineSimilarity(topic.centroid, newVector);
-        if (sim > maxSimilarity) {
-          maxSimilarity = sim;
-          bestTopic = topic;
-        }
-      }
-    }
+    const { bestTopic, maxSimilarity } = this.matchTopic(
+      sessionTopics,
+      utterance,
+      newVector
+    );
 
     let assignedTopicId: string;
 
-    if (bestTopic && maxSimilarity >= this.SIMILARITY_THRESHOLD) {
+    if (bestTopic) {
       assignedTopicId = bestTopic.topicId;
       bestTopic.centroid = updateCentroid(
         bestTopic.centroid,
@@ -150,6 +167,18 @@ export class TopicManager {
       );
     }
 
+    if (this.minilm && newVector.length) {
+      incrementCounter(
+        bestTopic
+          ? "pipeline.minilm_topic_join_total"
+          : "pipeline.minilm_topic_new_total"
+      );
+      this.priorTopic.set(sessionId, {
+        id: assignedTopicId,
+        at: utterance.timestamp,
+      });
+    }
+
     if (this.enableAsyncSummarization) {
       this.enqueueForSummarization(assignedTopicId, text);
     }
@@ -189,6 +218,10 @@ export class TopicManager {
           dueDate: delta.deadline,
         }
       );
+      if (!topic.completeness.actionItems.includes(delta.commitment)) {
+        topic.completeness.actionItems.push(delta.commitment);
+      }
+      topic.completeness.hasActionItems = true;
       summarySegments.push(`Commitment: ${delta.commitment}`);
     }
 
@@ -202,10 +235,6 @@ export class TopicManager {
     }
 
     if (delta.openQuestion) {
-      topic.completeness.hasActionItems = true;
-      if (!topic.completeness.actionItems.includes(delta.openQuestion)) {
-        topic.completeness.actionItems.push(delta.openQuestion);
-      }
       summarySegments.push(`Open question: ${delta.openQuestion}`);
     }
 
@@ -442,6 +471,7 @@ export class TopicManager {
       this.pendingUtterances.delete(topic.topicId);
       this.lastSummarizedHash.delete(topic.topicId);
     }
+    this.priorTopic.delete(sessionId);
     this.activeTopics.delete(sessionId);
     log.info({ sessionId }, "Topic manager session closed");
   }

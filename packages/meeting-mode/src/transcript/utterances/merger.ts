@@ -1,11 +1,26 @@
+import { joinSources, speechSource } from "./source";
+
+const syntheticPeriod = /([,;:])\.$/u;
+
+import { startsSpeakerStatement } from "@larity/contracts/speakers";
 import { MERGE_GROUPING_MS } from "../../env";
+import {
+  adjacentContinuation,
+  continuationText,
+  continuousVoice,
+  materiallyQualifies,
+} from "./endpoint";
 import type { Utterance } from "./types";
 
 export class UtteranceMerger {
   private readonly gapThreshold: number;
   private pending: Utterance | null = null;
 
-  constructor(gapThreshold: number = MERGE_GROUPING_MS) {
+  // Resuming speech can justify a wait without establishing a continuation.
+  correctionOnly = false;
+  readonly commercial: boolean;
+  constructor(gapThreshold: number = MERGE_GROUPING_MS, commercial = false) {
+    this.commercial = commercial;
     this.gapThreshold = gapThreshold;
   }
 
@@ -29,6 +44,7 @@ export class UtteranceMerger {
   flush(): Utterance | null {
     const output = this.pending;
     this.pending = null;
+    this.correctionOnly = false;
     return output;
   }
 
@@ -40,23 +56,45 @@ export class UtteranceMerger {
     return this.pending;
   }
 
+  qualifyPublished(prior: Utterance, next: Utterance) {
+    if (
+      !this.commercial ||
+      this.pending ||
+      !prior.revision ||
+      !(prior.speaker.confidence > 0) ||
+      !materiallyQualifies(prior.text, next.text) ||
+      !this.shouldMerge(prior, next)
+    ) {
+      return;
+    }
+    return { ...this.merge(prior, next), revision: prior.revision };
+  }
+
   private shouldMerge(prev: Utterance, next: Utterance): boolean {
-    if (prev.channel !== next.channel || next.startOffset < prev.startOffset) {
+    if (
+      prev.sessionId !== next.sessionId ||
+      next.timestamp < prev.timestamp ||
+      next.startOffset < prev.startOffset ||
+      !continuousVoice(prev, next)
+    ) {
       return false;
     }
-    if (prev.speaker.speakerId !== next.speaker.speakerId) {
-      // Fallback: if speakerId differs because speaker identification
-      // resolved between utterances (e.g. "spk_1" → "user123"), check
-      // whether Deepgram assigned the same diarization index.
-      const sharesDiarization =
-        prev.speaker.diarizationIndices.length > 0 &&
-        next.speaker.diarizationIndices.length > 0 &&
-        prev.speaker.diarizationIndices.some((di) =>
-          next.speaker.diarizationIndices.includes(di)
-        );
-      if (!sharesDiarization) {
+    // A partial may have kept the previous turn open. Recheck the
+    // provider's final timing before attaching a repair or exception.
+    if (this.commercial) {
+      const continuation = continuationText(prev, next.text, true);
+      if (
+        continuation
+          ? !adjacentContinuation(prev, next.timestamp, next.startOffset)
+          : this.correctionOnly
+      ) {
         return false;
       }
+    }
+    // Preserve the point where a name was asserted or disputed, even
+    // if the host confirms the contact after these two turns arrived.
+    if (next.channel === 1 && startsSpeakerStatement(next.text)) {
+      return false;
     }
 
     const prevEndTime = prev.timestamp + prev.duration * 1000;
@@ -70,7 +108,7 @@ export class UtteranceMerger {
   }
 
   private merge(prev: Utterance, next: Utterance): Utterance {
-    const combinedText = `${prev.text.trimEnd()} ${next.text}`;
+    const combinedText = `${prev.text.trimEnd().replace(syntheticPeriod, "$1")} ${next.text}`;
 
     const totalWords = prev.wordCount + next.wordCount;
     const weightedConfidence =
@@ -86,10 +124,22 @@ export class UtteranceMerger {
     );
 
     return {
+      [speechSource]: joinSources(prev, next, combinedText),
       channel: prev.channel,
       utteranceId: prev.utteranceId,
       sessionId: prev.sessionId,
-      speaker: prev.speaker,
+      speaker:
+        prev.channel === 1 && prev.speaker.userId
+          ? {
+              ...prev.speaker,
+              diarizationIndices: [
+                ...new Set([
+                  ...prev.speaker.diarizationIndices,
+                  ...next.speaker.diarizationIndices,
+                ]),
+              ],
+            }
+          : prev.speaker,
       text: combinedText,
       timestamp: prev.timestamp,
       confidenceScore: Math.round(weightedConfidence * 100) / 100,
@@ -98,7 +148,6 @@ export class UtteranceMerger {
       wordCount: totalWords,
       mergedCount: prev.mergedCount + next.mergedCount,
       topicId: prev.topicId,
-      embedding: prev.embedding,
     };
   }
 }

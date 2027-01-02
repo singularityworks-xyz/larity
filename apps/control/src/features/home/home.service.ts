@@ -1,5 +1,6 @@
 import type { Prisma } from "@larity/db/prisma";
 import { prisma } from "../../lib/prisma";
+import { recordAccess } from "../meeting-records/record-access";
 
 function startOfToday(): Date {
   const d = new Date();
@@ -47,11 +48,15 @@ async function getTaskQueue(
   horizon.setDate(horizon.getDate() + 7);
   const where: Prisma.TaskWhereInput = {
     assigneeId: userId,
-    client: { orgId },
+    client: { ...recordAccess(userId).member.client, orgId },
+    OR: [
+      { meetingId: null },
+      { meeting: { participants: { some: { userId } } } },
+    ],
     status: { in: ["OPEN", "IN_PROGRESS", "BLOCKED"] },
     dueAt: queue === "overdue" ? { lt: now } : { gte: now, lt: horizon },
   };
-  const [total, tasks] = await prisma.$transaction([
+  const [total, tasks] = await Promise.all([
     prisma.task.count({ where }),
     prisma.task.findMany({
       where,
@@ -125,6 +130,8 @@ export const HomeService = {
 
   async getHome(userId: string, orgId: string): Promise<HomeData> {
     const now = new Date();
+    const client = { ...recordAccess(userId).member.client, orgId };
+    const participants = { some: { userId } };
     const todayStart = startOfToday();
     const todayEnd = endOfToday();
 
@@ -139,7 +146,8 @@ export const HomeService = {
     ] = await Promise.all([
       prisma.meeting.findFirst({
         where: {
-          client: { orgId },
+          client,
+          participants,
           status: "SCHEDULED",
           scheduledAt: { gte: now },
         },
@@ -156,8 +164,8 @@ export const HomeService = {
       }),
       prisma.meeting.findMany({
         where: {
-          client: { orgId },
-          status: { in: ["SCHEDULED", "LIVE"] },
+          client,
+          OR: [{ status: "LIVE" }, { status: "SCHEDULED", participants }],
           scheduledAt: { gte: todayStart, lte: todayEnd },
         },
         orderBy: { scheduledAt: "asc" },
@@ -173,7 +181,7 @@ export const HomeService = {
         },
       }),
       prisma.meeting.findMany({
-        where: { client: { orgId }, status: "ENDED" },
+        where: { client, participants, status: "ENDED" },
         orderBy: { endedAt: "desc" },
         take: 5,
         select: {
@@ -202,7 +210,7 @@ export const HomeService = {
       prisma.importantPoint.findMany({
         where: {
           category: "COMMITMENT",
-          client: { orgId },
+          ...recordAccess(userId).read,
           AND: [
             {
               OR: [
@@ -227,7 +235,8 @@ export const HomeService = {
       getTaskQueue(userId, orgId, "overdue", 0, 2, now),
       prisma.meeting.count({
         where: {
-          client: { orgId },
+          client,
+          participants,
           status: { in: ["SCHEDULED", "LIVE", "ENDED"] },
           scheduledAt: { gte: todayStart, lte: todayEnd },
         },

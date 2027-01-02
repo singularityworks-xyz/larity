@@ -5,8 +5,8 @@ import { check } from "../check.js";
 mock.module(bunResolveSync("@larity/db/redis", process.cwd()), () => ({
   publishSystemEvent: () => Promise.resolve(),
 }));
-const { MeetingPipelineEngine } = await import(
-  `${process.cwd()}/packages/meeting-mode/src/analysis/engine`
+const { OfflinePipelineEngine } = await import(
+  `${process.cwd()}/packages/meeting-mode/src/analysis/offline-engine`
 );
 const { UtteranceFinalizer } = await import(
   `${process.cwd()}/packages/meeting-mode/src/transcript/utterances/finalizer`
@@ -41,8 +41,7 @@ const f = new UtteranceFinalizer(
     },
   }
 );
-const engine = new MeetingPipelineEngine({
-  offlineLegacyMode: true,
+const engine = new OfflinePipelineEngine({
   finalizer: f,
   constraintManager: {
     ensureHydrated: () => Promise.resolve(),

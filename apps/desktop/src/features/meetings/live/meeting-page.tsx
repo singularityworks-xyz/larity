@@ -88,7 +88,7 @@ function getSystemEventBannerClass(
 }
 
 function getSystemEventSourceLabel(
-  source: "deepgram" | "generalcompute" | "gemini"
+  source: "deepgram" | "generalcompute" | "gemini" | "meta"
 ): string {
   if (source === "deepgram") {
     return "STT";
@@ -96,7 +96,7 @@ function getSystemEventSourceLabel(
   if (source === "generalcompute") {
     return "AI Classifier";
   }
-  return "AI Reasoner";
+  return source === "meta" ? "Larity" : "AI Reasoner";
 }
 
 export function MeetingPage() {
@@ -260,7 +260,7 @@ function LiveSession({
   });
   const [isBusy, setIsBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
-  const alertQueue = useAlertQueue();
+  const alertQueue = useAlertQueue({ sessionId, userId });
   const {
     activeTopicId,
     ambientTopic,
@@ -283,6 +283,7 @@ function LiveSession({
     wsPartialMs,
   } = useMeetingLiveEvents({
     addAlert: alertQueue.addAlert,
+    retractAlert: alertQueue.retractAlert,
     sessionId,
     streamingClient,
     userId,
@@ -507,6 +508,44 @@ function LiveSession({
     alertQueue.addAlert,
   ]);
 
+  const reportAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      if (sessionId) {
+        streamingClient.reportAlertVisible(sessionId, id, deliveryId);
+      }
+    },
+    [sessionId, streamingClient]
+  );
+  const reportMainAlertVisible = useCallback(
+    (id: string, deliveryId: string) => {
+      getCurrentWindow()
+        .isVisible()
+        .then((visible) => {
+          if (visible) {
+            reportAlertVisible(id, deliveryId);
+          }
+        })
+        .catch(() => undefined);
+    },
+    [reportAlertVisible]
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const stop = listen<{ sessionId: string; id: string; deliveryId: string }>(
+      "overlay:alert-visible",
+      ({ payload }) => {
+        if (!disposed && payload.sessionId === sessionId) {
+          reportAlertVisible(payload.id, payload.deliveryId);
+        }
+      }
+    );
+    return () => {
+      disposed = true;
+      stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, [reportAlertVisible, sessionId]);
+
   const restoreIsland = usePillControls({
     confirming: endRequested || closeRequested || route.state === "blocked",
     sessionId,
@@ -595,6 +634,7 @@ function LiveSession({
                 onToggleExpand={(id) =>
                   setExpandedAlertId((prev) => (prev === id ? null : id))
                 }
+                onVisible={reportMainAlertVisible}
               />
             ))}
           </div>
@@ -667,10 +707,7 @@ function LiveSession({
                       Queued: {upload.pending} · Awaiting confirmation:{" "}
                       {upload.unconfirmed}
                     </p>
-                    <p className="text-xs">
-                      Next sequence acknowledged (mic / system):{" "}
-                      {upload.confirmed.join(" / ")}
-                    </p>
+
                     <p className="text-xs">
                       Reconnect attempts since stable connection:{" "}
                       {upload.reconnectAttempts}

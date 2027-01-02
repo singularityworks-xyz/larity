@@ -28,6 +28,7 @@ export type MappingSource =
   | "retroactive_vad";
 
 export interface SpeakerMapping {
+  clientMemberId?: string;
   confidence: number;
   confirmedAt: number;
   diarizationIndex: number;

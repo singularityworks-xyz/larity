@@ -10,7 +10,7 @@ export interface SystemEventPayload {
   eventId: string;
   message: string;
   severity: "info" | "warning" | "error";
-  source: "deepgram" | "generalcompute" | "gemini";
+  source: "deepgram" | "generalcompute" | "gemini" | "meta";
   timestamp: number;
   type: "system_event";
 }

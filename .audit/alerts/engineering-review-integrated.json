@@ -1,0 +1,801 @@
+{
+  "candidate": "b0c114785c7ecff6cc731b437e6f28a62ef148e1",
+  "labels": "engineering-review-labels.json",
+  "labelsFrozenAt": "d75c9b17",
+  "purpose": "Diagnostic on a previously tuned public meeting. Cue times match the earlier assessment. Two Chromium viewers, one simulated host confirmation. No clean holdout or independently labeled reference.",
+  "releaseEvidence": false,
+  "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+  "mode": "grouped",
+  "language": "en",
+  "integrity": {
+    "speakerSignals": true,
+    "receipts": true,
+    "durable": true,
+    "recorded": true,
+    "isolated": true
+  },
+  "framesPerStream": 45680,
+  "finalTranscripts": 196,
+  "states": {
+    "complete": 181,
+    "recovered": 3,
+    "filtered": 6
+  },
+  "reasons": {
+    "acknowledgement": 6
+  },
+  "reviewFindings": {},
+  "pipelineTraces": 188,
+  "invoked": 182,
+  "incomplete": 1,
+  "decisionMs": {
+    "median": 1023,
+    "p95": 1919,
+    "max": 3500
+  },
+  "socketEvents": {
+    "META_ERROR": 34
+  },
+  "deliveryErrors": 0,
+  "withdrawals": 0,
+  "duplicateDeliveries": 0,
+  "displays": 4,
+  "missingDisplays": 0,
+  "socketToRenderMs": {
+    "median": 29,
+    "p95": 45,
+    "max": 45
+  },
+  "cost": {
+    "seconds": 1461.76,
+    "language": "en",
+    "channels": 2,
+    "decisionEvaluations": 185,
+    "decisionRequests": 185,
+    "decisionRetries": 0,
+    "decisionCooldowns": 0,
+    "embeddingRequests": null,
+    "embeddingFailures": null,
+    "embeddingRateLimits": null,
+    "embeddingCooldowns": null,
+    "decisionUnmeteredFailures": 1,
+    "classifierRequests": 182,
+    "classifierUnmeteredRequests": 17,
+    "degradedClassifications": 17,
+    "decisionUsd": 0.02189964,
+    "classifierUsd": 0.05108663,
+    "transcriptionUsd": 0.33133227,
+    "estimatedSubtotalUsd": 0.40431854,
+    "meetingHourUsd": 0.99574946,
+    "embeddingsUsd": null,
+    "infrastructureUsd": null,
+    "billingUsd": null,
+    "unmeteredRequestsUsd": null
+  },
+  "issues": [
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 230686,
+      "sourceEndMs": 236576,
+      "receivedMs": [237981, 237981],
+      "displayMs": [238010, 238026],
+      "viewers": 2,
+      "candidateLabel": 1,
+      "ambiguousWindow": null,
+      "approximateCueEndMs": 236450,
+      "slowestDisplayFromCueMs": 1576,
+      "slowestDisplayFromSourceEndMs": 1450,
+      "finalMs": 236902,
+      "slowestDisplayFromFinalMs": 1124,
+      "speaker": {
+        "reference": "A",
+        "applied": "A",
+        "samples": 13,
+        "agreed": 13
+      },
+      "trace": {
+        "status": "ok",
+        "invoked": true,
+        "queueMs": 0.2403539999795612,
+        "decisionMs": 1058,
+        "followUpStatus": "accepted"
+      },
+      "assessment": "The cross-department contribution question is left for a future conversation with no owner or date."
+    },
+    {
+      "category": "missing_clarity",
+      "severity": "medium",
+      "routing": "shared",
+      "recovered": false,
+      "completeLiveDisplay": true,
+      "sourceStartMs": 1240376,
+      "sourceEndMs": 1244384,
+      "receivedMs": [1245937, 1245937],
+      "displayMs": [1245955, 1245970],
+      "viewers": 2,
+      "candidateLabel": 2,
+      "ambiguousWindow": null,
+      "approximateCueEndMs": 1244110,
+      "slowestDisplayFromCueMs": 1860,
+      "slowestDisplayFromSourceEndMs": 1586,
+      "slowestDisplayFromEarlierProposalMs": 10600,
+      "finalMs": 1244712,
+      "slowestDisplayFromFinalMs": 1258,
+      "speaker": {
+        "reference": "A",
+        "applied": "A",
+        "samples": 9,
+        "agreed": 9
+      },
+      "trace": {
+        "status": "ok",
+        "invoked": true,
+        "queueMs": 0.2600930000189692,
+        "decisionMs": 1204,
+        "followUpStatus": "accepted"
+      },
+      "assessment": "A future reporting gap remains open. An additional prompt is optional under a less interruptive policy."
+    }
+  ],
+  "clock": {
+    "unit": "ms",
+    "maxAudioLag": 10,
+    "sealDrain": 61,
+    "method": "Video timeline after removing lead-in. Match subject, severity, audience, category and source window with an unambiguous display to each viewer. Start at the estimated cue, end at the last required display. Socket and source times are separate."
+  },
+  "retrieval": {
+    "mode": "forced embedding outage",
+    "unavailable": 196
+  },
+  "transcription": {
+    "realtime.roster_sessions_total": 4,
+    "realtime.roster_queries_total": 4,
+    "stt.cue_finalize_sent_total": 2,
+    "stt.cue_finalize_received_total": 2,
+    "realtime.alert_ack_total": 4
+  },
+  "classifiers": {
+    "statuses": {
+      "ok": 165,
+      "timeout": 17
+    }
+  },
+  "assessment": {
+    "expected": 2,
+    "matched": 2,
+    "unmatched": 0,
+    "missed": [],
+    "under2000": 2,
+    "criticalRecall": null,
+    "correctSpeechToDisplayMs": [1576, 1860],
+    "reviewCriteria": "Preselected contextual prompts. Counted only after a manual subject check against the source and both viewer messages. Critical recall unavailable with no labeled critical risk.",
+    "independentHumanLabels": false,
+    "priorDiagnostic": {
+      "file": "engineering-review-diagnostics.json",
+      "candidate": "16f24ac2",
+      "displayMs": [1569, 2002]
+    },
+    "medianMs": 1718.0,
+    "fromEarlierProposalMs": 10600,
+    "clockNote": "The acceptance of the security follow-up is a later cue. Timing from the earlier proposal gives a different result. No tail estimate from two examples.",
+    "contentMatch": [
+      "Both displays prompted for ownership and timing after the deferral.",
+      "Both displays prompted for assignment and timing at the transition to the next topic."
+    ],
+    "extraPromptsUnderBlindReviews": "No display at the alternate metric clarifications around 498, 526 and 1114 seconds. The corresponding turns reached analysis. No claim was silently lost in those windows."
+  },
+  "speechAttribution": {
+    "releaseEvidence": false,
+    "anonymous": {
+      "releaseEvidence": false,
+      "digest": "8ba807a5e9428c8f755554f70f578acf499de889ad792b2f67814335c7210bbe",
+      "edgeExclusionMs": 1500,
+      "sampleIntervalMs": 200,
+      "referenceSpeakers": 9,
+      "coveredClusters": 10,
+      "voicedMs": 821200,
+      "coveredMs": 816800,
+      "uncoveredMs": 4400,
+      "overlapMs": 0,
+      "correctMs": 794800,
+      "confusedMs": 22000,
+      "agreementOnCovered": 0.97307,
+      "agreementOnVoiced": 0.96785
+    },
+    "deliveryPassed": true,
+    "unexpected": 0,
+    "assignments": [
+      {
+        "label": "A",
+        "index": 1000,
+        "accepted": true,
+        "persisted": true,
+        "viewers": [
+          {
+            "viewer": "speaker",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 52,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          },
+          {
+            "viewer": "teammate",
+            "suggestions": 1,
+            "corrected": 1,
+            "subsequent": 52,
+            "withheld": 0,
+            "stale": 0,
+            "rendered": true
+          }
+        ],
+        "raw": {
+          "assignedMs": 226200,
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        },
+        "actual": {
+          "assignedMs": 226200,
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        }
+      }
+    ],
+    "galleryReference": "engineering-review-gallery.json",
+    "basis": "Anonymous clusters use one-to-one gallery matching. Named evidence uses the approved slot and the most recent saved contact revision. Camera indications are a partial proxy."
+  },
+  "blindComparisons": {
+    "method": "Two separate automated reviews of anonymized transcripts without the proposed labels or alert results. Neither saw prior company context. Disagreement is retained. These are content judgments and do not change the frozen windows or provide new measured speech clocks.",
+    "earlier": {
+      "file": "engineering-review-blind.json",
+      "show": [
+        {
+          "timeSeconds": 258.01,
+          "priority": "medium",
+          "assessment": "Ask about the deferred attribution question after the topic changes."
+        },
+        {
+          "timeSeconds": 525.51,
+          "priority": "medium",
+          "assessment": "Ask which reporting cycle should use the new percentage."
+        }
+      ],
+      "optional": "Security reporting deserves a note. It may not need to interrupt the meeting."
+    },
+    "additional": {
+      "source": "201 anonymous remote turns from the reference run",
+      "show": [
+        {
+          "timeSeconds": 498.4,
+          "priority": "low",
+          "assessment": "Clarify how cross-team work counts after changing the measurement. This does not establish a client scope violation."
+        },
+        {
+          "timeSeconds": 1114.3,
+          "priority": "medium",
+          "assessment": "Confirm whether to assess feasibility, produce a current defect snapshot or recreate a historical series."
+        }
+      ],
+      "holdWindows": 17,
+      "assessmentOfFrozenLabels": [
+        "An edge case is acknowledged for later discussion. No immediate implementation request.",
+        "A future security reporting issue deserves a follow-up note. No immediate assignment."
+      ]
+    },
+    "judgment": "The strongest case is an ownership question after the explicit deferral, preferably once the topic changes. The security gap is an optional note unless someone expects a deliverable. The two metric suggestions are defensible questions, with no evidence supplied of a policy breach. Confirm both interruption preference and deciding phrase with independent listeners."
+  },
+  "reconciliation": {
+    "firstRevisionTurns": 190,
+    "recoveredOffsetsSeconds": [167.0, 167.6, 1057.3],
+    "incompleteOffsetSeconds": 167.0,
+    "incompleteDecisionMs": 3500,
+    "incompleteOutcome": "Recovered with no live or review finding. A neighboring short handoff was assigned the wrong name in the gallery sample.",
+    "viewerHealthEvents": 34,
+    "classifierTimeouts": 17,
+    "wordComparison": "Both the current and previous run have 3,749 whitespace-delimited STT words. Different segmentation and wording. This consistency check is not word error rate."
+  },
+  "speakerCrossCheck": {
+    "method": "A second scoring implementation independently compared the same reference and replay intervals. It checks scorer consistency only. It provides no new human labels. Both replays used one simulated host confirmation against a temporary directory.",
+    "observed": {
+      "rows": 190,
+      "assignedRows": 53,
+      "unresolvedRows": 0,
+      "unscoredNamedRows": 11,
+      "wrongNamedRows": 7,
+      "all": {
+        "samples": 4106,
+        "stableMs": 821200,
+        "targetMs": 214200,
+        "assignedMs": 226200,
+        "correctMs": 211000,
+        "incorrectMs": 15200,
+        "missedMs": 3200,
+        "precision": 0.9328,
+        "recall": 0.98506,
+        "uncoveredMs": 4400,
+        "overlapMs": 0,
+        "unknownMs": 0,
+        "anonymousMs": 590600,
+        "namedMs": 226200
+      },
+      "mixedVoiced": {
+        "rows": 2,
+        "named": 1,
+        "samples": 128,
+        "stableMs": 25600,
+        "targetMs": 6400,
+        "assignedMs": 11800,
+        "correctMs": 6400,
+        "incorrectMs": 5400,
+        "missedMs": 0,
+        "precision": 0.54237,
+        "recall": 1,
+        "uncoveredMs": 0,
+        "overlapMs": 0,
+        "unknownMs": 0,
+        "anonymousMs": 13800,
+        "namedMs": 11800
+      },
+      "spansGalleryBoundary": {
+        "rows": 60,
+        "named": 22,
+        "samples": 1413,
+        "stableMs": 282600,
+        "targetMs": 85600,
+        "assignedMs": 93200,
+        "correctMs": 84400,
+        "incorrectMs": 8800,
+        "missedMs": 1200,
+        "precision": 0.90558,
+        "recall": 0.98598,
+        "uncoveredMs": 0,
+        "overlapMs": 0,
+        "unknownMs": 0,
+        "anonymousMs": 189400,
+        "namedMs": 93200
+      },
+      "windows": {
+        "reversal": {
+          "startMs": 167566,
+          "endMs": 169566,
+          "samples": 8,
+          "stableMs": 1600,
+          "targetMs": 0,
+          "assignedMs": 1600,
+          "correctMs": 0,
+          "incorrectMs": 1600,
+          "missedMs": 0,
+          "precision": 0,
+          "recall": null,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 0,
+          "namedMs": 1600
+        },
+        "followUp1": {
+          "startMs": 230686,
+          "endMs": 236544,
+          "samples": 13,
+          "stableMs": 2600,
+          "targetMs": 2600,
+          "assignedMs": 2600,
+          "correctMs": 2600,
+          "incorrectMs": 0,
+          "missedMs": 0,
+          "precision": 1,
+          "recall": 1,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 0,
+          "namedMs": 2600
+        },
+        "followUp2": {
+          "startMs": 1240374,
+          "endMs": 1244256,
+          "samples": 9,
+          "stableMs": 1800,
+          "targetMs": 1800,
+          "assignedMs": 1800,
+          "correctMs": 1800,
+          "incorrectMs": 0,
+          "missedMs": 0,
+          "precision": 1,
+          "recall": 1,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 0,
+          "namedMs": 1800
+        }
+      }
+    },
+    "alertSamples": {
+      "reversal": {
+        "overlapTurns": 1,
+        "triggerTurns": 0,
+        "namedTriggers": 0,
+        "sharedIssues": 0,
+        "displayedCopies": 0,
+        "expectedCategoryIssues": null,
+        "bothViewersLive": null,
+        "backgroundFindings": 0
+      },
+      "followUp1": {
+        "overlapTurns": 1,
+        "triggerTurns": 1,
+        "namedTriggers": 1,
+        "sharedIssues": 1,
+        "displayedCopies": 2,
+        "expectedCategoryIssues": 1,
+        "bothViewersLive": 1,
+        "backgroundFindings": 0
+      },
+      "followUp2": {
+        "overlapTurns": 1,
+        "triggerTurns": 1,
+        "namedTriggers": 1,
+        "sharedIssues": 1,
+        "displayedCopies": 2,
+        "expectedCategoryIssues": 1,
+        "bothViewersLive": 1,
+        "backgroundFindings": 0
+      }
+    },
+    "reference": {
+      "periods": 72,
+      "sampleIntervalMs": 200,
+      "edgeExclusionMs": 1500,
+      "minRms": 328
+    },
+    "offlineScore": {
+      "releaseEvidence": false,
+      "canonicalChecksMatch": true,
+      "current": {
+        "diarization": {
+          "referenceSpeakers": 9,
+          "coveredClusters": 10,
+          "voicedMs": 821200,
+          "coveredMs": 816800,
+          "uncoveredMs": 4400,
+          "overlapMs": 0,
+          "correctMs": 794800,
+          "confusedMs": 22000,
+          "agreementOnCovered": 0.97307,
+          "agreementOnVoiced": 0.96785
+        },
+        "labels": {
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "assignedMs": 226200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        },
+        "turns": 190,
+        "changedClusterMs": 0,
+        "rawClusterCorrectMs": 211000,
+        "rawClusterWrongMs": 15200
+      },
+      "previous": {
+        "diarization": {
+          "referenceSpeakers": 9,
+          "coveredClusters": 10,
+          "voicedMs": 821200,
+          "coveredMs": 816800,
+          "uncoveredMs": 4400,
+          "overlapMs": 0,
+          "correctMs": 794800,
+          "confusedMs": 22000,
+          "agreementOnCovered": 0.97307,
+          "agreementOnVoiced": 0.96785
+        },
+        "labels": {
+          "correctMs": 211000,
+          "incorrectMs": 15200,
+          "missedMs": 3200,
+          "assignedMs": 226200,
+          "precision": 0.9328,
+          "recall": 0.98506
+        },
+        "turns": 199,
+        "changedClusterMs": 0,
+        "rawClusterCorrectMs": 211000,
+        "rawClusterWrongMs": 15200
+      }
+    }
+  },
+  "archiveSensitivity": {
+    "method": "Local simulation of archive attribution with two existing batch transcripts. Remove pre-roll, use the latest canonical remote turns and the production splitter and correlator. Missing VAD and dispute flags limit fidelity. The v1 cache models the worker setting. No archive write was observed.",
+    "versions": {
+      "v1": {
+        "batch": {
+          "chunks": 5,
+          "words": 3698,
+          "utterances": 282,
+          "withMixedWordClusters": 16,
+          "splitSegments": 301
+        },
+        "rows": 301,
+        "assignedRows": 66,
+        "unresolvedRows": 0,
+        "unscoredNamedRows": 18,
+        "wrongNamedRows": 7,
+        "all": {
+          "samples": 4106,
+          "stableMs": 821200,
+          "targetMs": 214200,
+          "assignedMs": 162400,
+          "correctMs": 154800,
+          "incorrectMs": 7600,
+          "missedMs": 59400,
+          "precision": 0.9532,
+          "recall": 0.72269,
+          "uncoveredMs": 38000,
+          "overlapMs": 7200,
+          "unknownMs": 0,
+          "anonymousMs": 613600,
+          "namedMs": 162400
+        },
+        "mixedVoiced": {
+          "rows": 1,
+          "named": 0,
+          "samples": 52,
+          "stableMs": 10400,
+          "targetMs": 0,
+          "assignedMs": 0,
+          "correctMs": 0,
+          "incorrectMs": 0,
+          "missedMs": 0,
+          "precision": null,
+          "recall": null,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 10400,
+          "namedMs": 0
+        },
+        "spansGalleryBoundary": {
+          "rows": 51,
+          "named": 10,
+          "samples": 778,
+          "stableMs": 155600,
+          "targetMs": 34400,
+          "assignedMs": 25400,
+          "correctMs": 25200,
+          "incorrectMs": 200,
+          "missedMs": 9200,
+          "precision": 0.99213,
+          "recall": 0.73256,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 130200,
+          "namedMs": 25400
+        },
+        "windows": {
+          "reversal": {
+            "startMs": 167566,
+            "endMs": 169566,
+            "samples": 8,
+            "stableMs": 1600,
+            "targetMs": 0,
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 0,
+            "precision": null,
+            "recall": null,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 1600,
+            "namedMs": 0
+          },
+          "followUp1": {
+            "startMs": 230686,
+            "endMs": 236544,
+            "samples": 13,
+            "stableMs": 2600,
+            "targetMs": 2600,
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 2600,
+            "precision": null,
+            "recall": 0,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 2600,
+            "namedMs": 0
+          },
+          "followUp2": {
+            "startMs": 1240374,
+            "endMs": 1244256,
+            "samples": 9,
+            "stableMs": 1800,
+            "targetMs": 1800,
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 1800,
+            "precision": null,
+            "recall": 0,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 1800,
+            "namedMs": 0
+          }
+        },
+        "segmentsCoveringMultipleLiveVoices": 48,
+        "namedAmongMultipleLiveVoices": 0,
+        "stableMsInMultipleLiveVoices": 124000,
+        "changedRowsIfNoDisputeFlag": 0,
+        "versusSaved": {
+          "lostCorrectMs": 56200,
+          "removedWrongMs": 7600,
+          "newCorrectMs": 0,
+          "newWrongMs": 0,
+          "inheritedWrongMs": 7600,
+          "lostCorrectMsByCause": {
+            "uncovered": 12800,
+            "overlap": 1800,
+            "mixedLiveVoices": 41600
+          }
+        }
+      },
+      "v2": {
+        "batch": {
+          "chunks": 5,
+          "words": 3698,
+          "utterances": 282,
+          "withMixedWordClusters": 21,
+          "splitSegments": 307
+        },
+        "rows": 307,
+        "assignedRows": 69,
+        "unresolvedRows": 0,
+        "unscoredNamedRows": 20,
+        "wrongNamedRows": 6,
+        "all": {
+          "samples": 4106,
+          "stableMs": 821200,
+          "targetMs": 214200,
+          "assignedMs": 164400,
+          "correctMs": 156800,
+          "incorrectMs": 7600,
+          "missedMs": 57400,
+          "precision": 0.95377,
+          "recall": 0.73203,
+          "uncoveredMs": 38000,
+          "overlapMs": 7200,
+          "unknownMs": 0,
+          "anonymousMs": 611600,
+          "namedMs": 164400
+        },
+        "mixedVoiced": {
+          "rows": 1,
+          "named": 0,
+          "samples": 52,
+          "stableMs": 10400,
+          "targetMs": 0,
+          "assignedMs": 0,
+          "correctMs": 0,
+          "incorrectMs": 0,
+          "missedMs": 0,
+          "precision": null,
+          "recall": null,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 10400,
+          "namedMs": 0
+        },
+        "spansGalleryBoundary": {
+          "rows": 53,
+          "named": 12,
+          "samples": 753,
+          "stableMs": 150600,
+          "targetMs": 28200,
+          "assignedMs": 19200,
+          "correctMs": 19000,
+          "incorrectMs": 200,
+          "missedMs": 9200,
+          "precision": 0.98958,
+          "recall": 0.67376,
+          "uncoveredMs": 0,
+          "overlapMs": 0,
+          "unknownMs": 0,
+          "anonymousMs": 131400,
+          "namedMs": 19200
+        },
+        "windows": {
+          "reversal": {
+            "startMs": 167566,
+            "endMs": 169566,
+            "samples": 8,
+            "stableMs": 1600,
+            "targetMs": 0,
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 0,
+            "precision": null,
+            "recall": null,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 1600,
+            "namedMs": 0
+          },
+          "followUp1": {
+            "startMs": 230686,
+            "endMs": 236544,
+            "samples": 13,
+            "stableMs": 2600,
+            "targetMs": 2600,
+            "assignedMs": 0,
+            "correctMs": 0,
+            "incorrectMs": 0,
+            "missedMs": 2600,
+            "precision": null,
+            "recall": 0,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 2600,
+            "namedMs": 0
+          },
+          "followUp2": {
+            "startMs": 1240374,
+            "endMs": 1244256,
+            "samples": 9,
+            "stableMs": 1800,
+            "targetMs": 1800,
+            "assignedMs": 1600,
+            "correctMs": 1600,
+            "incorrectMs": 0,
+            "missedMs": 200,
+            "precision": 1,
+            "recall": 0.88889,
+            "uncoveredMs": 0,
+            "overlapMs": 0,
+            "unknownMs": 0,
+            "anonymousMs": 200,
+            "namedMs": 1600
+          }
+        },
+        "segmentsCoveringMultipleLiveVoices": 47,
+        "namedAmongMultipleLiveVoices": 0,
+        "stableMsInMultipleLiveVoices": 124600,
+        "changedRowsIfNoDisputeFlag": 0,
+        "versusSaved": {
+          "lostCorrectMs": 54200,
+          "removedWrongMs": 7600,
+          "newCorrectMs": 0,
+          "newWrongMs": 0,
+          "inheritedWrongMs": 7600,
+          "lostCorrectMsByCause": {
+            "uncovered": 12800,
+            "overlap": 1800,
+            "mixedLiveVoices": 39600
+          }
+        }
+      }
+    }
+  }
+}

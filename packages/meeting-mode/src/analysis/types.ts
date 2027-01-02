@@ -1,10 +1,13 @@
+import type { AlertGuardrail, AlertIssue } from "@larity/contracts/alerts";
 import { z } from "zod";
 import type { Commitment } from "../commitment/types";
 import type { Constraint } from "../constraint/types";
+import type { speechSource, TurnSource } from "../transcript/utterances/source";
 import type {
   SpeakerIdentity,
   Utterance,
 } from "../transcript/utterances/types";
+import type { ClaimReference } from "./live/claim-index";
 import type { SpeakerStateSummary } from "./speaker-state/types";
 
 export const tier2IntentSchema = z.enum([
@@ -126,6 +129,7 @@ export interface Tier1Result {
 export interface Tier2Outcome {
   classification: Tier2Classification;
   completionTokens?: number;
+  failure?: "invalid_response" | "provider_error" | "rate_limited" | "timeout";
   isFallback?: boolean;
   promptTokens?: number;
   shouldStopForDeepReasoning: boolean;
@@ -157,15 +161,28 @@ export interface Tier4HistoricalMatch {
 
 export interface Tier4CommitmentMatch {
   commitment: Commitment;
-  similarity: number;
+  /** Null when the entire ledger is provided without vector ranking. */
+  similarity: number | null;
+}
+
+export interface ReviewedRisk {
+  claim: number;
+  kind: Tier4AlertKind;
+  ref: number;
 }
 
 export interface Tier4Context {
+  correctionCandidates?: ClaimReference[];
+  deferredGuardrails?: Constraint[][];
   matchedCommitments: Tier4CommitmentMatch[];
   matchedHistoricalItems: Tier4HistoricalMatch[];
   memoryStatus?: Tier3Result["memoryStatus"];
+  omittedGuardrails?: number;
   recentUtterances: Utterance[];
   relevantConstraints: Constraint[];
+  retryClaims?: number[];
+  reviewed?: ReviewedRisk[];
+  revisedClaims?: Pick<Utterance, "utteranceId" | "text" | "speaker">[];
   sessionId: string;
   speaker: SpeakerIdentity;
   speakerStates?: SpeakerStateSummary[];
@@ -173,8 +190,10 @@ export interface Tier4Context {
   tier2Classification: Tier2Classification;
   topicId: string | undefined;
   topicSummary: string;
+  triggerTimestamp?: number;
   triggerUtteranceId: string;
   utterance: string;
+  [speechSource]?: TurnSource;
 }
 
 export const tier4AlertTypeLiterals = [
@@ -259,4 +278,16 @@ export const tier4ResponseSchema = z
     }
   });
 
-export type Tier4Response = z.infer<typeof tier4ResponseSchema>;
+export type Tier4Response = z.infer<typeof tier4ResponseSchema> & {
+  issue?: AlertIssue;
+  // Assigned locally after validation. Provider responses cannot set these fields.
+  claimIndex?: number;
+  clarityTopicId?: string;
+  guardrail?: AlertGuardrail;
+  evidenceId?: string;
+  evidenceClause?: number;
+  assuranceEvidenceId?: string;
+  assuranceClause?: number;
+  assuranceOffset?: number;
+  recheckTrigger?: boolean;
+};

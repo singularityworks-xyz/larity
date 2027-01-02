@@ -1,7 +1,10 @@
-import { redis } from "@larity/db/redis";
+import { speakerLabel } from "@larity/contracts/speakers";
 import { createMeetingModeLogger } from "../../logger";
 import type { SpeakerIdentity } from "../utterances/types";
-import { createUnidentifiedSpeaker } from "../utterances/types";
+import {
+  createDisputedSpeaker,
+  createUnidentifiedSpeaker,
+} from "../utterances/types";
 import { ClockOffsetTracker } from "./clock-offset";
 import {
   DEFAULT_SPEAKER_CONFIG,
@@ -15,41 +18,17 @@ import {
 
 const log = createMeetingModeLogger("speaker-identifier");
 
-const CLOCK_OFFSET_TTL_SECONDS = 2 * 60 * 60;
-
 const MAX_VAD_INTERVAL_MS = 10_000;
+const numberedSpeaker = /^spk_(0|[1-9]\d{0,2}|1\d{3})$/u;
 
-interface ClockOffsetRedisClient {
-  expire?(key: string, seconds: number): Promise<unknown>;
-  hset(key: string, field: string, value: string): Promise<unknown>;
-}
-
-interface ClockOffsetLogger {
-  error(obj: { err: unknown; sessionId: string }, msg: string): void;
-}
-
-async function persistClockOffset(
-  redisClient: ClockOffsetRedisClient,
-  sessionId: string,
-  userId: string,
-  medianOffset: number,
-  logger: ClockOffsetLogger
-): Promise<void> {
-  try {
-    await redisClient.hset(
-      `meeting.clock_offsets.${sessionId}`,
-      userId,
-      medianOffset.toString()
-    );
-    if (typeof redisClient.expire === "function") {
-      await redisClient.expire(
-        `meeting.clock_offsets.${sessionId}`,
-        CLOCK_OFFSET_TTL_SECONDS
-      );
-    }
-  } catch (err) {
-    logger.error({ err, sessionId }, "Failed to persist clock offset to Redis");
-  }
+function manualRole(index: number, type: "TEAM" | "EXTERNAL"): SpeakerMapping {
+  return {
+    diarizationIndex: index,
+    speaker: { ...createUnidentifiedSpeaker(index), type, confidence: 1 },
+    confirmedAt: Date.now(),
+    confidence: 1,
+    lastUtteranceTs: Date.now(),
+  };
 }
 
 export class SpeakerIdentifier {
@@ -63,11 +42,14 @@ export class SpeakerIdentifier {
   private readonly speakerMappings: Map<string, SpeakerMapping> = new Map();
   private readonly provisionalIndexToUser: Map<
     number,
-    { userId: string; updatedAt: number; confidence: number }
+    { userId: string; updatedAt: number }
   > = new Map();
 
-  private readonly confirmationCounts: Map<string, Map<number, number>> =
-    new Map();
+  private readonly confirmations = new Map<
+    number,
+    { userId: string; count: number; lastTs: number }
+  >();
+  private joinedHostId?: string;
   private readonly userIdToSpeakerId: Map<string, string> = new Map();
   private readonly teamMembers: Map<
     string,
@@ -95,63 +77,145 @@ export class SpeakerIdentifier {
     role?: "host" | "participant"
   ): void {
     const existing = this.teamMembers.get(userId);
+    if (role === "host") {
+      this.joinedHostId = userId;
+    } else if (role === "participant" && this.joinedHostId === userId) {
+      this.joinedHostId = undefined;
+    }
     this.teamMembers.set(userId, {
       userId,
       name,
       role: role ?? existing?.role,
     });
 
-    const counter = this.userIdToSpeakerId.size;
-    if (!this.userIdToSpeakerId.has(userId)) {
-      const speakerId = `spk_${counter}`;
-      this.userIdToSpeakerId.set(userId, speakerId);
+    this.provisionalIndexToUser.clear();
+    const mapping = this.speakerMappings.get(this.teamSpeakerId(userId));
+    if (mapping && name.trim() && name !== userId) {
+      mapping.speaker = { ...mapping.speaker, name };
     }
   }
 
-  changeParticipantRole(speakerId: string, role: "TEAM" | "EXTERNAL"): void {
-    const mapping = this.speakerMappings.get(speakerId);
-    if (mapping) {
-      mapping.speaker.type = role;
-      log.info(
-        { sessionId: this.sessionId, speakerId, role },
-        "Manually updated participant role in existing mapping"
-      );
-    } else {
-      let diarizationIndex = 0;
-      if (speakerId.startsWith("spk_")) {
-        const idxStr = speakerId.split("_")[1];
-        if (idxStr) {
-          const parsed = Number.parseInt(idxStr, 10);
-          if (!Number.isNaN(parsed)) {
-            diarizationIndex = parsed;
+  // Restored speaker IDs can be sparse. Never give a newly joined user a
+  // slot already held by a different teammate or a manually confirmed role.
+  private teamSpeakerId(userId: string) {
+    const existing = this.userIdToSpeakerId.get(userId);
+    if (existing) {
+      const mapping = this.speakerMappings.get(existing);
+      if (!mapping || mapping.speaker.userId === userId) {
+        return existing;
+      }
+    }
+    const reserved = new Set(this.userIdToSpeakerId.values());
+    let slot = reserved.size;
+    while (
+      this.speakerMappings.has(`spk_${slot}`) ||
+      reserved.has(`spk_${slot}`)
+    ) {
+      slot++;
+    }
+    const id = `spk_${slot}`;
+    this.userIdToSpeakerId.set(userId, id);
+    return id;
+  }
+
+  changeParticipantRole(
+    speakerId: string,
+    role: "TEAM" | "EXTERNAL"
+  ): SpeakerMapping[] {
+    const change = this.prepareRoleChange(speakerId, role);
+    change.apply();
+    return change.mappings;
+  }
+
+  // Keep the proposed mappings detached from live identity state until
+  // the authoritative host write commits.
+  prepareRoleChange(speakerId: string, role: "TEAM" | "EXTERNAL") {
+    const mappings = this.roleMappings(speakerId, role);
+    return {
+      mappings,
+      apply: () => {
+        if (mappings.some((m) => m.speaker.speakerId !== speakerId)) {
+          this.speakerMappings.delete(speakerId);
+          // VAD can attach another slot while the host write is pending.
+          // Release those links too, but assign only the committed slots.
+          for (const [index, owner] of this.indexToSpeakerId) {
+            if (owner === speakerId) {
+              this.indexToSpeakerId.delete(index);
+              this.provisionalIndexToUser.delete(index);
+              this.confirmations.delete(index);
+            }
           }
         }
+        for (const mapping of mappings) {
+          const id = mapping.speaker.speakerId;
+          this.speakerMappings.set(id, mapping);
+          for (const index of mapping.speaker.diarizationIndices) {
+            this.provisionalIndexToUser.delete(index);
+            this.confirmations.delete(index);
+            this.indexToSpeakerId.set(index, id);
+          }
+        }
+      },
+    };
+  }
+
+  private roleMappings(
+    speakerId: string,
+    role: "TEAM" | "EXTERNAL"
+  ): SpeakerMapping[] {
+    const mapping = this.speakerMappings.get(speakerId);
+    if (!mapping) {
+      const index = Number(numberedSpeaker.exec(speakerId)?.[1]);
+      if (
+        !Number.isInteger(index) ||
+        index < 1000 ||
+        index >= 1999 ||
+        this.indexToSpeakerId.has(index)
+      ) {
+        return [];
       }
-
-      const speaker: SpeakerIdentity = {
-        speakerId,
-        type: role,
-        name: `Speaker ${diarizationIndex + 1}`,
-        diarizationIndices: [diarizationIndex],
-        isCurrentUser: false,
-        confidence: 1.0,
-      };
-
-      const newMapping: SpeakerMapping = {
-        diarizationIndex,
-        speaker,
-        confirmedAt: Date.now(),
-        confidence: 1.0,
-        lastUtteranceTs: Date.now(),
-      };
-
-      this.indexToSpeakerId.set(diarizationIndex, speakerId);
-      this.speakerMappings.set(speakerId, newMapping);
-      log.info(
-        { sessionId: this.sessionId, speakerId, diarizationIndex, role },
-        "Created new manual mapping for participant role"
-      );
+      return [manualRole(index, role)];
     }
+    if (
+      mapping.speaker.isHost ||
+      mapping.speaker.isCurrentUser ||
+      mapping.diarizationIndex < 1000
+    ) {
+      return [];
+    }
+    // A repeated role is not a new contact confirmation. A name withheld
+    // after conflicting speech must stay hidden on the roster.
+    if (role === "EXTERNAL" && mapping.clientMemberId) {
+      return [];
+    }
+    if (role === "EXTERNAL" && mapping.speaker.userId) {
+      // A teammate can span several voice numbers. Removing the account
+      // must not turn them into one shared, confirmable client identity.
+      // Restored records can each contain just one of the assigned indices.
+      const indices = [...this.indexToSpeakerId]
+        .filter(([, assigned]) => assigned === speakerId)
+        .map(([index]) => index);
+      if (indices.some((index) => index < 1000 || index >= 1999)) {
+        return [];
+      }
+      return indices.map((index) => manualRole(index, role));
+    }
+    const unlink = mapping.clientMemberId && role === "TEAM";
+    return [
+      {
+        ...mapping,
+        clientMemberId: unlink ? undefined : mapping.clientMemberId,
+        confidence: 1,
+        speaker: {
+          ...mapping.speaker,
+          name: unlink
+            ? speakerLabel(mapping.diarizationIndex)
+            : mapping.speaker.name,
+          type: role,
+          confidence: 1,
+        },
+      },
+    ];
   }
 
   getSpeakerMappingBySpeakerId(speakerId: string): SpeakerMapping | undefined {
@@ -159,7 +223,11 @@ export class SpeakerIdentifier {
   }
 
   hydrate(mappings: Map<number, SpeakerMapping>): void {
+    this.provisionalIndexToUser.clear();
     for (const [index, mapping] of mappings) {
+      if (index === 999 || index === 1999) {
+        continue;
+      }
       const speakerId = mapping.speaker.speakerId;
       this.indexToSpeakerId.set(index, speakerId);
       this.speakerMappings.set(speakerId, mapping);
@@ -180,12 +248,6 @@ export class SpeakerIdentifier {
           role: isHost ? "host" : "participant",
         });
         this.userIdToSpeakerId.set(mapping.speaker.userId, speakerId);
-
-        const counts = this.getConfirmationCounts(mapping.speaker.userId);
-        counts.set(
-          index,
-          Math.max(counts.get(index) ?? 0, this.config.minConfirmationSignals)
-        );
       }
     }
     log.info(
@@ -194,7 +256,7 @@ export class SpeakerIdentifier {
     );
   }
 
-  processVadSignal(signal: VadSignal): void {
+  processVadSignal(signal: VadSignal): number | undefined {
     const { userId, type, clientSendTs, serverReceiveTs, role } = signal;
 
     let teamMember = this.teamMembers.get(userId);
@@ -224,10 +286,6 @@ export class SpeakerIdentifier {
       role,
     });
 
-    if (redis && typeof redis.hset === "function") {
-      persistClockOffset(redis, this.sessionId, userId, medianOffset, log);
-    }
-
     if (type === "vad_speaking") {
       this.vadState.set(userId, { isSpeaking: true, startTs: adjustedTs });
       this.openInterval(userId, adjustedTs);
@@ -235,7 +293,8 @@ export class SpeakerIdentifier {
       this.vadState.set(userId, { isSpeaking: false, startTs: adjustedTs });
       this.closeInterval(userId, adjustedTs);
     }
-    this.pruneProvisional(Date.now());
+    this.provisionalIndexToUser.clear();
+    return medianOffset;
   }
 
   processSttPartial(diarizationIndex: number, eventTimestamp: number): void {
@@ -247,9 +306,10 @@ export class SpeakerIdentifier {
     }
 
     this.pruneProvisional(eventTimestamp);
-    const correlatedUserId = this.correlate(diarizationIndex, eventTimestamp, {
-      useConfirmation: false,
-    });
+    const correlatedUserId = this.activeCandidate(
+      diarizationIndex,
+      eventTimestamp
+    );
     if (!correlatedUserId) {
       return;
     }
@@ -257,85 +317,74 @@ export class SpeakerIdentifier {
     this.provisionalIndexToUser.set(diarizationIndex, {
       userId: correlatedUserId,
       updatedAt: eventTimestamp,
-      confidence: 0.8,
     });
   }
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pre-existing, refactor deferred
   identifySpeakerForFinal(
     diarizationIndex: number,
     utteranceTimestamp: number
   ): SpeakerIdentity {
-    const existingSpeakerId = this.indexToSpeakerId.get(diarizationIndex);
-    if (existingSpeakerId) {
-      const mapping = this.speakerMappings.get(existingSpeakerId);
-      if (mapping && mapping.speaker.type === "TEAM") {
-        mapping.lastUtteranceTs = utteranceTimestamp;
-        if (mapping.speaker.isHost === undefined && mapping.speaker.userId) {
-          mapping.speaker.isHost =
-            this.teamMembers.get(mapping.speaker.userId)?.role === "host";
-        }
-        return mapping.speaker;
-      }
+    if (diarizationIndex === 999) {
+      // Only the current host can send microphone frames. Missing diarization
+      // says nothing about the person, so never persist the fallback as a voice.
+      const host = this.joinedHostId && this.teamMembers.get(this.joinedHostId);
+      return host
+        ? this.createTeamIdentity(
+            this.teamSpeakerId(host.userId),
+            host.userId,
+            host.name,
+            999
+          )
+        : createUnidentifiedSpeaker(999);
     }
-
-    if (diarizationIndex < 1000) {
-      let host:
-        | { userId: string; name: string; role?: "host" | "participant" }
-        | undefined;
-      for (const m of this.teamMembers.values()) {
-        if (m.role === "host") {
-          host = m;
-          break;
-        }
+    if (diarizationIndex === 1999) {
+      return createUnidentifiedSpeaker(1999);
+    }
+    const mapping = this.getSpeakerMapping(diarizationIndex);
+    if (
+      mapping &&
+      (mapping.speaker.type === "TEAM" || mapping.speaker.confidence > 0)
+    ) {
+      if (
+        this.conflictsWithTeamVoice(
+          mapping.speaker,
+          diarizationIndex,
+          utteranceTimestamp
+        )
+      ) {
+        return createDisputedSpeaker(diarizationIndex);
       }
+      mapping.lastUtteranceTs = utteranceTimestamp;
+      return voiceForTurn(mapping.speaker, diarizationIndex);
+    }
+    if (diarizationIndex < 1000) {
+      const host = Array.from(this.teamMembers.values()).find(
+        (m) => m.role === "host"
+      );
       if (host) {
         return this.resolveIdentity(
           host.userId,
           diarizationIndex,
           utteranceTimestamp,
           "final_confirmed",
-          1.0
+          1
         );
       }
     }
-
     if (this.clockTracker.isUntrusted()) {
       return createUnidentifiedSpeaker(diarizationIndex);
     }
     this.pruneProvisional(utteranceTimestamp);
-
-    const provisional = this.provisionalIndexToUser.get(diarizationIndex);
-    if (provisional) {
-      const speaker = this.resolveIdentity(
-        provisional.userId,
-        diarizationIndex,
-        utteranceTimestamp,
-        "partial_provisional",
-        provisional.confidence
-      );
-      if (speaker.type !== "EXTERNAL") {
-        return speaker;
-      }
-    }
-
-    const correlatedUserId = this.correlate(
-      diarizationIndex,
-      utteranceTimestamp,
-      { useConfirmation: true }
-    );
-
-    if (correlatedUserId) {
-      const speaker = this.resolveIdentity(
-        correlatedUserId,
-        diarizationIndex,
-        utteranceTimestamp,
-        "final_confirmed",
-        1
-      );
-      return speaker;
-    }
-    return createUnidentifiedSpeaker(diarizationIndex);
+    const userId = this.confirmedUser(diarizationIndex, utteranceTimestamp);
+    return userId
+      ? this.resolveIdentity(
+          userId,
+          diarizationIndex,
+          utteranceTimestamp,
+          "final_confirmed",
+          1
+        )
+      : createUnidentifiedSpeaker(diarizationIndex);
   }
 
   identifySpeaker(
@@ -345,75 +394,58 @@ export class SpeakerIdentifier {
     return this.identifySpeakerForFinal(diarizationIndex, utteranceTimestamp);
   }
 
-  private correlate(
-    diarizationIndex: number,
-    utteranceTimestamp: number,
-    options: { useConfirmation: boolean }
-  ): string | undefined {
-    let speakingMembers = this.getActiveMembersAt(utteranceTimestamp);
+  // A diarization number can be reused. Only directly overlapping remote
+  // activity challenges a known teammate. Never transfer their private route.
+  private conflictsWithTeamVoice(
+    speaker: SpeakerIdentity,
+    index: number,
+    at: number
+  ) {
+    if (
+      index < 1000 ||
+      speaker.type !== "TEAM" ||
+      !speaker.userId ||
+      this.clockTracker.isUntrusted()
+    ) {
+      return false;
+    }
+    return this.getActiveMembersAt(at, 0).some(
+      (userId) =>
+        userId !== speaker.userId &&
+        this.teamMembers.get(userId)?.role === "participant"
+    );
+  }
 
-    speakingMembers = speakingMembers.filter((userId) => {
-      const member = this.teamMembers.get(userId);
-      const isHost = member?.role === "host";
-      const isParticipant = member?.role === "participant";
-
-      if (diarizationIndex >= 1000 && isHost) {
-        return false;
-      }
-      if (diarizationIndex < 1000 && isParticipant) {
-        return false;
-      }
-      return true;
-    });
-
-    if (speakingMembers.length === 0) {
+  private activeCandidate(index: number, timestamp: number) {
+    if (index === 999 || index === 1999) {
       return;
     }
-
-    const validMembers = speakingMembers.filter((userId) => {
+    const candidates = this.getActiveMembersAt(timestamp).filter((userId) => {
       const member = this.teamMembers.get(userId);
-      if (!member) {
-        return false;
-      }
-      return isChannelRoleMatch(diarizationIndex, member.role);
+      return member && isChannelRoleMatch(index, member.role);
     });
+    return candidates.length === 1 ? candidates[0] : undefined;
+  }
 
-    if (validMembers.length === 1) {
-      const userId = validMembers[0] as string;
-
-      if (!options.useConfirmation) {
-        return userId;
-      }
-      const counts = this.getConfirmationCounts(userId);
-      const currentCount = (counts.get(diarizationIndex) ?? 0) + 1;
-      counts.set(diarizationIndex, currentCount);
-
-      if (currentCount >= this.config.minConfirmationSignals) {
-        return userId;
-      }
+  // Partial results only cache a candidate for the same start time. Any new
+  // voice activity invalidates it. A final counts at most once, even when
+  // replayed by the late identification path.
+  private confirmedUser(index: number, timestamp: number) {
+    const candidate = this.provisionalIndexToUser.get(index);
+    const userId =
+      candidate?.updatedAt === timestamp
+        ? candidate.userId
+        : this.activeCandidate(index, timestamp);
+    if (!userId || this.config.minConfirmationSignals <= 1) {
+      return userId;
     }
-
-    if (speakingMembers.length === 1 && validMembers.length === 0) {
-      const userId = speakingMembers[0] as string;
-      const member = this.teamMembers.get(userId);
-      log.info(
-        { diarizationIndex, userId, role: member?.role },
-        "Correlation discarded: role-channel mismatch"
-      );
+    const prior = this.confirmations.get(index);
+    if (prior && prior.lastTs >= timestamp) {
+      return;
     }
-
-    if (validMembers.length > 1) {
-      log.debug(
-        {
-          diarizationIndex,
-          speakingMembers: validMembers,
-          count: validMembers.length,
-        },
-        "Ambiguous correlation: multiple speakers active after role filter"
-      );
-    }
-
-    return;
+    const count = prior?.userId === userId ? prior.count + 1 : 1;
+    this.confirmations.set(index, { userId, count, lastTs: timestamp });
+    return count >= this.config.minConfirmationSignals ? userId : undefined;
   }
 
   private resolveLateIdentity(
@@ -448,15 +480,17 @@ export class SpeakerIdentifier {
       );
       if (existingSpeakerId) {
         const mapping = this.speakerMappings.get(existingSpeakerId);
-        if (mapping && mapping.speaker.type === "TEAM") {
+        if (
+          mapping &&
+          (mapping.speaker.type === "TEAM" || mapping.speaker.confidence > 0)
+        ) {
           continue;
         }
       }
 
-      const correlatedUserId = this.correlate(
+      const correlatedUserId = this.confirmedUser(
         pending.diarizationIndex,
-        pending.timestamp,
-        { useConfirmation: true }
+        pending.timestamp
       );
 
       if (correlatedUserId) {
@@ -579,22 +613,17 @@ export class SpeakerIdentifier {
     this.indexToSpeakerId.clear();
     this.speakerMappings.clear();
     this.provisionalIndexToUser.clear();
-    this.confirmationCounts.clear();
+    this.confirmations.clear();
     this.vadHistory.length = 0;
     log.info({ sessionId: this.sessionId }, "Speaker identifier reset");
   }
 
   private createTeamIdentity(
+    speakerId: string,
     userId: string,
     name: string,
     diarizationIndex: number
   ): SpeakerIdentity {
-    let speakerId = this.userIdToSpeakerId.get(userId);
-
-    if (!speakerId || this.speakerMappings.has(speakerId)) {
-      speakerId = `spk_${diarizationIndex}_${Date.now()}`;
-    }
-
     const isHost = this.teamMembers.get(userId)?.role === "host";
     const isCurrentUser = isHost;
 
@@ -610,19 +639,13 @@ export class SpeakerIdentifier {
     };
   }
 
-  private getConfirmationCounts(userId: string): Map<number, number> {
-    let counts = this.confirmationCounts.get(userId);
-    if (!counts) {
-      counts = new Map();
-      this.confirmationCounts.set(userId, counts);
-    }
-    return counts;
-  }
-
-  private getActiveMembersAt(timestamp: number): string[] {
+  private getActiveMembersAt(
+    timestamp: number,
+    windowMs = this.config.correlationWindowMs
+  ): string[] {
     const speakingMembers: string[] = [];
-    const lower = timestamp - this.config.correlationWindowMs;
-    const upper = timestamp + this.config.correlationWindowMs;
+    const lower = timestamp - windowMs;
+    const upper = timestamp + windowMs;
 
     for (const [userId, intervals] of this.vadIntervalsByUser) {
       for (let i = intervals.length - 1; i >= 0; i -= 1) {
@@ -633,7 +656,7 @@ export class SpeakerIdentifier {
         const isClosed = interval.endTs !== undefined;
         const endTs = interval.endTs ?? interval.startTs + MAX_VAD_INTERVAL_MS;
         const effectiveLower = isClosed
-          ? timestamp - this.config.vadTrailingCooldownMs
+          ? timestamp - Math.min(windowMs, this.config.vadTrailingCooldownMs)
           : lower;
 
         const overlaps = interval.startTs <= upper && endTs >= effectiveLower;
@@ -660,51 +683,54 @@ export class SpeakerIdentifier {
     if (!teamMember) {
       return createUnidentifiedSpeaker(diarizationIndex);
     }
-    const targetSpeakerId = this.userIdToSpeakerId.get(correlatedUserId);
+    const targetSpeakerId = this.teamSpeakerId(correlatedUserId);
 
-    if (targetSpeakerId) {
-      const existingMapping = this.speakerMappings.get(targetSpeakerId);
-      if (existingMapping) {
-        const isSameChannelClass =
-          existingMapping.speaker.diarizationIndices.every(
-            (idx) => idx >= 1000 === diarizationIndex >= 1000
-          );
-        if (isSameChannelClass) {
-          if (
-            !existingMapping.speaker.diarizationIndices.includes(
-              diarizationIndex
-            )
-          ) {
-            existingMapping.speaker.diarizationIndices.push(diarizationIndex);
-          }
-          existingMapping.lastUtteranceTs = Math.max(
-            existingMapping.lastUtteranceTs,
-            utteranceTimestamp
-          );
-          existingMapping.source = source;
-          existingMapping.confidence = Math.max(
-            existingMapping.confidence,
-            confidence
-          );
-          this.indexToSpeakerId.set(diarizationIndex, targetSpeakerId);
-          this.provisionalIndexToUser.delete(diarizationIndex);
-          return existingMapping.speaker;
-        }
-
-        log.warn(
-          {
-            diarizationIndex,
-            correlatedUserId,
-            existingIndicesCount:
-              existingMapping.speaker.diarizationIndices.length,
-          },
-          "Channel class mismatch: refusing to merge diarization index into existing user mapping"
+    const existingMapping = this.speakerMappings.get(targetSpeakerId);
+    if (existingMapping) {
+      const isSameChannelClass =
+        existingMapping.speaker.diarizationIndices.every(
+          (idx) => idx >= 1000 === diarizationIndex >= 1000
         );
-        return createUnidentifiedSpeaker(diarizationIndex);
+      if (isSameChannelClass) {
+        if (
+          !existingMapping.speaker.diarizationIndices.includes(diarizationIndex)
+        ) {
+          existingMapping.speaker = {
+            ...existingMapping.speaker,
+            diarizationIndices: [
+              ...existingMapping.speaker.diarizationIndices,
+              diarizationIndex,
+            ],
+          };
+        }
+        existingMapping.lastUtteranceTs = Math.max(
+          existingMapping.lastUtteranceTs,
+          utteranceTimestamp
+        );
+        existingMapping.source = source;
+        existingMapping.confidence = Math.max(
+          existingMapping.confidence,
+          confidence
+        );
+        this.indexToSpeakerId.set(diarizationIndex, targetSpeakerId);
+        this.provisionalIndexToUser.delete(diarizationIndex);
+        return voiceForTurn(existingMapping.speaker, diarizationIndex);
       }
+
+      log.warn(
+        {
+          diarizationIndex,
+          correlatedUserId,
+          existingIndicesCount:
+            existingMapping.speaker.diarizationIndices.length,
+        },
+        "Channel class mismatch: refusing to merge diarization index into existing user mapping"
+      );
+      return createUnidentifiedSpeaker(diarizationIndex);
     }
 
     const speaker = this.createTeamIdentity(
+      targetSpeakerId,
       correlatedUserId,
       teamMember.name,
       diarizationIndex
@@ -751,15 +777,16 @@ export class SpeakerIdentifier {
   }
 
   private closeInterval(userId: string, adjustedTs: number): void {
-    const intervals = this.vadIntervalsByUser.get(userId) ?? [];
-    const latest = intervals.at(-1);
-    if (latest && latest.endTs === undefined) {
-      latest.endTs = adjustedTs;
-    } else {
-      intervals.push({ userId, startTs: adjustedTs, endTs: adjustedTs });
+    const intervals = this.vadIntervalsByUser.get(userId);
+    const latest = intervals?.at(-1);
+    if (!latest || latest.endTs !== undefined) {
+      return;
     }
-    this.trimIntervals(intervals);
-    this.vadIntervalsByUser.set(userId, intervals);
+    if (adjustedTs <= latest.startTs) {
+      intervals?.pop();
+      return;
+    }
+    latest.endTs = adjustedTs;
   }
 
   private trimIntervals(intervals: VadActivityInterval[]): void {
@@ -777,6 +804,13 @@ export class SpeakerIdentifier {
       }
     }
   }
+}
+
+// The mapping is an aggregate. A final belongs to just one observed voice.
+function voiceForTurn(speaker: SpeakerIdentity, index: number) {
+  return speaker.diarizationIndices.length === 1
+    ? speaker
+    : { ...speaker, diarizationIndices: [index] };
 }
 
 /**

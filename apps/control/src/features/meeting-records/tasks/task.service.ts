@@ -1,5 +1,6 @@
 import { applyPagination } from "../../../lib/pagination";
 import { prisma } from "../../../lib/prisma";
+import type { RecordAccess } from "../record-access";
 import type {
   CreateTaskInput,
   TaskQueryInput,
@@ -7,9 +8,23 @@ import type {
 } from "./task.validator";
 
 export const TaskService = {
-  create(data: CreateTaskInput) {
+  create(access: RecordAccess, data: CreateTaskInput) {
+    const {
+      clientId,
+      meetingId,
+      creatorId,
+      assigneeId,
+      decisionId,
+      ...fields
+    } = data;
     return prisma.task.create({
-      data,
+      data: {
+        ...fields,
+        ...access.links(clientId, meetingId),
+        creator: access.user(creatorId),
+        assignee: access.user(assigneeId),
+        decision: access.linkDecision(decisionId, clientId),
+      },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
@@ -20,9 +35,9 @@ export const TaskService = {
     });
   },
 
-  findById(id: string) {
+  findById(access: RecordAccess, id: string) {
     return prisma.task.findUnique({
-      where: { id },
+      where: { ...access.tasks, id },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
@@ -33,9 +48,10 @@ export const TaskService = {
     });
   },
 
-  findAll(query?: TaskQueryInput) {
+  findAll(access: RecordAccess, query?: TaskQueryInput) {
     return prisma.task.findMany({
       where: {
+        ...access.tasks,
         clientId: query?.clientId,
         status: query?.status as
           | "OPEN"
@@ -70,10 +86,16 @@ export const TaskService = {
     });
   },
 
-  update(id: string, data: UpdateTaskInput) {
+  update(access: RecordAccess, id: string, data: UpdateTaskInput) {
+    const { assigneeId, decisionId, ...fields } = data;
     return prisma.task.update({
-      where: { id },
-      data,
+      where: { ...access.editTasks, id },
+      data: {
+        ...fields,
+        assignee:
+          assigneeId === null ? { disconnect: true } : access.user(assigneeId),
+        decision: access.changeDecision(decisionId, "tasks", id),
+      },
       include: {
         client: { select: { id: true, name: true, slug: true } },
         meeting: { select: { id: true, title: true } },
@@ -84,15 +106,15 @@ export const TaskService = {
     });
   },
 
-  delete(id: string) {
+  delete(access: RecordAccess, id: string) {
     return prisma.task.delete({
-      where: { id },
+      where: { ...access.editTasks, id },
     });
   },
 
-  async markComplete(id: string) {
+  async markComplete(access: RecordAccess, id: string) {
     const task = await prisma.task.findUnique({
-      where: { id },
+      where: { ...access.editTasks, id },
       select: { status: true },
     });
 
@@ -109,7 +131,7 @@ export const TaskService = {
     }
 
     return prisma.task.update({
-      where: { id },
+      where: { ...access.editTasks, id },
       data: {
         status: "DONE",
         completedAt: new Date(),
@@ -121,9 +143,9 @@ export const TaskService = {
     });
   },
 
-  async markOpen(id: string) {
+  async markOpen(access: RecordAccess, id: string) {
     const task = await prisma.task.findUnique({
-      where: { id },
+      where: { ...access.editTasks, id },
       select: { status: true },
     });
 
@@ -136,7 +158,7 @@ export const TaskService = {
     }
 
     return prisma.task.update({
-      where: { id },
+      where: { ...access.editTasks, id },
       data: {
         status: "OPEN",
         completedAt: null,
@@ -144,9 +166,9 @@ export const TaskService = {
     });
   },
 
-  async markInProgress(id: string) {
+  async markInProgress(access: RecordAccess, id: string) {
     const task = await prisma.task.findUnique({
-      where: { id },
+      where: { ...access.editTasks, id },
       select: { status: true },
     });
 
@@ -159,14 +181,14 @@ export const TaskService = {
     }
 
     return prisma.task.update({
-      where: { id },
+      where: { ...access.editTasks, id },
       data: { status: "IN_PROGRESS" },
     });
   },
 
-  async markBlocked(id: string) {
+  async markBlocked(access: RecordAccess, id: string) {
     const task = await prisma.task.findUnique({
-      where: { id },
+      where: { ...access.editTasks, id },
       select: { status: true },
     });
 
@@ -179,7 +201,7 @@ export const TaskService = {
     }
 
     return prisma.task.update({
-      where: { id },
+      where: { ...access.editTasks, id },
       data: { status: "BLOCKED" },
     });
   },

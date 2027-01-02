@@ -110,6 +110,16 @@ const fakeDb = {
     rows.decision
       .filter((d) => d.embedding)
       .map((d) => ({ id: d.id, embedding: "[1,0]" })),
+  $executeRaw: (_sql, _meetingId, _clientId, payload) => {
+    for (const row of JSON.parse(payload)) {
+      const id = `utterance-${rows.transcriptUtterance.length}`;
+      rows.transcriptUtterance.push({ ...row, id });
+      if (row.embedding) {
+        vectors.add(id);
+      }
+    }
+    return Promise.resolve(1);
+  },
   $executeRawUnsafe: (sql, _vector, id) => {
     if (sql.includes("transcript_utterances")) {
       vectors.add(id);
@@ -141,28 +151,45 @@ mock.module(`${worker}/runtime/gemini.ts`, () => ({
         if (failIndex && contents === utterances[0].text) {
           throw new Error("synthetic embedding outage");
         }
-        return { embeddings: [{ values: [1, 0] }] };
+        return {
+          embeddings: [{ values: Array.from({ length: 768 }, () => 1) }],
+        };
       },
     },
   },
 }));
 mock.module(`${source}/commitments.ts`, () => ({
-  getSessionCommitments: async () => [],
+  getSessionLedger: async () => ({
+    commitments: [],
+    revisions: [
+      {
+        original: utterances[0].text,
+        remaining: "",
+        startOffset: 0,
+        duration: 8,
+        channel: 0,
+      },
+    ],
+  }),
   getCommitmentEmbedding: () => [],
 }));
 mock.module(`${source}/extraction-llm.ts`, () => ({
-  extractInsightsFromTranscriptChunk: async () => ({
-    decisions: [
-      { title: "Delivery", content: "Delivery Friday", tags: [] },
-      { title: "Delivery", content: "Delivery Friday", tags: [] },
-    ],
-    tasks: [{ title: "Send proposal", priority: "MEDIUM" }],
-    openQuestions: [],
-    importantPoints: [
-      { content: "Check date with client", category: "RISK" },
-      { content: "Check date with client", category: "RISK" },
-    ],
-  }),
+  extractInsightsFromTranscriptChunk: (text) => {
+    expect(text).not.toContain(utterances[0].text);
+    expect(text).toContain(utterances[1].text);
+    return Promise.resolve({
+      decisions: [
+        { title: "Delivery", content: "Delivery Friday", tags: [] },
+        { title: "Delivery", content: "Delivery Friday", tags: [] },
+      ],
+      tasks: [{ title: "Send proposal", priority: "MEDIUM" }],
+      openQuestions: [],
+      importantPoints: [
+        { content: "Check date with client", category: "RISK" },
+        { content: "Check date with client", category: "RISK" },
+      ],
+    });
+  },
 }));
 mock.module(`${source}/final-analysis-llm.ts`, () => ({
   generateMeetingAnalysis: async () => ({}),
@@ -258,8 +285,11 @@ test("review reprobes: edited records, repeat embeddings, incomplete search inde
   );
   check(
     "index",
-    vectors.has("old-searchable-row") &&
-      !statuses.includes("published complete"),
+    result.success &&
+      rows.transcriptUtterance.some(
+        (row) => row.text === utterances[0].text && row.embedding === null
+      ) &&
+      statuses.includes("published complete"),
     true,
     true
   );

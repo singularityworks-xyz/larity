@@ -1,8 +1,9 @@
-import { redisKeys } from "@larity/db/redis/keys";
 import type { Redis } from "ioredis";
+import type { ClaimRevision } from "../commitment/types";
 import { LEDGER_SNAPSHOT_DEBOUNCE_MS } from "../env";
 import { createMeetingModeLogger } from "../logger";
 import type { Utterance } from "../transcript/utterances/types";
+import { loadMeetingContext } from "./context";
 import { ConstraintLedger, type ConstraintLedgerOptions } from "./ledger";
 import type {
   Constraint,
@@ -61,12 +62,15 @@ export class ConstraintManager {
     sessionId: string,
     contextPayload?: PreloadedContextPayload | null
   ): Promise<ConstraintHydrationResult> {
+    if (contextPayload && contextPayload.sessionId !== sessionId) {
+      throw new Error("Mismatched session context");
+    }
     const ledger = this.getLedger(sessionId);
     const fromSnapshot = await ledger.hydrateFromSnapshot();
 
     const payload =
       contextPayload === undefined
-        ? await this.readContextPayload(sessionId)
+        ? await loadMeetingContext(this.redis, sessionId)
         : contextPayload;
     const preloadInputs = payload
       ? buildPreloadedConstraintInputs(payload)
@@ -138,6 +142,21 @@ export class ConstraintManager {
     return { inserted, skipped };
   }
 
+  async reviseUtterance(
+    sessionId: string,
+    { utteranceId, remaining }: ClaimRevision
+  ) {
+    const candidates = extractStructuralConstraintsFromUtterance({
+      text: remaining,
+      utteranceId,
+    });
+    await this.ledgers
+      .get(sessionId)
+      ?.reviseUtterance(utteranceId, remaining, (type) =>
+        candidates.some((c) => c.type === type)
+      );
+  }
+
   getAll(sessionId: string): Constraint[] {
     const ledger = this.ledgers.get(sessionId);
     if (!ledger) {
@@ -193,31 +212,12 @@ export class ConstraintManager {
       sessionIds.map((sessionId) => this.closeSessionAwaitSnapshots(sessionId))
     );
   }
-
-  private async readContextPayload(
-    sessionId: string
-  ): Promise<PreloadedContextPayload | null> {
-    const payload = await this.redis.get(redisKeys.meetingContext(sessionId));
-    if (!payload) {
-      return null;
-    }
-
-    try {
-      return JSON.parse(payload) as PreloadedContextPayload;
-    } catch (error) {
-      log.error(
-        { err: error, sessionId },
-        "Failed to parse preloaded context payload"
-      );
-      return null;
-    }
-  }
 }
 
-function buildPreloadedConstraintInputs(
+export function buildPreloadedConstraintInputs(
   payload: PreloadedContextPayload
-): ConstraintInsertInput[] {
-  const inputs: ConstraintInsertInput[] = [];
+): Constraint[] {
+  const inputs: Constraint[] = [];
 
   for (const constraint of payload.knownConstraints) {
     inputs.push({
@@ -242,6 +242,12 @@ function buildPreloadedConstraintInputs(
   }
 
   for (const guardrail of payload.activePolicyGuardrails) {
+    if (
+      guardrail.isActive === false ||
+      (guardrail.clientId !== null && guardrail.clientId !== payload.clientId)
+    ) {
+      continue;
+    }
     inputs.push({
       id: `preloaded-guardrail-${guardrail.id}`,
       severity: guardrail.severity,
@@ -268,8 +274,9 @@ function buildPreloadedConstraintInputs(
   return inputs;
 }
 
-function extractStructuralConstraintsFromUtterance(
-  utterance: Utterance
+export function extractStructuralConstraintsFromUtterance(
+  utterance: Pick<Utterance, "text" | "utteranceId" | "topicId"> &
+    Partial<Pick<Utterance, "speaker" | "timestamp">>
 ): ConstraintInsertInput[] {
   const text = utterance.text;
   const candidates: ConstraintInsertInput[] = [];
@@ -281,6 +288,7 @@ function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.75,
       topicIds,
@@ -296,6 +304,7 @@ function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.7,
       topicIds,
@@ -308,6 +317,7 @@ function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.8,
       topicIds,
@@ -320,6 +330,7 @@ function extractStructuralConstraintsFromUtterance(
       value: text,
       source: "meeting",
       utteranceId: utterance.utteranceId,
+      utteranceTimestamp: utterance.timestamp,
       speaker: utterance.speaker,
       confidence: 0.7,
       topicIds,

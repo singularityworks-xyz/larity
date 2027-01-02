@@ -322,8 +322,8 @@ export function useAudioCapture({
     if (!status?.active) {
       return;
     }
-    const timer = window.setInterval(() => refreshStatus(), 3000);
-    return () => window.clearInterval(timer);
+    const timer = setInterval(() => refreshStatus(), 3000);
+    return () => clearInterval(timer);
   }, [status?.active, refreshStatus]);
 
   const syncFrameMetrics = useCallback(() => {

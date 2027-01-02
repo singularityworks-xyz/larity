@@ -1,3 +1,4 @@
+import type { speechSource, TurnSource } from "../transcript/utterances/source";
 import type { SpeakerIdentity } from "../transcript/utterances/types";
 
 export const commitmentStatuses = [
@@ -45,6 +46,7 @@ export interface Commitment {
   topicId: string;
   type: CommitmentType;
   utteranceId: string;
+  [speechSource]?: TurnSource;
 }
 
 export interface CommitmentInsertInput {
@@ -62,6 +64,7 @@ export interface CommitmentInsertInput {
   topicId: string;
   type: CommitmentType;
   utteranceId: string;
+  [speechSource]?: TurnSource;
 }
 
 export interface CommitmentStatusUpdate {
@@ -101,4 +104,17 @@ export interface CommitmentLedgerEvent {
   sessionId: string;
   timestamp: number;
   type: "insert" | "status_change";
+}
+
+// Retain the raw transcript separately. This projection is used only for
+// subsequent reasoning and extraction in the same meeting.
+export interface ClaimRevision {
+  channel: number;
+  duration: number;
+  original: string;
+  remaining: string;
+  replacement: string;
+  replacementId: string;
+  startOffset: number;
+  utteranceId: string;
 }

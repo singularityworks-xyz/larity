@@ -1,9 +1,9 @@
 import {
   type Dispatch,
   type SetStateAction,
-  useCallback,
   useEffect,
   useEffectEvent,
+  useRef,
 } from "react";
 import { closeOverlayWindow, createOverlayWindow } from "../../overlay/window";
 import type { AudioStreamingClient } from "../capture/audio-streaming";
@@ -25,91 +25,86 @@ interface UseMeetingConnectionOptions {
   userId: string;
 }
 
-export function useMeetingConnection({
-  allowNameCustomization,
-  clientDisplayName,
-  configuredName,
-  meetingDisplayTitle,
-  meetingStartedAtMs,
-  onMetricsSync,
-  role,
-  sessionId,
-  setWarning,
-  startCapture,
-  stopCapture,
-  streamingClient,
-  syncFrameMetrics,
-  userId,
-}: UseMeetingConnectionOptions) {
+// The overlay label is shared across navigations. An old close must settle
+// before the next create, independently of microphone or socket startup.
+let overlay = Promise.resolve();
+let captureCleanup = Promise.resolve();
+function updateOverlay(change: () => Promise<void>) {
+  overlay = overlay.then(change).catch(() => undefined);
+}
+
+export function useMeetingConnection(options: UseMeetingConnectionOptions) {
+  const { sessionId, userId, role, streamingClient } = options;
   const ready =
-    !allowNameCustomization || configuredName !== null ? sessionId : null;
-  const openOverlay = useCallback(() => {
-    createOverlayWindow({
+    !!sessionId &&
+    (!options.allowNameCustomization || options.configuredName !== null);
+  const latest = useRef(options);
+  useEffect(() => {
+    latest.current = options;
+  }, [options]);
+
+  const openOverlay = () => {
+    const current = latest.current;
+    return createOverlayWindow({
       sessionId,
       role,
-      clientName: clientDisplayName,
-      meetingTitle: meetingDisplayTitle,
-      startedAt: meetingStartedAtMs,
       userId,
-    }).catch(() => setWarning("Could not open the meeting overlay."));
-  }, [
-    clientDisplayName,
-    meetingDisplayTitle,
-    meetingStartedAtMs,
-    role,
-    sessionId,
-    setWarning,
-    userId,
-  ]);
-  const begin = useEffectEvent(() => {
-    startCapture().catch((error) => setWarning(String(error)));
-    openOverlay();
-  });
+      clientName: current.clientDisplayName,
+      meetingTitle: current.meetingDisplayTitle,
+      startedAt: current.meetingStartedAtMs,
+    }).catch(() => current.setWarning("Could not open the meeting overlay."));
+  };
+  const showOverlay = useEffectEvent(openOverlay);
+
+  // A normal host socket close ends the meeting. Changes to available
+  // devices, labels or callbacks must not tear down a live transport.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The effect event reads current overlay metadata without reconnecting audio.
   useEffect(() => {
     if (!ready) {
       return;
     }
+    const initial = latest.current;
     let mounted = true;
     let started = false;
-    // Avoid opening recording devices for a transient StrictMode mount.
-    queueMicrotask(() => {
-      if (mounted) {
-        started = true;
-        begin();
-      }
-    });
-    let lastSyncedWarning = streamingClient.getWarning();
-    const metricsSyncInterval = setInterval(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    captureCleanup.then(() => {
       if (!mounted) {
         return;
       }
-      syncFrameMetrics();
-      const clientWarning = streamingClient.getWarning();
-      if (clientWarning !== lastSyncedWarning) {
-        lastSyncedWarning = clientWarning;
-        setWarning(clientWarning);
-      }
-      onMetricsSync();
-    }, 1000);
+      started = true;
+      streamingClient.connect(sessionId);
+      initial.startCapture().catch(() => undefined);
+      updateOverlay(() => (mounted ? showOverlay() : Promise.resolve()));
+
+      let lastSyncedWarning = streamingClient.getWarning();
+      timer = setInterval(() => {
+        if (!mounted) {
+          return;
+        }
+        const current = latest.current;
+        current.syncFrameMetrics();
+        const warning = streamingClient.getWarning();
+        if (warning !== lastSyncedWarning) {
+          lastSyncedWarning = warning;
+          current.setWarning(warning);
+        }
+        current.onMetricsSync();
+      }, 1000);
+    });
 
     return () => {
       mounted = false;
-      clearInterval(metricsSyncInterval);
       if (!started) {
         return;
       }
-      closeOverlayWindow().catch(() => undefined);
-      stopCapture()
+      clearInterval(timer);
+
+      updateOverlay(closeOverlayWindow);
+      captureCleanup = initial
+        .stopCapture()
         .catch(() => undefined)
         .finally(() => streamingClient.disconnect());
     };
-  }, [
-    ready,
-    streamingClient,
-    stopCapture,
-    syncFrameMetrics,
-    onMetricsSync,
-    setWarning,
-  ]);
-  return openOverlay;
+  }, [ready, sessionId, userId, role, streamingClient]);
+  return () => updateOverlay(openOverlay);
 }

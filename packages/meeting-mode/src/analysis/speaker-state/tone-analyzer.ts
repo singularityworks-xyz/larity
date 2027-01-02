@@ -1,3 +1,4 @@
+import { attributable } from "./identity";
 import type { SpeakerState, SpeakerStateAlert, ToneTrajectory } from "./types";
 import { DEFAULT_SPEAKER_STATE_CONFIG, TONE_NUMERIC_SCALE } from "./types";
 
@@ -12,12 +13,20 @@ export function analyzeToneTrajectory(
 ): ToneAnalysisResult {
   const { toneHistory, speaker } = state;
 
-  if (toneHistory.length < 3) {
+  if (
+    !(
+      attributable(speaker) &&
+      toneHistory.at(-1)?.classified &&
+      toneHistory.at(-2)?.classified
+    )
+  ) {
     return { trajectory: "stable", alert: null };
   }
 
   const cutoff = state.lastSpoke - config.toneShiftWindowMs;
-  const recent = toneHistory.filter((entry) => entry.timestamp >= cutoff);
+  const recent = toneHistory.filter(
+    (entry) => entry.classified && entry.timestamp >= cutoff
+  );
 
   if (recent.length < 3) {
     return { trajectory: "stable", alert: null };
@@ -30,28 +39,23 @@ export function analyzeToneTrajectory(
   const delta = last - first;
 
   let trajectory: ToneTrajectory = "stable";
-  if (delta > config.toneShiftThreshold) {
+  if (delta > config.toneShiftThreshold && (scores.at(-2) ?? 0) > first) {
     trajectory = "escalating";
   } else if (delta < -config.toneShiftThreshold) {
     trajectory = "de-escalating";
   }
 
-  if (trajectory !== "escalating") {
+  if (trajectory !== "escalating" || speaker.type !== "TEAM") {
     return { trajectory, alert: null };
   }
 
-  const speakerLabel =
-    speaker.type === "EXTERNAL" ? speaker.name : speaker.name;
-
   const alert: SpeakerStateAlert = {
     category: "tone_warning",
-    severity: speaker.type === "EXTERNAL" ? "medium" : "low",
-    message: `${speakerLabel}'s tone is escalating — consider adjusting approach.`,
-    surfaceReason: `Tone shifted from ${recent[0]?.tone} to ${recent.at(-1)?.tone} over the last ${Math.round(((recent.at(-1)?.timestamp ?? 0) - (recent[0]?.timestamp ?? 0)) / 60_000)} minutes.`,
-    suggestion:
-      speaker.type === "EXTERNAL"
-        ? "Pause and acknowledge their concern before continuing."
-        : "Consider rephrasing to keep the discussion constructive.",
+    severity: "low",
+    message: "Pause and check your tone",
+    surfaceReason:
+      "Your last two responses may sound more forceful than your earlier remarks.",
+    suggestion: "Try restating the concern in neutral, specific terms.",
     speakerId: speaker.speakerId,
     confidence: Math.min(0.95, 0.7 + Math.abs(delta) * 0.05),
   };

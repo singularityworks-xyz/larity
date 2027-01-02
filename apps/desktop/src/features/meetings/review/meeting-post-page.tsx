@@ -15,10 +15,12 @@ import { ApiError } from "../../../lib/api";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
 import { useMeeting } from "../use-meeting";
+import { reviewAccess } from "./access";
 import { BriefEditor, useBriefEditor } from "./brief-editor";
 import { ConversationPanel } from "./conversation-panel";
 import { briefSections, briefText } from "./meeting-brief";
 import { MeetingExport } from "./meeting-export";
+import { RecoveredRisks } from "./review-tabs";
 import { useMeetingTranscript } from "./use-meeting-transcript";
 import "../../home/workspace-appearance.css";
 import "./meeting-review.css";
@@ -105,6 +107,7 @@ function useTranscriptPublicationRecovery(
   }, [published, error, refetch]);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Review owns the document tabs and their export actions.
 function Review({ meetingId }: { meetingId: string }) {
   const navigate = useNavigate();
   const { data: meeting } = useMeeting(meetingId);
@@ -119,10 +122,14 @@ function Review({ meetingId }: { meetingId: string }) {
     setActiveTab("transcript");
   }, []);
 
-  const { data: insights, isLoading: insightsLoading } =
-    useMeetingInsights(meetingId);
+  const {
+    data: insights,
+    isLoading: insightsLoading,
+    error: insightsError,
+  } = useMeetingInsights(meetingId);
   const reprocess = useReprocess(meetingId);
 
+  const access = reviewAccess(useProcessingStatus(meetingId), insightsError);
   const { status, settled, handleReprocessSuccess } =
     useReviewRefresh(meetingId);
   useTranscriptPublicationRecovery(
@@ -152,6 +159,18 @@ function Review({ meetingId }: { meetingId: string }) {
       value: insights?.importantPoints.length,
     },
   ] as const;
+  if (access !== "ready") {
+    return (
+      <main
+        className="fixed inset-x-0 top-9 bottom-0 grid place-content-center bg-bg p-6"
+        role="status"
+      >
+        {access === "checking"
+          ? "Checking meeting access…"
+          : "Meeting review is unavailable."}
+      </main>
+    );
+  }
   const active = metrics.find((metric) => metric.id === activeTab);
   return (
     <main
@@ -322,6 +341,9 @@ function Review({ meetingId }: { meetingId: string }) {
             />
           ) : (
             <div className="review-detail" key={activeTab}>
+              {activeTab === "brief" && (
+                <RecoveredRisks review={insights?.recovery} />
+              )}
               {activeTab === "brief" ? (
                 <BriefEditor editor={editor} />
               ) : (

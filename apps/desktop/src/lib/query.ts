@@ -9,3 +9,14 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+export function viewerQuery(
+  prefix: readonly unknown[],
+  user: { id: string; orgId?: string | null } | undefined,
+  ready = true
+) {
+  return {
+    queryKey: [...prefix, user?.id, user?.orgId],
+    enabled: Boolean(user?.id && ready),
+  };
+}

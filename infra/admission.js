@@ -3,6 +3,9 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { alertProfile } from "../packages/db/src/alert-profile";
+import { validateGroupedTransport } from "../scripts/verification/transport-evidence.js";
+import { validateLiveAlerts } from "./alert-evidence";
 import { releaseId } from "./platform";
 
 const cohorts = [0, 5, 10, 25, 50, 100];
@@ -58,7 +61,9 @@ function language(metrics) {
   assert.equal(metrics.wrongRecipients, 0);
 }
 
-function validate(report, release, budget, windowSeconds) {
+function validate(report, release, env) {
+  const grouped = env.LIVE_ALERT_MODE === "grouped";
+  const windowSeconds = Number(env.APPROVED_COHORT_SECONDS);
   assert(digest.test(release) && typeof release === "string");
   assert.equal(report.release, release);
   assert.equal(report.region, "asia-south1");
@@ -82,8 +87,17 @@ function validate(report, release, budget, windowSeconds) {
   ]) {
     assert.equal(report.verified[key], true, key);
   }
-  for (const key of ["en", "hi", "hinglish"]) {
-    language(report.languages[key]);
+  if (grouped) {
+    assert.deepEqual(
+      report.languages.en.alertProfile,
+      alertProfile(env),
+      "Unverified alert profile"
+    );
+    validateLiveAlerts(report);
+  } else {
+    for (const key of ["en", "hi", "hinglish"]) {
+      language(report.languages[key]);
+    }
   }
   bounded(report.availability, 0.999, 1);
   bounded(report.maxPurgeSeconds, 0, 10_800);
@@ -101,34 +115,48 @@ function validate(report, release, budget, windowSeconds) {
   assert.equal(report.soak.failures, 0);
   assert.equal(report.soak.overloadRecovered, true);
   count(report.soak.seconds, 14_400);
-  count(report.sustainedSeconds, count(windowSeconds, 1));
+  if (grouped) {
+    validateGroupedTransport(report.soak);
+  }
+  const proofCapacity = grouped ? 100 : report.capacity;
+  count(
+    report.sustainedSeconds,
+    Math.max(grouped ? 3600 : 1, count(windowSeconds, 1))
+  );
   const hours = bounded(
     report.realMeetingHours,
-    (report.sustainedSeconds * report.capacity) / 3600,
+    (report.sustainedSeconds * proofCapacity) / 3600,
     Number.MAX_SAFE_INTEGER
   );
-  assert(
-    Number.isFinite(budget) && budget > 0,
-    "Set the approved USD per meeting hour budget"
-  );
-  bounded(report.totalUsd, Number.MIN_VALUE, hours * budget);
-  assert.equal(report.realConcurrentMeetings, report.capacity);
-  assert.equal(report.realConcurrentUsers, report.capacity * 15);
+  if (!grouped) {
+    const budget = Number(env.APPROVED_USD_PER_MEETING_HOUR);
+    assert(
+      Number.isFinite(budget) && budget > 0,
+      "Set the approved USD per meeting hour budget"
+    );
+    bounded(report.totalUsd, Number.MIN_VALUE, hours * budget);
+  }
+  assert.equal(report.realConcurrentMeetings, proofCapacity);
+  assert.equal(report.realConcurrentUsers, proofCapacity * 15);
+}
+
+const lock = "BEGIN; SELECT pg_advisory_xact_lock(731013,1);";
+
+export function stopAlertSql() {
+  return `${lock}
+ UPDATE meeting_admission SET capacity=0 WHERE id=1;
+ UPDATE meeting_runtimes SET "alertsStopped"=true
+ WHERE state IN ('LIVE','DRAINING') AND NOT "alertsStopped";
+ COMMIT;`;
 }
 
 export function admissionSql(raw, env) {
-  const lock = "BEGIN; SELECT pg_advisory_xact_lock(731013,1);";
   if (raw === null) {
     return `${lock} UPDATE meeting_admission SET capacity=0 WHERE id=1; COMMIT;`;
   }
   const report = JSON.parse(raw);
   const release = releaseId(env);
-  validate(
-    report,
-    release,
-    Number(env.APPROVED_USD_PER_MEETING_HOUR),
-    Number(env.APPROVED_COHORT_SECONDS)
-  );
+  validate(report, release, env);
   const hash = createHash("sha256").update(raw).digest("hex");
   const previous = cohorts[cohorts.indexOf(report.capacity) - 1];
   return `${lock}
@@ -154,6 +182,8 @@ if (import.meta.main) {
   const path = process.argv[2];
   if (path === "id") {
     console.log(releaseId(process.env));
+  } else if (path === "stop-alerts") {
+    console.log(stopAlertSql());
   } else if (path === "pause") {
     console.log(admissionSql(null, process.env));
   } else {

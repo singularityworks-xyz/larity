@@ -1,0 +1,385 @@
+{
+  "releaseEvidence": false,
+  "digest": "79073a0c4f6690d31b59f5bc979e3b87dd2d898a0356a1ee76b6a0141c5b508c",
+  "displayBoundary": "measured_full_reason",
+  "revision": "8f78e00a38c68ec6c3a11340a495aa46516749bd",
+  "profile": "commercial-desktop",
+  "embeddingMode": "outage",
+  "change": "holdAmount",
+  "arms": [
+    {
+      "holdAmount": false,
+      "commercialCues": true,
+      "dualUrgent": true,
+      "layoutPackets": 2,
+      "p50": 3499,
+      "p95": 3501,
+      "requiredLatency": {
+        "p50": 3499,
+        "p95": 3501
+      },
+      "issues": {
+        "expected": 1,
+        "delivered": 1,
+        "underTwoSeconds": 0,
+        "p50": 3501,
+        "p95": 3501,
+        "requiredLatency": {
+          "p50": 3501,
+          "p95": 3501
+        }
+      },
+      "correct": 2,
+      "expected": 2,
+      "rendered": 2,
+      "underTwoSeconds": 0,
+      "duplicates": 0,
+      "wrongWithdrawals": 2,
+      "missedWithdrawals": 2,
+      "unaccounted": 0,
+      "unresolved": 0,
+      "routingErrors": 0,
+      "faults": 0,
+      "lagMs": 6,
+      "pending": 0,
+      "unmapped": 0,
+      "cases": [
+        {
+          "id": "hotel",
+          "credited": true,
+          "matchedWords": false,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "library",
+          "credited": false,
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "hotel-edit",
+          "credited": false,
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "source": "hotel",
+          "recipient": "speaker",
+          "category": "policy_violation",
+          "ruleId": "discount",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 3462,
+          "displayMs": 3499
+        },
+        {
+          "source": "hotel",
+          "recipient": "teammate",
+          "category": "policy_violation",
+          "ruleId": "discount",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 3462,
+          "displayMs": 3501
+        }
+      ],
+      "recipients": [
+        {
+          "run": 1,
+          "caseId": "hotel",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 566,
+            "bufferMs": 0,
+            "preparationMs": 1116,
+            "merger": {
+              "scheduledMs": 1084,
+              "timerMs": 1084,
+              "queueMs": 0
+            },
+            "decisionMs": 1773,
+            "dispatchMs": 7
+          },
+          "outcome": "late",
+          "speechToFinalMs": 573,
+          "queueMs": 3,
+          "classificationMs": 2471,
+          "deliveryMs": 9,
+          "decisionInputTokens": 1649,
+          "decisionOutputTokens": 172,
+          "decisionMs": 1773,
+          "socketMs": 3462,
+          "displayMs": 3499,
+          "socketToDisplayMs": 37
+        },
+        {
+          "run": 1,
+          "caseId": "hotel",
+          "recipient": "teammate",
+          "measured": {
+            "confirmationMs": 566,
+            "bufferMs": 0,
+            "preparationMs": 1116,
+            "merger": {
+              "scheduledMs": 1084,
+              "timerMs": 1084,
+              "queueMs": 0
+            },
+            "decisionMs": 1773,
+            "dispatchMs": 7
+          },
+          "outcome": "late",
+          "speechToFinalMs": 573,
+          "queueMs": 3,
+          "classificationMs": 2471,
+          "deliveryMs": 9,
+          "decisionInputTokens": 1649,
+          "decisionOutputTokens": 172,
+          "decisionMs": 1773,
+          "socketMs": 3462,
+          "displayMs": 3501,
+          "socketToDisplayMs": 39
+        }
+      ],
+      "cost": {
+        "seconds": 17.696,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 3,
+        "decisionRequests": 3,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": null,
+        "embeddingFailures": null,
+        "embeddingRateLimits": null,
+        "embeddingCooldowns": null,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 3,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00050456,
+        "classifierUsd": 0.00099323,
+        "transcriptionUsd": 0.00401109,
+        "estimatedSubtotalUsd": 0.00550888,
+        "meetingHourUsd": 1.12070411,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "counters": {}
+    },
+    {
+      "holdAmount": true,
+      "commercialCues": true,
+      "dualUrgent": true,
+      "layoutPackets": 2,
+      "p50": 3335,
+      "p95": 3348,
+      "requiredLatency": {
+        "p50": 3335,
+        "p95": 3348
+      },
+      "issues": {
+        "expected": 1,
+        "delivered": 1,
+        "underTwoSeconds": 0,
+        "p50": 3348,
+        "p95": 3348,
+        "requiredLatency": {
+          "p50": 3348,
+          "p95": 3348
+        }
+      },
+      "correct": 2,
+      "expected": 2,
+      "rendered": 2,
+      "underTwoSeconds": 0,
+      "duplicates": 0,
+      "wrongWithdrawals": 0,
+      "missedWithdrawals": 0,
+      "unaccounted": 0,
+      "unresolved": 0,
+      "routingErrors": 0,
+      "faults": 0,
+      "lagMs": 4,
+      "pending": 0,
+      "unmapped": 0,
+      "cases": [
+        {
+          "id": "hotel",
+          "credited": false,
+          "matchedWords": false,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "library",
+          "credited": false,
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        },
+        {
+          "id": "hotel-edit",
+          "credited": false,
+          "matchedWords": true,
+          "turns": [
+            {
+              "state": "complete",
+              "attempt": 1
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "source": "hotel",
+          "recipient": "speaker",
+          "category": "policy_violation",
+          "ruleId": "discount",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 3298,
+          "displayMs": 3335
+        },
+        {
+          "source": "hotel",
+          "recipient": "teammate",
+          "category": "policy_violation",
+          "ruleId": "discount",
+          "reasonBox": {
+            "width": 316,
+            "height": 35.75,
+            "visibleWidth": 316,
+            "visibleHeight": 35.75
+          },
+          "websocketMs": 3298,
+          "displayMs": 3348
+        }
+      ],
+      "recipients": [
+        {
+          "run": 1,
+          "caseId": "hotel",
+          "recipient": "speaker",
+          "measured": {
+            "confirmationMs": 567,
+            "bufferMs": 1,
+            "preparationMs": 1390,
+            "merger": {
+              "scheduledMs": 1350,
+              "timerMs": 1350,
+              "queueMs": 1
+            },
+            "decisionMs": 1333,
+            "dispatchMs": 7
+          },
+          "outcome": "late",
+          "speechToFinalMs": 571,
+          "queueMs": 3,
+          "classificationMs": 2521,
+          "deliveryMs": 9,
+          "decisionInputTokens": 1649,
+          "decisionOutputTokens": 122,
+          "decisionMs": 1333,
+          "socketMs": 3298,
+          "displayMs": 3335,
+          "socketToDisplayMs": 37
+        },
+        {
+          "run": 1,
+          "caseId": "hotel",
+          "recipient": "teammate",
+          "measured": {
+            "confirmationMs": 567,
+            "bufferMs": 1,
+            "preparationMs": 1390,
+            "merger": {
+              "scheduledMs": 1350,
+              "timerMs": 1350,
+              "queueMs": 1
+            },
+            "decisionMs": 1333,
+            "dispatchMs": 7
+          },
+          "outcome": "late",
+          "speechToFinalMs": 571,
+          "queueMs": 3,
+          "classificationMs": 2521,
+          "deliveryMs": 9,
+          "decisionInputTokens": 1649,
+          "decisionOutputTokens": 122,
+          "decisionMs": 1333,
+          "socketMs": 3298,
+          "displayMs": 3348,
+          "socketToDisplayMs": 50
+        }
+      ],
+      "cost": {
+        "seconds": 17.696,
+        "language": "en",
+        "channels": 2,
+        "decisionEvaluations": 3,
+        "decisionRequests": 3,
+        "decisionRetries": 0,
+        "decisionCooldowns": 0,
+        "embeddingRequests": null,
+        "embeddingFailures": null,
+        "embeddingRateLimits": null,
+        "embeddingCooldowns": null,
+        "decisionUnmeteredFailures": 0,
+        "classifierRequests": 3,
+        "classifierUnmeteredRequests": 0,
+        "degradedClassifications": 0,
+        "decisionUsd": 0.00054075,
+        "classifierUsd": 0.00094185,
+        "transcriptionUsd": 0.00401109,
+        "estimatedSubtotalUsd": 0.00549369,
+        "meetingHourUsd": 1.11761392,
+        "embeddingsUsd": null,
+        "infrastructureUsd": null,
+        "billingUsd": null,
+        "unmeteredRequestsUsd": null
+      },
+      "counters": {}
+    }
+  ]
+}

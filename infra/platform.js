@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { alertSettings } from "./alert-settings";
+
 export const proxy =
   "nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236";
 export const config = readFileSync(
@@ -16,9 +18,12 @@ export function releaseId(env) {
   if (!images.every((v) => digestPattern.test(v))) {
     throw new Error("Supply all three image digests");
   }
-  return createHash("sha256")
-    .update([...images, proxy, configName].join("/"))
-    .digest("hex");
+  const settings = alertSettings(env);
+  const inputs = [...images, proxy, configName];
+  if (settings.LIVE_ALERT_MODE === "grouped") {
+    inputs.push(JSON.stringify(settings));
+  }
+  return createHash("sha256").update(inputs.join("/")).digest("hex");
 }
 
 function pod(service, digest) {
@@ -115,10 +120,13 @@ export function render(action, env) {
     const labels = { app: name, service };
     const selector = { matchLabels: { app: name } };
     const spec = pod(service, env[`${service.toUpperCase()}_DIGEST`]);
-    if (service === "control") {
-      spec.containers[0].env = [
-        { name: "LARITY_RELEASE", value: releaseId(env) },
-      ];
+    if (service !== "edge") {
+      const settings = alertSettings(env);
+      settings.LARITY_RELEASE = releaseId(env);
+      spec.containers[0].env = Object.entries(settings).map(([key, value]) => ({
+        name: key,
+        value,
+      }));
     }
     if (zone) {
       spec.nodeSelector = { [zoneKey]: `asia-south1-${zone}` };

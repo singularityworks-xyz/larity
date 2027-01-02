@@ -1,4 +1,5 @@
 import { ChevronDown, ShieldAlert, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { ALERT_CATEGORY_META, type MeetingAlert } from "../alerts/types";
 
 export function LiveAlert({
@@ -6,12 +7,36 @@ export function LiveAlert({
   expandedId,
   onToggleExpand,
   onDismiss,
+  onVisible,
 }: {
   alert: MeetingAlert;
   expandedId: string | null;
   onToggleExpand: (id: string) => void;
   onDismiss: () => void;
+  onVisible?: (id: string, deliveryId: string) => void;
 }) {
+  const reason = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const deliveryId = alert.deliveryId;
+    const target = reason.current;
+    if (!(target && deliveryId && onVisible)) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          document.visibilityState === "visible" &&
+          entries.some((entry) => entry.intersectionRatio === 1)
+        ) {
+          observer.disconnect();
+          onVisible(alert.id, deliveryId);
+        }
+      },
+      { threshold: 1 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [alert.deliveryId, alert.id, onVisible]);
   const expanded = alert.id === expandedId;
   return (
     <article className="live-alert" data-severity={alert.severity}>
@@ -24,7 +49,7 @@ export function LiveAlert({
         </button>
       </div>
       <div role={alert.severity === "critical" ? "alert" : "status"}>
-        <p>{alert.message || alert.title}</p>
+        <p ref={reason}>{alert.message || alert.title}</p>
         {alert.suggestion && <p>{alert.suggestion}</p>}
       </div>
       <div className="live-alert-meta">

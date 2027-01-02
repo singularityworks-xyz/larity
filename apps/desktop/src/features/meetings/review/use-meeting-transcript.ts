@@ -3,7 +3,10 @@ import type {
   TranscriptReviewSlice,
 } from "@larity/contracts/transcript";
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, api } from "../../../lib/api";
+import { api } from "../../../lib/api";
+import { viewerQuery } from "../../../lib/query";
+import { useAuthSession } from "../../auth/use-session";
+import { retryReview } from "./access";
 
 export const transcriptBlockSize = 50;
 
@@ -37,12 +40,15 @@ export function transcriptPage(
 }
 
 export function useMeetingTranscript(meetingId: string) {
+  const viewer = useAuthSession().user;
   return useQuery({
-    queryKey: ["meeting-transcript", meetingId],
+    ...viewerQuery(
+      ["meeting-transcript", meetingId],
+      viewer,
+      Boolean(meetingId)
+    ),
     queryFn: ({ signal }) => transcriptPage(meetingId, {}, signal),
     staleTime: 10 * 60 * 1000,
-    enabled: Boolean(meetingId),
-    retry: (count, error) =>
-      count < 1 && !(error instanceof ApiError && error.status === 404),
+    retry: retryReview,
   });
 }

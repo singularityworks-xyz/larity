@@ -1,8 +1,7 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
-import { prisma } from "../../../lib/prisma";
 import { createControlLogger } from "../../../logger";
-import { requireAuth, requireOwnerOrAdmin } from "../../../middleware/auth";
+import { requireClientAccess } from "../client-access";
 import { PolicyGuardrailService } from "./policy-guardrail.service";
 import {
   createPolicyGuardrailSchema,
@@ -13,37 +12,40 @@ import {
 
 const log = createControlLogger("policy-guardrails-routes");
 
+function forbidden(set: { status?: number | string }) {
+  set.status = 403;
+  return { success: false, error: "Organization access denied" };
+}
 export const policyGuardrailsRoutes = new Elysia({
   prefix: "/policy-guardrails",
 })
-  .use(requireAuth)
+  .use(requireClientAccess)
   .get(
     "/",
-    async ({ query, user, set }) => {
-      if (!user?.orgId) {
-        set.status = 403;
-        return { success: false, error: "Organization required" };
+    async ({ directory, query, set }) => {
+      if (query?.orgId && query.orgId !== directory.orgId) {
+        return forbidden(set);
       }
-      const guardrails = await PolicyGuardrailService.findAll({
-        ...query,
-        orgId: user.orgId,
-      });
+      const guardrails = await PolicyGuardrailService.findAll(directory, query);
       return { success: true, data: guardrails };
     },
     { query: policyGuardrailQuerySchema }
   )
   .get(
     "/active",
-    async ({ query, user, set }) => {
-      if (!(user?.orgId && query?.orgId === user.orgId && query?.clientId)) {
+    async ({ directory, query, set }) => {
+      if (!(query?.orgId && query?.clientId)) {
         set.status = 400;
         return {
           success: false,
           error: "Both orgId and clientId are required",
         };
       }
+      if (query.orgId !== directory.orgId) {
+        return forbidden(set);
+      }
       const guardrails = await PolicyGuardrailService.findActiveForClient(
-        query.orgId,
+        directory,
         query.clientId
       );
       return { success: true, data: guardrails };
@@ -57,10 +59,10 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .get(
     "/:id",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       const guardrail = await PolicyGuardrailService.findById(
-        params.id,
-        user?.orgId ?? ""
+        directory,
+        params.id
       );
       if (!guardrail) {
         set.status = 404;
@@ -70,34 +72,18 @@ export const policyGuardrailsRoutes = new Elysia({
     },
     { params: policyGuardrailIdSchema }
   )
-  .use(requireOwnerOrAdmin)
   .post(
     "/",
-    async ({ body, user, set }) => {
-      if (
-        !user?.orgId ||
-        body.orgId !== user.orgId ||
-        (body.clientId &&
-          !(await prisma.client.findFirst({
-            where: { id: body.clientId, orgId: user.orgId },
-            select: { id: true },
-          })))
-      ) {
-        set.status = 403;
-        return {
-          success: false,
-          error: "Guardrail must belong to your workspace",
-        };
+    async ({ directory, body, set }) => {
+      if (body.orgId !== directory.orgId) {
+        return forbidden(set);
       }
       try {
-        const guardrail = await PolicyGuardrailService.create({
-          ...body,
-          createdById: user.id,
-        });
+        const guardrail = await PolicyGuardrailService.create(directory, body);
         return { success: true, data: guardrail };
       } catch (e: unknown) {
         const err = e as { code?: string };
-        if (err.code === "P2003") {
+        if (err.code === "P2003" || err.code === "P2025") {
           set.status = 400;
           return {
             success: false,
@@ -111,25 +97,20 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .post(
     "/seed",
-    async ({ body, user, set }) => {
+    async ({ directory, body, set }) => {
+      if (body.orgId !== directory.orgId) {
+        return forbidden(set);
+      }
       try {
-        const orgId = user?.orgId;
-        if (!orgId) {
-          set.status = 400;
-          return { success: false, error: "User has no organization context" };
+        const result =
+          await PolicyGuardrailService.seedDefaultForOrg(directory);
+        if (!result) {
+          return forbidden(set);
         }
-        if (body.orgId !== orgId) {
-          set.status = 403;
-          return {
-            success: false,
-            error: "Forbidden: cross-org seeding is not allowed",
-          };
-        }
-        const result = await PolicyGuardrailService.seedDefaultForOrg(orgId);
         return { success: true, data: result };
       } catch (e: unknown) {
         log.error(
-          { err: e, orgId: user?.orgId },
+          { err: e, orgId: directory.orgId },
           "Failed to seed default policy guardrails"
         );
         set.status = 500;
@@ -143,11 +124,11 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .patch(
     "/:id",
-    async ({ params, body, user, set }) => {
+    async ({ directory, params, body, set }) => {
       try {
         const guardrail = await PolicyGuardrailService.update(
+          directory,
           params.id,
-          user?.orgId ?? "",
           body
         );
         return { success: true, data: guardrail };
@@ -164,14 +145,10 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .delete(
     "/:id",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       try {
-        await PolicyGuardrailService.delete(params.id, user?.orgId ?? "");
-        return {
-          success: true,
-          data: { id: params.id },
-          message: "Policy guardrail deleted",
-        };
+        await PolicyGuardrailService.delete(directory, params.id);
+        return { success: true, message: "Policy guardrail deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };
         if (err.code === "P2025") {
@@ -185,11 +162,11 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .post(
     "/:id/activate",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       try {
         const guardrail = await PolicyGuardrailService.activate(
-          params.id,
-          user?.orgId ?? ""
+          directory,
+          params.id
         );
         return { success: true, data: guardrail };
       } catch (e: unknown) {
@@ -205,11 +182,11 @@ export const policyGuardrailsRoutes = new Elysia({
   )
   .post(
     "/:id/deactivate",
-    async ({ params, user, set }) => {
+    async ({ directory, params, set }) => {
       try {
         const guardrail = await PolicyGuardrailService.deactivate(
-          params.id,
-          user?.orgId ?? ""
+          directory,
+          params.id
         );
         return { success: true, data: guardrail };
       } catch (e: unknown) {

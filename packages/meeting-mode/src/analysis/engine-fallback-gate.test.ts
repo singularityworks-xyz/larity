@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { CostManager } from "../cost/manager";
 import type { Utterance } from "../transcript/utterances/types";
-import { MeetingPipelineEngine } from "./engine";
 import { resetMetrics } from "./metrics";
+import { OfflinePipelineEngine } from "./offline-engine";
 import { Tier2Classifier } from "./tiers/tier2/tier2";
 import { Tier4DeepReasoner } from "./tiers/tier4/tier4";
 
@@ -44,9 +44,8 @@ const NON_SURFACING_TIER4 = JSON.stringify({
 function makeEngine(
   ledgerHits: Array<{ commitment: { id: string }; similarity: number }>,
   tier4Invoke: () => Promise<string>
-): MeetingPipelineEngine {
-  return new MeetingPipelineEngine({
-    offlineLegacyMode: true,
+): OfflinePipelineEngine {
+  return new OfflinePipelineEngine({
     commitmentManager: {
       addCommitment: () => Promise.resolve(null),
       getAll: () => [],
@@ -69,6 +68,7 @@ function makeEngine(
     getCurrentTopicLabel: () => Promise.resolve(undefined),
     getKnownClientMembers: () => Promise.resolve([]),
     tier2: new Tier2Classifier({
+      publishWarning: () => Promise.resolve(),
       invoke: () => Promise.reject(new Error("timeout of 3000ms exceeded")),
       timeoutMs: 50,
     }),

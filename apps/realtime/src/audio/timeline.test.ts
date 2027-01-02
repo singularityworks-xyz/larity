@@ -33,6 +33,22 @@ test("the final cursor accounts for missing tail frames without duplicating gaps
   ]);
 });
 
+test("incomplete end hints are bounded, monotonic and applied once at close", () => {
+  const timeline = new AudioTimeline([2, 1]);
+  for (const invalid of [[1, 1], [2, 0x1_00_00_00_00], [2, 2.1], [2]]) {
+    expect(timeline.finish(invalid, false)).toBe(false);
+  }
+  const end = [5, 2];
+  expect(timeline.finish(end, false)).toBe(true);
+  end[0] = 6;
+  expect(timeline.finish([4, 3], false)).toBe(true);
+  expect(timeline.cursors).toEqual([2, 1]);
+  expect(timeline.gaps).toHaveLength(0);
+  expect(timeline.closeTail()).toEqual([5, 3]);
+  expect(timeline.closeTail()).toBeUndefined();
+  expect(timeline.gaps).toHaveLength(2);
+});
+
 test("four hours of dual-channel sequence numbers survive repeated replay", () => {
   const timeline = new AudioTimeline();
   const pcm = new Uint8Array(frameBytes);
@@ -63,4 +79,16 @@ test("rejects pathological fragmentation while reserving both tail gaps", () => 
   expect(timeline.accept(encodeAudio(0, 16_381, 0, pcm))).toBeNull();
   expect(timeline.finish([16_382, 1])).toBe(true);
   expect(timeline.gaps).toHaveLength(8192);
+});
+
+test("missing sample lengths must fit the recording segment column before changing a cursor", () => {
+  const timeline = new AudioTimeline();
+  const overflow = 2 ** 22;
+  expect(timeline.finish([overflow, 0], false)).toBe(false);
+  expect(timeline.finish([0, overflow])).toBe(false);
+  expect(
+    timeline.accept(encodeAudio(0, overflow, 100, new Uint8Array(frameBytes)))
+  ).toBeNull();
+  expect(timeline.cursors).toEqual([0, 0]);
+  expect(timeline.gaps).toEqual([]);
 });

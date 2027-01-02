@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
+import { isPrismaError, PrismaErrorCode } from "../../../lib/errors";
 import { prisma } from "../../../lib/prisma";
 import type { CreateOrgInviteInput } from "./org.validator";
 
 const DEFAULT_INVITE_TTL_HOURS = 24 * 7;
+const HISTORY_PAGE_SIZE = 25;
 const INVITE_CODE_BYTES = 6;
 const MAX_CODE_ATTEMPTS = 5;
-const HISTORY_PAGE_SIZE = 25;
 
 export class OrgInviteError extends Error {
   code: string;
@@ -24,11 +25,22 @@ export function getHttpStatusForOrgInviteError(code: string): number {
     INVITE_NOT_FOUND: 404,
     INVITE_EXPIRED: 400,
     INVITE_ALREADY_USED: 409,
-    INVITE_INACTIVE: 409,
     USER_ALREADY_IN_ORG: 409,
   };
 
   return statusMap[code] ?? 500;
+}
+
+function staleClaim(message: string, code: string) {
+  return (error: unknown): never => {
+    if (
+      isPrismaError(error) &&
+      error.code === PrismaErrorCode.RECORD_NOT_FOUND
+    ) {
+      throw new OrgInviteError(message, code);
+    }
+    throw error;
+  };
 }
 
 export const orgInviteService = {
@@ -54,10 +66,6 @@ export const orgInviteService = {
         "Only OWNER or ADMIN can create invites",
         "FORBIDDEN"
       );
-    }
-
-    if (input.role === "ADMIN" && actor.role !== "OWNER") {
-      throw new OrgInviteError("Only the owner can invite admins", "FORBIDDEN");
     }
 
     const org = await prisma.org.findUnique({
@@ -210,9 +218,18 @@ export const orgInviteService = {
     return prisma.$transaction(async (tx) => {
       const invite = await tx.orgInvite.findUnique({
         where: { code: normalizedCode },
+        include: {
+          invitedByUser: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
       });
 
-      if (!invite || invite.revokedAt) {
+      if (!invite) {
         throw new OrgInviteError("Invite not found", "INVITE_NOT_FOUND");
       }
 
@@ -240,34 +257,53 @@ export const orgInviteService = {
         );
       }
 
-      const usedAt = new Date();
-      const claimed = await tx.orgInvite.updateMany({
-        where: {
-          id: invite.id,
-          usedAt: null,
-          revokedAt: null,
-          expiresAt: { gt: usedAt },
-        },
-        data: { usedAt, usedByUserId: userId },
-      });
-      if (claimed.count === 0) {
-        throw new OrgInviteError(
-          "Invite is no longer active",
-          "INVITE_INACTIVE"
+      await tx.user
+        .update({
+          where: { id: userId, orgId: null },
+          data: {
+            orgId: invite.orgId,
+            role: invite.role,
+          },
+        })
+        .catch(
+          staleClaim(
+            "User already belongs to an organization",
+            "USER_ALREADY_IN_ORG"
+          )
         );
-      }
 
-      const joined = await tx.user.updateMany({
-        where: { id: userId, orgId: null },
-        data: { orgId: invite.orgId, role: invite.role },
-      });
-      if (joined.count === 0) {
-        throw new OrgInviteError(
-          "User already belongs to an organization",
-          "USER_ALREADY_IN_ORG"
+      return tx.orgInvite
+        .update({
+          where: {
+            id: invite.id,
+            usedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: {
+            usedAt: new Date(),
+            usedByUserId: userId,
+          },
+          include: {
+            invitedByUser: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            usedByUser: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+          },
+        })
+        .catch(
+          staleClaim("Invite is no longer available", "INVITE_ALREADY_USED")
         );
-      }
-      return { orgId: invite.orgId, role: invite.role, usedAt };
     });
   },
 };

@@ -12,6 +12,7 @@ const cases = {
   memory: 1,
   preload: 1,
   reconnect: 1,
+  "recording-burst.case": 2,
   repro: 1,
   speakers: 1,
   "summary-probe.case": 5,
@@ -19,6 +20,9 @@ const cases = {
   "transcribe-probe.case": 2,
 };
 const target = process.argv.includes("--target");
+if (target) {
+  cases["grounded-commitments.case"] = 3;
+}
 if (
   await bunFile(
     "packages/meeting-mode/src/analysis/live/tier2-enrichment.ts"

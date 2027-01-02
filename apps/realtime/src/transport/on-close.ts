@@ -2,7 +2,12 @@ import { closeRecording } from "../audio/registry";
 import { publishParticipantLeave } from "../events/redis/publisher";
 import { unsubscribeSession } from "../events/redis/subscriber";
 import { createRealtimeLogger } from "../logger";
-import { isActiveConnection, removeConnection } from "../sessions/session";
+import {
+  getConnection,
+  isActiveConnection,
+  removeConnection,
+} from "../sessions/session";
+import { closeAlertReceipts } from "./alert-receipts";
 import { waitForHost } from "./reconnect";
 import type { RealtimeSocket } from "./types";
 
@@ -21,6 +26,7 @@ export function onClose(
   const wasActive = isActiveConnection(sessionId, userId, ws);
 
   if (wasActive && role === "host" && code !== 1000) {
+    closeAlertReceipts(getConnection(sessionId, userId));
     waitForHost(ws, () => onClose(ws, 1000, "host reconnect timeout"));
     return;
   }

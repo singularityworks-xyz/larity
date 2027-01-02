@@ -5,6 +5,8 @@ export * from "./alerts/router";
 export { AlertSubscriber } from "./alerts/subscriber";
 export * from "./alerts/types";
 export * from "./analysis/engine";
+export { settleSealedMeeting } from "./analysis/live/post-meeting";
+export { type ReviewRow, reviewFindings } from "./analysis/live/review";
 export * from "./analysis/metrics";
 export * from "./analysis/pre-filter";
 export * from "./analysis/speculative";
@@ -18,9 +20,14 @@ export * from "./briefs/ai-brief-generator";
 export * from "./commitment";
 export * from "./constraint";
 export * from "./events/channels";
-export { closingCommitments, releaseCommitments } from "./events/subscriber";
+export {
+  closingCommitments,
+  closingRevisions,
+  releaseCommitments,
+} from "./events/subscriber";
 export * from "./service";
 export { SpeakerIdentifier } from "./transcript/speakers/identifier";
+export { readSpeakerMappings } from "./transcript/speakers/mappings";
 export * from "./transcript/speakers/offline-correlation";
 export * from "./transcript/speakers/types";
 export * from "./transcript/utterances/types";

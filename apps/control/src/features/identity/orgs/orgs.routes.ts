@@ -22,16 +22,16 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
   .use(requireAuth)
   .get(
     "/",
-    async ({ query }) => {
-      const orgs = await OrgService.findAll(query);
+    async ({ query, user }) => {
+      const orgs = await OrgService.findAll(user!.id, query);
       return { success: true, data: orgs };
     },
     { query: orgQuerySchema }
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const org = await OrgService.findById(params.id);
+    async ({ params, set, user }) => {
+      const org = await OrgService.findById(params.id, user!.id);
       if (!org) {
         set.status = 404;
         return { success: false, error: "Org not found" };
@@ -48,6 +48,10 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
         return { success: true, data: org };
       } catch (e: unknown) {
         const err = e as { code?: string };
+        if (err.code === "P2025") {
+          set.status = 409;
+          return { success: false, error: "USER_ALREADY_IN_ORG" };
+        }
         if (err.code === "P2002") {
           set.status = 409;
           return {
@@ -73,7 +77,7 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
       }
 
       try {
-        const org = await OrgService.update(params.id, body);
+        const org = await OrgService.update(params.id, body, user!.id);
         return { success: true, data: org };
       } catch (e: unknown) {
         const err = e as { code?: string };
@@ -106,7 +110,7 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
       }
 
       try {
-        await OrgService.delete(params.id);
+        await OrgService.delete(params.id, user!.id);
         return { success: true, message: "Org deleted" };
       } catch (e: unknown) {
         const err = e as { code?: string };

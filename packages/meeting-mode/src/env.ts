@@ -36,6 +36,11 @@ export const PIPELINE_TRACE_PRETTY_JSON =
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 export const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+export const LIVE_ALERT_MODE = process.env.LIVE_ALERT_MODE || "baseline";
+export const EMBER_MODEL = "muse-ember-1.1";
+export const EMBER_ENABLED = process.env.LIVE_AI_PROVIDER === "meta";
+export const META_API_KEY = process.env.META_API_KEY || "";
+export const META_BASE_URL = "https://api.meta.ai/v1";
 export const GENERALCOMPUTE_API_KEY = process.env.GENERALCOMPUTE_API_KEY || "";
 export const GENERALCOMPUTE_BASE_URL =
   process.env.GENERALCOMPUTE_BASE_URL || "https://api.generalcompute.com/v1";
@@ -55,6 +60,18 @@ export const GENERALCOMPUTE_TIER2_TIMEOUT_MS =
 
 export const TIER2_REASONING_EFFORT =
   process.env.TIER2_REASONING_EFFORT || "low";
+
+const liveTier2Provider = process.env.LIVE_TIER2_PROVIDER;
+const CLOUDFLARE_ACCOUNT_ID_PATTERN = /^[a-f\d]{32}$/i;
+
+export const LIVE_TIER2_PROVIDER =
+  liveTier2Provider === "clef" || liveTier2Provider === "gemini"
+    ? liveTier2Provider
+    : "generalcompute";
+
+export const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
+export const CLOUDFLARE_AUTH_TOKEN = process.env.CLOUDFLARE_AUTH_TOKEN || "";
+export const CLEF_TIER2_MODEL = "@cf/cloudflare/clef-flash";
 
 export const LIVE_PIPELINE_CONCURRENCY = Math.min(
   4,
@@ -78,9 +95,38 @@ export const SPECULATIVE_ENABLED =
   process.env.SPECULATIVE_ENABLED === "true" ||
   process.env.SPECULATIVE_ENABLED === "1";
 
+export const LIVE_DECISION_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GEMINI_TIER4_MODEL;
+export const LIVE_CLASSIFIER_MODEL = EMBER_ENABLED
+  ? EMBER_MODEL
+  : GENERALCOMPUTE_TIER2_MODEL;
+
+function validateAlertMode(): void {
+  if (!["baseline", "shadow", "grouped"].includes(LIVE_ALERT_MODE)) {
+    throw new Error("LIVE_ALERT_MODE must be baseline, shadow or grouped");
+  }
+  if (process.env.NODE_ENV === "production" && LIVE_ALERT_MODE === "shadow") {
+    throw new Error(
+      "LIVE_ALERT_MODE=shadow disables alerts and is unsafe in production"
+    );
+  }
+}
+
 export function validateEnv(): void {
+  validateAlertMode();
   if (!REDIS_URL) {
     throw new Error("REDIS_URL is required");
+  }
+  if (liveTier2Provider && liveTier2Provider !== LIVE_TIER2_PROVIDER) {
+    throw new Error(
+      "LIVE_TIER2_PROVIDER must be generalcompute, gemini, or clef"
+    );
+  }
+  if (EMBER_ENABLED && LIVE_TIER2_PROVIDER !== "generalcompute") {
+    throw new Error(
+      "LIVE_AI_PROVIDER=meta selects Ember for both decisions and classification. Unset LIVE_TIER2_PROVIDER."
+    );
   }
   const isDev = process.env.NODE_ENV !== "production";
   if (!GEMINI_API_KEY) {
@@ -94,7 +140,14 @@ export function validateEnv(): void {
       );
     }
   }
-  if (!GENERALCOMPUTE_API_KEY) {
+  if (EMBER_ENABLED && !META_API_KEY) {
+    throw new Error("META_API_KEY is required for LIVE_AI_PROVIDER=meta");
+  }
+  if (
+    !EMBER_ENABLED &&
+    LIVE_TIER2_PROVIDER === "generalcompute" &&
+    !GENERALCOMPUTE_API_KEY
+  ) {
     if (isDev) {
       console.warn(
         "[meeting-mode] GENERALCOMPUTE_API_KEY not set — Tier 2 classification disabled"
@@ -104,5 +157,16 @@ export function validateEnv(): void {
         "GENERALCOMPUTE_API_KEY is required for Tier 2 classification (meeting-mode)"
       );
     }
+  }
+  if (
+    LIVE_TIER2_PROVIDER === "clef" &&
+    !(
+      CLOUDFLARE_ACCOUNT_ID_PATTERN.test(CLOUDFLARE_ACCOUNT_ID) &&
+      CLOUDFLARE_AUTH_TOKEN.trim()
+    )
+  ) {
+    throw new Error(
+      "Live Clef Tier 2 requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AUTH_TOKEN"
+    );
   }
 }

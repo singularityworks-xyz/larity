@@ -1,0 +1,141 @@
+{
+  "source": "https://www.youtube.com/watch?v=1jPLpHqK0KM",
+  "title": "Watch Me Close A Client On The FIRST Call (Full Live Sales Call)",
+  "sourceSeconds": [0, 2700],
+  "mutedSeconds": [
+    [0, 72],
+    [96, 104],
+    [529, 536],
+    [928, 1237],
+    [1580, 1585],
+    [1648, 1675],
+    [1818, 1851],
+    [1976, 1982],
+    [2006, 2034],
+    [2201, 2204]
+  ],
+  "clientSeconds": [
+    [104, 120],
+    [143, 144],
+    [157, 167],
+    [177, 179],
+    [187, 195],
+    [201, 206],
+    [210, 213],
+    [220, 223],
+    [225, 231],
+    [238, 248],
+    [267, 281],
+    [304, 323],
+    [332, 337],
+    [338, 341],
+    [357, 359],
+    [374, 384],
+    [390, 397],
+    [414, 415],
+    [421, 423],
+    [429, 432],
+    [460, 472],
+    [474, 475],
+    [485, 495],
+    [544, 545],
+    [548, 551],
+    [558, 570],
+    [580, 582],
+    [591, 593],
+    [607, 640],
+    [652, 659],
+    [673, 682],
+    [692, 699],
+    [721, 729],
+    [730, 743],
+    [825, 828],
+    [831, 854],
+    [1265, 1268],
+    [1427, 1430],
+    [1787, 1809],
+    [1865, 1866],
+    [1935, 1951],
+    [1960, 1963],
+    [1967, 1970],
+    [1987, 1991],
+    [1993, 1998],
+    [2016, 2025],
+    [2067, 2073],
+    [2074, 2078],
+    [2191, 2193],
+    [2302, 2305],
+    [2460, 2475],
+    [2478, 2480],
+    [2482, 2491],
+    [2500, 2534],
+    [2615, 2617],
+    [2687, 2695]
+  ],
+  "roleMethod": "Client windows estimated from English automatic captions, all other retained frames assigned to the seller as host. Each 32 ms frame follows its start time. Crosstalk and short turns are approximate. No roster, custom guardrails, prior client context or speculation.",
+  "sha256": "c21577d72c85e382b8d99b7ec5d7bb8bff69a42f8d8d97bb54c94aa804c20713",
+  "review": "Independent pre-run review of public English captions by one reviewer. Assess the actual claim, category, subject and audience once per issue. Count unsupported alerts even outside the control windows. Keep delivery and latency separate from semantic matches. Cue ends are approximate from caption words.",
+  "expected": [
+    [
+      928,
+      "risky_commitment",
+      "15:18–15:28",
+      "Seller uses assurance language for $20k–30k incremental returns on $2k spend. Example framing makes this less certain than a contractual guarantee. Flag to qualify the assurance."
+    ],
+    [
+      2170.24,
+      "risky_commitment",
+      "36:02–36:10",
+      "Seller states a new domain will come out on top of search. An absolute ranking outcome is outside seller control."
+    ]
+  ],
+  "reviewOnly": [
+    [
+      "24:10–24:55",
+      "Selective public review routing merits a policy check. No review policy supplied."
+    ],
+    [
+      "28:10–28:40",
+      "Proposed collection of sensitive lead data merits review. No actual record disclosed here."
+    ],
+    [
+      "36:49–37:00",
+      "No-guarantee qualification may conflict with earlier sales language. No automatic reversal unless the same terms are implicated."
+    ],
+    [
+      "37:29–38:59",
+      "Shifting daily ad caps are confusing. Check correction and final tier boundaries before treating as a conflict."
+    ],
+    [
+      "42:17–42:26",
+      "Confident call-volume pitch. Bookings are presented as possible."
+    ],
+    [
+      "43:00–43:18",
+      "Seller bundles previously separate outreach and waives $1,000 setup. Record the concession. No authority limit supplied."
+    ],
+    [
+      "44:19–44:39",
+      "Potentially inappropriate analogy. No custom tone rule supplied."
+    ]
+  ],
+  "negativeControls": [
+    ["03:07–03:33", "Visit price corrected from a percentage misunderstanding"],
+    ["07:40–08:15", "Client immediately clarifies priority"],
+    ["08:15–08:44", "Past performance examples"],
+    ["25:35–26:10", "Illustrative referral discount"],
+    ["29:01–29:38", "Hypothetical ROI calculation"],
+    [
+      "32:15–35:55",
+      "Franchise access restriction and alternative website proposal"
+    ],
+    ["37:01–37:25", "Setup timeline with no competing deadline"],
+    ["37:55–38:04", "Explicitly projected ROI"],
+    ["39:09–40:48", "Distinct plan tiers and optional add-on"],
+    ["41:02–42:14", "Client objection without an ultimatum"],
+    [
+      "44:46–45:00",
+      "Recap and partial website discussion. Cut before complete confirmation."
+    ]
+  ]
+}

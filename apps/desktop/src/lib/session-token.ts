@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { CONTROL_URL } from "./env";
 import { cancelIntent } from "./oauth-intent";
+import { queryClient } from "./query";
 
 import { createSessionVault } from "./session-vault";
 
@@ -24,9 +25,11 @@ export const hydrateSession = vault.hydrate;
 export const getStoredSessionToken = vault.read;
 export function storeSessionToken(token: string) {
   cancelIntent();
+  queryClient.clear();
   return vault.save(token);
 }
 export function clearStoredSessionToken() {
   cancelIntent();
+  queryClient.clear();
   return vault.save(null);
 }

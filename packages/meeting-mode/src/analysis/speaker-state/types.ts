@@ -3,6 +3,8 @@ import type { TopicCompleteness } from "../../topic/types";
 import type { SpeakerIdentity } from "../../transcript/utterances/types";
 
 export interface ToneEntry {
+  classified: boolean;
+  revision: number;
   timestamp: number;
   tone: string;
   utteranceId: string;
@@ -57,6 +59,7 @@ export interface SpeakerStateSummary {
 
 export interface SpeakerStateTrackerConfig {
   agendaMatchThreshold: number;
+  clarityFromTopicShift: boolean;
   clarityRequiredFields: string[];
   disengagementConsecutiveShort: number;
   disengagementFrequencyDropRatio: number;
@@ -73,6 +76,7 @@ export const DEFAULT_SPEAKER_STATE_CONFIG: SpeakerStateTrackerConfig = {
   disengagementShortResponseWords: 3,
   disengagementConsecutiveShort: 4,
   disengagementFrequencyDropRatio: 0.5,
+  clarityFromTopicShift: true,
   clarityRequiredFields: ["owner", "deadline", "actions"],
   agendaMatchThreshold: 0.6,
 };

@@ -1,0 +1,214 @@
+{
+  "releaseEvidence": false,
+  "method": "One live Deepgram pass per variant on the same ten clips. No reasoning model or client. Measure from the end of active audio to the last matching final in a 3.5 second window. The variants added silence-only Finalize requests beyond the existing cue rule.",
+  "outcome": "Keep both variants out of the product. Neither reduced the median or number of final segments. A changed percentage is a semantic error. One pass cannot distinguish provider variance from endpoint effects.",
+  "variants": [
+    {
+      "additionalSilenceTriggerMs": null,
+      "providerFinalizeSent": 0,
+      "providerFinalizeResponses": 0,
+      "totalFinals": 19,
+      "medianEndToFinalMs": 790.5,
+      "clips": [
+        {
+          "clip": "conditional",
+          "finals": 2,
+          "activeEndToLastFinalMs": 821,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "baseline",
+          "finals": 3,
+          "activeEndToLastFinalMs": 705,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "delay",
+          "finals": 2,
+          "activeEndToLastFinalMs": 774,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "declined",
+          "finals": 3,
+          "activeEndToLastFinalMs": 826,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "hotel",
+          "finals": 1,
+          "activeEndToLastFinalMs": 929,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "approved",
+          "finals": 2,
+          "activeEndToLastFinalMs": 773,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "repair",
+          "finals": 1,
+          "activeEndToLastFinalMs": 776,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "increase",
+          "finals": 2,
+          "activeEndToLastFinalMs": 737,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "hypothetical",
+          "finals": 2,
+          "activeEndToLastFinalMs": 988,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "publication",
+          "finals": 1,
+          "activeEndToLastFinalMs": 805,
+          "sameTextAsControl": true
+        }
+      ]
+    },
+    {
+      "additionalSilenceTriggerMs": 224,
+      "providerFinalizeSent": 8,
+      "providerFinalizeResponses": 8,
+      "totalFinals": 21,
+      "medianEndToFinalMs": 796.5,
+      "clips": [
+        {
+          "clip": "conditional",
+          "finals": 2,
+          "activeEndToLastFinalMs": 776,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "baseline",
+          "finals": 3,
+          "activeEndToLastFinalMs": 776,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "delay",
+          "finals": 2,
+          "activeEndToLastFinalMs": 694,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "declined",
+          "finals": 3,
+          "activeEndToLastFinalMs": 875,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "hotel",
+          "finals": 2,
+          "activeEndToLastFinalMs": 863,
+          "sameTextAsControl": false
+        },
+        {
+          "clip": "approved",
+          "finals": 2,
+          "activeEndToLastFinalMs": 858,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "repair",
+          "finals": 1,
+          "activeEndToLastFinalMs": 656,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "increase",
+          "finals": 2,
+          "activeEndToLastFinalMs": 798,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "hypothetical",
+          "finals": 2,
+          "activeEndToLastFinalMs": 803,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "publication",
+          "finals": 2,
+          "activeEndToLastFinalMs": 795,
+          "sameTextAsControl": true
+        }
+      ]
+    },
+    {
+      "additionalSilenceTriggerMs": 128,
+      "providerFinalizeSent": 8,
+      "providerFinalizeResponses": 8,
+      "totalFinals": 27,
+      "medianEndToFinalMs": 879.0,
+      "clips": [
+        {
+          "clip": "conditional",
+          "finals": 3,
+          "activeEndToLastFinalMs": 848,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "baseline",
+          "finals": 4,
+          "activeEndToLastFinalMs": 898,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "delay",
+          "finals": 3,
+          "activeEndToLastFinalMs": 848,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "declined",
+          "finals": 4,
+          "activeEndToLastFinalMs": 933,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "hotel",
+          "finals": 2,
+          "activeEndToLastFinalMs": 909,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "approved",
+          "finals": 3,
+          "activeEndToLastFinalMs": 954,
+          "sameTextAsControl": false
+        },
+        {
+          "clip": "repair",
+          "finals": 1,
+          "activeEndToLastFinalMs": 534,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "increase",
+          "finals": 3,
+          "activeEndToLastFinalMs": 829,
+          "sameTextAsControl": false
+        },
+        {
+          "clip": "hypothetical",
+          "finals": 2,
+          "activeEndToLastFinalMs": 860,
+          "sameTextAsControl": true
+        },
+        {
+          "clip": "publication",
+          "finals": 2,
+          "activeEndToLastFinalMs": 986,
+          "sameTextAsControl": true
+        }
+      ]
+    }
+  ]
+}
