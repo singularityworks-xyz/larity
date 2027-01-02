@@ -244,6 +244,8 @@ function traceCandidate(risk?: RiskDecision): CandidateTrace {
     claim,
     kind,
     ref,
+    attribute: risk.comparison?.attribute,
+    quantity: risk.comparison?.quantity,
     priorClause: risk.comparison?.priorClause,
     outcomeRef: risk.assurance?.outcomeRef,
   };

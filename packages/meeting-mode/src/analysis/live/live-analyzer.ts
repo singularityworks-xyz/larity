@@ -25,6 +25,7 @@ import type {
 import { tier2ClassificationSchema, tier4ResponseSchema } from "../types";
 import type { RetryClaims, ReviewProgress } from "./checkpoints";
 import type { ClaimReference } from "./claim-index";
+import type { Comparison } from "./comparison";
 import type { FollowUpTrace } from "./follow-up";
 
 const log = createMeetingModeLogger("live-analyzer");
@@ -36,6 +37,8 @@ interface Invocation {
 }
 
 export type CandidateTrace = Partial<ReviewedRisk> & {
+  attribute?: Comparison["attribute"];
+  quantity?: Comparison["quantity"];
   priorClause?: number;
   outcomeRef?: number;
   status:

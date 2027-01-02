@@ -633,6 +633,41 @@ function comparisonIssue(
   };
 }
 
+function verifiedFee(
+  context: Tier4Context,
+  cited: Evidence,
+  prior: ClaimSpan,
+  span: ClaimSpan
+) {
+  const source = cited[speechSource];
+  if (source && source.sessionId !== context.sessionId) {
+    return;
+  }
+  const earlier = amounts(prior, source);
+  const current = amounts(span, currentSource(context));
+  const terms = [...earlier.terms, ...current.terms];
+  const [term] = terms;
+  if (
+    terms.length !== 1 ||
+    !term?.currency ||
+    !term.verified ||
+    term.unit ||
+    term.approximate ||
+    earlier.restarted ||
+    current.restarted ||
+    Number(term.value) <= 0
+  ) {
+    return;
+  }
+  // Keep the billing basis visible. Only the existence of a charge is relevant.
+  return {
+    fee: term.literal
+      .split(" ")
+      .slice(0, term.currency.length === 3 ? 2 : 1)
+      .join(" "),
+  };
+}
+
 function checkComparisonTerms(
   context: Tier4Context,
   cited: Evidence,
@@ -657,6 +692,12 @@ function checkComparisonTerms(
     if (result === "unverified") {
       incrementCounter("pipeline.live_unverified_deadline_total");
       return null;
+    }
+  }
+  if (proof.attribute === "entitlement" && proof.quantity === "none") {
+    const fee = verifiedFee(context, cited, prior, span);
+    if (fee) {
+      return fee;
     }
   }
   if (
@@ -725,7 +766,7 @@ function buildComparison(
     span,
     risk.comparison
   );
-  if (quantities !== "supported") {
+  if (quantities === null || quantities === "compatible") {
     return quantities;
   }
   if (compatibleStatements(risk.kind, cited, span.text, context.utterance)) {
@@ -747,6 +788,7 @@ function buildComparison(
   const surfaceReason = pairedReason(response, context.utterance, span, {
     text: cited.text,
     span: prior,
+    fee: quantities === "supported" ? undefined : quantities.fee,
     numericVerified:
       risk.comparison.quantity === "supported" &&
       risk.comparison.attribute !== "deadline",
@@ -767,6 +809,12 @@ function buildComparison(
       risk.comparison.attribute,
       risk.kind
     ),
+    ...(quantities === "supported"
+      ? {}
+      : {
+          suggestion:
+            "Confirm whether the quoted charge applies or is included in the agreement.",
+        }),
     surfaceReason,
     claimIndex: span.index,
     evidenceId: cited.id,

@@ -52,7 +52,12 @@ export function pairedReason(
   response: Tier4Response,
   text: string,
   span: ClaimSpan,
-  history?: { text: string; span: ClaimSpan; numericVerified: boolean }
+  history?: {
+    text: string;
+    span: ClaimSpan;
+    numericVerified: boolean;
+    fee?: string;
+  }
 ) {
   if (
     response.alertType === "information_risk" ||
@@ -60,10 +65,14 @@ export function pairedReason(
   ) {
     return response.surfaceReason;
   }
-  const current = excerpt(text, span);
-  const prior = history ? excerpt(history.text, history.span) : undefined;
+  let current = excerpt(text, span);
+  let prior = history ? excerpt(history.text, history.span) : undefined;
   if (!current || (history && !prior)) {
     return neutral;
+  }
+  if (history?.fee) {
+    current = current.replace(history.fee, "[amount omitted]");
+    prior = prior?.replace(history.fee, "[amount omitted]");
   }
   if (!history?.numericVerified && numeric.test(current + (prior ?? ""))) {
     return neutral;

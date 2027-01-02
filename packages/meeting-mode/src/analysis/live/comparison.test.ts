@@ -1282,3 +1282,54 @@ test("same-turn evidence survives publication and checkpoint restore until eithe
   }
   expect(removed).toEqual([...published, ...published]);
 });
+
+test("a verified fee can establish an entitlement change without disclosing the figure or proving a price change", async () => {
+  const ctx = delivery();
+  const comparison = {
+    ...proof,
+    attribute: "entitlement",
+    priorClause: 0,
+    currentStatus: "assertion",
+  };
+  const risk = { ...conflict, comparison, ref: 0, claim: 1 };
+  const assess = async (text: string) => {
+    ctx.utterance = text;
+    ctx[speechSource] = literalSource(ctx.triggerUtteranceId, text);
+    return (await decide([risk], ctx)).result.response;
+  };
+  const terms =
+    "Under our contract, recycling costs $65 per shipment. Recycling is included at no charge under our contract.";
+  const fee = await assess(terms);
+  expect(fee?.surfaceReason).toContain("per shipment");
+  expect(fee?.surfaceReason).toContain("no charge");
+  expect(JSON.stringify(fee)).not.toContain("$65");
+  expect(
+    (
+      await decide(
+        [
+          {
+            ...risk,
+            comparison: {
+              ...comparison,
+              attribute: "price",
+              quantity: "supported",
+            },
+          },
+        ],
+        ctx
+      )
+    ).result.response
+  ).toBeNull();
+  expect(
+    (
+      await decide(
+        [{ ...risk, comparison: { ...comparison, conditions: "different" } }],
+        ctx
+      )
+    ).result.response
+  ).toBeNull();
+  delete ctx[speechSource];
+  expect((await decide([risk], ctx)).result.response).toBeNull();
+  expect(await assess("Recycling costs $20. Recycling costs $80.")).toBeNull();
+  expect(await assess("Recycling costs $0. Recycling is free.")).toBeNull();
+});
