@@ -677,20 +677,32 @@ function checkComparisonTerms(
 function buildComparison(
   context: Tier4Context,
   risk: RiskDecision,
-  cited: Evidence,
+  source: Evidence,
   span: ClaimSpan
 ): Tier4Response | "compatible" | null {
+  const sameTurn = source.id === "current";
   if (
     !(
       risk.comparison &&
       attributable(context.speaker) &&
-      attributable(cited.speaker)
+      attributable(source.speaker)
     ) ||
-    cited.constraint?.guardrail ||
-    cited.id === "current" ||
-    cited.id === `utterance:${context.triggerUtteranceId}` ||
-    !allowedDecision(context, risk.kind, cited)
+    source.constraint?.guardrail ||
+    (sameTurn &&
+      (risk.kind !== "self_contradiction" ||
+        risk.comparison.priorClause >= span.index)) ||
+    source.id === `utterance:${context.triggerUtteranceId}`
   ) {
+    return null;
+  }
+  const cited = sameTurn
+    ? {
+        ...source,
+        id: `utterance:${context.triggerUtteranceId}`,
+        [speechSource]: currentSource(context),
+      }
+    : source;
+  if (!allowedDecision(context, risk.kind, cited)) {
     return null;
   }
   const prior = assessComparison(risk.comparison, cited.text);

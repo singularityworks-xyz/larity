@@ -1089,3 +1089,84 @@ test("a verified ledger price keeps its original word evidence when speech falls
   commitment[speechSource] = { ...source, sessionId: "different" };
   expect((await decide([bid], ctx)).result.responses).toHaveLength(0);
 });
+
+test("same-turn comparisons publish with two ordered active clauses", async () => {
+  const { comparisonCheck } = await import("./evidence");
+  const { LiveRevisions } = await import("./revisions");
+  const { buildAlertFromTier4Response } = await import(
+    "../tiers/tier4/tier4-alert"
+  );
+  const ctx = delivery();
+  ctx.utterance =
+    "Training is included in the signed fee. You must pay separately for training under that agreement.";
+  const [priorTurn] = ctx.recentUtterances;
+  assert(priorTurn);
+  const turn = {
+    ...priorTurn,
+    utteranceId: ctx.triggerUtteranceId,
+    text: ctx.utterance,
+  };
+  ctx.recentUtterances = [];
+  const proofForTurn = {
+    ...proof,
+    priorClause: 0,
+    attribute: "entitlement",
+    quantity: "none",
+    period: "same_event",
+    currentStatus: "assertion",
+  };
+  const nomination = {
+    ...conflict,
+    claim: 1,
+    ref: 0,
+    comparison: proofForTurn,
+  };
+  const { result } = await decide([nomination], ctx);
+  expect(result.responses).toHaveLength(1);
+  const response = result.responses?.[0];
+  assert(response);
+  let latest = turn;
+  const check = comparisonCheck(ctx, new LiveRevisions(), {
+    latest: () => [latest],
+    resolve: (t) => t,
+    speaker: (s) => s,
+    commitments: () => [],
+    constraints: () => [],
+  });
+  expect(check(turn, response)).toBe(true);
+  const alert = buildAlertFromTier4Response({
+    response,
+    speaker: turn.speaker,
+    triggerUtteranceId: turn.utteranceId,
+    topicId: undefined,
+  });
+  expect(alert?.targetUserId).toBe(ctx.speaker.userId);
+  expect(alert?.surfaceReason).toContain("Training is included");
+  latest = {
+    ...turn,
+    text: "Training arrangements are pending. You must pay separately for training under that agreement.",
+  };
+  expect(check(turn, response)).toBe(false);
+  expect(
+    (
+      await decide(
+        [{ ...nomination, comparison: { ...proofForTurn, priorClause: 1 } }],
+        ctx
+      )
+    ).result.responses
+  ).toHaveLength(0);
+  expect(
+    (
+      await decide(
+        [
+          {
+            ...nomination,
+            claim: 0,
+            comparison: { ...proofForTurn, priorClause: 1 },
+          },
+        ],
+        ctx
+      )
+    ).result.responses
+  ).toHaveLength(0);
+});

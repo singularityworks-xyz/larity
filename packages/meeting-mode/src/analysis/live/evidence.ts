@@ -382,6 +382,32 @@ function requiresSourceCheck(r?: Tier4Response) {
   return !r || r.evidenceClause !== undefined || r.recheckTrigger;
 }
 
+function matchesTrigger(
+  trigger: Utterance,
+  current: Utterance,
+  requireAttribution: boolean
+) {
+  return (
+    trigger.text === current.text &&
+    sameSource(trigger, current, requireAttribution)
+  );
+}
+
+function sameTurnComparison(
+  risk: Tier4Response,
+  original: string,
+  active: string,
+  prior: number
+) {
+  return (
+    risk.alertType === "self_contradiction" &&
+    risk.claimIndex !== undefined &&
+    prior < risk.claimIndex &&
+    stillCited(original, active, prior) &&
+    stillCited(original, active, risk.claimIndex)
+  );
+}
+
 export function comparisonCheck(
   context: Tier4Context,
   revisions: LiveRevisions,
@@ -404,10 +430,7 @@ export function comparisonCheck(
       turns.get(trigger.utteranceId) ?? sources.liveTrigger ?? trigger
     );
     const requireAttribution = needsAttribution(nomination);
-    if (
-      !sameSource(trigger, current, requireAttribution) ||
-      trigger.text !== current.text
-    ) {
+    if (!matchesTrigger(trigger, current, requireAttribution)) {
       return false;
     }
     if (
@@ -448,6 +471,10 @@ export function comparisonCheck(
     const evidenceId = r.evidenceId;
     if (!evidenceId) {
       return false;
+    }
+    if (evidenceId === `utterance:${trigger.utteranceId}`) {
+      const active = revisions.activeText(trigger.utteranceId, current.text);
+      return sameTurnComparison(r, trigger.text, active, r.evidenceClause);
     }
     return evidenceId.startsWith("utterance:")
       ? checkHistory(evidenceId, r.evidenceClause)
