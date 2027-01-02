@@ -175,13 +175,17 @@ export interface TranscriptOverview {
   total: number;
 }
 
-export interface TranscriptReviewPage {
+export interface TranscriptReviewSlice {
   focus: number | null;
   next: number | null;
   overview?: TranscriptOverview;
   revision: string;
-  total: number;
+  total?: number;
   turns: ReviewTurn[];
+}
+
+export interface TranscriptReviewPage extends TranscriptReviewSlice {
+  total: number;
 }
 
 export function transcriptOverview(

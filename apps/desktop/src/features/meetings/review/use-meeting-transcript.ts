@@ -1,12 +1,27 @@
-import type { TranscriptReviewPage } from "@larity/contracts/transcript";
+import type {
+  TranscriptReviewPage,
+  TranscriptReviewSlice,
+} from "@larity/contracts/transcript";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "../../../lib/api";
 
 export const transcriptBlockSize = 50;
 
+type PageParams = Record<string, string | number | undefined>;
+
 export function transcriptPage(
   meetingId: string,
-  params: Record<string, string | number | undefined>,
+  params: PageParams & { count: "omit" },
+  signal?: AbortSignal
+): Promise<TranscriptReviewSlice>;
+export function transcriptPage(
+  meetingId: string,
+  params: PageParams & { count?: undefined },
+  signal?: AbortSignal
+): Promise<TranscriptReviewPage>;
+export function transcriptPage(
+  meetingId: string,
+  params: PageParams,
   signal?: AbortSignal
 ) {
   const search = new URLSearchParams();
@@ -15,7 +30,7 @@ export function transcriptPage(
       search.set(key, String(value));
     }
   }
-  return api.get<TranscriptReviewPage>(
+  return api.get<TranscriptReviewSlice>(
     `/meetings/${meetingId}/transcript-review?${search}`,
     { signal }
   );

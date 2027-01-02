@@ -1,7 +1,7 @@
 import {
   type ReviewTurn,
   type TranscriptOverview,
-  type TranscriptReviewPage,
+  type TranscriptReviewSlice,
   transcriptPageLimit,
 } from "@larity/contracts/transcript";
 import { Prisma } from "@larity/db/prisma";
@@ -11,6 +11,7 @@ import { prisma } from "../../../lib/prisma";
 
 export const transcriptReviewQuery = z.object({
   after: z.coerce.number().int().min(-1).max(2_147_483_647).default(-1),
+  count: z.literal("omit").optional(),
   limit: z.coerce.number().int().min(1).max(transcriptPageLimit).default(50),
   q: z.string().trim().max(512).default(""),
   skip: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
@@ -132,7 +133,7 @@ async function readPage(
 
 async function read(meetingId: string, orgId: string, query: Query) {
   return await prisma.$transaction(
-    async (tx): Promise<TranscriptReviewPage | "changed" | null> => {
+    async (tx): Promise<TranscriptReviewSlice | "changed" | null> => {
       const review = await tx.transcriptReview.findFirst({
         where: { transcript: { meetingId, meeting: { client: { orgId } } } },
         select: {
@@ -166,12 +167,21 @@ async function read(meetingId: string, orgId: string, query: Query) {
         speaker: query.speaker || undefined,
         searchText: search ? { contains: search } : undefined,
       } satisfies Prisma.TranscriptReviewTurnWhereInput;
-      const [rows, total] = await Promise.all([
-        readPage(tx, transcriptId, query, offset, focus, search),
-        query.q || query.speaker
-          ? tx.transcriptReviewTurn.count({ where })
-          : review.turnCount,
-      ]);
+      let total: number | undefined;
+      if (query.count !== "omit") {
+        total =
+          query.q || query.speaker
+            ? await tx.transcriptReviewTurn.count({ where })
+            : review.turnCount;
+      }
+      const rows = await readPage(
+        tx,
+        transcriptId,
+        query,
+        offset,
+        focus,
+        search
+      );
       const last = rows.at(-1);
       return {
         focus,

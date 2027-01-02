@@ -53,6 +53,7 @@ async function transcriptBlock(
       meetingId,
       {
         ...(cursor === null ? offset : { after: cursor }),
+        count: "omit",
         revision: first.revision,
         q,
         speaker,

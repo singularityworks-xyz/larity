@@ -636,7 +636,7 @@ function previewTranscriptPage(url: URL) {
       focus,
       revision: "00000000-0000-4000-8000-000000000001",
       overview: params.has("revision") ? undefined : overview,
-      total: hits.length,
+      total: params.get("count") === "omit" ? undefined : hits.length,
       next: rows.length > turns.length ? lastTurn?.index : null,
       turns,
     },

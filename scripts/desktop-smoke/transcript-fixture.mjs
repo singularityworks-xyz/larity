@@ -53,7 +53,7 @@ function page(params) {
     next: remaining.length > limit ? turns.at(-1).index : null,
     overview: params.has("revision") ? undefined : overview,
     revision,
-    total: matches.length,
+    total: params.get("count") === "omit" ? undefined : matches.length,
     turns,
   };
 }
