@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import {
+  ArrowLeft,
   Bell,
   Building2,
   Info,
@@ -23,9 +24,6 @@ import {
   saveAppearance,
 } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
-import { useClients } from "../clients/use-clients";
-import { useWorkspaceSidebar } from "../home/use-workspace-sidebar";
-import { WorkspaceSidebar } from "../home/workspace-sidebar";
 import { workspaceThemeStyle } from "../home/workspace-theme";
 import { TeamSettings } from "../org-invites/team-settings";
 import { useOrg } from "../orgs/use-org";
@@ -42,37 +40,31 @@ const personalTabs = [
     id: "account",
     label: "Account",
     icon: UserRound,
-    description: "Your profile and sign-in details.",
   },
   {
     id: "appearance",
     label: "Appearance",
     icon: Palette,
-    description: "Choose how your dashboard looks.",
   },
   {
     id: "audio",
     label: "Audio & devices",
     icon: Mic,
-    description: "Check your microphone before a meeting.",
   },
   {
     id: "meetings",
     label: "Meetings",
     icon: Video,
-    description: "Set up your next meeting or find your recaps.",
   },
   {
     id: "notifications",
     label: "Notifications",
     icon: Bell,
-    description: "Manage desktop notification access.",
   },
   {
     id: "privacy",
     label: "Privacy & data",
     icon: Shield,
-    description: "Find capture controls and get help with your data.",
   },
 ] as const;
 
@@ -80,7 +72,6 @@ const workspaceOverview = {
   id: "workspace",
   label: "Workspace profile",
   icon: Building2,
-  description: "Your workspace name and image.",
 } as const;
 
 const workspaceTabs = [
@@ -89,7 +80,6 @@ const workspaceTabs = [
     id: "team",
     label: "Team & invites",
     icon: Users,
-    description: "Manage members and invitation codes.",
   },
   {
     id: "guardrails",
@@ -104,7 +94,6 @@ const supportTab = {
   id: "about",
   label: "About & support",
   icon: Info,
-  description: "Get help with Larity.",
 } as const;
 type SettingsTab =
   | (typeof personalTabs)[number]
@@ -113,12 +102,6 @@ type SettingsTab =
 const appearanceTab = personalTabs[1];
 const auditTab = workspaceTabs[2];
 const memberWorkspaceTabs = [workspaceOverview, auditTab];
-
-function workspaceGroup(canManage: boolean) {
-  return canManage
-    ? { label: "Workspace · Admin", tabs: workspaceTabs }
-    : { label: "Workspace", tabs: memberWorkspaceTabs };
-}
 
 function SettingsNavigation({
   activeTab,
@@ -131,6 +114,10 @@ function SettingsNavigation({
 }) {
   return (
     <nav aria-label="Settings sections" className="settings-navigation">
+      <Link className="settings-back" to="/home">
+        <ArrowLeft aria-hidden size={16} />
+        <span>Back to Larity</span>
+      </Link>
       <div className="settings-section-picker">
         <Dropdown
           aria-label="Settings section"
@@ -145,7 +132,7 @@ function SettingsNavigation({
       </div>
       {groups.map(({ label, tabs }) => (
         <div className="settings-nav-group" key={label}>
-          <p>{label}</p>
+          {label !== "Larity" && <p>{label}</p>}
           {tabs.map(({ id, label: tabLabel, icon: Icon }) => (
             <Link
               aria-current={activeTab === id ? "page" : undefined}
@@ -289,16 +276,14 @@ export function SettingsPage() {
   const { user, refetch } = useAuthSession();
   const organization = useOrg(user?.orgId);
   const orgName = organization.data?.name ?? "Workspace";
-  const clients = useClients();
   const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
-  const { sidebarCollapsed, toggleSidebar } = useWorkspaceSidebar();
   const [appearance, setAppearance] = useState(
     () => readAppearance()?.appearance ?? defaultAppearance
   );
   const [search, setSearch] = useSearchParams();
   const groups: { label: string; tabs: readonly SettingsTab[] }[] = [
     { label: "Personal", tabs: personalTabs },
-    workspaceGroup(canManage),
+    { label: orgName, tabs: canManage ? workspaceTabs : memberWorkspaceTabs },
     { label: "Larity", tabs: [supportTab] },
   ];
   const tab =
@@ -314,113 +299,90 @@ export function SettingsPage() {
 
   return (
     <div
-      className="workspace-shell workspace-viewport font-['DM_Sans']"
-      data-sidebar-collapsed={sidebarCollapsed || undefined}
+      className="workspace-shell settings-shell font-['DM_Sans']"
       style={workspaceThemeStyle(appearance)}
     >
-      <WorkspaceSidebar
-        canManage={canManage}
-        clients={
-          clients.data?.filter((client) => client.status === "ACTIVE") ?? []
-        }
-        collapsed={sidebarCollapsed}
-        name={user?.name || "Account"}
-        onInvite={() => setSearch({ tab: "team" })}
-        onSignOut={signOut}
-        onToggle={toggleSidebar}
-        orgImage={organization.data?.image}
-        orgName={orgName}
-        profileImage={user?.image}
+      <SettingsNavigation
+        activeTab={tab.id}
+        groups={groups}
+        onSelect={(id) => setSearch({ tab: id })}
       />
-      <main className="workspace-content workspace-main @container rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
-        <h1 className="mb-4 font-['Space_Grotesk'] font-semibold text-[clamp(1.75rem,5cqw,2.3rem)] tracking-tight">
-          Settings
-        </h1>
-        <div className="settings-layout">
-          <SettingsNavigation
-            activeTab={tab.id}
-            groups={groups}
-            onSelect={(id) => setSearch({ tab: id })}
-          />
-          <section
-            aria-labelledby="settings-heading"
-            className="settings-panel workspace-scroll"
-            key={tab.id}
-          >
-            <header className="mb-4">
-              <h2
-                className="font-['Space_Grotesk'] font-semibold text-2xl tracking-tight"
-                id="settings-heading"
-              >
-                {tab.label}
-              </h2>
-              <p className="settings-muted mt-0.5 text-sm">{tab.description}</p>
-            </header>
-            {tab.id === "appearance" && (
-              <AppearanceSettings
-                appearance={appearance}
-                name={user?.name.trim().split(" ")[0]}
-                onChange={updateAppearance}
-              />
-            )}
-            {tab.id === "audio" && <AudioSettings />}
+      <main
+        aria-labelledby="settings-heading"
+        className="settings-panel workspace-scroll"
+        key={tab.id}
+      >
+        <div className="settings-content @container">
+          <header className="settings-header">
+            <h1 id="settings-heading">{tab.label}</h1>
             {tab.id === "guardrails" && (
-              <GuardrailSettings
-                canManage={canManage}
-                key={user?.orgId}
-                orgId={user?.orgId}
-              />
+              <p className="settings-muted text-sm">{tab.description}</p>
             )}
-            {tab.id === "team" && user && <TeamSettings user={user} />}
-            {tab.id === "workspace" && (
-              <WorkspaceTab canManage={canManage} organization={organization} />
-            )}
-            {tab.id === "account" && user && (
-              <AccountSettings
-                orgName={orgName}
-                refreshSession={refetch}
-                signOut={signOut}
-                user={user}
-              />
-            )}
-            {tab.id === "notifications" && <NotificationSettings />}
-            {tab.id === "meetings" && (
-              <>
-                <SettingsRow
-                  label={canManage ? "Create a meeting" : "Join a meeting"}
+          </header>
+          {tab.id === "appearance" && (
+            <AppearanceSettings
+              appearance={appearance}
+              name={user?.name.trim().split(" ")[0]}
+              onChange={updateAppearance}
+            />
+          )}
+          {tab.id === "audio" && <AudioSettings />}
+          {tab.id === "guardrails" && (
+            <GuardrailSettings
+              canManage={canManage}
+              key={user?.orgId}
+              orgId={user?.orgId}
+            />
+          )}
+          {tab.id === "team" && user && <TeamSettings user={user} />}
+          {tab.id === "workspace" && (
+            <WorkspaceTab canManage={canManage} organization={organization} />
+          )}
+          {tab.id === "account" && user && (
+            <AccountSettings
+              orgName={orgName}
+              refreshSession={refetch}
+              signOut={signOut}
+              user={user}
+            />
+          )}
+          {tab.id === "notifications" && <NotificationSettings />}
+          {tab.id === "meetings" && (
+            <>
+              <SettingsRow
+                label={canManage ? "Create a meeting" : "Join a meeting"}
+              >
+                <Link
+                  className={settingsAction}
+                  to={canManage ? "/meetings/start" : "/meetings/join"}
                 >
-                  <Link
-                    className={settingsAction}
-                    to={canManage ? "/meetings/start" : "/meetings/join"}
-                  >
-                    {canManage ? "Create meeting" : "Join meeting"}
-                  </Link>
-                </SettingsRow>
-                <SettingsRow label="Meeting recaps">
-                  <Link className={settingsAction} to="/home#home-recaps">
-                    View recaps
-                  </Link>
-                </SettingsRow>
-              </>
-            )}
-            {tab.id === "privacy" && (
-              <>
-                <SettingsRow
-                  description="Use the device checks to see whether Larity can access your inputs."
-                  label="Microphone access"
-                >
-                  <Link className={settingsAction} to="/settings?tab=audio">
-                    Audio &amp; devices
-                  </Link>
-                </SettingsRow>
-                <SettingsRow
-                  description="Contact your workspace admin about access to or deletion of meeting records."
-                  label="Workspace data requests"
-                />
-              </>
-            )}
-            {tab.id === "about" && <AboutSettings />}
-          </section>
+                  {canManage ? "Create meeting" : "Join meeting"}
+                </Link>
+              </SettingsRow>
+              <SettingsRow label="Meeting recaps">
+                <Link className={settingsAction} to="/home#home-recaps">
+                  View recaps
+                </Link>
+              </SettingsRow>
+            </>
+          )}
+          {tab.id === "privacy" && (
+            <>
+              <SettingsRow
+                description="Use the device checks to see whether Larity can access your inputs."
+                label="Microphone access"
+              >
+                <Link className={settingsAction} to="/settings?tab=audio">
+                  Audio &amp; devices
+                </Link>
+              </SettingsRow>
+              <SettingsRow
+                description="Contact your workspace admin about access to or deletion of meeting records."
+                label="Workspace data requests"
+              />
+            </>
+          )}
+          {tab.id === "about" && <AboutSettings />}
         </div>
       </main>
     </div>
