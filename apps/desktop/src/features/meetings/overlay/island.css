@@ -99,11 +99,6 @@ html.island-window #root {
   background: url("/images/larity-logo-dark.svg") center / contain no-repeat;
   transition: transform 160ms ease-out;
 }
-.island:focus-visible .island-logo {
-  outline: 1px solid var(--wave-top);
-  outline-offset: 3px;
-  border-radius: 3px;
-}
 .island:focus-visible .island-label {
   color: var(--wave-top);
 }
