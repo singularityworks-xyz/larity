@@ -11,14 +11,15 @@ import {
   Trash2,
   Video,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { cx } from "../../lib/ui";
+import { useWindowVisible } from "../../lib/use-window-visible";
 import { useActiveSessions } from "../meetings/use-active-sessions";
+import { meetingHeaderOptions } from "../meetings/use-meeting";
 import type { Meeting } from "../meetings/use-meetings";
 import { settingsAction } from "../settings/settings-styles";
-
 import { HomeDialog } from "./home-dialog";
 
 const filters = [
@@ -38,6 +39,8 @@ const action =
   "rounded-lg px-3 py-2 font-semibold text-xs hover:bg-(--workspace-hover)";
 
 function useHistory(status: Meeting["status"], search: string) {
+  const visible = useWindowVisible();
+  const refresh = status === "LIVE" ? 10_000 : 120_000;
   return useInfiniteQuery({
     queryKey: ["meetings", "history", status, search],
     initialPageParam: 0,
@@ -52,7 +55,9 @@ function useHistory(status: Meeting["status"], search: string) {
     },
     getNextPageParam: (last, _, offset) =>
       last.length > size ? offset + size : undefined,
-    refetchInterval: status === "LIVE" ? 10_000 : 60_000,
+    staleTime: refresh,
+    refetchInterval: visible ? refresh : false,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -66,6 +71,9 @@ function DeleteMeeting({ entry, close }: { entry: Entry; close: () => void }) {
         "meeting-insights",
         "meeting-transcript",
         "processing-status",
+        "brief-versions",
+        "transcript-block",
+        "transcript-results",
       ]) {
         cache.removeQueries({ queryKey: [key, entry.id] });
       }
@@ -165,6 +173,19 @@ function MeetingRow({
   onDelete?: () => void;
   sessionId?: string;
 }) {
+  const cache = useQueryClient();
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function cancelPrefetch() {
+    clearTimeout(hover.current);
+  }
+  useEffect(() => () => clearTimeout(hover.current), []);
+  function planPrefetch() {
+    cancelPrefetch();
+    hover.current = setTimeout(
+      () => cache.prefetchQuery(meetingHeaderOptions(entry.id)),
+      150
+    );
+  }
   const { title, status, _count } = entry;
   const ended = status === "ENDED";
   const Icon = ended ? FileText : CalendarDays;
@@ -196,6 +217,8 @@ function MeetingRow({
       ) : (
         <Link
           className={cx(row, "group hover:bg-(--workspace-row)")}
+          onPointerEnter={planPrefetch}
+          onPointerLeave={cancelPrefetch}
           state={{ meetingTitle: title, clientName: entry.client?.name }}
           to={meetingPath(entry, sessionId)}
         >

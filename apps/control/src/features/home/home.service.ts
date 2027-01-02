@@ -128,121 +128,101 @@ export const HomeService = {
     const todayStart = startOfToday();
     const todayEnd = endOfToday();
 
-    const nextMeeting = await prisma.meeting.findFirst({
-      where: {
-        client: { orgId },
-        status: "SCHEDULED",
-        scheduledAt: { gte: now },
-      },
-      orderBy: { scheduledAt: "asc" },
-      select: {
-        id: true,
-        title: true,
-        scheduledAt: true,
-        preMeetingBrief: true,
-        client: { select: { id: true, name: true, slug: true } },
-        _count: { select: { participants: true } },
-        participants: { where: { role: "HOST" }, select: { userId: true } },
-      },
-    });
-
-    const todayMeetings = await prisma.meeting.findMany({
-      where: {
-        client: { orgId },
-        status: { in: ["SCHEDULED", "LIVE"] },
-        scheduledAt: { gte: todayStart, lte: todayEnd },
-      },
-      orderBy: { scheduledAt: "asc" },
-      select: {
-        id: true,
-        title: true,
-        scheduledAt: true,
-        status: true,
-        preMeetingBrief: true,
-        client: { select: { id: true, name: true } },
-        _count: { select: { participants: true } },
-        participants: { where: { role: "HOST" }, select: { userId: true } },
-      },
-    });
-
-    const recentActivity = await prisma.meeting.findMany({
-      where: { client: { orgId }, status: "ENDED" },
-      orderBy: { endedAt: "desc" },
-      take: 5,
-      select: {
-        id: true,
-        title: true,
-        startedAt: true,
-        endedAt: true,
-        client: { select: { id: true, name: true } },
-        _count: {
-          select: {
-            participants: true,
-            tasks: true,
-            decisions: true,
-            importantPoints: true,
+    const [
+      nextMeeting,
+      todayMeetings,
+      recentActivity,
+      openCommitments,
+      dueTasks,
+      overdueTasks,
+      todayMeetingCount,
+    ] = await Promise.all([
+      prisma.meeting.findFirst({
+        where: {
+          client: { orgId },
+          status: "SCHEDULED",
+          scheduledAt: { gte: now },
+        },
+        orderBy: { scheduledAt: "asc" },
+        select: {
+          id: true,
+          title: true,
+          scheduledAt: true,
+          preMeetingBrief: true,
+          client: { select: { id: true, name: true, slug: true } },
+          _count: { select: { participants: true } },
+          participants: { where: { role: "HOST" }, select: { userId: true } },
+        },
+      }),
+      prisma.meeting.findMany({
+        where: {
+          client: { orgId },
+          status: { in: ["SCHEDULED", "LIVE"] },
+          scheduledAt: { gte: todayStart, lte: todayEnd },
+        },
+        orderBy: { scheduledAt: "asc" },
+        select: {
+          id: true,
+          title: true,
+          scheduledAt: true,
+          status: true,
+          preMeetingBrief: true,
+          client: { select: { id: true, name: true } },
+          _count: { select: { participants: true } },
+          participants: { where: { role: "HOST" }, select: { userId: true } },
+        },
+      }),
+      prisma.meeting.findMany({
+        where: { client: { orgId }, status: "ENDED" },
+        orderBy: { endedAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          title: true,
+          startedAt: true,
+          endedAt: true,
+          client: { select: { id: true, name: true } },
+          _count: {
+            select: {
+              tasks: true,
+              decisions: true,
+              importantPoints: {
+                where: {
+                  category: "COMMITMENT",
+                  OR: [
+                    { commitmentStatus: null },
+                    { commitmentStatus: { in: ["tentative", "confirmed"] } },
+                  ],
+                },
+              },
+            },
           },
         },
-      },
-    });
-
-    const openCommitments = await prisma.importantPoint.findMany({
-      where: {
-        category: "COMMITMENT",
-        client: { orgId },
-        AND: [
-          {
-            OR: [
-              { commitmentStatus: null },
-              { commitmentStatus: { in: ["tentative", "confirmed"] } },
-            ],
-          },
-        ],
-        speakerId: userId,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 3,
-      select: {
-        id: true,
-        content: true,
-        createdAt: true,
-        client: { select: { id: true, name: true } },
-        meeting: { select: { id: true, title: true } },
-      },
-    });
-
-    const activityWithCommitments = await Promise.all(
-      recentActivity.map(async (m) => {
-        let commitmentsCaptured = 0;
-        try {
-          commitmentsCaptured = await prisma.importantPoint.count({
-            where: {
-              meetingId: m.id,
-              category: "COMMITMENT",
+      }),
+      prisma.importantPoint.findMany({
+        where: {
+          category: "COMMITMENT",
+          client: { orgId },
+          AND: [
+            {
               OR: [
                 { commitmentStatus: null },
                 { commitmentStatus: { in: ["tentative", "confirmed"] } },
               ],
             },
-          });
-        } catch {
-          commitmentsCaptured = 0;
-        }
-
-        return {
-          id: m.id,
-          title: m.title,
-          client: m.client,
-          endedAt: m.endedAt?.toISOString() ?? null,
-          durationMs: computeDurationMs(m.startedAt, m.endedAt),
-          decisionsExtracted: m._count.decisions ?? 0,
-          tasksCreated: m._count.tasks ?? 0,
-          commitmentsCaptured,
-        };
-      })
-    );
-
-    const [dueTasks, overdueTasks, todayMeetingCount] = await Promise.all([
+          ],
+          speakerId: userId,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+        select: {
+          id: true,
+          content: true,
+          createdAt: true,
+          client: { select: { id: true, name: true } },
+          meeting: { select: { id: true, title: true } },
+        },
+      }),
       getTaskQueue(userId, orgId, "upcoming", 0, 3, now),
       getTaskQueue(userId, orgId, "overdue", 0, 2, now),
       prisma.meeting.count({
@@ -286,7 +266,16 @@ export const HomeService = {
         briefStatus: toBriefStatus(m.preMeetingBrief),
       })),
 
-      recentActivity: activityWithCommitments,
+      recentActivity: recentActivity.map((m) => ({
+        id: m.id,
+        title: m.title,
+        client: m.client,
+        endedAt: m.endedAt?.toISOString() ?? null,
+        durationMs: computeDurationMs(m.startedAt, m.endedAt),
+        decisionsExtracted: m._count.decisions,
+        tasksCreated: m._count.tasks,
+        commitmentsCaptured: m._count.importantPoints,
+      })),
 
       openCommitments: openCommitments.map((c) => ({
         id: c.id,
