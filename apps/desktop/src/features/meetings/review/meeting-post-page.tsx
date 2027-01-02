@@ -13,6 +13,7 @@ import { useMeeting } from "../use-meeting";
 import { conversation, timestamp } from "./conversation";
 import { ConversationPanel } from "./conversation-panel";
 import { briefSections, briefText } from "./meeting-brief";
+import { MeetingExport } from "./meeting-export";
 import { useMeetingTranscript } from "./use-meeting-transcript";
 import "../../home/workspace-appearance.css";
 import "./meeting-review.css";
@@ -74,6 +75,7 @@ function Review({ meetingId }: { meetingId: string }) {
   const title = meeting?.title || state?.meetingTitle || "Meeting review";
   const date = meeting?.scheduledAt || meeting?.createdAt;
   const duration = data.duration || null;
+  const sections = useMemo(() => briefSections(insights), [insights]);
   const metrics = [
     { id: "decisions", label: "Decisions", value: insights?.decisions.length },
     { id: "tasks", label: "Tasks", value: insights?.tasks.length },
@@ -140,36 +142,29 @@ function Review({ meetingId }: { meetingId: string }) {
             </button>
           ))}
         </nav>
-        <CopyBrief prose={briefText(briefSections(insights))} title={title} />
+        <div className="review-actions">
+          <CopyBrief prose={briefText(sections)} title={title} />
+          <MeetingExport
+            client={meeting?.client?.name || state?.clientName}
+            date={date}
+            duration={duration}
+            sections={sections}
+            title={title}
+            turns={data.turns}
+          />
+        </div>
       </header>
       <ProcessingBanner
         onReprocessSuccess={handleReprocessSuccess}
         reprocess={reprocess}
         status={status}
       />
-      <div className="review-metrics">
-        {metrics.map((metric) => (
-          <button
-            aria-pressed={activeTab === metric.id}
-            key={metric.id}
-            onClick={() => setActiveTab(metric.id)}
-            type="button"
-          >
-            <span>
-              {metric.label}
-              <ArrowUpRight size={14} />
-            </span>
-            <strong>{metric.value ?? "—"}</strong>
-          </button>
-        ))}
-      </div>
-
       <div className="review-body">
         <aside>
           {activeTab === "brief" ? (
             <nav aria-label="Brief sections" className="brief-outline">
               <h2>In this brief</h2>
-              {briefSections(insights).map(({ heading }) => (
+              {sections.map(({ heading }) => (
                 <button
                   key={heading}
                   onClick={() =>
@@ -192,6 +187,23 @@ function Review({ meetingId }: { meetingId: string }) {
               </button>
             </section>
           )}
+          <div className="review-metrics">
+            {metrics.map((metric) => (
+              <button
+                aria-pressed={activeTab === metric.id}
+                key={metric.id}
+                onClick={() => setActiveTab(metric.id)}
+                type="button"
+              >
+                <span>
+                  {metric.label}
+                  <ArrowUpRight size={14} />
+                </span>
+                <strong>{metric.value ?? "—"}</strong>
+              </button>
+            ))}
+          </div>
+
           <section>
             <h2>Speakers</h2>
             <small>
