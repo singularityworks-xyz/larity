@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
-import { Dropdown } from "../../components/dropdown";
 import {
   type Appearance,
   defaultAppearance,
@@ -24,6 +23,7 @@ import {
   saveAppearance,
 } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
+import { useWorkspaceSidebar } from "../home/use-workspace-sidebar";
 import { workspaceThemeStyle } from "../home/workspace-theme";
 import { TeamSettings } from "../org-invites/team-settings";
 import { useOrg } from "../orgs/use-org";
@@ -103,44 +103,41 @@ const memberWorkspaceTabs = [workspaceOverview, auditTab];
 
 function SettingsNavigation({
   activeTab,
+  collapsed,
   groups,
-  onSelect,
 }: {
-  onSelect: (tab: string) => void;
   activeTab: SettingsTab["id"];
+  collapsed: boolean;
   groups: { label: string; tabs: readonly SettingsTab[] }[];
 }) {
   return (
     <nav aria-label="Settings sections" className="settings-navigation">
-      <Link className="settings-back" to="/home">
+      <Link className="settings-back" title="Back to Larity" to="/home">
         <ArrowLeft aria-hidden size={16} />
-        <span>Back to Larity</span>
+        <span className={collapsed ? "sr-only" : undefined}>
+          Back to Larity
+        </span>
       </Link>
-      <div className="settings-section-picker">
-        <Dropdown
-          aria-label="Settings section"
-          className="w-full"
-          groups={groups.map(({ label, tabs }) => ({
-            label,
-            options: tabs.map((tab) => ({ value: tab.id, label: tab.label })),
-          }))}
-          onValueChange={onSelect}
-          value={activeTab}
-        />
-      </div>
       {groups.map(({ label, tabs }) => (
         <div className="settings-nav-group" key={label}>
-          {label !== "Larity" && <p>{label}</p>}
+          {label !== "Larity" && (
+            <p className={collapsed ? "sr-only" : undefined} title={label}>
+              {label}
+            </p>
+          )}
           {tabs.map(({ id, label: tabLabel, icon: Icon }) => (
             <Link
               aria-current={activeTab === id ? "page" : undefined}
               className="settings-nav-item"
               key={id}
               preventScrollReset
+              title={tabLabel}
               to={`/settings?tab=${id}`}
             >
               <Icon aria-hidden size={15} />
-              <span>{tabLabel}</span>
+              <span className={collapsed ? "sr-only" : undefined}>
+                {tabLabel}
+              </span>
             </Link>
           ))}
         </div>
@@ -278,7 +275,8 @@ export function SettingsPage() {
   const [appearance, setAppearance] = useState(
     () => readAppearance()?.appearance ?? defaultAppearance
   );
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
+  const { sidebarCollapsed } = useWorkspaceSidebar();
   const groups: { label: string; tabs: readonly SettingsTab[] }[] = [
     { label: "Personal", tabs: personalTabs },
     { label: orgName, tabs: canManage ? workspaceTabs : memberWorkspaceTabs },
@@ -297,13 +295,14 @@ export function SettingsPage() {
 
   return (
     <div
-      className="workspace-shell settings-shell font-['DM_Sans']"
+      className="workspace-shell workspace-viewport settings-shell font-['DM_Sans']"
+      data-sidebar-collapsed={sidebarCollapsed || undefined}
       style={workspaceThemeStyle(appearance)}
     >
       <SettingsNavigation
         activeTab={tab.id}
+        collapsed={sidebarCollapsed}
         groups={groups}
-        onSelect={(id) => setSearch({ tab: id })}
       />
       <main
         aria-labelledby="settings-heading"
