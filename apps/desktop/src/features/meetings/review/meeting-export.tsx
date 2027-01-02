@@ -1,8 +1,13 @@
 import { Menu } from "@base-ui/react/menu";
-import { type conversation, timestamp } from "@larity/contracts/transcript";
+import {
+  conversation,
+  type MeetingTranscript,
+  timestamp,
+} from "@larity/contracts/transcript";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
+import { api } from "../../../lib/api";
 import { briefItemText, type briefSections } from "./meeting-brief";
 
 interface MeetingDocument {
@@ -21,7 +26,7 @@ const unsafeName = /[\\/:*?"<>|\p{C}]/gu;
 const markdownChars = /[\\*_`[\]<>#~|]/g;
 const spaces = /\s+/g;
 
-function meetingMetadata(doc: MeetingDocument) {
+function meetingMetadata(doc: Omit<MeetingDocument, "turns">) {
   const date =
     doc.date &&
     new Date(doc.date).toLocaleString(undefined, {
@@ -126,7 +131,11 @@ async function save(file: {
   return "Download requested";
 }
 
-export function MeetingExport(doc: MeetingDocument) {
+export function MeetingExport(
+  doc: Omit<MeetingDocument, "turns"> & {
+    transcriptId?: string;
+  }
+) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -154,7 +163,21 @@ export function MeetingExport(doc: MeetingDocument) {
           })
         );
       } else {
-        setMessage(await save(meetingFile(doc, kind, format)));
+        const transcript =
+          kind === "Transcript"
+            ? await api.get<MeetingTranscript>(
+                `/meetings/${doc.transcriptId}/transcript`
+              )
+            : undefined;
+        setMessage(
+          await save(
+            meetingFile(
+              { ...doc, turns: conversation(transcript).turns },
+              kind,
+              format
+            )
+          )
+        );
       }
     } catch {
       setMessage(
@@ -164,7 +187,7 @@ export function MeetingExport(doc: MeetingDocument) {
       setBusy(false);
     }
   }
-  const hasTranscript = doc.turns.some((turn) => turn.text.trim());
+  const hasTranscript = Boolean(doc.transcriptId);
   return (
     <>
       <Menu.Root>

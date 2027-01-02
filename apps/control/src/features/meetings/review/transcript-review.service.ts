@@ -12,6 +12,7 @@ export const transcriptReviewQuery = z.object({
   after: z.coerce.number().int().min(-1).max(2_147_483_647).default(-1),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   q: z.string().trim().max(512).default(""),
+  skip: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
   revision: z.uuid().optional(),
   speaker: z.string().max(512).optional(),
   time: z.coerce.number().nonnegative().optional(),
@@ -127,7 +128,7 @@ async function read(meetingId: string, orgId: string, query: Query) {
           : Math.max(-1, focus - Math.floor(query.limit / 2) - 1);
       const where = {
         transcriptId,
-        speaker: query.speaker,
+        speaker: query.speaker || undefined,
         searchText: query.q
           ? {
               contains: query.q
@@ -141,6 +142,7 @@ async function read(meetingId: string, orgId: string, query: Query) {
           where: { ...where, position: { gt: offset } },
           orderBy: { position: "asc" },
           take: query.limit + 1,
+          skip: query.skip,
           select: { position: true, turn: true },
         }),
         query.q || query.speaker

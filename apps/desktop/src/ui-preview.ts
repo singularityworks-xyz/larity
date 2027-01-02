@@ -1,5 +1,11 @@
 // Only the native UI preview resolves the HTTP plugin to this module.
 import { DEFAULT_POLICY_GUARDRAILS } from "@larity/contracts/default-guardrails";
+import {
+  conversation,
+  type MeetingTranscript,
+  transcriptOverview,
+  turnAt,
+} from "@larity/contracts/transcript";
 import type { Client } from "./features/clients/types";
 import type { HomeData } from "./features/home/types";
 import {
@@ -546,6 +552,68 @@ function previewVersions(path: string, method: string, init?: RequestInit) {
   return reply({ success: true, data });
 }
 
+const previewTranscriptCache = new WeakMap<
+  MeetingTranscript,
+  {
+    data: ReturnType<typeof conversation>;
+    overview: ReturnType<typeof transcriptOverview>;
+  }
+>();
+
+function previewTranscriptPage(url: URL) {
+  const source = fixtures.get(
+    url.pathname.replace("/transcript-review", "/transcript")
+  ) as MeetingTranscript | undefined;
+  if (!source) {
+    return reply({ success: false, error: "Transcript not found" }, 404);
+  }
+  let snapshot = previewTranscriptCache.get(source);
+  if (!snapshot) {
+    const data = conversation(source);
+    snapshot = { data, overview: transcriptOverview(data) };
+    previewTranscriptCache.set(source, snapshot);
+  }
+  const { data, overview } = snapshot;
+  const params = url.searchParams;
+  const limit = Math.min(100, Number(params.get("limit") ?? 50));
+  const after = Number(params.get("after") ?? -1);
+  const skip = Number(params.get("skip") ?? 0);
+  const q = params.get("q")?.toLocaleLowerCase();
+  const speaker = params.get("speaker");
+  const time = params.get("time");
+  const hits =
+    q || speaker
+      ? data.turns.filter(
+          (turn) =>
+            (!speaker || turn.speaker === speaker) &&
+            (!q ||
+              `${turn.speaker} ${turn.text}`.toLocaleLowerCase().includes(q))
+        )
+      : data.turns;
+  const focus =
+    time === null ? null : (turnAt(data.turns, Number(time))?.index ?? null);
+  const start =
+    focus === null ? after + 1 : Math.max(0, focus - Math.floor(limit / 2));
+  const rows = (
+    q || speaker
+      ? hits.filter((turn) => turn.index >= start)
+      : hits.slice(start)
+  ).slice(skip, skip + limit + 1);
+  const turns = rows.slice(0, limit);
+  const [lastTurn] = turns.slice(-1);
+  return reply({
+    success: true,
+    data: {
+      focus,
+      revision: "00000000-0000-4000-8000-000000000001",
+      overview: params.has("revision") ? undefined : overview,
+      total: hits.length,
+      next: rows.length > turns.length ? lastTurn?.index : null,
+      turns,
+    },
+  });
+}
+
 function handleMeetings(url: URL, method: string, init?: RequestInit) {
   const path = url.pathname;
   if (method === "POST" && typeof init?.body === "string") {
@@ -793,6 +861,15 @@ function handlePreviewSettings(
   }
   return handleInvite(path, method, init);
 }
+function previewMeetingResponse(url: URL, method: string, init?: RequestInit) {
+  if (url.pathname.endsWith("/brief-versions")) {
+    return previewVersions(url.pathname, method, init);
+  }
+  if (url.pathname.endsWith("/transcript-review")) {
+    return previewTranscriptPage(url);
+  }
+  return handleMeetings(url, method, init);
+}
 let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
 const browserFetch = window.fetch.bind(window);
 const browser: Window = window;
@@ -807,10 +884,7 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
-  if (path.endsWith("/brief-versions")) {
-    return previewVersions(path, method, init);
-  }
-  const meetingResponse = handleMeetings(url, method, init);
+  const meetingResponse = previewMeetingResponse(url, method, init);
   if (meetingResponse) {
     return meetingResponse;
   }

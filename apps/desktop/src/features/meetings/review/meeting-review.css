@@ -675,3 +675,16 @@
 .meeting-export-menu [role="menuitem"] {
   gap: 18px;
 }
+
+.review-turn-placeholder {
+  grid-template-columns: 145px minmax(0, 1fr);
+  pointer-events: none;
+}
+
+.review-turn-placeholder span {
+  width: 76%;
+  height: 12px;
+  margin-top: 7px;
+  background: var(--workspace-row);
+  border-radius: 4px;
+}

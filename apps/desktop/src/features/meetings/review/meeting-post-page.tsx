@@ -1,4 +1,7 @@
-import { conversation, timestamp } from "@larity/contracts/transcript";
+import {
+  type TranscriptOverview,
+  timestamp,
+} from "@larity/contracts/transcript";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -35,21 +38,8 @@ export function MeetingPostPage() {
   return <Review key={meetingId} meetingId={meetingId} />;
 }
 
-function Review({ meetingId }: { meetingId: string }) {
-  const navigate = useNavigate();
-  const { data: meeting } = useMeeting(meetingId);
-  const transcript = useMeetingTranscript(meetingId);
-  const data = useMemo(() => conversation(transcript.data), [transcript.data]);
-  const [speaker, setSpeaker] = useState("");
-  const [search, setSearch] = useState("");
-  const { state } = useLocation();
-  const [activeTab, setActiveTab] = useState<TabId>("transcript");
+function useReviewRefresh(meetingId: string) {
   const queryClient = useQueryClient();
-
-  const { data: insights, isLoading: insightsLoading } =
-    useMeetingInsights(meetingId);
-  const reprocess = useReprocess(meetingId);
-
   const { data: status, dataUpdatedAt } = useProcessingStatus(meetingId);
   const settled = isProcessingSettled(status);
   const previous = useRef<typeof status>(undefined);
@@ -91,10 +81,30 @@ function Review({ meetingId }: { meetingId: string }) {
     reprocessedAt.current = dataUpdatedAt;
   }, [dataUpdatedAt]);
 
+  return { status, settled, handleReprocessSuccess };
+}
+
+function Review({ meetingId }: { meetingId: string }) {
+  const navigate = useNavigate();
+  const { data: meeting } = useMeeting(meetingId);
+  const transcript = useMeetingTranscript(meetingId);
+  const data = transcript.data?.overview;
+  const [speaker, setSpeaker] = useState("");
+  const [search, setSearch] = useState("");
+  const { state } = useLocation();
+  const [activeTab, setActiveTab] = useState<TabId>("transcript");
+
+  const { data: insights, isLoading: insightsLoading } =
+    useMeetingInsights(meetingId);
+  const reprocess = useReprocess(meetingId);
+
+  const { status, settled, handleReprocessSuccess } =
+    useReviewRefresh(meetingId);
+
   const clientName = meeting?.client?.name || state?.clientName;
   const title = meeting?.title || state?.meetingTitle || "Meeting review";
   const date = meeting?.scheduledAt || meeting?.createdAt;
-  const duration = data.duration || null;
+  const duration = data?.duration || null;
   const generated = useMemo(() => briefSections(insights), [insights]);
   const editor = useBriefEditor(meetingId, generated);
   const sections =
@@ -173,7 +183,7 @@ function Review({ meetingId }: { meetingId: string }) {
             duration={duration}
             sections={sections}
             title={title}
-            turns={data.turns}
+            transcriptId={transcript.data?.total ? meetingId : undefined}
           />
         </div>
       </header>
@@ -230,34 +240,14 @@ function Review({ meetingId }: { meetingId: string }) {
             ))}
           </div>
 
-          <section>
-            <h2>Speakers</h2>
-            <small>
-              {data.timed ? "Share of speaking time" : "Share of words"}
-            </small>
-            {data.people.map((person, index) => (
-              <button
-                aria-pressed={speaker === person.name}
-                className="review-speaker"
-                data-color={index % 4}
-                key={person.name}
-                onClick={() => {
-                  setSpeaker(speaker === person.name ? "" : person.name);
-                  setActiveTab("transcript");
-                }}
-                type="button"
-              >
-                <span>
-                  {person.name}
-                  <strong>{person.share}%</strong>
-                </span>
-                <i>
-                  <b style={{ width: `${person.share}%` }} />
-                </i>
-              </button>
-            ))}
-            {!data.people.length && <p>Speaker data unavailable</p>}
-          </section>
+          <ReviewSpeakers
+            onSelect={(name) => {
+              setSpeaker(name);
+              setActiveTab("transcript");
+            }}
+            overview={data}
+            speaker={speaker}
+          />
           <section>
             <h2>Follow-up</h2>
             {insights?.tasks.slice(0, 4).map((task) => (
@@ -294,10 +284,11 @@ function Review({ meetingId }: { meetingId: string }) {
           {activeTab === "transcript" ? (
             <ConversationPanel
               clearSpeaker={() => setSpeaker("")}
-              data={data}
               failed={transcript.isError}
               loading={transcript.isLoading}
+              meetingId={meetingId}
               retry={() => transcript.refetch()}
+              root={transcript.data}
               search={search}
               setSearch={setSearch}
               speaker={speaker}
@@ -322,6 +313,44 @@ function Review({ meetingId }: { meetingId: string }) {
         </section>
       </div>
     </main>
+  );
+}
+
+function ReviewSpeakers({
+  overview,
+  speaker,
+  onSelect,
+}: {
+  overview?: TranscriptOverview;
+  speaker: string;
+  onSelect: (name: string) => void;
+}) {
+  const people = overview?.people ?? [];
+  const timed = overview?.timed;
+  return (
+    <section>
+      <h2>Speakers</h2>
+      <small>{timed ? "Share of speaking time" : "Share of words"}</small>
+      {people.map((person, index) => (
+        <button
+          aria-pressed={speaker === person.name}
+          className="review-speaker"
+          data-color={index % 4}
+          key={person.name}
+          onClick={() => onSelect(speaker === person.name ? "" : person.name)}
+          type="button"
+        >
+          <span>
+            {person.name}
+            <strong>{person.share}%</strong>
+          </span>
+          <i>
+            <b style={{ width: `${person.share}%` }} />
+          </i>
+        </button>
+      ))}
+      {!people.length && <p>Speaker data unavailable</p>}
+    </section>
   );
 }
 

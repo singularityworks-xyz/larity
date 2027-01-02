@@ -1,19 +1,25 @@
 import {
-  type conversation,
-  speechBins,
+  type TranscriptOverview,
+  type TranscriptReviewPage,
   timestamp,
   turnAt,
 } from "@larity/contracts/transcript";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Search, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getInitials } from "../../../components/avatar";
 
-export type Conversation = ReturnType<typeof conversation>;
+import { ApiError } from "../../../lib/api";
+import { transcriptPage } from "./use-meeting-transcript";
+import {
+  useTranscriptResults,
+  useTranscriptWindow,
+} from "./use-transcript-window";
 
 export function ConversationPanel({
-  data,
+  root,
+  meetingId,
   speaker,
   search,
   setSearch,
@@ -22,7 +28,8 @@ export function ConversationPanel({
   failed,
   retry,
 }: {
-  data: Conversation;
+  root?: TranscriptReviewPage;
+  meetingId: string;
   speaker: string;
   search: string;
   setSearch: (text: string) => void;
@@ -32,53 +39,109 @@ export function ConversationPanel({
   retry: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const query = search.trim().toLocaleLowerCase();
-  const matches = useMemo(
-    () =>
-      data.turns.filter(
-        (turn) =>
-          (!speaker || speaker === turn.speaker) &&
-          (!query ||
-            `${turn.speaker} ${turn.text}`.toLocaleLowerCase().includes(query))
-      ),
-    [data.turns, speaker, query]
-  );
+  const [query, setQuery] = useState(search);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search.trim()), 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const results = useTranscriptResults(meetingId, root, query, speaker);
+  const first = results.first;
+  const data = root?.overview;
   const colors = useMemo(
-    () => new Map(data.people.map((person, index) => [person.name, index % 4])),
-    [data.people]
+    () =>
+      new Map(data?.people.map((person, index) => [person.name, index % 4])),
+    [data?.people]
   );
   const pendingFocus = useRef<number | null>(null);
+  const jumpRequest = useRef<AbortController | null>(null);
+  const [seekFailure, setSeekFailure] = useState(false);
   const virtual = useVirtualizer({
-    count: matches.length,
+    count: first?.total ?? 0,
     getScrollElement: () => list.current,
-    getItemKey: (index) => matches[index]?.key ?? index,
     estimateSize: () => 92,
     overscan: 6,
   });
+  const visible = virtual.getVirtualItems();
+  const [lastVisible] = visible.slice(-1);
+  const pages = useTranscriptWindow({
+    meetingId,
+    first,
+    q: query,
+    speaker,
+    from: visible[0]?.index ?? 0,
+    to: lastVisible?.index ?? -1,
+  });
+  const failure = pages.error ?? results.failed;
+  const changed = failure instanceof ApiError && failure.status === 409;
+  const refreshedRevision = useRef<string | undefined>(undefined);
 
-  function jump(index: number) {
-    let position = matches.findIndex((turn) => turn.index === index);
-    if (position < 0) {
+  useEffect(() => {
+    if (changed && refreshedRevision.current !== root?.revision) {
+      refreshedRevision.current = root?.revision;
+      retry();
+    }
+  }, [changed, root?.revision, retry]);
+
+  useEffect(() => () => jumpRequest.current?.abort(), []);
+  const scrollKey = `${root?.revision ?? ""}\u001f${query}\u001f${speaker}`;
+  const previousScrollKey = useRef(scrollKey);
+  useLayoutEffect(() => {
+    if (previousScrollKey.current === scrollKey) {
+      return;
+    }
+    previousScrollKey.current = scrollKey;
+    if (list.current) {
+      list.current.scrollTop = 0;
+    }
+    virtual.measure();
+  }, [scrollKey, virtual]);
+
+  async function jump(time: number) {
+    if (!root) {
+      return;
+    }
+    jumpRequest.current?.abort();
+    const controller = new AbortController();
+    jumpRequest.current = controller;
+    setSeekFailure(false);
+    try {
+      const page = await transcriptPage(
+        meetingId,
+        { revision: root.revision, time, limit: 1 },
+        controller.signal
+      );
+      if (controller.signal.aborted || page.focus === null) {
+        return;
+      }
+      const index = page.focus;
       flushSync(() => {
         setSearch("");
+        setQuery("");
         clearSpeaker();
       });
-      position = index;
-    }
-    pendingFocus.current = index;
-    virtual.scrollToIndex(position, { align: "center" });
-    const target = list.current?.querySelector<HTMLElement>(
-      `[data-turn="${index}"]`
-    );
-    if (target) {
-      target.focus({ preventScroll: true });
-      pendingFocus.current = null;
+      pendingFocus.current = index;
+      virtual.scrollToIndex(index, { align: "center" });
+      const target = list.current?.querySelector<HTMLElement>(
+        `[data-turn="${index}"]`
+      );
+      if (target) {
+        target.focus({ preventScroll: true });
+        pendingFocus.current = null;
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        if (error instanceof ApiError && error.status === 409) {
+          retry();
+        } else {
+          setSeekFailure(true);
+        }
+      }
     }
   }
   if (loading) {
     return <p className="review-message">Loading transcript…</p>;
   }
-  if (failed || !data.turns.length) {
+  if (failed || !data || !root?.total) {
     return (
       <div className="review-message">
         Transcript unavailable.{" "}
@@ -109,13 +172,38 @@ export function ConversationPanel({
             </button>
           )}
           <small role="status">
-            {matches.length} {matches.length === 1 ? "result" : "results"}
+            {first
+              ? `${first.total} ${first.total === 1 ? "result" : "results"}`
+              : "Searching…"}
           </small>
         </div>
-        <TurnChart data={data} jump={jump} />
+        <TurnChart
+          complete={root.turns.length === root.total ? root.turns : undefined}
+          data={data}
+          jump={jump}
+        />
+        {seekFailure && (
+          <p role="status">
+            Couldn’t jump to this moment. Try selecting it again.
+          </p>
+        )}
       </div>
       <div className="review-lines" ref={list}>
-        {matches.length === 0 && (
+        {failure && !changed && (
+          <p className="review-message">
+            Couldn’t load transcript results.{" "}
+            <button
+              onClick={() => {
+                pages.retry();
+                results.retry();
+              }}
+              type="button"
+            >
+              Try again
+            </button>
+          </p>
+        )}
+        {first?.total === 0 && (
           <p className="review-message">
             No matching turns.{" "}
             <button
@@ -130,10 +218,26 @@ export function ConversationPanel({
           </p>
         )}
         <div style={{ position: "relative", height: virtual.getTotalSize() }}>
-          {virtual.getVirtualItems().map((row) => {
-            const turn = matches[row.index];
+          {visible.map((row) => {
+            const turn = pages.at(row.index);
             if (!turn) {
-              return null;
+              return (
+                <div
+                  aria-hidden
+                  className="review-turn review-turn-placeholder"
+                  key={row.key}
+                  style={{
+                    position: "absolute",
+                    insetInline: 0,
+                    top: 0,
+                    height: row.size,
+                    transform: `translateY(${row.start}px)`,
+                  }}
+                >
+                  <span />
+                  <span />
+                </div>
+              );
             }
             return (
               <div
@@ -179,37 +283,45 @@ export function ConversationPanel({
 }
 
 function TurnChart({
+  complete,
   data,
   jump,
 }: {
-  data: Conversation;
-  jump: (index: number) => void;
+  complete?: TranscriptReviewPage["turns"];
+  data: TranscriptOverview;
+  jump: (time: number) => void;
 }) {
   const [hover, setHover] = useState<number>();
   const [selected, setSelected] = useState(0);
-  const bins = useMemo(
-    () => speechBins(data.turns, data.duration, 160),
-    [data]
-  );
-  const peak = Math.max(1, ...bins.map((bin) => bin.activity));
+  const { bins, previews } = data;
+  const bars = useMemo(() => {
+    const peak = Math.max(1, ...bins.map((bin) => bin.activity));
+    const colors = new Map(
+      data.people.map((person, index) => [person.name, index % 4])
+    );
+    return bins.map((bin) => (
+      <i
+        data-color={colors.get(bin.speaker)}
+        key={bin.index}
+        style={{
+          height: bin.activity ? `${12 + (88 * bin.activity) / peak}%` : "3px",
+        }}
+      />
+    ));
+  }, [bins, data.people]);
   const position = hover ?? selected;
   const time = position * data.duration;
-  const turn = turnAt(data.turns, time);
-  if (
-    !(
-      turn &&
-      data.duration &&
-      data.turns.some((row) => row.timestamp > 0 || row.duration > 0)
-    )
-  ) {
+  const index = Math.min(
+    previews.length - 1,
+    Math.floor(position * previews.length)
+  );
+  const turn = complete ? turnAt(complete, time) : previews[index];
+  if (!(turn && data.duration)) {
     return null;
   }
   function seek(value: number) {
-    const target = turnAt(data.turns, value * data.duration);
-    if (target) {
-      setSelected(value);
-      jump(target.index);
-    }
+    setSelected(value);
+    jump(value * data.duration);
   }
   function fraction(event: React.MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -231,30 +343,29 @@ function TurnChart({
         onKeyDown={(event) => {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();
-            const next =
-              data.turns[turn.index + (event.key === "ArrowRight" ? 1 : -1)];
-            if (next) {
-              setHover(next.timestamp / data.duration);
+            if (complete) {
+              const adjacent =
+                complete[turn.index + (event.key === "ArrowRight" ? 1 : -1)];
+              if (adjacent) {
+                setHover(adjacent.timestamp / data.duration);
+              }
+              return;
             }
+            const next = Math.max(
+              0,
+              Math.min(
+                previews.length - 1,
+                index + (event.key === "ArrowRight" ? 1 : -1)
+              )
+            );
+            setHover((next + 0.5) / previews.length);
           }
         }}
         onMouseLeave={() => setHover(undefined)}
         onMouseMove={(event) => setHover(fraction(event))}
         type="button"
       >
-        {bins.map((bin) => (
-          <i
-            data-color={
-              data.people.findIndex((person) => person.name === bin.speaker) % 4
-            }
-            key={bin.index}
-            style={{
-              height: bin.activity
-                ? `${12 + (88 * bin.activity) / peak}%`
-                : "3px",
-            }}
-          />
-        ))}
+        {bars}
         <b style={{ left: `${position * 100}%` }} />
       </button>
       <div className="review-preview">
