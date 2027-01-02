@@ -315,3 +315,28 @@ html.island-window #root {
 .island-panel .text-fg {
   color: white;
 }
+.browser-alerts {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 100;
+  display: grid;
+  gap: 9px;
+  width: min(348px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  font:
+    500 13px / 1.4 "DM Sans",
+    system-ui,
+    sans-serif;
+  color: white;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.browser-alerts .island-notice:not([data-exiting="true"]) {
+  pointer-events: auto;
+}
+.browser-alerts .island-notice {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}

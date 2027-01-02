@@ -1,4 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
@@ -243,49 +242,61 @@ export function LivePreview({
       }
       audio={
         <>
-          {isTauri() && (
-            <PreviewOverlay
-              onEnd={() => setEnd(true)}
-              params={{
-                clientName,
-                meetingTitle,
-                userId: "alex",
-                role: isHost ? "host" : "participant",
-                sessionId: meetingId,
-                startedAt: started,
-              }}
-              snapshot={{
-                sessionId: meetingId,
-                captureActive: active,
-                participants,
-                topic: topics.find((item) => item.id === topic)?.label ?? null,
-                commitmentIds: commitments.map((item) => item.id),
-                constraintCount: 1,
-                alerts: alerts.flatMap((alert) => [
-                  {
-                    ...alert,
-                    id: "preview-pilot",
-                    category: "scope_creep" as const,
-                    severity: "medium" as const,
-                    timestamp: started + 1_410_000,
-                    title: "Pilot scope",
-                    message: "The pilot is outside the original scope.",
-                    suggestion:
-                      "Agree on a team size and end date before adding it to the proposal.",
-                    evidence: {
-                      utterance: lines[6][2],
-                      reasoning:
-                        "The first proposal covered the annual rollout only.",
-                    },
+          <PreviewOverlay
+            onEnd={() => setEnd(true)}
+            params={{
+              clientName,
+              meetingTitle,
+              userId: "alex",
+              role: isHost ? "host" : "participant",
+              sessionId: meetingId,
+              startedAt: started,
+            }}
+            snapshot={{
+              sessionId: meetingId,
+              captureActive: active,
+              participants,
+              topic: topics.find((item) => item.id === topic)?.label ?? null,
+              commitmentIds: commitments.map((item) => item.id),
+              constraintCount: 1,
+              alerts: alerts.flatMap((alert) => [
+                {
+                  ...alert,
+                  id: "preview-pilot",
+                  category: "scope_creep" as const,
+                  severity: "medium" as const,
+                  timestamp: started + 1_410_000,
+                  title: "Pilot scope",
+                  message: "The pilot is outside the original scope.",
+                  suggestion:
+                    "Agree on a team size and end date before adding it to the proposal.",
+                  evidence: {
+                    utterance: lines[6][2],
+                    reasoning:
+                      "The first proposal covered the annual rollout only.",
                   },
-                  alert,
-                ]),
-              }}
-            />
-          )}
+                },
+                alert,
+                {
+                  ...alert,
+                  id: "preview-owner",
+                  category: "missing_clarity" as const,
+                  severity: "low" as const,
+                  title: "Pilot owner",
+                  message: "Who will lead the pilot?",
+                  suggestion:
+                    "Ask Daniel to name an engineering lead before the call ends.",
+                  evidence: {
+                    utterance: lines[6][2],
+                    reasoning:
+                      "The team discussed testing the rollout but hasn’t assigned an owner.",
+                  },
+                },
+              ]),
+            }}
+          />
           {isHost && (
             <>
-              {" "}
               <LiveAudioControls
                 inputs={inputs}
                 onChange={setSources}

@@ -1,5 +1,5 @@
 import { ChevronDown, ShieldAlert, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ALERT_CATEGORY_META,
   ALERT_EXPIRY_MS,
@@ -29,6 +29,27 @@ function Notice({
     onDismiss,
     onToggleExpand,
   } = controls;
+  const card = useRef<HTMLDivElement>(null);
+  const previousTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) {
+      return;
+    }
+    const top = el.offsetTop;
+    const delta = (previousTop.current ?? top) - top;
+    previousTop.current = top;
+    if (
+      !delta ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    el.animate([{ translate: `0 ${delta}px` }, { translate: "0 0" }], {
+      duration: 310,
+      easing: "cubic-bezier(.2,.85,.24,1)",
+    });
+  });
   const expanded = expandedAlertId === alert.id;
   const exiting = exitingIds.has(alert.id);
   const [hover, setHover] = useState(false);
@@ -62,6 +83,7 @@ function Notice({
       data-severity={alert.severity}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
+      ref={card}
     >
       <div className="notice-line">
         <ShieldAlert size={17} />

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type OverlaySnapshot, useOverlaySnapshot } from "../overlay/snapshot";
@@ -7,6 +7,7 @@ import {
   createOverlayWindow,
   type OverlayWindowParams,
 } from "../overlay/window";
+import { BrowserAlerts } from "./browser-alerts";
 
 // A meeting can unmount while Tauri is still constructing its windows.
 let lifecycle = Promise.resolve();
@@ -16,19 +17,49 @@ function schedule(task: () => Promise<void>) {
   return result;
 }
 
-export function PreviewOverlay({
-  params,
-  snapshot,
-  onEnd,
-}: {
+interface PreviewProps {
+  onEnd: () => void;
   params: OverlayWindowParams;
   snapshot: OverlaySnapshot;
-  onEnd: () => void;
-}) {
+}
+export function PreviewOverlay(props: PreviewProps) {
+  if (!isTauri()) {
+    return <BrowserAlerts alerts={props.snapshot.alerts} />;
+  }
+  return <DesktopOverlay {...props} />;
+}
+function DesktopOverlay({ params, snapshot, onEnd }: PreviewProps) {
   const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
   const { sessionId } = params;
-  useOverlaySnapshot(sessionId, snapshot.captureActive, () => snapshot);
+  useOverlaySnapshot(sessionId, snapshot.captureActive, () => ({
+    ...snapshot,
+    alerts: [],
+  }));
+  const [index, setIndex] = useState(0);
+  function notify() {
+    const alert = snapshot.alerts[index % snapshot.alerts.length];
+    if (!alert) {
+      return;
+    }
+    setIndex((i) => i + 1);
+    emitTo("meeting-overlay", "overlay-data", {
+      type: "alert",
+      payload: { ...alert, id: crypto.randomUUID(), timestamp: Date.now() },
+    }).catch(() => setError(true));
+  }
+  const play = useEffectEvent(notify);
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    const first = setTimeout(() => play(), 1200);
+    const second = setTimeout(() => play(), 4600);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(second);
+    };
+  }, [ready]);
   const end = useEffectEvent(onEnd);
   const initialParams = useEffectEvent(() => params);
   useEffect(() => {
@@ -89,22 +120,26 @@ export function PreviewOverlay({
     return () => clearInterval(timer);
   }, [ready, snapshot.captureActive]);
   return (
-    <button
-      className="live-control"
-      onClick={async () => {
-        setError(false);
-        try {
-          await schedule(() => createOverlayWindow(params));
-          if (ready) {
-            await emitTo("meeting-overlay", "overlay:snapshot", snapshot);
+    <>
+      <button
+        className="live-control"
+        onClick={async () => {
+          setError(false);
+          try {
+            await schedule(() => createOverlayWindow(params));
+          } catch {
+            setError(true);
           }
-        } catch {
-          setError(true);
-        }
-      }}
-      type="button"
-    >
-      {error ? "Retry overlay" : "Overlay"}
-    </button>
+        }}
+        type="button"
+      >
+        {error ? "Retry overlay" : "Overlay"}
+      </button>
+      {ready && (
+        <button className="live-control" onClick={notify} type="button">
+          Preview alert
+        </button>
+      )}
+    </>
   );
 }
