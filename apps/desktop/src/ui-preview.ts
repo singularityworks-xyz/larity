@@ -100,27 +100,10 @@ const home: HomeData = {
 };
 const fixtures = new Map<string, unknown>([
   ["/api/home", home],
-  [
-    "/api/meetings/kickoff/processing-status",
-    {
-      sessionId: "demo-session",
-      steps: { transcribe: "done", summary: "done" },
-    },
-  ],
-  [
-    "/api/meetings/kickoff/insights",
-    {
-      analysis: null,
-      decisions: [],
-      importantPoints: [],
-      openQuestions: [],
-      tasks: [],
-    },
-  ],
   ["/api/clients", [client]],
   ["/api/clients/atlas", client],
   ["/api/clients/atlas/members", []],
-  ["/api/meeting-session/active", []],
+
   ["/api/orgs/studio", org],
 
   ["/api/meetings/roadmap", meeting],
@@ -137,8 +120,40 @@ const fixtures = new Map<string, unknown>([
   ],
 ]);
 
+const liveMeeting = {
+  ...meeting,
+  id: "standup",
+  title: "Engineering standup",
+  status: "LIVE",
+  startedAt: time(-10),
+  scheduledAt: time(-10),
+  _count: { tasks: 0, decisions: 0, participants: 5 },
+};
+fixtures.set("/api/meeting-session/active", [
+  {
+    ...liveMeeting,
+    meetingId: liveMeeting.id,
+    sessionId: "studio-live",
+    clientName: client.name,
+    participantCount: 5,
+    hostName: user.name,
+    hostUserId: user.id,
+    startedAt: Date.now() - 600_000,
+    allowNameCustomization: false,
+  },
+]);
+
 const previewMeetings = [
   { ...meeting, _count: { tasks: 0, decisions: 0, participants: 4 } },
+  liveMeeting,
+  {
+    ...meeting,
+    id: "cancelled",
+    title: "Release retrospective",
+    scheduledAt: time(-1800),
+    status: "CANCELLED",
+    _count: { tasks: 0, decisions: 0, participants: 3 },
+  },
   ...[
     "Design kickoff",
     "Launch planning",
@@ -146,36 +161,128 @@ const previewMeetings = [
     "Customer interviews",
     "Product strategy",
     "Quarterly review",
+    "Brand guidelines",
+    "Mobile usability study",
+    "Beta feedback",
+    "Pricing workshop",
+    "Support handoff",
+    "Research readout",
+    "Accessibility review",
+    "Sprint retrospective",
+    "First-run experience",
+    "Platform migration",
+    "Team planning",
+    "Partner demo",
+    "Analytics rollout",
+    "Design system audit",
+    "API integration",
+    "Pilot results",
+    "Discovery workshop",
+    "Project intake",
   ].map((title, index) => {
     const id = index === 0 ? "kickoff" : `review-${index}`;
-    const end = -120 - index * 1540;
-    fixtures.set(
-      `/api/meetings/${id}/processing-status`,
-      fixtures.get("/api/meetings/kickoff/processing-status")
-    );
+    const end = -120 - index * 1440 + (index % 4) * 75;
+    const minutes = 30 + (index % 4) * 10;
+    const createdAt = time(end);
+    const shared = { meetingId: id, clientId: client.id, createdAt };
+    const tasks = [
+      "Share the revised timeline",
+      "Send the prototype to Atlas Labs",
+      "Schedule a feedback session",
+      "Confirm the launch scope",
+    ]
+      .slice(0, 4 - (index % 4))
+      .map((task, i) => ({
+        ...shared,
+        id: `${id}-task-${i}`,
+        title: task,
+        status: "TODO",
+        priority: "MEDIUM",
+      }));
+    const decisions = [
+      "Start with a small pilot",
+      "Review feedback every Friday",
+    ]
+      .slice(0, 2 - (index % 3))
+      .map((decision, i) => ({
+        ...shared,
+        id: `${id}-decision-${i}`,
+        title: decision,
+        content: i
+          ? "The design team will collect feedback before each review."
+          : "Invite five teams before opening access to everyone.",
+        status: "ACTIVE",
+        version: 1,
+        tags: [],
+      }));
+    fixtures.set(`/api/meetings/${id}/processing-status`, {
+      sessionId: id,
+      steps: { transcribe: "done", summary: "done" },
+    });
     fixtures.set(`/api/meetings/${id}/insights`, {
       analysis: {
         prose: `The team reviewed progress on ${title.toLowerCase()} and agreed to share the updated timeline with Atlas Labs.`,
         tone: "Positive",
         clientSentiment: "Interested",
       },
-      decisions: [],
-      tasks: [],
-      importantPoints: [],
-      openQuestions: [],
+      decisions,
+      tasks,
+      importantPoints: [
+        {
+          ...shared,
+          id: "point",
+          category: "COMMITMENT",
+          content: "Alex will send the revised timeline by Friday.",
+        },
+      ],
+      openQuestions: [
+        {
+          ...shared,
+          id: "question",
+          question: "Who will coordinate the pilot?",
+          status: "OPEN",
+        },
+      ],
+    });
+    fixtures.set(`/api/meetings/${id}/transcript`, {
+      ...shared,
+      id,
+      format: "STRUCTURED",
+      duration: minutes * 60,
+      content: JSON.stringify([
+        {
+          speaker: "Alex",
+          timestamp: 0,
+          type: "TEAM",
+          text: `Let's go through the priorities for ${title.toLowerCase()}.`,
+        },
+        {
+          speaker: "Sam",
+          timestamp: 12,
+          type: "EXTERNAL",
+          text: "Could we get the updated timeline this week?",
+        },
+        {
+          speaker: "Alex",
+          timestamp: 18,
+          type: "TEAM",
+          text: "Yes, I’ll send it by Friday.",
+        },
+      ]),
     });
     return {
       ...meeting,
       id,
       title,
-      scheduledAt: time(end - 30),
-      startedAt: time(end - 30),
-      endedAt: time(end),
+      createdAt: time(end - minutes - 60),
+      scheduledAt: time(end - minutes),
+      startedAt: time(end - minutes),
+      endedAt: createdAt,
       status: "ENDED",
       _count: {
         participants: 4 + (index % 3),
-        tasks: 4 - (index % 4),
-        decisions: 2 - (index % 3),
+        tasks: tasks.length,
+        decisions: decisions.length,
       },
     };
   }),
@@ -199,7 +306,7 @@ function handleMeetings(url: URL, method: string) {
     const index = previewMeetings.findIndex(
       (row) => url.pathname === `/api/meetings/${row.id}`
     );
-    if (index < 0) {
+    if (index < 0 || previewMeetings[index]?.status === "LIVE") {
       return;
     }
     const [deleted] = previewMeetings.splice(index, 1);
