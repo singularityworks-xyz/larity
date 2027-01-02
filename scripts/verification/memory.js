@@ -53,6 +53,8 @@ mock.module(`${source}/final-analysis-llm.ts`, () => ({
   generateMeetingAnalysis: async () => ({ headline: "Notes" }),
 }));
 mock.module(`${source}/embeddings.ts`, () => ({
+  usableEmbedding: (vector) =>
+    vector.length === 768 && vector.every(Number.isFinite),
   generateEmbedding: (value) => {
     if (failIndex && value === text) {
       return Promise.reject(new Error("index offline"));
@@ -140,12 +142,11 @@ await prisma.transcriptUtterance.create({
   data: { ...where, clientId: client.id, ...row, text: "old" },
 });
 const run = () => new SummaryWorker().process({ data });
-await rejects(run(), /index offline/);
-strictEqual(complete, 0);
-strictEqual(
-  (await prisma.transcriptUtterance.findFirstOrThrow({ where })).text,
-  "old"
-);
+const indexedRows = () =>
+  prisma.$queryRaw`SELECT text, vector_dims(embedding) AS dims FROM transcript_utterances WHERE "meetingId"=${meeting.id}`;
+strictEqual((await run()).success, true);
+strictEqual(complete, 1);
+deepStrictEqual(await indexedRows(), [{ text, dims: null }]);
 await prisma.task.updateMany({ where, data: { status: "DONE" } });
 failIndex = false;
 await run();
@@ -158,9 +159,7 @@ strictEqual(
   (await prisma.meetingRuntime.findUniqueOrThrow({ where })).state,
   "READY"
 );
-const indexed =
-  await prisma.$queryRaw`SELECT text, vector_dims(embedding) AS dims FROM transcript_utterances WHERE "meetingId"=${meeting.id}`;
-deepStrictEqual(indexed, [{ text, dims: 768 }]);
+deepStrictEqual(await indexedRows(), [{ text, dims: null }]);
 const currentPoints = () =>
   prisma.importantPoint.findMany({
     where,
@@ -180,6 +179,7 @@ await prisma.meetingStage.create({
 });
 await new SummaryWorker().process({ data: { ...data, revision: 2 } });
 strictEqual(extractionCalls, 2);
+deepStrictEqual(await indexedRows(), [{ text, dims: 768 }]);
 strictEqual((await currentPoints()).length, 2);
 deepStrictEqual(
   (await prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } }))
