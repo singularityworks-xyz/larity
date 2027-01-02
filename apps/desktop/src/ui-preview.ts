@@ -123,7 +123,7 @@ const fixtures = new Map<string, unknown>([
   ["/api/meeting-session/active", []],
   ["/api/orgs/studio", org],
 
-  ["/api/meetings", [meeting]],
+  ["/api/meetings/roadmap", meeting],
   [
     "/api/meetings/roadmap/brief",
     {
@@ -136,6 +136,93 @@ const fixtures = new Map<string, unknown>([
     },
   ],
 ]);
+
+const previewMeetings = [
+  { ...meeting, _count: { tasks: 0, decisions: 0, participants: 4 } },
+  ...[
+    "Design kickoff",
+    "Launch planning",
+    "Prototype walkthrough",
+    "Customer interviews",
+    "Product strategy",
+    "Quarterly review",
+  ].map((title, index) => {
+    const id = index === 0 ? "kickoff" : `review-${index}`;
+    const end = -120 - index * 1540;
+    fixtures.set(
+      `/api/meetings/${id}/processing-status`,
+      fixtures.get("/api/meetings/kickoff/processing-status")
+    );
+    fixtures.set(`/api/meetings/${id}/insights`, {
+      analysis: {
+        prose: `The team reviewed progress on ${title.toLowerCase()} and agreed to share the updated timeline with Atlas Labs.`,
+        tone: "Positive",
+        clientSentiment: "Interested",
+      },
+      decisions: [],
+      tasks: [],
+      importantPoints: [],
+      openQuestions: [],
+    });
+    return {
+      ...meeting,
+      id,
+      title,
+      scheduledAt: time(end - 30),
+      startedAt: time(end - 30),
+      endedAt: time(end),
+      status: "ENDED",
+      _count: {
+        participants: 4 + (index % 3),
+        tasks: 4 - (index % 4),
+        decisions: 2 - (index % 3),
+      },
+    };
+  }),
+];
+function handleMeetings(url: URL, method: string) {
+  const params = url.searchParams;
+  if (url.pathname === "/api/meetings" && method === "GET") {
+    const offset = Number(params.get("offset") ?? 0);
+    const limit = Number(params.get("limit") ?? 50);
+    const rows = previewMeetings.filter(
+      (row) =>
+        (!params.has("status") || params.get("status") === row.status) &&
+        (!params.has("clientId") || params.get("clientId") === row.clientId) &&
+        `${row.title} ${row.client.name}`
+          .toLowerCase()
+          .includes(params.get("search")?.toLowerCase() ?? "")
+    );
+    return reply({ success: true, data: rows.slice(offset, offset + limit) });
+  }
+  if (method === "DELETE") {
+    const index = previewMeetings.findIndex(
+      (row) => url.pathname === `/api/meetings/${row.id}`
+    );
+    if (index < 0) {
+      return;
+    }
+    const [deleted] = previewMeetings.splice(index, 1);
+    if (!deleted) {
+      return;
+    }
+    const { id } = deleted;
+    home.recentActivity = home.recentActivity.filter((row) => row.id !== id);
+    home.todayMeetings = home.todayMeetings.filter((row) => row.id !== id);
+    home.openCommitments = home.openCommitments.filter(
+      (row) => row.meetingId !== id
+    );
+    if (home.nextMeeting?.id === id) {
+      home.nextMeeting = null;
+    }
+    for (const key of fixtures.keys()) {
+      if (key === url.pathname || key.startsWith(`${url.pathname}/`)) {
+        fixtures.delete(key);
+      }
+    }
+    return reply({ success: true, data: { id } });
+  }
+}
 
 const guardrailsPath = "/api/policy-guardrails/";
 const previewGuardrailAction =
@@ -349,6 +436,10 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
+  const meetingResponse = handleMeetings(url, method);
+  if (meetingResponse) {
+    return meetingResponse;
+  }
   const settingsResponse = handlePreviewSettings(path, method, init);
   if (settingsResponse) {
     return settingsResponse;

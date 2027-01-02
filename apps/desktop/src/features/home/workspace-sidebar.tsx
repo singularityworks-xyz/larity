@@ -124,13 +124,9 @@ export function WorkspaceSidebar({
         <NavLink className={link} title={tooltip("Today")} to="/home">
           <CalendarDays aria-hidden /> <span className={label}>Today</span>
         </NavLink>
-        <Link
-          className={link}
-          title={tooltip("Meetings")}
-          to="/home#home-recaps"
-        >
+        <NavLink className={link} title={tooltip("Meetings")} to="/meetings">
           <NotebookText aria-hidden /> <span className={label}>Meetings</span>
-        </Link>
+        </NavLink>
         <Link
           className={link}
           title={tooltip("Follow-ups")}

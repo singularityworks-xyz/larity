@@ -23,7 +23,10 @@ export function HomeDialog({
     <dialog
       aria-labelledby={titleId}
       className="text-(color:--workspace-ink) m-auto max-h-[min(80vh,42rem)] w-full max-w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-(--workspace-line) bg-(--workspace-card) p-5 font-['DM_Sans'] shadow-xl backdrop:bg-black/35"
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       ref={ref}
     >
       <div className="mb-4 flex items-center justify-between gap-2">

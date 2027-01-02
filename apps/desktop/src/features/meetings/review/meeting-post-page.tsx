@@ -11,7 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { cx } from "../../../lib/ui";
 import { ProcessingBanner } from "./processing-banner";
 import { type Tab, TabContent, type TabId } from "./review-tabs";
@@ -26,6 +26,7 @@ import { useReprocess } from "./use-reprocess";
 export function MeetingPostPage() {
   const { meetingId = "" } = useParams<{ meetingId: string }>();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [activeTab, setActiveTab] = useState<TabId>("brief");
   const queryClient = useQueryClient();
 
@@ -115,15 +116,15 @@ export function MeetingPostPage() {
                 type="button"
               >
                 <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
-                Back to Home
+                Back
               </button>
               <div>
                 <h1 className="font-bold font-heading text-3xl text-white tracking-tight drop-shadow-md sm:text-4xl">
-                  Meeting Review
+                  {state?.meetingTitle || "Meeting review"}
                 </h1>
                 <div className="mt-2 flex items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-white/90 text-xs backdrop-blur-sm">
-                    ID: {meetingId}
+                    {state?.clientName || "Post-meeting brief"}
                   </span>
                   {complete && (
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-success/20 px-2.5 py-1 font-bold text-[10px] text-success uppercase tracking-wider shadow-[0_0_15px_rgba(var(--color-success),0.2)] backdrop-blur-sm">

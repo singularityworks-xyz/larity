@@ -120,6 +120,15 @@ async function start() {
           ),
         },
         {
+          path: "meetings",
+          loader: authGateLoader,
+          element: (
+            <AuthGuardSkeleton>
+              <HomePage meetings />
+            </AuthGuardSkeleton>
+          ),
+        },
+        {
           path: "clients",
           loader: authGateLoader,
           element: (

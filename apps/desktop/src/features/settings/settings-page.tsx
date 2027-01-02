@@ -388,7 +388,7 @@ export function SettingsPage() {
                 </Link>
               </SettingsRow>
               <SettingsRow label="Meeting recaps">
-                <Link className={settingsAction} to="/home#home-recaps">
+                <Link className={settingsAction} to="/meetings">
                   View recaps
                 </Link>
               </SettingsRow>
