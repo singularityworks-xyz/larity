@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, desktop/tauri-modernization]
     paths-ignore:
       - "docs/**"
       - "**.md"
