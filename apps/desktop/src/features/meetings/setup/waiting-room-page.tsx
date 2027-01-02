@@ -21,6 +21,7 @@ import {
   setupDraftKey,
 } from "./meeting-draft";
 import { waitForNativeMicPreview } from "./mic-preview";
+import { previewAgendaItems } from "./waiting-room-preview-data";
 import "../../home/workspace-appearance.css";
 import "./meeting-setup.css";
 import "./waiting-room.css";
@@ -210,21 +211,13 @@ function moveAgendaItem(items: AgendaItem[], id: string, offset: -1 | 1) {
   return reordered;
 }
 
-const previewAgenda: AgendaItem[] = import.meta.env.VITE_UI_PREVIEW
-  ? [
-      { id: "preview-agenda-1", text: "Review the updated prototype" },
-      { id: "preview-agenda-2", text: "Decide on the launch date" },
-      { id: "preview-agenda-3", text: "Assign owners for follow-ups" },
-    ]
-  : [];
-
 function useAgendaDraft(sessionId: string, setupLocationKey?: string) {
   const cache = useQueryClient();
   const key = agendaDraftKey(sessionId);
   const { data: agenda = [] } = useQuery<AgendaItem[]>({
     queryKey: key,
     queryFn: skipToken,
-    initialData: previewAgenda,
+    initialData: import.meta.env.VITE_UI_PREVIEW ? previewAgendaItems : [],
     gcTime: MEETING_DRAFT_GC_TIME,
   });
   return {

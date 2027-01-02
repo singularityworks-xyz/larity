@@ -2,6 +2,11 @@
 import { DEFAULT_POLICY_GUARDRAILS } from "@larity/contracts/default-guardrails";
 import type { Client } from "./features/clients/types";
 import type { HomeData } from "./features/home/types";
+import {
+  previewMeetingBrief,
+  previewMeetingTitle,
+} from "./features/meetings/setup/waiting-room-preview-data";
+import type { Meeting } from "./features/meetings/use-meetings";
 import type { OrgInvite } from "./features/org-invites/use-org-invites";
 
 const time = (minutes: number) =>
@@ -41,7 +46,7 @@ const meeting = {
   status: "SCHEDULED",
   attendeeCount: 4,
   briefStatus: "prepped",
-  participants: [],
+  participants: [] as NonNullable<Meeting["participants"]>,
 } as const;
 const previewTask = (id: string, title: string, dueMinutes: number) => ({
   id,
@@ -315,34 +320,58 @@ function previewSetup(path: string, body: string) {
       (m) => path === `/api/meetings/${m.id}/participants`
     );
     if (entry) {
-      entry._count.participants++;
-      return reply({ success: true, data: { ...fields, id } });
+      const participant = { ...fields, id };
+      if (
+        !entry.participants.some(
+          (person) => person.externalName === participant.externalName
+        )
+      ) {
+        entry.participants = [...entry.participants, participant];
+        entry._count.participants++;
+      }
+      return reply({ success: true, data: participant });
     }
   }
   const live = path === "/api/meeting-session/start-adhoc";
   if (!live && path !== "/api/meetings") {
     return;
   }
+  const participants: NonNullable<Meeting["participants"]> = live
+    ? [
+        { id: `${id}-host`, role: "HOST", user },
+        ...contacts.slice(0, 2).map((contact) => ({
+          id: `${id}-${contact.id}`,
+          role: "PARTICIPANT",
+          externalName: contact.name,
+        })),
+      ]
+    : [];
   const entry = {
     ...meeting,
     ...fields,
     id,
-    title: fields.title || "Untitled meeting",
+    title: fields.title || (live ? previewMeetingTitle : "Untitled meeting"),
+    participants,
     scheduledAt: fields.scheduledAt || time(0),
     status: live ? "LIVE" : "SCHEDULED",
     createdAt: time(0),
-    _count: { participants: 0, tasks: 0, decisions: 0 },
+    _count: { participants: participants.length, tasks: 0, decisions: 0 },
   };
   previewMeetings.unshift(entry);
   fixtures.set(`/api/meetings/${id}`, entry);
-  fixtures.set(`/api/meetings/${id}/brief`, {
-    meetingId: id,
-    commitments: { mine: [], theirs: [] },
-    landmines: [],
-    sentiment: "Neutral",
-    suggestedAgenda: [],
-    tldr: fields.description || entry.title,
-  });
+  fixtures.set(
+    `/api/meetings/${id}/brief`,
+    live
+      ? previewMeetingBrief(id)
+      : {
+          meetingId: id,
+          commitments: { mine: [], theirs: [] },
+          landmines: [],
+          sentiment: "Neutral",
+          suggestedAgenda: [],
+          tldr: fields.description || entry.title,
+        }
+  );
   if (
     new Date(entry.scheduledAt).toDateString() === new Date().toDateString()
   ) {
