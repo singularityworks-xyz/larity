@@ -22,7 +22,8 @@ import {
   updateMeetingSchema,
 } from "./meeting.validator";
 import {
-  briefHistory,
+  briefHistoryQuery,
+  readBriefHistory,
   saveBrief,
   saveBriefSchema,
 } from "./review/brief-versions";
@@ -483,14 +484,17 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id/brief-versions",
-    async ({ params, user, set }) => {
+    async ({ params, query, user, set }) => {
       if (!user?.orgId) {
         set.status = 403;
         return { success: false, error: "Workspace required" };
       }
-      return { success: true, data: await briefHistory(params.id, user.orgId) };
+      return {
+        success: true,
+        data: await readBriefHistory(params.id, user.orgId, query),
+      };
     },
-    { params: meetingIdSchema }
+    { params: meetingIdSchema, query: briefHistoryQuery }
   )
   .post(
     "/:id/brief-versions",

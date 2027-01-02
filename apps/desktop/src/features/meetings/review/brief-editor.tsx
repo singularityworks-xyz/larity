@@ -12,6 +12,8 @@ interface Revision {
   version: number;
 }
 
+type RevisionEntry = Omit<Revision, "sections">;
+
 interface Draft {
   base: number;
   original: Sections;
@@ -37,23 +39,39 @@ function cleaned(sections: Sections) {
 export function useBriefEditor(id: string, generated: Sections) {
   const client = useQueryClient();
   const path = `/meetings/${id}/brief-versions`;
-  const queryKey = ["brief-versions", id];
+  const queryKey = ["brief-versions", id, "latest"];
   const history = useQuery({
     queryKey,
-    queryFn: () => api.get<Revision[]>(path),
+    queryFn: ({ signal }) =>
+      api.get<Revision | null>(`${path}?view=latest`, { signal }),
     retry: 1,
   });
-  const versions = history.data ?? [];
-  const latest = versions[0];
+  const latest = history.data;
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selected, select] = useState<number | null>(null);
+  const indexKey = ["brief-versions", id, "index"];
+  const index = useQuery({
+    queryKey: indexKey,
+    queryFn: ({ signal }) =>
+      api.get<RevisionEntry[]>(`${path}?view=index`, { signal }),
+    enabled: Boolean(latest && menuOpen),
+  });
+  const selectedVersion = useQuery({
+    queryKey: ["brief-versions", id, selected],
+    queryFn: ({ signal }) =>
+      api.get<Revision | null>(`${path}?version=${selected}`, { signal }),
+    enabled: selected !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 60_000,
+  });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const current = versions.find((row) => row.version === selected) ?? latest;
+  const current = selected === null ? latest : selectedVersion.data;
   const sections = draft?.sections ?? current?.sections ?? generated;
-  const preview = current !== latest;
+  const preview = selected !== null;
   const visible = draft ? cleaned(sections) : sections;
-  const output = history.data ? visible : [];
+  const output = history.isSuccess && (!preview || current) ? visible : [];
 
   function edit() {
     setDraft({
@@ -89,18 +107,9 @@ export function useBriefEditor(id: string, generated: Sections) {
         original: base === 0 ? draft?.original : undefined,
       });
       await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, [
-        saved,
-        ...(base === 0
-          ? [
-              {
-                version: 0,
-                sections: draft?.original,
-                createdAt: saved.createdAt,
-              },
-            ]
-          : versions),
-      ]);
+      client.setQueryData(queryKey, saved);
+      client.setQueryData(["brief-versions", id, saved.version], saved);
+      client.invalidateQueries({ queryKey: indexKey });
       select(null);
       setDraft(null);
     } catch (e) {
@@ -112,12 +121,16 @@ export function useBriefEditor(id: string, generated: Sections) {
     }
   }
   return {
-    versions,
+    index,
+    latest,
+    selected,
+    selectedVersion,
+    setMenuOpen,
     current,
     preview,
     sections,
     output,
-    latestSections: history.data ? (latest?.sections ?? generated) : [],
+    latestSections: history.isSuccess ? (latest?.sections ?? generated) : [],
     edit,
     save,
     saving,
@@ -140,13 +153,95 @@ function versionName(version: number) {
   return version === 0 ? "Original" : `Version ${version}`;
 }
 
+function BriefVersionMenu({
+  editor,
+  latest,
+}: {
+  editor: ReturnType<typeof useBriefEditor>;
+  latest: Revision;
+}) {
+  const { index, selected } = editor;
+  return (
+    <Menu.Root onOpenChange={editor.setMenuOpen}>
+      <Menu.Trigger aria-label="Brief versions">
+        {versionName(selected ?? latest.version)} <ChevronDown size={14} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={6} style={{ zIndex: 100 }}>
+          <Menu.Popup className="meeting-export-menu">
+            {index.isPending && (
+              <Menu.Item disabled>Loading versions…</Menu.Item>
+            )}
+            {index.isError && (
+              <Menu.Item closeOnClick={false} onClick={() => index.refetch()}>
+                Retry loading versions
+              </Menu.Item>
+            )}
+            {index.data?.map((row) => (
+              <Menu.Item
+                key={row.version}
+                onClick={() =>
+                  editor.choose(
+                    row.version === latest.version ? null : row.version
+                  )
+                }
+              >
+                {versionName(row.version)}{" "}
+                {row.version === latest.version ? " · Latest" : ""}
+                <span>
+                  {row.version
+                    ? new Date(row.createdAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : "Generated"}
+                </span>
+              </Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+function VersionStatus({
+  version,
+}: {
+  version: ReturnType<typeof useBriefEditor>["selectedVersion"];
+}) {
+  if (version.isPending) {
+    return <p role="status">Loading version…</p>;
+  }
+  return (
+    <p role="status">
+      This version is unavailable.{" "}
+      {version.isError && (
+        <button onClick={() => version.refetch()} type="button">
+          Retry
+        </button>
+      )}
+    </p>
+  );
+}
+
 export function BriefEditor({
   editor,
 }: {
   editor: ReturnType<typeof useBriefEditor>;
 }) {
-  const { current, versions, sections, preview, draft, history, saving } =
-    editor;
+  const {
+    current,
+    latest,
+    selectedVersion,
+    sections,
+    preview,
+    draft,
+    history,
+    saving,
+  } = editor;
   const saveLabel = preview ? "Restore" : "Save";
   const changed =
     draft &&
@@ -168,43 +263,8 @@ export function BriefEditor({
     <>
       <div className="brief-tools">
         <h2>Meeting brief</h2>
-        {current && !draft && (
-          <Menu.Root>
-            <Menu.Trigger aria-label="Brief versions">
-              {versionName(current.version)} <ChevronDown size={14} />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner
-                align="end"
-                sideOffset={6}
-                style={{ zIndex: 100 }}
-              >
-                <Menu.Popup className="meeting-export-menu">
-                  {versions.map((row, index) => (
-                    <Menu.Item
-                      key={row.version}
-                      onClick={() =>
-                        editor.choose(index === 0 ? null : row.version)
-                      }
-                    >
-                      {versionName(row.version)}{" "}
-                      {index === 0 ? " · Latest" : ""}
-                      <span>
-                        {row.version
-                          ? new Date(row.createdAt).toLocaleString(undefined, {
-                              month: "short",
-                              day: "numeric",
-                              hour: "numeric",
-                              minute: "2-digit",
-                            })
-                          : "Generated"}
-                      </span>
-                    </Menu.Item>
-                  ))}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
+        {latest && !draft && (
+          <BriefVersionMenu editor={editor} latest={latest} />
         )}
         {draft && (
           <button disabled={saving} onClick={editor.cancel} type="button">
@@ -231,6 +291,7 @@ export function BriefEditor({
         )}
       </div>
       {editor.error && <p role="alert">{editor.error}</p>}
+      {preview && !current && <VersionStatus version={selectedVersion} />}
       {draft ? (
         <fieldset className="review-document" disabled={saving}>
           {sections.map((section) => {
@@ -286,7 +347,7 @@ export function BriefEditor({
           })}
         </fieldset>
       ) : (
-        <MeetingBrief sections={sections} />
+        (!preview || current) && <MeetingBrief sections={sections} />
       )}
     </>
   );

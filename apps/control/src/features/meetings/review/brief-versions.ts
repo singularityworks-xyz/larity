@@ -33,6 +33,34 @@ export function briefHistory(meetingId: string, orgId: string) {
   });
 }
 
+export const briefHistoryQuery = z.object({
+  view: z.enum(["latest", "index"]).optional(),
+  version: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
+});
+
+export function readBriefHistory(
+  meetingId: string,
+  orgId: string,
+  query: z.infer<typeof briefHistoryQuery>
+) {
+  const where = { meetingId, meeting: { client: { orgId } } };
+  if (query.version !== undefined || query.view === "latest") {
+    return prisma.meetingBriefVersion.findFirst({
+      where: { ...where, version: query.version },
+      orderBy: { version: "desc" },
+      select: { version: true, sections: true, createdAt: true },
+    });
+  }
+  if (query.view === "index") {
+    return prisma.meetingBriefVersion.findMany({
+      where,
+      orderBy: { version: "desc" },
+      select: { version: true, createdAt: true },
+    });
+  }
+  return briefHistory(meetingId, orgId);
+}
+
 export function saveBrief(
   meetingId: string,
   orgId: string,

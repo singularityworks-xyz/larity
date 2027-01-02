@@ -527,9 +527,34 @@ function previewSetup(path: string, body: string) {
   return reply({ success: true, data: session });
 }
 
-function previewVersions(path: string, method: string, init?: RequestInit) {
-  const versions = JSON.parse(localStorage.getItem(path) ?? "[]");
+function previewVersions(url: URL, method: string, init?: RequestInit) {
+  const path = url.pathname;
+  const versions = JSON.parse(localStorage.getItem(path) ?? "[]") as Array<{
+    version: number;
+    createdAt: string;
+    sections: unknown;
+  }>;
   if (method === "GET") {
+    const view = url.searchParams.get("view");
+    const version = url.searchParams.get("version");
+    if (version !== null) {
+      return reply({
+        success: true,
+        data: versions.find((row) => row.version === Number(version)) ?? null,
+      });
+    }
+    if (view === "latest") {
+      return reply({ success: true, data: versions[0] ?? null });
+    }
+    if (view === "index") {
+      return reply({
+        success: true,
+        data: versions.map(({ version, createdAt }) => ({
+          version,
+          createdAt,
+        })),
+      });
+    }
     return reply({ success: true, data: versions });
   }
   const body = JSON.parse(String(init?.body));
@@ -863,7 +888,7 @@ function handlePreviewSettings(
 }
 function previewMeetingResponse(url: URL, method: string, init?: RequestInit) {
   if (url.pathname.endsWith("/brief-versions")) {
-    return previewVersions(url.pathname, method, init);
+    return previewVersions(url, method, init);
   }
   if (url.pathname.endsWith("/transcript-review")) {
     return previewTranscriptPage(url);
