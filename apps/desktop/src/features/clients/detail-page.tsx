@@ -1,440 +1,370 @@
-import { ArrowLeft } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { InitialsAvatar } from "../../components/avatar";
+import { ArrowLeft, ArrowUpRight, CalendarDays, Video } from "lucide-react";
+import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
-import { buttonClass, cx, inputClass } from "../../lib/ui";
-import { useActiveSessions } from "../meetings/use-active-sessions";
+import { buttonClass, inputClass, textareaClass } from "../../lib/ui";
+import { useAuthSession } from "../auth/use-session";
+import { HomeDialog } from "../home/home-dialog";
+import { MeetingHistory } from "../home/meeting-history";
 import { useMeetings } from "../meetings/use-meetings";
 import { ClientGuardrails } from "./components/client-guardrails";
 import { ClientMembersRoster } from "./components/client-members-roster";
+import { ClientTasks } from "./components/client-tasks";
+import { ClientWorkspace } from "./components/client-workspace";
+import type { Client } from "./types";
 import { useClient } from "./use-client";
+import { useClientMembers } from "./use-client-members";
 import { useUpdateClient } from "./use-update-client";
 
-const STATUS_INDICATORS = {
-  ACTIVE: {
-    label: "Active status",
-    title: "Active",
-    className: "bg-success-fg",
-  },
-  ARCHIVED: {
-    label: "Archived status",
-    title: "Archived",
-    className: "bg-warning-fg",
-  },
-  INACTIVE: {
-    label: "Inactive status",
-    title: "Inactive",
-    className: "bg-fg-muted",
-  },
-} as const;
+const tabs = ["Overview", "Meetings", "People", "Tasks", "Guardrails"];
+const panel =
+  "grid content-start gap-3 rounded-2xl border border-border bg-bg-elevated p-5";
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: keep as is
-export function ClientDetailPage() {
-  const { clientId } = useParams<{ clientId: string }>();
-  const navigate = useNavigate();
-  const sessions = useActiveSessions();
-  const { data: client, isLoading: clientLoading } = useClient(clientId ?? "");
-  const { data: meetings, isLoading: meetingsLoading } = useMeetings({
-    clientId,
-  });
-  const updateClient = useUpdateClient();
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [isDescExpanded, setIsDescExpanded] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  const [editForm, setEditForm] = useState({
-    name: "",
-    industry: "",
-    description: "",
-    status: "ACTIVE",
-  });
-
-  useEffect(() => {
-    if (client && !isEditing) {
-      setEditForm({
-        name: client.name,
-        industry: client.industry ?? "",
-        description: client.description ?? "",
-        status: client.status,
-      });
-    }
-  }, [client, isEditing]);
-
-  const handleSave = async () => {
-    if (!client) {
-      return;
-    }
-    setSaveError(null);
-    try {
-      await updateClient.mutateAsync({
-        id: client.id,
-        data: {
-          ...editForm,
-          status: editForm.status as
-            | "ACTIVE"
-            | "INACTIVE"
-            | "ARCHIVED"
-            | undefined,
-        },
-      });
-      setIsEditing(false);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setSaveError(`Failed to update client ${client.id}: ${msg}`);
-      console.warn("Client update exception logged:", e);
-    }
-  };
-
-  if (clientLoading) {
-    return (
-      <div className="flex animate-pulse flex-col gap-6">
-        <div className="h-4 w-32 rounded bg-bg-subtle" />
-        <div className="h-16 w-full rounded bg-bg-subtle" />
-      </div>
-    );
-  }
-
-  if (!client) {
-    return (
-      <div className="py-8 text-[13px] text-fg-muted">Client not found.</div>
-    );
-  }
-
-  const statusMeta =
-    STATUS_INDICATORS[client.status as keyof typeof STATUS_INDICATORS] ??
-    STATUS_INDICATORS.INACTIVE;
-
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="fade-in flex animate-in flex-col gap-8 duration-300">
-      <header className="flex flex-col gap-4">
-        <nav className="flex items-center font-medium text-[13px] text-fg-muted">
-          <Link
-            className="no-underline transition-colors hover:text-fg"
-            to="/home"
-          >
-            Home
-          </Link>
-          <span className="mx-2 text-border-subtle">/</span>
-          <Link
-            className="no-underline transition-colors hover:text-fg"
-            to="/clients"
-          >
-            Clients
-          </Link>
-          <span className="mx-2 text-border-subtle">/</span>
-          <span className="text-fg">{client.name}</span>
-        </nav>
+    <section className={panel}>
+      <h2 className="font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+function ClientOverview({
+  client,
+  canManage,
+}: {
+  client: Client;
+  canManage: boolean;
+}) {
+  const people = useClientMembers(client.id);
+  const history = useMeetings({ clientId: client.id });
+  const recent = (history.data ?? [])
+    .filter((row) => row.status === "ENDED")
+    .slice(0, 4);
+  const upcoming = (history.data ?? [])
+    .filter(
+      (row) =>
+        row.status === "SCHEDULED" &&
+        Date.parse(row.scheduledAt ?? "") > Date.now()
+    )
+    .sort(
+      (left, right) =>
+        Date.parse(left.scheduledAt ?? "") - Date.parse(right.scheduledAt ?? "")
+    )[0];
+  return (
+    <div className="grid @min-[690px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
+      <div className="grid content-start gap-4">
+        <Section title="Client context">
+          <p className="whitespace-pre-wrap text-fg-muted text-sm leading-relaxed">
+            {client.description || "No relationship notes yet."}
+          </p>
+          {client.metadata?.notes && (
+            <p className="whitespace-pre-wrap border-border border-t border-dashed pt-3 text-sm">
+              {client.metadata.notes}
+            </p>
+          )}
+        </Section>
+        <ClientTasks canManage={canManage} clientId={client.id} compact />
+        <Section title="Recent meetings">
+          {history.isPending && <p role="status">Loading meetings…</p>}
+          {history.isError && (
             <button
-              aria-label="Go back"
-              className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-bg-elevated text-fg-subtle transition-all [-webkit-app-region:no-drag] [app-region:no-drag] hover:bg-bg-subtle hover:text-fg active:scale-95"
-              onClick={() => navigate(-1)}
+              className={buttonClass({ variant: "secondary" })}
+              onClick={() => history.refetch()}
               type="button"
             >
-              <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+              Could not load meetings. Retry
             </button>
-            <InitialsAvatar
-              className="h-12 w-12 text-[16px]"
-              name={client.name}
-            />
-            <div className="flex flex-col gap-1">
-              {isEditing ? (
-                <>
-                  <input
-                    className={cx(
-                      inputClass,
-                      "h-8 w-[200px] px-2 py-0 font-semibold text-lg"
-                    )}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({ ...prev, name: e.target.value }))
-                    }
-                    type="text"
-                    value={editForm.name}
-                  />
-                  <input
-                    className={cx(
-                      inputClass,
-                      "h-6 w-[200px] px-2 py-0 text-[12px]"
-                    )}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({
-                        ...prev,
-                        industry: e.target.value,
-                      }))
-                    }
-                    placeholder="Industry"
-                    type="text"
-                    value={editForm.industry}
-                  />
-                </>
-              ) : (
-                <>
-                  <h1 className="m-0 font-semibold text-fg text-xl leading-none tracking-tight">
-                    {client.name}
-                  </h1>
-                  <span className="text-[13px] text-fg-muted leading-none">
-                    {client.industry || "No industry"}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {isEditing ? (
-              <>
-                <button
-                  className={buttonClass({ variant: "ghost", size: "sm" })}
-                  onClick={() => {
-                    setIsEditing(false);
-                    setSaveError(null);
-                    setEditForm({
-                      name: client.name,
-                      industry: client.industry ?? "",
-                      description: client.description ?? "",
-                      status: client.status,
-                    });
-                  }}
-                  type="button"
-                >
-                  Cancel
-                </button>
-                <button
-                  className={buttonClass({ variant: "primary", size: "sm" })}
-                  disabled={updateClient.isPending}
-                  onClick={handleSave}
-                  type="button"
-                >
-                  {updateClient.isPending ? "Saving..." : "Save"}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className={buttonClass({ variant: "secondary", size: "sm" })}
-                  onClick={() => {
-                    setSaveError(null);
-                    setIsEditing(true);
-                  }}
-                  type="button"
-                >
-                  Edit
-                </button>
-                <button
-                  className={buttonClass({ variant: "primary", size: "sm" })}
-                  onClick={() =>
-                    navigate(`/meetings/start?clientId=${client.id}`)
-                  }
-                  type="button"
-                >
-                  Schedule
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <section className="grid grid-cols-1 gap-x-8 gap-y-6 border-border border-y py-5 text-[13px] md:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5 lg:col-span-2">
-          <span className="text-fg-muted">Status</span>
-          {isEditing ? (
-            <Dropdown
-              aria-label="Client status"
-              className={cx(inputClass, "h-8 w-[200px] px-2 py-0 text-[13px]")}
-              onValueChange={(selected) =>
-                setEditForm((prev) => ({ ...prev, status: selected }))
-              }
-              options={[
-                { value: "ACTIVE", label: "Active" },
-                { value: "INACTIVE", label: "Inactive" },
-                { value: "ARCHIVED", label: "Archived" },
-              ]}
-              value={editForm.status}
-            />
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <span
-                aria-label={statusMeta.label}
-                className={cx(
-                  "flex h-1.5 w-1.5 rounded-full",
-                  statusMeta.className
-                )}
-                role="img"
-                title={statusMeta.title}
-              />
-              <span className="font-medium text-fg capitalize">
-                {client.status.toLowerCase()}
+          )}
+          {history.isSuccess && recent.length === 0 && (
+            <p className="text-fg-muted text-sm">No completed meetings yet.</p>
+          )}
+          {recent.map((entry) => (
+            <Link
+              className="flex items-center justify-between gap-2 border-border border-t border-dashed pt-3 text-sm hover:text-accent"
+              key={entry.id}
+              to={`/meeting-post/${entry.id}`}
+            >
+              {entry.title}
+              <ArrowUpRight size={14} />
+            </Link>
+          ))}
+        </Section>
+      </div>
+      <div className="grid content-start gap-4">
+        <Section title="Up next">
+          {upcoming ? (
+            <Link
+              className="text-sm underline"
+              to={`/meetings/${upcoming.id}/brief`}
+            >
+              {upcoming.title}
+              <span className="block text-fg-muted text-xs">
+                {new Date(upcoming.scheduledAt ?? "").toLocaleString()}
               </span>
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5 lg:col-span-2">
-          <span className="text-fg-muted">Created</span>
-          <span className="font-medium text-fg">
-            {new Date(client.createdAt).toLocaleDateString()}
-          </span>
-        </div>
-        <div className="col-span-1 flex flex-col gap-2 border-border-subtle border-t pt-5 md:col-span-2 lg:col-span-4">
-          <span className="text-fg-muted">Description</span>
-          {isEditing ? (
-            <>
-              <textarea
-                className={cx(
-                  inputClass,
-                  "min-h-[80px] w-full resize-y px-3 py-2 font-normal text-[13px]"
-                )}
-                onChange={(e) =>
-                  setEditForm((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="Add a description..."
-                value={editForm.description}
-              />
-              {saveError && (
-                <p className="mt-1 font-medium text-[12px] text-red-500">
-                  {saveError}
-                </p>
-              )}
-            </>
+            </Link>
           ) : (
-            <div className="whitespace-pre-wrap font-medium text-fg leading-relaxed">
-              {client.description ? (
-                <>
-                  {isDescExpanded || client.description.length <= 150
-                    ? client.description
-                    : `${client.description.slice(0, 150)}...`}
-                  {client.description.length > 150 && (
-                    <button
-                      className="ml-2 cursor-pointer border-0 bg-transparent p-0 font-medium text-[12px] text-accent transition-colors hover:text-fg hover:underline"
-                      onClick={() => setIsDescExpanded(!isDescExpanded)}
-                      type="button"
-                    >
-                      {isDescExpanded ? "Show less" : "Read more"}
-                    </button>
-                  )}
-                </>
-              ) : (
-                "—"
-              )}
-            </div>
+            <p className="text-fg-muted text-sm">No upcoming meeting.</p>
           )}
-        </div>
-      </section>
+        </Section>
+        <Section title="Key people">
+          {people.isPending && <p role="status">Loading contacts…</p>}
+          {people.isError && (
+            <button
+              className={buttonClass({ variant: "secondary" })}
+              onClick={() => people.refetch()}
+              type="button"
+            >
+              Could not load contacts. Retry
+            </button>
+          )}
+          {people.data?.length === 0 && (
+            <p className="text-fg-muted text-sm">No contacts added.</p>
+          )}
+          {people.data?.slice(0, 4).map((person) => (
+            <div
+              className="flex items-center gap-2 border-border border-t border-dashed pt-3"
+              key={person.id}
+            >
+              <Avatar
+                className="size-8 text-xs"
+                image={person.image}
+                name={person.name}
+                size={32}
+              />
+              <div>
+                <p className="text-sm">{person.name}</p>
+                <p className="text-fg-muted text-xs">
+                  {person.role === "PRIMARY_CONTACT"
+                    ? "Primary contact"
+                    : (person.title ?? "Contact")}
+                </p>
+              </div>
+            </div>
+          ))}
+        </Section>
+        <Section title="Client details">
+          <p className="text-fg-muted text-sm">
+            {client.industry ?? "No industry specified"}
+          </p>
+          {client.metadata?.website && (
+            <p className="break-all text-sm">{client.metadata.website}</p>
+          )}
+        </Section>
+      </div>
+    </div>
+  );
+}
 
-      <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="m-0 font-medium text-[14px] text-fg">Meetings</h2>
-          <button
-            className="cursor-pointer border-0 bg-transparent font-medium text-[12px] text-accent transition-colors hover:text-fg"
-            onClick={() => navigate("/home")}
-            type="button"
+function EditClient({ client, close }: { client: Client; close: () => void }) {
+  const update = useUpdateClient();
+  const [status, setStatus] = useState(client.status);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const read = (key: string) => String(fields.get(key) ?? "").trim();
+    await update
+      .mutateAsync({
+        id: client.id,
+        data: {
+          name: read("name"),
+          industry: read("industry"),
+          description: read("description"),
+          status,
+          metadata: {
+            ...client.metadata,
+            website: read("website"),
+            notes: read("notes"),
+          },
+        },
+      })
+      .then(close)
+      .catch(() => undefined);
+  }
+  return (
+    <HomeDialog onClose={close} title="Edit client">
+      <form className="grid gap-3" onSubmit={submit}>
+        {(["name", "industry", "website"] as const).map((field) => (
+          <label className="grid gap-1 text-sm capitalize" key={field}>
+            {field}
+            <input
+              className={inputClass}
+              defaultValue={
+                (field === "website"
+                  ? client.metadata?.website
+                  : client[field]) ?? ""
+              }
+              maxLength={field === "industry" ? 100 : 255}
+              name={field}
+              required={field === "name"}
+              type={field === "website" ? "url" : "text"}
+            />
+          </label>
+        ))}
+        <label className="grid gap-1 text-sm">
+          Description
+          <textarea
+            className={textareaClass}
+            defaultValue={client.description ?? ""}
+            maxLength={1000}
+            name="description"
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Internal notes
+          <textarea
+            className={textareaClass}
+            defaultValue={client.metadata?.notes}
+            name="notes"
+          />
+        </label>
+        <Dropdown
+          aria-label="Client status"
+          onValueChange={setStatus}
+          options={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Inactive" },
+            { value: "ARCHIVED", label: "Archived" },
+          ]}
+          value={status}
+        />
+        {update.isError && (
+          <p className="text-danger-fg" role="alert">
+            {update.error.message}
+          </p>
+        )}
+        <button
+          className={buttonClass()}
+          disabled={update.isPending}
+          type="submit"
+        >
+          Save changes
+        </button>
+      </form>
+    </HomeDialog>
+  );
+}
+
+export function ClientDetailPage() {
+  const { clientId = "" } = useParams();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") ?? "Overview";
+  const { user } = useAuthSession();
+  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
+  const query = useClient(clientId);
+  const client = query.data;
+  const [editing, setEditing] = useState(false);
+  const start = `/meetings/start?clientId=${encodeURIComponent(clientId)}`;
+  return (
+    <ClientWorkspace>
+      <Link
+        className="mb-4 inline-flex items-center gap-2 text-fg-muted text-sm hover:text-fg"
+        to={location.state?.directory ?? "/clients"}
+      >
+        <ArrowLeft size={15} /> Clients
+      </Link>
+      {query.isPending && <p role="status">Loading client…</p>}
+      {query.isError && (
+        <button
+          className={buttonClass({ variant: "secondary" })}
+          onClick={() => query.refetch()}
+          type="button"
+        >
+          Could not load client. Retry
+        </button>
+      )}
+      {client && (
+        <>
+          <header className="settings-header flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Avatar
+                className="size-12 shrink-0 rounded-[12px] bg-bg-emphasis text-sm"
+                image={client.image}
+                name={client.name}
+                size={48}
+              />
+              <div>
+                <h1>{client.name}</h1>
+                <p className="text-fg-muted text-sm">
+                  {[client.industry, client.status.toLowerCase()]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </div>
+            {canManage && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={buttonClass({ variant: "secondary" })}
+                  onClick={() => setEditing(true)}
+                  type="button"
+                >
+                  Edit client
+                </button>
+                {client.status === "ACTIVE" && (
+                  <>
+                    <Link
+                      className={buttonClass({ variant: "secondary" })}
+                      to={`${start}&mode=schedule`}
+                    >
+                      <CalendarDays size={15} /> Schedule
+                    </Link>
+                    <Link className={buttonClass()} to={start}>
+                      <Video size={15} /> Start meeting
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
+          </header>
+          <nav
+            aria-label="Client sections"
+            className="mb-4 flex flex-wrap gap-1 border-border border-b border-dashed pb-3"
           >
-            View All
-          </button>
-        </div>
-
-        {meetingsLoading && (
-          <div className="py-8 text-center text-[13px] text-fg-muted">
-            Loading meetings...
-          </div>
-        )}
-        {!meetingsLoading && meetings?.length === 0 && (
-          <div className="rounded-[var(--radius-1)] border border-border border-dashed bg-transparent p-6 text-center text-[13px] text-fg-muted">
-            No meetings recorded yet
-          </div>
-        )}
-        {!meetingsLoading && meetings && meetings.length > 0 && (
-          <div className="flex flex-col overflow-hidden rounded-[var(--radius-1)] border border-border bg-bg-elevated">
-            {meetings.map((meeting) => (
+            {tabs.map((label) => (
               <button
-                className="group fade-in slide-in-from-bottom-1 flex w-full animate-in items-center justify-between border-0 border-border border-b border-solid bg-transparent p-3.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-bg-subtle"
-                key={meeting.id}
-                onClick={() => {
-                  if (meeting.status === "ENDED") {
-                    return navigate(`/meeting-post/${meeting.id}`);
-                  }
-                  if (meeting.status === "LIVE") {
-                    const match = sessions.data?.find(
-                      (s) => s.meetingId === meeting.id
-                    );
-                    return navigate(
-                      `/meetings/join?sessionId=${encodeURIComponent(match?.sessionId ?? "")}`
-                    );
-                  }
-                  return navigate(`/meetings/${meeting.id}/brief`);
-                }}
+                aria-pressed={tab === label}
+                className="rounded-lg px-3 py-2 text-sm hover:bg-bg-subtle aria-pressed:bg-bg-emphasis aria-pressed:font-semibold"
+                key={label}
+                onClick={() =>
+                  setParams(label === "Overview" ? {} : { tab: label }, {
+                    replace: true,
+                    state: location.state,
+                  })
+                }
                 type="button"
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-border border-solid bg-bg text-fg-muted transition-colors group-hover:text-fg">
-                    <svg
-                      aria-labelledby={`meetingIcon-${meeting.id}`}
-                      className="h-3.5 w-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <title id={`meetingIcon-${meeting.id}`}>Meeting</title>
-                      <path
-                        d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="1.5"
-                      />
-                    </svg>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium text-[13px] text-fg leading-none">
-                      {meeting.title}
-                    </span>
-                    <span className="text-[12px] text-fg-muted leading-none">
-                      {meeting.scheduledAt
-                        ? new Date(meeting.scheduledAt).toLocaleString()
-                        : "Unscheduled"}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span
-                    className={cx(
-                      "rounded-[3px] px-1.5 py-0.5 font-medium text-[10px] uppercase tracking-wide",
-                      meeting.status === "SCHEDULED"
-                        ? "border border-border border-solid bg-bg-emphasis text-fg"
-                        : "bg-bg-subtle text-fg-muted"
-                    )}
-                  >
-                    {meeting.status}
-                  </span>
-                  <svg
-                    aria-labelledby={`arrowRight-${meeting.id}`}
-                    className="h-4 w-4 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <title id={`arrowRight-${meeting.id}`}>Go to meeting</title>
-                    <path
-                      d="M9 5l7 7-7 7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
-                </div>
+                {label}
               </button>
             ))}
-          </div>
-        )}
-      </section>
-      <ClientMembersRoster clientId={client.id} />
-      <ClientGuardrails clientId={client.id} />
-    </div>
+          </nav>
+          {tab === "Meetings" && (
+            <MeetingHistory
+              canManage={canManage}
+              clientId={client.id}
+              timezone={user?.timezone}
+            />
+          )}
+          {tab === "People" && <ClientMembersRoster clientId={client.id} />}
+          {tab === "Tasks" && (
+            <ClientTasks canManage={canManage} clientId={client.id} />
+          )}
+          {tab === "Guardrails" && <ClientGuardrails clientId={client.id} />}
+          {(!tabs.includes(tab) || tab === "Overview") && (
+            <ClientOverview canManage={canManage} client={client} />
+          )}
+          {editing && (
+            <EditClient client={client} close={() => setEditing(false)} />
+          )}
+        </>
+      )}
+    </ClientWorkspace>
   );
 }

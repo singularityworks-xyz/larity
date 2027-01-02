@@ -54,6 +54,8 @@ export const clientQuerySchema = z
     orgId: z.uuid().optional(),
     status: ClientStatus.optional(),
     search: z.string().trim().max(255).optional(),
+    sort: z.enum(["name", "updated", "created"]).optional(),
+    commitments: z.enum(["open"]).optional(),
   })
   .extend(paginationSchema.shape);
 

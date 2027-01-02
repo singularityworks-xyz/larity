@@ -1,8 +1,13 @@
 export interface Client {
+  _count?: { tasks: number };
   createdAt: string;
   description: string | null;
   id: string;
+  image?: string | null;
   industry: string | null;
+  meetings?: { endedAt: string | null }[];
+  members?: Pick<ClientMember, "id" | "name" | "image">[];
+  metadata?: { website?: string; notes?: string; image?: string } | null;
   name: string;
   orgId: string;
   slug: string;

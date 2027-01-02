@@ -1,233 +1,252 @@
-import { ArrowLeft } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { InitialsAvatar } from "../../components/avatar";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, Plus, Search } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
-import { buttonClass, cx, inputClass } from "../../lib/ui";
-import { useClients } from "./use-clients";
+import { api } from "../../lib/api";
+import { buttonClass, inputClass } from "../../lib/ui";
+import { useAuthSession } from "../auth/use-session";
+import { ClientWorkspace } from "./components/client-workspace";
+import type { Client } from "./types";
 
-const CLIENT_SKELETON_SLOTS = [
-  "client-sk-1",
-  "client-sk-2",
-  "client-sk-3",
-  "client-sk-4",
-  "client-sk-5",
-  "client-sk-6",
-] as const;
+const pageSize = 25;
+const statusOptions = [
+  { value: "ALL", label: "All clients" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "ARCHIVED", label: "Archived" },
+];
+const sortOptions = [
+  { value: "updated", label: "Recently updated" },
+  { value: "name", label: "Name A–Z" },
+  { value: "created", label: "Newest added" },
+];
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: directory loading, error, empty and pagination states.
 export function ClientsPage() {
-  const navigate = useNavigate();
-  const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("ALL");
-  const [sortOption, setSortOption] = useState("updatedDesc");
-  const { data: clients, isLoading } = useClients();
+  const [params, setParams] = useSearchParams();
+  const { user } = useAuthSession();
+  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
+  const search = params.get("search") ?? "";
+  const status = params.get("status") ?? "ALL";
+  const sort = params.get("sort") ?? "updated";
+  const commitments = params.get("commitments") === "open";
+  const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const request = new URLSearchParams({
+    search: search.trim(),
+    sort,
+    limit: String(pageSize + 1),
+    offset: String(offset),
+  });
+  if (status !== "ALL") {
+    request.set("status", status);
+  }
+  if (commitments) {
+    request.set("commitments", "open");
+  }
 
-  const processedClients = useMemo(() => {
-    if (!clients) {
-      return [];
-    }
+  function update(key: string, value: string) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (key !== "offset") {
+          next.delete("offset");
+        }
+        if (value) {
+          next.set(key, value);
+        } else {
+          next.delete(key);
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  }
 
-    let result = clients;
-    if (filterStatus !== "ALL") {
-      result = result.filter((c) => c.status === filterStatus);
-    }
-
-    if (search) {
-      const searchLower = search.toLowerCase();
-      result = result.filter(
-        (c) =>
-          c.name.toLowerCase().includes(searchLower) ||
-          c.industry?.toLowerCase().includes(searchLower)
-      );
-    }
-
-    return result.slice().sort((a, b) => {
-      switch (sortOption) {
-        case "nameAsc":
-          return a.name.localeCompare(b.name);
-        case "nameDesc":
-          return b.name.localeCompare(a.name);
-        case "updatedAsc":
-          return (
-            new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()
-          );
-        default:
-          return (
-            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-          );
-      }
-    });
-  }, [clients, search, filterStatus, sortOption]);
+  const directory = useQuery({
+    queryKey: ["clients", "directory", request.toString()],
+    queryFn: ({ signal }) =>
+      api.get<Client[]>(`/clients?${request}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const rows = directory.data?.slice(0, pageSize) ?? [];
 
   return (
-    <div className="fade-in flex animate-in flex-col gap-6 duration-300">
-      <header className="flex flex-col gap-4">
-        <nav className="flex items-center font-medium text-[13px] text-fg-muted">
-          <Link
-            className="no-underline transition-colors hover:text-fg"
-            to="/home"
-          >
-            Home
+    <ClientWorkspace>
+      <header className="settings-header flex flex-wrap items-center justify-between gap-3">
+        <h1>Clients</h1>
+        {canManage && (
+          <Link className={buttonClass()} to="/clients/add">
+            <Plus size={16} /> Add client
           </Link>
-          <span className="mx-2 text-border-subtle">/</span>
-          <span className="text-fg">Clients</span>
-        </nav>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              aria-label="Go back"
-              className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-bg-elevated text-fg-subtle transition-all [-webkit-app-region:no-drag] [app-region:no-drag] hover:bg-bg-subtle hover:text-fg active:scale-95"
-              onClick={() => navigate(-1)}
-              type="button"
-            >
-              <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-            </button>
-            <h1 className="m-0 font-semibold text-fg text-xl tracking-tight">
-              Clients
-            </h1>
-          </div>
-          <button
-            className={buttonClass({ variant: "primary", size: "sm" })}
-            onClick={() => navigate("/clients/add")}
-            type="button"
-          >
-            New Client
-          </button>
-        </div>
+        )}
       </header>
-
-      <div className="flex items-center gap-2">
-        <div className="relative w-full max-w-[320px]">
-          <svg
-            aria-labelledby="searchIconTitle"
-            className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-fg-muted"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <title id="searchIconTitle">Search icon</title>
-            <path
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-            />
-          </svg>
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <label className="flex min-w-[170px] flex-1 items-center gap-2">
+          <Search aria-hidden className="shrink-0 text-fg-muted" size={16} />
           <input
-            className={cx(inputClass, "h-8 bg-transparent pl-8 text-[13px]")}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search clients..."
-            type="text"
+            aria-label="Search clients"
+            className={inputClass}
+            maxLength={255}
+            onChange={(event) => update("search", event.target.value)}
+            placeholder="Search clients or people"
+            type="search"
             value={search}
           />
-        </div>
+        </label>
         <Dropdown
           aria-label="Filter clients by status"
-          className={cx(
-            buttonClass({ variant: "secondary" }),
-            "w-auto cursor-pointer pr-6 font-normal"
-          )}
-          onValueChange={(selected) => setFilterStatus(selected)}
-          options={[
-            { value: "ALL", label: "All Status" },
-            { value: "ACTIVE", label: "Active" },
-            { value: "INACTIVE", label: "Inactive" },
-            { value: "ARCHIVED", label: "Archived" },
-          ]}
-          value={filterStatus}
+          onValueChange={(value) =>
+            update("status", value === "ALL" ? "" : value)
+          }
+          options={statusOptions}
+          value={status}
         />
         <Dropdown
           aria-label="Sort clients"
-          className={cx(
-            buttonClass({ variant: "secondary" }),
-            "w-auto cursor-pointer pr-6 font-normal"
-          )}
-          onValueChange={(selected) => setSortOption(selected)}
-          options={[
-            { value: "updatedDesc", label: "Recently Updated" },
-            { value: "updatedAsc", label: "Oldest Updated" },
-            { value: "nameAsc", label: "Name (A-Z)" },
-            { value: "nameDesc", label: "Name (Z-A)" },
-          ]}
-          value={sortOption}
+          onValueChange={(value) => update("sort", value)}
+          options={sortOptions}
+          value={sort}
         />
+        <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-sm">
+          <input
+            checked={commitments}
+            onChange={(event) =>
+              update("commitments", event.target.checked ? "open" : "")
+            }
+            type="checkbox"
+          />{" "}
+          Open tasks
+        </label>
       </div>
-
-      {isLoading ? (
-        <div className="flex flex-col overflow-hidden rounded-[var(--radius-1)] border border-border bg-bg-elevated">
-          {CLIENT_SKELETON_SLOTS.map((slotKey) => (
-            <div
-              className="flex w-full items-center justify-between border-border border-b p-3.5 last:border-b-0"
-              key={slotKey}
-            >
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 animate-pulse rounded-full bg-bg-subtle" />
-                <div className="flex flex-col gap-1.5">
-                  <div className="h-3 w-24 animate-pulse rounded bg-bg-subtle" />
-                  <div className="h-3 w-16 animate-pulse rounded bg-bg-subtle" />
-                </div>
-              </div>
-              <div className="h-3 w-20 animate-pulse rounded bg-bg-subtle" />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col overflow-hidden rounded-[var(--radius-1)] border border-border bg-bg-elevated">
-          {processedClients.map((client) => (
-            <button
-              className="group fade-in slide-in-from-bottom-1 flex w-full animate-in cursor-pointer items-center justify-between border-border border-b bg-transparent p-3.5 text-left outline-none transition-colors duration-150 last:border-b-0 hover:bg-bg-subtle focus-visible:bg-bg-subtle"
-              key={client.id}
-              onClick={() => navigate(`/clients/${client.id}`)}
-              type="button"
-            >
-              <div className="flex items-center gap-3">
-                <InitialsAvatar
-                  className="h-8 w-8 text-[11px]"
-                  name={client.name}
-                />
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-[13px] text-fg leading-none">
-                      {client.name}
-                    </span>
-                    {client.status === "ACTIVE" ? (
-                      <span
-                        aria-label="Active status"
-                        className="flex h-1.5 w-1.5 rounded-full bg-success-fg"
-                        role="img"
-                        title="Active"
-                      />
-                    ) : (
-                      <span
-                        aria-label="Inactive status"
-                        className="flex h-1.5 w-1.5 rounded-full bg-fg-muted"
-                        role="img"
-                        title="Inactive"
-                      />
-                    )}
-                  </div>
-                  <span className="text-[12px] text-fg-muted leading-none">
-                    {client?.industry ?? "No industry"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-4 text-[12px] text-fg-muted">
-                <span className="font-mono text-[11px] opacity-0 transition-opacity group-hover:opacity-100">
-                  {client.id.split("-")[0]}
-                </span>
-                <span>
-                  Updated {new Date(client.updatedAt).toLocaleDateString()}
-                </span>
-              </div>
-            </button>
-          ))}
-          {processedClients.length === 0 && (
-            <div className="p-8 text-center text-[13px] text-fg-muted">
-              No clients found.
-            </div>
-          )}
-        </div>
+      {directory.isPending && (
+        <p className="p-5 text-fg-muted" role="status">
+          Loading clients…
+        </p>
       )}
-    </div>
+      {directory.isError && (
+        <button
+          className={buttonClass({ variant: "secondary" })}
+          onClick={() => directory.refetch()}
+          type="button"
+        >
+          Could not load clients. Retry
+        </button>
+      )}
+      {directory.isSuccess && rows.length === 0 && (
+        <p className="rounded-2xl border border-border bg-bg-elevated p-6 text-fg-muted">
+          {search || status !== "ALL" || commitments
+            ? "No clients match the current filters."
+            : "No clients yet."}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <section
+          aria-label="Client directory"
+          className="overflow-hidden rounded-2xl border border-border bg-bg-elevated px-4"
+        >
+          <div
+            aria-hidden
+            className="@min-[620px]:grid hidden grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_auto] gap-4 py-3 text-fg-muted text-xs"
+          >
+            <span>Client</span>
+            <span>People</span>
+            <span>Last meeting</span>
+            <span>Open tasks</span>
+            <span>Status</span>
+          </div>
+          {rows.map((client) => (
+            <div
+              className="group grid @min-[620px]:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_auto] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-border border-t border-dashed py-3"
+              key={client.id}
+            >
+              <Link
+                className="flex min-w-0 items-center gap-3 rounded-lg outline-offset-4 hover:text-accent"
+                state={{ directory: `/clients?${params}` }}
+                to={`/clients/${client.id}`}
+              >
+                <Avatar
+                  className="size-9 shrink-0 rounded-[10px] bg-bg-emphasis text-xs"
+                  image={client.image}
+                  name={client.name}
+                  size={36}
+                />
+                <span className="min-w-0">
+                  <strong className="block truncate font-semibold">
+                    {client.name}
+                  </strong>
+                  <small className="block truncate text-fg-muted">
+                    {client.industry || "—"}
+                  </small>
+                </span>
+              </Link>
+              <span className="@min-[620px]:flex hidden items-center -space-x-1">
+                {client.members?.map((member) => (
+                  <Avatar
+                    className="size-6 border-bg-elevated text-[9px]"
+                    image={member.image}
+                    key={member.id}
+                    name={member.name}
+                    size={24}
+                  />
+                ))}
+                {!client.members?.length && (
+                  <span className="text-fg-muted">—</span>
+                )}
+              </span>
+              <span className="@min-[620px]:block hidden text-fg-muted text-xs">
+                {client.meetings?.[0]?.endedAt
+                  ? new Date(client.meetings[0].endedAt).toLocaleDateString()
+                  : "—"}
+              </span>
+              <span className="@min-[620px]:block hidden text-fg-muted text-xs">
+                {client._count?.tasks ?? 0}
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-bg-subtle px-2 py-1 text-fg-muted text-xs capitalize">
+                  {client.status.toLowerCase()}
+                </span>
+                {canManage && client.status === "ACTIVE" && (
+                  <Link
+                    aria-label={`Start a meeting with ${client.name}`}
+                    className="rounded-lg p-1.5 hover:bg-bg-emphasis"
+                    to={`/meetings/start?clientId=${encodeURIComponent(client.id)}`}
+                  >
+                    <ArrowUpRight size={15} />
+                  </Link>
+                )}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {(offset > 0 || (directory.data?.length ?? 0) > pageSize) && (
+        <nav
+          aria-label="Client directory pages"
+          className="mt-3 flex justify-end gap-2"
+        >
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            disabled={!offset || directory.isFetching}
+            onClick={() =>
+              update("offset", String(Math.max(0, offset - pageSize)))
+            }
+            type="button"
+          >
+            Previous
+          </button>
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            disabled={
+              (directory.data?.length ?? 0) <= pageSize || directory.isFetching
+            }
+            onClick={() => update("offset", String(offset + pageSize))}
+            type="button"
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </ClientWorkspace>
   );
 }

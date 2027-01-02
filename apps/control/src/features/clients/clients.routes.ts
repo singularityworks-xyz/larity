@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { z } from "zod";
 import { requireAuth, requireOwnerOrAdmin } from "../../middleware/auth";
 import { ClientService } from "./client.service";
 import {
@@ -63,7 +64,43 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema }
   )
+  .get(
+    "/:id/tasks",
+    async ({ params, user, query, set }) => {
+      if (
+        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
+      return {
+        success: true,
+        data: await ClientService.getTasks(params.id, user.orgId, query),
+      };
+    },
+    { params: clientIdSchema, query: clientQuerySchema }
+  )
   .use(requireOwnerOrAdmin)
+  .patch(
+    "/:id/tasks/:taskId",
+    async ({ params, user, body, set }) => {
+      const result = await ClientService.setTaskDone(
+        params.id,
+        user?.orgId ?? "",
+        params.taskId,
+        body.done
+      );
+      if (!result.count) {
+        set.status = 404;
+        return { success: false, error: "Task not found" };
+      }
+      return { success: true, data: { done: body.done } };
+    },
+    {
+      params: clientIdSchema.extend({ taskId: z.uuid() }),
+      body: z.object({ done: z.boolean() }),
+    }
+  )
   .post(
     "/",
     async ({ body, user, set }) => {

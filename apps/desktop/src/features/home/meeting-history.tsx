@@ -38,11 +38,15 @@ const secondary = "text-(color:--workspace-secondary) text-xs";
 const action =
   "rounded-lg px-3 py-2 font-semibold text-xs hover:bg-(--workspace-hover)";
 
-function useHistory(status: Meeting["status"], search: string) {
+function useHistory(
+  status: Meeting["status"],
+  search: string,
+  clientId?: string
+) {
   const visible = useWindowVisible();
   const refresh = status === "LIVE" ? 10_000 : 120_000;
   return useInfiniteQuery({
-    queryKey: ["meetings", "history", status, search],
+    queryKey: ["meetings", "history", status, search, clientId],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({
@@ -51,6 +55,9 @@ function useHistory(status: Meeting["status"], search: string) {
         offset: String(pageParam),
         limit: String(size + 1),
       });
+      if (clientId) {
+        params.set("clientId", clientId);
+      }
       return api.get<Entry[]>(`/meetings?${params}`, { signal });
     },
     getNextPageParam: (last, _, offset) =>
@@ -276,9 +283,11 @@ const empty = {
 };
 export function MeetingHistory({
   canManage,
+  clientId,
   timezone,
 }: {
   canManage: boolean;
+  clientId?: string;
   timezone?: string | null;
 }) {
   const [status, setStatus] = useState<Meeting["status"]>("ENDED");
@@ -289,7 +298,7 @@ export function MeetingHistory({
     const timer = setTimeout(() => setSearch(input.trim()), 220);
     return () => clearTimeout(timer);
   }, [input]);
-  const history = useHistory(status, search);
+  const history = useHistory(status, search, clientId);
   const sessions = useActiveSessions(status === "LIVE");
   const entries =
     history.data?.pages.flatMap((page) => page.slice(0, size)) ?? [];
@@ -297,7 +306,7 @@ export function MeetingHistory({
   return (
     <>
       <section
-        aria-label="Workspace meetings"
+        aria-label={clientId ? "Client meetings" : "Workspace meetings"}
         className="border-(--workspace-line) border-t border-dashed"
       >
         <div className="sticky top-0 z-[1] flex flex-wrap items-center justify-between gap-3 bg-(--workspace-card) py-2">

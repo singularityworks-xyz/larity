@@ -65,6 +65,13 @@ export const ClientService = {
   },
 
   findAll(query?: ClientQueryInput) {
+    const openStatus = {
+      in: ["OPEN", "IN_PROGRESS", "BLOCKED"] as (
+        | "OPEN"
+        | "IN_PROGRESS"
+        | "BLOCKED"
+      )[],
+    };
     return prisma.client.findMany({
       where: {
         orgId: query?.orgId,
@@ -83,21 +90,74 @@ export const ClientService = {
               ],
             }
           : {}),
+        ...(query?.commitments
+          ? { tasks: { some: { status: openStatus } } }
+          : {}),
         status: query?.status as "ACTIVE" | "INACTIVE" | "ARCHIVED" | undefined,
       },
       include: {
+        members: {
+          take: 3,
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, image: true },
+        },
+        meetings: {
+          take: 1,
+          where: { status: "ENDED" },
+          orderBy: { endedAt: "desc" },
+          select: { endedAt: true },
+        },
         org: { select: { id: true, name: true, slug: true } },
         _count: {
           select: {
             members: true,
             meetings: true,
-            tasks: true,
+            tasks: { where: { status: openStatus } },
             decisions: true,
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [
+        {
+          [(
+            {
+              name: "name",
+              updated: "updatedAt",
+              created: "createdAt",
+            } as const
+          )[query?.sort ?? "created"]]: query?.sort === "name" ? "asc" : "desc",
+        },
+        { id: "asc" },
+      ],
       ...applyPagination(query),
+    });
+  },
+
+  getTasks(clientId: string, orgId: string, query: ClientQueryInput) {
+    return prisma.task.findMany({
+      where: {
+        clientId,
+        client: { orgId },
+        ...(query.commitments
+          ? { status: { in: ["OPEN", "IN_PROGRESS", "BLOCKED"] } }
+          : {}),
+      },
+      include: {
+        assignee: { select: { name: true } },
+        meeting: { select: { id: true, title: true } },
+      },
+      orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+      ...applyPagination(query),
+    });
+  },
+
+  setTaskDone(clientId: string, orgId: string, id: string, done: boolean) {
+    return prisma.task.updateMany({
+      where: { id, clientId, client: { orgId }, status: { not: "CANCELLED" } },
+      data: {
+        status: done ? "DONE" : "OPEN",
+        completedAt: done ? new Date() : null,
+      },
     });
   },
 
