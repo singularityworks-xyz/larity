@@ -19,6 +19,7 @@ const quiet = {
 };
 const sentAudio = [];
 const storedTranscripts = [];
+const reviewedTurns = [];
 const statuses = [];
 const summaryJobs = [];
 let stages = [];
@@ -53,6 +54,10 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
     },
     $transaction(callback) {
       return callback(this);
+    },
+    $queryRaw: async () => [{ id: "transcript" }],
+    $executeRaw: (_parts, _id, payload) => {
+      reviewedTurns.push(...JSON.parse(payload));
     },
     meetingRuntime: {
       update: async () => ({}),
@@ -92,7 +97,16 @@ mock.module(`${root}/packages/db/src/client.ts`, () => ({
     transcript: {
       upsert: ({ create }) => {
         storedTranscripts.push(JSON.parse(create.content));
+        return { id: "transcript" };
       },
+      findUniqueOrThrow: async () => ({
+        content: JSON.stringify(storedTranscripts.at(-1)),
+        duration: 2,
+      }),
+    },
+    transcriptReview: {
+      findUnique: async () => null,
+      create: async ({ data }) => data,
     },
   },
 }));
@@ -184,6 +198,7 @@ beforeEach(() => {
   }));
   sentAudio.splice(0);
   storedTranscripts.splice(0);
+  reviewedTurns.splice(0);
   statuses.splice(0);
   summaryJobs.splice(0);
 });
@@ -191,12 +206,16 @@ test("a failed remote channel blocks handoff and retries only that channel", asy
   failRemoteAudio = true;
   await expect(run()).rejects.toThrow("simulated client channel STT outage");
   expect(storedTranscripts).toHaveLength(0);
+  expect(reviewedTurns).toHaveLength(0);
   expect(summaryJobs).toHaveLength(0);
   failRemoteAudio = false;
   await run();
   expect(sentAudio).toEqual([0, 1, 1]);
   const channels = storedTranscripts[0].map((u) => u.channel);
   check("channel", channels, [0, 1], [0, 1]);
+  expect(reviewedTurns.map(({ turn }) => turn.text)).toEqual(
+    storedTranscripts[0].map(({ text }) => text)
+  );
   expect(summaryJobs).toHaveLength(1);
 });
 test("duplicate delivery skips completed transcription and summary", async () => {

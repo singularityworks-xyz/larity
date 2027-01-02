@@ -32,6 +32,9 @@ const redis = {
   set: async (_k, v) => statuses.push(v),
 };
 mockPackage("@larity/db/redis", { redis, getRedisClient: () => redis });
+mockPackage("@larity/db/transcript-review", {
+  prepareTranscriptReview: async () => undefined,
+});
 const stages = ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"].map((stage) => ({
   stage,
   revision: 1,

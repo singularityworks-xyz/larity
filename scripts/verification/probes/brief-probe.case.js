@@ -86,6 +86,7 @@ mock.module(`${root}/packages/meeting-mode/src/index.ts`, () => ({
   BriefNotFoundError,
 }));
 mock.module(`${root}/apps/control/src/middleware/auth.ts`, () => ({
+  isOwnerOrAdmin: () => false,
   requireAuth: new Elysia().derive({ as: "global" }, ({ request }) => ({
     user: { id: request.headers.get("x-fixture-user") },
   })),
