@@ -277,11 +277,35 @@ const previewMeetings = [
           speaker: "Alex",
           timestamp: 18,
           type: "TEAM",
-          text: "Yes, I’ll send it by Friday.",
+          text: "Yes, I’ll send it by Friday. I’ll include the prototype and the proposed dates for the pilot.",
+        },
+        {
+          speaker: "Sam",
+          type: "EXTERNAL",
+          timestamp: 34,
+          text: "We can start with five teams. Maya can help us schedule the first round of feedback.",
+        },
+        {
+          speaker: "Alex",
+          type: "TEAM",
+          timestamp: 49,
+          text: "What would you like the first five teams to test?",
+        },
+        {
+          speaker: "Sam",
+          type: "EXTERNAL",
+          timestamp: 55,
+          text: "The handoff from desktop to mobile is the part we hear about most often.",
+        },
+        {
+          speaker: "Alex",
+          type: "TEAM",
+          timestamp: 71,
+          text: "Let’s focus there and review their feedback together next Friday.",
         },
       ]),
     });
-    return {
+    const record = {
       ...meeting,
       id,
       title,
@@ -296,6 +320,8 @@ const previewMeetings = [
         decisions: decisions.length,
       },
     };
+    fixtures.set(`/api/meetings/${id}`, record);
+    return record;
   }),
 ];
 function previewSetup(path: string, body: string) {
