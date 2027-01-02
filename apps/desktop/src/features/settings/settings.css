@@ -316,3 +316,37 @@
   font-weight: 600;
   scroll-margin-block-start: 1rem;
 }
+
+.settings-rail-header {
+  display: flex;
+  gap: 0.2rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-rail-header .settings-back {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-rail-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 8px;
+}
+
+.settings-rail-toggle:hover {
+  background: var(--workspace-hover);
+}
+
+.settings-shell[data-sidebar-collapsed] .settings-rail-header {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+.settings-shell[data-sidebar-collapsed] .settings-rail-toggle {
+  align-self: center;
+}

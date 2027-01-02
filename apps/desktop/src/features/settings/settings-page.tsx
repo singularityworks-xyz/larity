@@ -8,6 +8,8 @@ import {
   Info,
   Mic,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Shield,
   ShieldCheck,
   UserRound,
@@ -89,19 +91,40 @@ function SettingsNavigation({
   activeTab,
   collapsed,
   groups,
+  onToggle,
 }: {
   activeTab: SettingsTab["id"];
   collapsed: boolean;
   groups: { label: string; tabs: readonly SettingsTab[] }[];
+  onToggle: () => void;
 }) {
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <nav aria-label="Settings sections" className="settings-navigation">
-      <Link className="settings-back" title="Back to Larity" to="/home">
-        <ArrowLeft aria-hidden size={16} />
-        <span className={collapsed ? "sr-only" : undefined}>
-          Back to Larity
-        </span>
-      </Link>
+    <nav
+      aria-label="Settings sections"
+      className="settings-navigation"
+      id="settings-navigation"
+    >
+      <div className="settings-rail-header">
+        <Link className="settings-back" title="Back to Larity" to="/home">
+          <ArrowLeft aria-hidden size={16} />
+          <span className={collapsed ? "sr-only" : undefined}>
+            Back to Larity
+          </span>
+        </Link>
+        <button
+          aria-controls="settings-navigation"
+          aria-expanded={!collapsed}
+          aria-label={toggleLabel}
+          className="settings-rail-toggle"
+          onClick={onToggle}
+          title={toggleLabel}
+          type="button"
+        >
+          <ToggleIcon aria-hidden size={16} />
+        </button>
+      </div>
       {groups.map(({ label, tabs }) => (
         <div className="settings-nav-group" key={label}>
           {label !== "Larity" && (
@@ -260,7 +283,7 @@ export function SettingsPage() {
     () => readAppearance()?.appearance ?? defaultAppearance
   );
   const [search] = useSearchParams();
-  const { sidebarCollapsed } = useWorkspaceSidebar();
+  const { sidebarCollapsed, toggleSidebar } = useWorkspaceSidebar();
   const groups: { label: string; tabs: readonly SettingsTab[] }[] = [
     { label: "Personal", tabs: personalTabs },
     { label: orgName, tabs: workspaceTabs },
@@ -305,6 +328,7 @@ export function SettingsPage() {
         activeTab={tab.id}
         collapsed={sidebarCollapsed}
         groups={groups}
+        onToggle={toggleSidebar}
       />
       <main
         aria-labelledby="settings-heading"
