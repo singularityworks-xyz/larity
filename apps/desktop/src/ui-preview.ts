@@ -1397,6 +1397,26 @@ function finishLivePreview(id: string) {
   const entry = previewMeetings.find((item) => item.id === id);
   if (entry?.status === "LIVE") {
     entry.status = "ENDED";
+    fixtures.set(`/api/meetings/${id}/processing-status`, {
+      meetingId: id,
+      sessionId: id,
+      steps: { transcribe: "done", summary: "done" },
+      overall: "complete",
+    });
+    fixtures.set(`/api/meetings/${id}/insights`, {
+      analysis: {
+        purpose: entry.title,
+        outcome:
+          "Agreed to review the pilot scope before confirming the rollout date.",
+        speakers: [user.name, "Maya Chen", "Sam Rivera"].map((name) => ({
+          name,
+        })),
+      },
+      decisions: [],
+      tasks: [],
+      openQuestions: [],
+      importantPoints: [],
+    });
     fixtures.set(`/api/meetings/${id}/transcript`, {
       id,
       meetingId: id,
