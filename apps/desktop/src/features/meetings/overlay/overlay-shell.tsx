@@ -104,7 +104,6 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
               currentSpeaker={data.currentSpeaker}
               currentTopic={data.currentTopic}
               isMicActive={data.isMicActive}
-              isVisuallySpeaking={data.isMicActive}
             />
 
             <OverlayFooter
@@ -112,6 +111,7 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
               autoExpiryEnabled={data.autoExpiryEnabled}
               isEndingBusy={isEndingBusy}
               isHost={data.role === "host"}
+              onClear={data.visibleAlerts.length ? data.clearAlerts : undefined}
               onEndMeeting={handleEndMeeting}
               onExpandToPanel={handleExpandToPanel}
               onMuteAlerts={() => data.setAlertsMuted(!data.alertsMuted)}
@@ -120,15 +120,6 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
               }
               pendingCount={data.pendingCount}
             />
-            {data.visibleAlerts.length > 0 && (
-              <button
-                className="clear-notices"
-                onClick={data.clearAlerts}
-                type="button"
-              >
-                Dismiss all alerts
-              </button>
-            )}
           </section>
         )}
         <AlertRegion

@@ -116,12 +116,7 @@ html.island-window #root {
   font-variant-numeric: tabular-nums;
   color: #bccac9;
 }
-.island-panel .clear-notices {
-  display: block;
-  margin: 0 auto 10px;
-  font-size: 12px;
-  color: #a4ebd8;
-}
+
 .island-notice {
   --tone: #a7e5ff;
   padding: 14px 18px;
@@ -146,13 +141,7 @@ html.island-window #root {
 .notice-line {
   color: var(--tone);
 }
-.notice-level {
-  padding: 2px 6px;
-  font-size: 11px;
-  text-transform: capitalize;
-  background: #ffffff14;
-  border-radius: 7px;
-}
+
 .island-notice button {
   padding: 6px 11px;
   font-size: 12px;
@@ -221,4 +210,69 @@ html.island-window #root {
   width: 20px;
   height: 19px;
   background: url("/images/larity-logo-dark.svg") center / contain no-repeat;
+}
+.island-actions,
+.island-context,
+.island-actions button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.island-context {
+  margin: 6px 16px 0;
+  font-size: 12px;
+  color: #becac9;
+}
+.island-context span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.island-context b {
+  padding: 4px;
+  font-size: 10px;
+  color: #a8e4d1;
+  background: #273b36;
+  border-radius: 50%;
+}
+.island-context small {
+  font-size: 11px;
+}
+.island-actions {
+  flex-wrap: wrap;
+  padding: 10px 12px 12px;
+}
+.island-actions button {
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #edf6f3;
+  cursor: pointer;
+  background: #ffffff10;
+  border-radius: 20px;
+}
+.island-actions .island-end {
+  padding-inline: 12px;
+  margin-left: auto;
+  color: #ffb0a9;
+  background: #ff7e711a;
+}
+.island-actions .clear-notices {
+  padding-inline: 8px;
+  color: #a0eace;
+  background: none;
+}
+.island-actions [aria-pressed="true"] {
+  color: #142621;
+  background: #99eacc;
+}
+.island-actions button:hover {
+  color: white;
+  background: #ffffff24;
+}
+.island-panel .text-fg {
+  color: white;
 }

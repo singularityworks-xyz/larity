@@ -66,7 +66,7 @@ function Notice({
       <div className="notice-line">
         <ShieldAlert size={17} />
         <strong>{ALERT_CATEGORY_META[alert.category].title}</strong>
-        <span className="notice-level">{alert.severity}</span>
+        <span className="sr-only">{alert.severity} priority</span>
         <button
           aria-label="Dismiss alert"
           onBlur={() => setFocus(false)}
