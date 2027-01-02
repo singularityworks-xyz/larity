@@ -67,6 +67,7 @@ async function reserve() {
     ordinal: rooms.size,
     meetingId: meeting.id,
     shared: new Array(people).fill(0),
+    personalNext: users.map((_, index) => index),
     users,
     sockets: [],
     acks: [0, 0],
@@ -160,10 +161,13 @@ async function connect(room, index, url) {
       if (
         data.userId !== userId ||
         data.id !== room.id ||
-        data.serial !== room.received++
+        data.serial !== room.personalNext[index]
       ) {
         failures++;
+        return;
       }
+      room.personalNext[index] += people;
+      room.received++;
       latencies[Math.min(10_001, Math.ceil(performance.now() - data.at))]++;
       deliveries++;
     }
