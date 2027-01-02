@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { ChevronDown, Crown, GitBranch, Pencil, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Dropdown } from "../../../components/dropdown";
 import { cx, inputClass } from "../../../lib/ui";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
@@ -293,31 +294,16 @@ export function MeetingSidebar({
           )}
 
           <div className="flex items-center gap-1.5 pt-0.5">
-            <select
+            <Dropdown
               aria-label={`Change role for ${display}`}
-              className={cx(
-                "bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em]",
-                "cursor-pointer border-none p-0 hover:text-fg focus:border-none focus:outline-none focus:ring-0"
-              )}
-              onChange={(e) => {
-                const nextRole = e.target.value as "TEAM" | "EXTERNAL";
-                onChangeRole?.(p.id, nextRole);
-              }}
+              className="bg-transparent font-medium text-[9px] text-fg-subtle uppercase tracking-[0.05em] hover:text-fg"
+              onValueChange={(role) => onChangeRole?.(p.id, role)}
+              options={[
+                { value: "TEAM", label: "Team" },
+                { value: "EXTERNAL", label: "External" },
+              ]}
               value={p.type}
-            >
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="TEAM"
-              >
-                Team
-              </option>
-              <option
-                className="bg-bg-elevated font-sans text-fg uppercase"
-                value="EXTERNAL"
-              >
-                External
-              </option>
-            </select>
+            />
             <span aria-hidden className="h-2.5 w-px bg-border-subtle" />
 
             <span
@@ -635,26 +621,18 @@ function IdentifyExternalSpeakerDropdown({
   }
 
   return (
-    <select
-      autoFocus
+    <Dropdown
+      aria-label="Select identity"
       className={cx(inputClass, "cursor-pointer")}
-      onBlur={() => {
-        if (!isCreatingNew) {
-          onComplete();
-        }
-      }}
-      onChange={(e) => handleSelect(e.target.value)}
-      value=""
-    >
-      <option disabled value="">
-        Select identity...
-      </option>
-      {members.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
-        </option>
-      ))}
-      <option value="new">+ Add new client member</option>
-    </select>
+      defaultOpen
+      onDismiss={onComplete}
+      onValueChange={handleSelect}
+      options={[
+        ...members.map((member) => ({ value: member.id, label: member.name })),
+        { value: "new", label: "+ Add new client member" },
+      ]}
+      placeholder="Select identity…"
+      value={null}
+    />
   );
 }

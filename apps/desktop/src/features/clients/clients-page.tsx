@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { InitialsAvatar } from "../../components/avatar";
+import { Dropdown } from "../../components/dropdown";
 import { buttonClass, cx, inputClass } from "../../lib/ui";
 import { useClients } from "./use-clients";
 
@@ -120,34 +121,36 @@ export function ClientsPage() {
             value={search}
           />
         </div>
-        <select
+        <Dropdown
           aria-label="Filter clients by status"
           className={cx(
             buttonClass({ variant: "secondary" }),
             "w-auto cursor-pointer pr-6 font-normal"
           )}
-          onChange={(e) => setFilterStatus(e.target.value)}
+          onValueChange={(selected) => setFilterStatus(selected)}
+          options={[
+            { value: "ALL", label: "All Status" },
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Inactive" },
+            { value: "ARCHIVED", label: "Archived" },
+          ]}
           value={filterStatus}
-        >
-          <option value="ALL">All Status</option>
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Inactive</option>
-          <option value="ARCHIVED">Archived</option>
-        </select>
-        <select
+        />
+        <Dropdown
           aria-label="Sort clients"
           className={cx(
             buttonClass({ variant: "secondary" }),
             "w-auto cursor-pointer pr-6 font-normal"
           )}
-          onChange={(e) => setSortOption(e.target.value)}
+          onValueChange={(selected) => setSortOption(selected)}
+          options={[
+            { value: "updatedDesc", label: "Recently Updated" },
+            { value: "updatedAsc", label: "Oldest Updated" },
+            { value: "nameAsc", label: "Name (A-Z)" },
+            { value: "nameDesc", label: "Name (Z-A)" },
+          ]}
           value={sortOption}
-        >
-          <option value="updatedDesc">Recently Updated</option>
-          <option value="updatedAsc">Oldest Updated</option>
-          <option value="nameAsc">Name (A-Z)</option>
-          <option value="nameDesc">Name (Z-A)</option>
-        </select>
+        />
       </div>
 
       {isLoading ? (

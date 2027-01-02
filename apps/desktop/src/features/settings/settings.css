@@ -5,7 +5,7 @@
   gap: 0.75rem;
   min-height: 0;
 }
-.settings-section-picker select {
+.settings-section-picker .larity-dropdown-trigger {
   width: 100%;
   padding: 0.5rem 0.625rem;
   font-size: 0.8125rem;

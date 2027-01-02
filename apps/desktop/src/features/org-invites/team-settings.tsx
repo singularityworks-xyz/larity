@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Ticket, Users } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "../../components/avatar";
+import { Dropdown } from "../../components/dropdown";
 import { api } from "../../lib/api";
 import type { AuthUser } from "../auth/use-session";
 import { settingsInput } from "../settings/profile-settings";
@@ -146,23 +147,21 @@ function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {canChangeRole ? (
-                    <select
+                    <Dropdown
                       aria-label={`Role for ${member.name}`}
                       className="rounded-lg border border-(--workspace-line) bg-white px-2 py-1.5 font-semibold text-xs"
                       disabled={mutation.isPending}
-                      onChange={(event) => {
-                        const role =
-                          event.currentTarget.value === "ADMIN"
-                            ? "ADMIN"
-                            : "MEMBER";
+                      onValueChange={(selected) => {
+                        const role = selected;
                         mutation.reset();
                         setConfirmation({ member, type: "role", role });
                       }}
-                      value={member.role}
-                    >
-                      <option value="ADMIN">Admin</option>
-                      <option value="MEMBER">Member</option>
-                    </select>
+                      options={[
+                        { value: "ADMIN", label: "Admin" },
+                        { value: "MEMBER", label: "Member" },
+                      ]}
+                      value={member.role === "ADMIN" ? "ADMIN" : "MEMBER"}
+                    />
                   ) : (
                     <span className="rounded-md bg-(--workspace-tint) px-2 py-1 font-semibold text-xs">
                       {roles[member.role]}

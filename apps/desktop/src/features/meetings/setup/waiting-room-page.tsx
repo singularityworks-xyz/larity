@@ -12,6 +12,7 @@ import {
 import { motion } from "motion/react";
 import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Dropdown } from "../../../components/dropdown";
 import { cx } from "../../../lib/ui";
 import type { AudioDevice } from "../live/capture/use-audio-capture";
 import type { AgendaItem } from "../types";
@@ -524,24 +525,21 @@ function AppPicker({
           {apps.length ? "Refresh applications" : "Choose one application"}
         </button>
         {apps.length > 0 && (
-          <select
+          <Dropdown
             aria-label="Application for system audio"
             className="max-w-full rounded bg-bg px-2 py-1"
-            onChange={(e) =>
-              onChange(apps.find((a) => a.id === e.target.value))
+            onValueChange={(value) =>
+              onChange(apps.find((app) => app.id === value))
             }
+            options={[
+              { value: "", label: "All applications" },
+              ...(output && !apps.some((app) => app.id === output.id)
+                ? [{ value: output.id, label: `${output.name} (unavailable)` }]
+                : []),
+              ...apps.map((app) => ({ value: app.id, label: app.name })),
+            ]}
             value={output?.id ?? ""}
-          >
-            <option value="">All applications</option>
-            {output && !apps.some((a) => a.id === output.id) && (
-              <option value={output.id}>{output.name} (unavailable)</option>
-            )}
-            {apps.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
       {message && <p role="status">{message}</p>}

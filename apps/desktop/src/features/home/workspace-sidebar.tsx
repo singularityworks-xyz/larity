@@ -91,16 +91,24 @@ export function WorkspaceSidebar({
       </div>
       <div
         className={cx(
-          "mb-3 flex items-center gap-2 rounded-lg border border-(--workspace-line) bg-(--workspace-row) font-semibold text-xs",
-          collapsed ? "justify-center p-1" : "p-1.5"
+          "mb-3 flex min-w-0 items-center font-semibold text-xs",
+          collapsed
+            ? "justify-center"
+            : "gap-2 rounded-lg border border-(--workspace-line) bg-(--workspace-row) p-1.5"
         )}
+        data-workspace-mark=""
         title={orgName}
       >
         <Avatar
-          className="rounded! size-5 shrink-0 border-0! bg-(--workspace-tint) text-[9px] shadow-none!"
+          className={cx(
+            "shrink-0 rounded-md! border-0! text-[10px] shadow-none!",
+            collapsed ? "size-7" : "size-5",
+            !orgImage &&
+              "text-(color:--workspace-on-strong)! bg-(--workspace-strong)!"
+          )}
           image={orgImage}
           name={orgName}
-          size={20}
+          size={collapsed ? 28 : 20}
         />
         <span className={label}>{orgName}</span>
       </div>

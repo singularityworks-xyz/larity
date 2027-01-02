@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { InitialsAvatar } from "../../components/avatar";
+import { Dropdown } from "../../components/dropdown";
 import { buttonClass, cx, inputClass } from "../../lib/ui";
 import { useActiveSessions } from "../meetings/use-active-sessions";
 import { useMeetings } from "../meetings/use-meetings";
@@ -241,17 +242,19 @@ export function ClientDetailPage() {
         <div className="flex flex-col gap-1.5 lg:col-span-2">
           <span className="text-fg-muted">Status</span>
           {isEditing ? (
-            <select
+            <Dropdown
+              aria-label="Client status"
               className={cx(inputClass, "h-8 w-[200px] px-2 py-0 text-[13px]")}
-              onChange={(e) =>
-                setEditForm((prev) => ({ ...prev, status: e.target.value }))
+              onValueChange={(selected) =>
+                setEditForm((prev) => ({ ...prev, status: selected }))
               }
+              options={[
+                { value: "ACTIVE", label: "Active" },
+                { value: "INACTIVE", label: "Inactive" },
+                { value: "ARCHIVED", label: "Archived" },
+              ]}
               value={editForm.status}
-            >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="ARCHIVED">Archived</option>
-            </select>
+            />
           ) : (
             <div className="flex items-center gap-1.5">
               <span

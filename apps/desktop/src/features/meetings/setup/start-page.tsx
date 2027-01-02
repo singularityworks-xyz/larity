@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Dropdown } from "../../../components/dropdown";
 import { cx, formErrorClass } from "../../../lib/ui";
 import { AppShell } from "../../../routes/shared";
 import { useClientMembers } from "../../clients/use-client-members";
@@ -272,23 +273,21 @@ export function StartMeetingPage() {
                 >
                   Client <span className="text-danger">*</span>
                 </label>
-                <select
-                  className="h-11 w-full rounded-full border border-border bg-bg-subtle px-4 font-medium text-fg text-sm transition-colors hover:border-border-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                <Dropdown
+                  className="h-11 w-full rounded-full border border-border bg-bg-subtle px-4 font-medium text-fg text-sm hover:border-border-strong"
                   id="meeting-client"
-                  onChange={(event) => {
-                    setClientId(event.target.value);
+                  onValueChange={(value) => {
+                    setClientId(value);
                     setExpectedMemberIds(new Set());
                   }}
+                  options={(clientsQuery.data ?? []).map((client) => ({
+                    value: client.id,
+                    label: client.name,
+                  }))}
+                  placeholder="Select a client"
                   required
-                  value={clientId}
-                >
-                  <option value="">Select a client</option>
-                  {(clientsQuery.data ?? []).map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name}
-                    </option>
-                  ))}
-                </select>
+                  value={clientId || null}
+                />
               </div>
 
               <div className="flex flex-col gap-2">

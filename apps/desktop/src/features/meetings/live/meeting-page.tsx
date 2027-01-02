@@ -9,6 +9,7 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
+import { Dropdown } from "../../../components/dropdown";
 import { useAuthSession } from "../../auth/use-session";
 import { AlertCard } from "../alerts/alert-card";
 import { useAlertQueue } from "../alerts/use-alert-queue";
@@ -865,53 +866,71 @@ function LiveSession({
               outputs.length ||
               (navigator.platform.startsWith("Win") && sysDeviceId) ? (
                 <div className={cx(controlRowClass, "mt-4")}>
-                  <label className={labelClass}>
+                  <label className={labelClass} htmlFor="meeting-mic-device">
                     Microphone:
-                    <select
+                    <Dropdown
                       className={cx(selectClass, "ml-2 w-auto")}
                       disabled={status?.active || isBusy}
-                      onChange={(event) => setMicDeviceId(event.target.value)}
+                      id="meeting-mic-device"
+                      onValueChange={setMicDeviceId}
+                      options={[
+                        { value: "", label: "OS default" },
+                        ...(micDeviceId &&
+                        !devices.some((device) => device.id === micDeviceId)
+                          ? [
+                              {
+                                value: micDeviceId,
+                                label: "Selected microphone unavailable",
+                                disabled: true,
+                              },
+                            ]
+                          : []),
+                        ...devices.map((device) => ({
+                          value: device.id,
+                          label: device.name,
+                        })),
+                      ]}
                       value={micDeviceId || ""}
-                    >
-                      <option value="">(OS Default)</option>
-                      {micDeviceId &&
-                        !devices.some((d) => d.id === micDeviceId) && (
-                          <option disabled value={micDeviceId}>
-                            Selected microphone unavailable
-                          </option>
-                        )}
-                      {devices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </label>
                   {navigator.platform.startsWith("Win") ? (
-                    <label className={labelClass}>
+                    <label
+                      className={labelClass}
+                      htmlFor="meeting-output-device"
+                    >
                       System audio
-                      <select
+                      <Dropdown
                         className={cx(selectClass, "ml-2 w-auto")}
                         disabled={status?.active || isBusy}
-                        onChange={(e) => setSysDeviceId(e.target.value)}
+                        id="meeting-output-device"
+                        onValueChange={setSysDeviceId}
+                        options={[
+                          {
+                            value: "",
+                            label: [
+                              "Default output",
+                              outputs.find((device) => device.is_default)?.name,
+                            ]
+                              .filter(Boolean)
+                              .join(" · "),
+                          },
+                          ...(sysDeviceId &&
+                          !outputs.some((device) => device.id === sysDeviceId)
+                            ? [
+                                {
+                                  value: sysDeviceId,
+                                  label: "Selected output unavailable",
+                                  disabled: true,
+                                },
+                              ]
+                            : []),
+                          ...outputs.map((device) => ({
+                            value: device.id,
+                            label: device.name,
+                          })),
+                        ]}
                         value={sysDeviceId}
-                      >
-                        <option value="">
-                          Default output{" "}
-                          {outputs.find((d) => d.is_default)?.name}
-                        </option>
-                        {sysDeviceId &&
-                          !outputs.some((d) => d.id === sysDeviceId) && (
-                            <option disabled value={sysDeviceId}>
-                              Selected output unavailable
-                            </option>
-                          )}
-                        {outputs.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </label>
                   ) : (
                     <span className={labelClass}>

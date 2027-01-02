@@ -1,3 +1,4 @@
+import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
@@ -140,7 +141,7 @@ function DetailsForm({
   save: (details: { name: string; timezone: string | null }) => Promise<void>;
   workspace?: boolean;
 }) {
-  const zonesId = useId();
+  const timezoneId = useId();
   const [name, setName] = useState(current.name);
   const [timezone, setTimezone] = useState(current.timezone ?? "");
   const [saved, setSaved] = useState(false);
@@ -177,25 +178,52 @@ function DetailsForm({
         />
       </label>
       {!workspace && (
-        <label className="grid gap-1.5 font-semibold text-sm">
+        <label
+          className="grid gap-1.5 font-semibold text-sm"
+          htmlFor={timezoneId}
+        >
           Dashboard time zone
-          <input
-            className={settingsInput}
+          <Autocomplete.Root
             disabled={mutation.isPending}
-            list={zonesId}
-            maxLength={100}
-            onChange={(event) => {
-              setTimezone(event.currentTarget.value);
+            items={timezones}
+            onValueChange={(value) => {
+              setTimezone(value);
               setSaved(false);
             }}
-            placeholder="Use device time zone"
+            openOnInputClick
             value={timezone}
-          />
-          <datalist id={zonesId}>
-            {timezones.map((zone) => (
-              <option key={zone} value={zone} />
-            ))}
-          </datalist>
+          >
+            <Autocomplete.Input
+              className={settingsInput}
+              id={timezoneId}
+              maxLength={100}
+              placeholder="Use device time zone"
+            />
+            <Autocomplete.Portal>
+              <Autocomplete.Positioner
+                align="start"
+                className="larity-dropdown-positioner"
+                sideOffset={5}
+              >
+                <Autocomplete.Popup className="larity-dropdown-popup">
+                  <Autocomplete.Empty className="larity-dropdown-group-label">
+                    No matching time zones
+                  </Autocomplete.Empty>
+                  <Autocomplete.List className="larity-dropdown-list">
+                    {(zone: string) => (
+                      <Autocomplete.Item
+                        className="larity-dropdown-option"
+                        key={zone}
+                        value={zone}
+                      >
+                        {zone}
+                      </Autocomplete.Item>
+                    )}
+                  </Autocomplete.List>
+                </Autocomplete.Popup>
+              </Autocomplete.Positioner>
+            </Autocomplete.Portal>
+          </Autocomplete.Root>
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">

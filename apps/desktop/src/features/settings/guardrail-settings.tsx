@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useState } from "react";
+import { Dropdown } from "../../components/dropdown";
 import { api } from "../../lib/api";
 import { settingsPrimary } from "./settings-styles";
 
@@ -292,20 +293,19 @@ export function GuardrailSettings({
                   >
                     Rule Type
                   </label>
-                  <select
+                  <Dropdown
                     className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors focus:border-ring"
                     id="rule-type"
-                    onChange={(e) =>
-                      setNewType(e.target.value as GuardrailRuleType)
-                    }
+                    onValueChange={(selected) => setNewType(selected)}
+                    options={[
+                      { value: "NDA", label: "NDA" },
+                      { value: "LEGAL", label: "Legal" },
+                      { value: "TERMINOLOGY", label: "Terminology" },
+                      { value: "INTERNAL", label: "Internal" },
+                      { value: "CUSTOM", label: "Custom" },
+                    ]}
                     value={newType}
-                  >
-                    <option value="NDA">NDA</option>
-                    <option value="LEGAL">Legal</option>
-                    <option value="TERMINOLOGY">Terminology</option>
-                    <option value="INTERNAL">Internal</option>
-                    <option value="CUSTOM">Custom</option>
-                  </select>
+                  />
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -315,18 +315,17 @@ export function GuardrailSettings({
                   >
                     Severity
                   </label>
-                  <select
+                  <Dropdown
                     className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors focus:border-ring"
                     id="severity"
-                    onChange={(e) =>
-                      setNewSeverity(e.target.value as GuardrailSeverity)
-                    }
+                    onValueChange={(selected) => setNewSeverity(selected)}
+                    options={[
+                      { value: "INFO", label: "Info" },
+                      { value: "WARNING", label: "Warning" },
+                      { value: "BLOCK", label: "Block" },
+                    ]}
                     value={newSeverity}
-                  >
-                    <option value="INFO">Info</option>
-                    <option value="WARNING">Warning</option>
-                    <option value="BLOCK">Block</option>
-                  </select>
+                  />
                 </div>
               </div>
             </div>

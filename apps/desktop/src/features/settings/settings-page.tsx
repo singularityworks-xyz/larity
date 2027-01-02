@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Dropdown } from "../../components/dropdown";
 import {
   type Appearance,
   defaultAppearance,
@@ -130,23 +131,18 @@ function SettingsNavigation({
 }) {
   return (
     <nav aria-label="Settings sections" className="settings-navigation">
-      <label className="settings-section-picker">
-        <span className="sr-only">Settings section</span>
-        <select
-          onChange={(event) => onSelect(event.currentTarget.value)}
+      <div className="settings-section-picker">
+        <Dropdown
+          aria-label="Settings section"
+          className="w-full"
+          groups={groups.map(({ label, tabs }) => ({
+            label,
+            options: tabs.map((tab) => ({ value: tab.id, label: tab.label })),
+          }))}
+          onValueChange={onSelect}
           value={activeTab}
-        >
-          {groups.map(({ label, tabs }) => (
-            <optgroup key={label} label={label}>
-              {tabs.map(({ id, label: tabLabel }) => (
-                <option key={id} value={id}>
-                  {tabLabel}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+        />
+      </div>
       {groups.map(({ label, tabs }) => (
         <div className="settings-nav-group" key={label}>
           <p>{label}</p>

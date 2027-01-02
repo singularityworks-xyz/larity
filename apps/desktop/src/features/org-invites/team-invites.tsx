@@ -7,6 +7,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
+import { Dropdown } from "../../components/dropdown";
 import { settingsAction, settingsPrimary } from "../settings/settings-styles";
 import {
   type OrgInvite,
@@ -271,19 +272,24 @@ export function TeamInvites({
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <label className="flex flex-wrap items-center gap-2 font-medium text-xs">
+          <label
+            className="flex flex-wrap items-center gap-2 font-medium text-xs"
+            htmlFor="invite-expiry"
+          >
             Expires in
-            <select
+            <Dropdown
               className="rounded-lg border border-(--workspace-line) bg-white px-2 py-2 font-semibold"
               disabled={createInvite.isPending}
-              onChange={(event) => setHours(Number(event.currentTarget.value))}
+              id="invite-expiry"
+              onValueChange={(selected) => setHours(selected)}
+              options={[
+                { value: 1, label: "1 hour" },
+                { value: 24, label: "1 day" },
+                { value: 168, label: "7 days" },
+                { value: 720, label: "30 days" },
+              ]}
               value={hours}
-            >
-              <option value={1}>1 hour</option>
-              <option value={24}>1 day</option>
-              <option value={168}>7 days</option>
-              <option value={720}>30 days</option>
-            </select>
+            />
           </label>
           <button
             className={`${settingsPrimary} gap-1.5`}
