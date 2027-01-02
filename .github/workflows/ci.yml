@@ -123,7 +123,7 @@ jobs:
 
       - name: Check the X11 window and desktop URL registration
         if: matrix.app == 'desktop'
-        run: xvfb-run -a bash scripts/test-desktop-x11.sh apps/desktop/src-tauri/target/debug/larity
+        run: dbus-run-session -- xvfb-run -a bash scripts/test-desktop-x11.sh apps/desktop/src-tauri/target/debug/larity
 
       - name: Test native Wayland WebViews in a nested compositor
         if: matrix.app == 'desktop'
