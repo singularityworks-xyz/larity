@@ -222,6 +222,7 @@ export type UserWhereInput = {
   timezone?: Prisma.StringNullableFilter<"User"> | string | null
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
+  clientPins?: Prisma.ClientPinListRelationFilter
   org?: Prisma.XOR<Prisma.OrgNullableScalarRelationFilter, Prisma.OrgWhereInput> | null
   sessions?: Prisma.SessionListRelationFilter
   accounts?: Prisma.AccountListRelationFilter
@@ -248,6 +249,7 @@ export type UserOrderByWithRelationInput = {
   timezone?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  clientPins?: Prisma.ClientPinOrderByRelationAggregateInput
   org?: Prisma.OrgOrderByWithRelationInput
   sessions?: Prisma.SessionOrderByRelationAggregateInput
   accounts?: Prisma.AccountOrderByRelationAggregateInput
@@ -277,6 +279,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   timezone?: Prisma.StringNullableFilter<"User"> | string | null
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
+  clientPins?: Prisma.ClientPinListRelationFilter
   org?: Prisma.XOR<Prisma.OrgNullableScalarRelationFilter, Prisma.OrgWhereInput> | null
   sessions?: Prisma.SessionListRelationFilter
   accounts?: Prisma.AccountListRelationFilter
@@ -334,6 +337,7 @@ export type UserCreateInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -360,6 +364,7 @@ export type UserUncheckedCreateInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -384,6 +389,7 @@ export type UserUpdateInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -410,6 +416,7 @@ export type UserUncheckedUpdateInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -472,6 +479,11 @@ export type UserOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
+export type UserScalarRelationFilter = {
+  is?: Prisma.UserWhereInput
+  isNot?: Prisma.UserWhereInput
+}
+
 export type UserCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   orgId?: Prisma.SortOrder
@@ -516,11 +528,6 @@ export type UserNullableScalarRelationFilter = {
   isNot?: Prisma.UserWhereInput | null
 }
 
-export type UserScalarRelationFilter = {
-  is?: Prisma.UserWhereInput
-  isNot?: Prisma.UserWhereInput
-}
-
 export type UserCreateNestedManyWithoutOrgInput = {
   create?: Prisma.XOR<Prisma.UserCreateWithoutOrgInput, Prisma.UserUncheckedCreateWithoutOrgInput> | Prisma.UserCreateWithoutOrgInput[] | Prisma.UserUncheckedCreateWithoutOrgInput[]
   connectOrCreate?: Prisma.UserCreateOrConnectWithoutOrgInput | Prisma.UserCreateOrConnectWithoutOrgInput[]
@@ -561,6 +568,20 @@ export type UserUncheckedUpdateManyWithoutOrgNestedInput = {
   update?: Prisma.UserUpdateWithWhereUniqueWithoutOrgInput | Prisma.UserUpdateWithWhereUniqueWithoutOrgInput[]
   updateMany?: Prisma.UserUpdateManyWithWhereWithoutOrgInput | Prisma.UserUpdateManyWithWhereWithoutOrgInput[]
   deleteMany?: Prisma.UserScalarWhereInput | Prisma.UserScalarWhereInput[]
+}
+
+export type UserCreateNestedOneWithoutClientPinsInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutClientPinsInput, Prisma.UserUncheckedCreateWithoutClientPinsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutClientPinsInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutClientPinsNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutClientPinsInput, Prisma.UserUncheckedCreateWithoutClientPinsInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutClientPinsInput
+  upsert?: Prisma.UserUpsertWithoutClientPinsInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutClientPinsInput, Prisma.UserUpdateWithoutClientPinsInput>, Prisma.UserUncheckedUpdateWithoutClientPinsInput>
 }
 
 export type BoolFieldUpdateOperationsInput = {
@@ -767,6 +788,7 @@ export type UserCreateWithoutOrgInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutUserInput
@@ -791,6 +813,7 @@ export type UserUncheckedCreateWithoutOrgInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -847,6 +870,122 @@ export type UserScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
 }
 
+export type UserCreateWithoutClientPinsInput = {
+  id?: string
+  name: string
+  email: string
+  emailVerified?: boolean
+  image?: string | null
+  role?: $Enums.UserRole
+  timezone?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  org?: Prisma.OrgCreateNestedOneWithoutUsersInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
+  meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutUserInput
+  assignedTasks?: Prisma.TaskCreateNestedManyWithoutAssigneeInput
+  createdTasks?: Prisma.TaskCreateNestedManyWithoutCreatorInput
+  assignedQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutAssigneeInput
+  spokenPoints?: Prisma.ImportantPointCreateNestedManyWithoutSpeakerInput
+  createdDocuments?: Prisma.DocumentCreateNestedManyWithoutCreatedByInput
+  reminders?: Prisma.ReminderCreateNestedManyWithoutUserInput
+  createdGuardrails?: Prisma.PolicyGuardrailCreateNestedManyWithoutCreatedByInput
+  createdOrgInvites?: Prisma.OrgInviteCreateNestedManyWithoutInvitedByUserInput
+  redeemedOrgInvites?: Prisma.OrgInviteCreateNestedManyWithoutUsedByUserInput
+}
+
+export type UserUncheckedCreateWithoutClientPinsInput = {
+  id?: string
+  orgId?: string | null
+  name: string
+  email: string
+  emailVerified?: boolean
+  image?: string | null
+  role?: $Enums.UserRole
+  timezone?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
+  assignedTasks?: Prisma.TaskUncheckedCreateNestedManyWithoutAssigneeInput
+  createdTasks?: Prisma.TaskUncheckedCreateNestedManyWithoutCreatorInput
+  assignedQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutAssigneeInput
+  spokenPoints?: Prisma.ImportantPointUncheckedCreateNestedManyWithoutSpeakerInput
+  createdDocuments?: Prisma.DocumentUncheckedCreateNestedManyWithoutCreatedByInput
+  reminders?: Prisma.ReminderUncheckedCreateNestedManyWithoutUserInput
+  createdGuardrails?: Prisma.PolicyGuardrailUncheckedCreateNestedManyWithoutCreatedByInput
+  createdOrgInvites?: Prisma.OrgInviteUncheckedCreateNestedManyWithoutInvitedByUserInput
+  redeemedOrgInvites?: Prisma.OrgInviteUncheckedCreateNestedManyWithoutUsedByUserInput
+}
+
+export type UserCreateOrConnectWithoutClientPinsInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutClientPinsInput, Prisma.UserUncheckedCreateWithoutClientPinsInput>
+}
+
+export type UserUpsertWithoutClientPinsInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutClientPinsInput, Prisma.UserUncheckedUpdateWithoutClientPinsInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutClientPinsInput, Prisma.UserUncheckedCreateWithoutClientPinsInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutClientPinsInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutClientPinsInput, Prisma.UserUncheckedUpdateWithoutClientPinsInput>
+}
+
+export type UserUpdateWithoutClientPinsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
+  meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutUserNestedInput
+  assignedTasks?: Prisma.TaskUpdateManyWithoutAssigneeNestedInput
+  createdTasks?: Prisma.TaskUpdateManyWithoutCreatorNestedInput
+  assignedQuestions?: Prisma.OpenQuestionUpdateManyWithoutAssigneeNestedInput
+  spokenPoints?: Prisma.ImportantPointUpdateManyWithoutSpeakerNestedInput
+  createdDocuments?: Prisma.DocumentUpdateManyWithoutCreatedByNestedInput
+  reminders?: Prisma.ReminderUpdateManyWithoutUserNestedInput
+  createdGuardrails?: Prisma.PolicyGuardrailUpdateManyWithoutCreatedByNestedInput
+  createdOrgInvites?: Prisma.OrgInviteUpdateManyWithoutInvitedByUserNestedInput
+  redeemedOrgInvites?: Prisma.OrgInviteUpdateManyWithoutUsedByUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutClientPinsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  orgId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  emailVerified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
+  assignedTasks?: Prisma.TaskUncheckedUpdateManyWithoutAssigneeNestedInput
+  createdTasks?: Prisma.TaskUncheckedUpdateManyWithoutCreatorNestedInput
+  assignedQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutAssigneeNestedInput
+  spokenPoints?: Prisma.ImportantPointUncheckedUpdateManyWithoutSpeakerNestedInput
+  createdDocuments?: Prisma.DocumentUncheckedUpdateManyWithoutCreatedByNestedInput
+  reminders?: Prisma.ReminderUncheckedUpdateManyWithoutUserNestedInput
+  createdGuardrails?: Prisma.PolicyGuardrailUncheckedUpdateManyWithoutCreatedByNestedInput
+  createdOrgInvites?: Prisma.OrgInviteUncheckedUpdateManyWithoutInvitedByUserNestedInput
+  redeemedOrgInvites?: Prisma.OrgInviteUncheckedUpdateManyWithoutUsedByUserNestedInput
+}
+
 export type UserCreateWithoutCreatedOrgInvitesInput = {
   id?: string
   name: string
@@ -857,6 +996,7 @@ export type UserCreateWithoutCreatedOrgInvitesInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -882,6 +1022,7 @@ export type UserUncheckedCreateWithoutCreatedOrgInvitesInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -910,6 +1051,7 @@ export type UserCreateWithoutRedeemedOrgInvitesInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -935,6 +1077,7 @@ export type UserUncheckedCreateWithoutRedeemedOrgInvitesInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -974,6 +1117,7 @@ export type UserUpdateWithoutCreatedOrgInvitesInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -999,6 +1143,7 @@ export type UserUncheckedUpdateWithoutCreatedOrgInvitesInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1033,6 +1178,7 @@ export type UserUpdateWithoutRedeemedOrgInvitesInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1058,6 +1204,7 @@ export type UserUncheckedUpdateWithoutRedeemedOrgInvitesInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1081,6 +1228,7 @@ export type UserCreateWithoutSessionsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutUserInput
@@ -1106,6 +1254,7 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
   assignedTasks?: Prisma.TaskUncheckedCreateNestedManyWithoutAssigneeInput
@@ -1145,6 +1294,7 @@ export type UserUpdateWithoutSessionsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutUserNestedInput
@@ -1170,6 +1320,7 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
   assignedTasks?: Prisma.TaskUncheckedUpdateManyWithoutAssigneeNestedInput
@@ -1193,6 +1344,7 @@ export type UserCreateWithoutAccountsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutUserInput
@@ -1218,6 +1370,7 @@ export type UserUncheckedCreateWithoutAccountsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
   assignedTasks?: Prisma.TaskUncheckedCreateNestedManyWithoutAssigneeInput
@@ -1257,6 +1410,7 @@ export type UserUpdateWithoutAccountsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutUserNestedInput
@@ -1282,6 +1436,7 @@ export type UserUncheckedUpdateWithoutAccountsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
   assignedTasks?: Prisma.TaskUncheckedUpdateManyWithoutAssigneeNestedInput
@@ -1305,6 +1460,7 @@ export type UserCreateWithoutMeetingParticipationsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1330,6 +1486,7 @@ export type UserUncheckedCreateWithoutMeetingParticipationsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   assignedTasks?: Prisma.TaskUncheckedCreateNestedManyWithoutAssigneeInput
@@ -1369,6 +1526,7 @@ export type UserUpdateWithoutMeetingParticipationsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1394,6 +1552,7 @@ export type UserUncheckedUpdateWithoutMeetingParticipationsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   assignedTasks?: Prisma.TaskUncheckedUpdateManyWithoutAssigneeNestedInput
@@ -1417,6 +1576,7 @@ export type UserCreateWithoutAssignedTasksInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1442,6 +1602,7 @@ export type UserUncheckedCreateWithoutAssignedTasksInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -1470,6 +1631,7 @@ export type UserCreateWithoutCreatedTasksInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1495,6 +1657,7 @@ export type UserUncheckedCreateWithoutCreatedTasksInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -1534,6 +1697,7 @@ export type UserUpdateWithoutAssignedTasksInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1559,6 +1723,7 @@ export type UserUncheckedUpdateWithoutAssignedTasksInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1593,6 +1758,7 @@ export type UserUpdateWithoutCreatedTasksInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1618,6 +1784,7 @@ export type UserUncheckedUpdateWithoutCreatedTasksInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1641,6 +1808,7 @@ export type UserCreateWithoutAssignedQuestionsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1666,6 +1834,7 @@ export type UserUncheckedCreateWithoutAssignedQuestionsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -1705,6 +1874,7 @@ export type UserUpdateWithoutAssignedQuestionsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1730,6 +1900,7 @@ export type UserUncheckedUpdateWithoutAssignedQuestionsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1753,6 +1924,7 @@ export type UserCreateWithoutSpokenPointsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1778,6 +1950,7 @@ export type UserUncheckedCreateWithoutSpokenPointsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -1817,6 +1990,7 @@ export type UserUpdateWithoutSpokenPointsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1842,6 +2016,7 @@ export type UserUncheckedUpdateWithoutSpokenPointsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1865,6 +2040,7 @@ export type UserCreateWithoutCreatedGuardrailsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -1890,6 +2066,7 @@ export type UserUncheckedCreateWithoutCreatedGuardrailsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -1929,6 +2106,7 @@ export type UserUpdateWithoutCreatedGuardrailsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -1954,6 +2132,7 @@ export type UserUncheckedUpdateWithoutCreatedGuardrailsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -1977,6 +2156,7 @@ export type UserCreateWithoutCreatedDocumentsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -2002,6 +2182,7 @@ export type UserUncheckedCreateWithoutCreatedDocumentsInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -2041,6 +2222,7 @@ export type UserUpdateWithoutCreatedDocumentsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -2066,6 +2248,7 @@ export type UserUncheckedUpdateWithoutCreatedDocumentsInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -2089,6 +2272,7 @@ export type UserCreateWithoutRemindersInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinCreateNestedManyWithoutUserInput
   org?: Prisma.OrgCreateNestedOneWithoutUsersInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountCreateNestedManyWithoutUserInput
@@ -2114,6 +2298,7 @@ export type UserUncheckedCreateWithoutRemindersInput = {
   timezone?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  clientPins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutUserInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutUserInput
@@ -2153,6 +2338,7 @@ export type UserUpdateWithoutRemindersInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   org?: Prisma.OrgUpdateOneWithoutUsersNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
@@ -2178,6 +2364,7 @@ export type UserUncheckedUpdateWithoutRemindersInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -2213,6 +2400,7 @@ export type UserUpdateWithoutOrgInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutUserNestedInput
@@ -2237,6 +2425,7 @@ export type UserUncheckedUpdateWithoutOrgInput = {
   timezone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  clientPins?: Prisma.ClientPinUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   accounts?: Prisma.AccountUncheckedUpdateManyWithoutUserNestedInput
   meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutUserNestedInput
@@ -2269,6 +2458,7 @@ export type UserUncheckedUpdateManyWithoutOrgInput = {
  */
 
 export type UserCountOutputType = {
+  clientPins: number
   sessions: number
   accounts: number
   meetingParticipations: number
@@ -2284,6 +2474,7 @@ export type UserCountOutputType = {
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  clientPins?: boolean | UserCountOutputTypeCountClientPinsArgs
   sessions?: boolean | UserCountOutputTypeCountSessionsArgs
   accounts?: boolean | UserCountOutputTypeCountAccountsArgs
   meetingParticipations?: boolean | UserCountOutputTypeCountMeetingParticipationsArgs
@@ -2306,6 +2497,13 @@ export type UserCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensi
    * Select specific fields to fetch from the UserCountOutputType
    */
   select?: Prisma.UserCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountClientPinsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ClientPinWhereInput
 }
 
 /**
@@ -2404,6 +2602,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   timezone?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  clientPins?: boolean | Prisma.User$clientPinsArgs<ExtArgs>
   org?: boolean | Prisma.User$orgArgs<ExtArgs>
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
   accounts?: boolean | Prisma.User$accountsArgs<ExtArgs>
@@ -2463,6 +2662,7 @@ export type UserSelectScalar = {
 
 export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orgId" | "name" | "email" | "emailVerified" | "image" | "role" | "timezone" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  clientPins?: boolean | Prisma.User$clientPinsArgs<ExtArgs>
   org?: boolean | Prisma.User$orgArgs<ExtArgs>
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
   accounts?: boolean | Prisma.User$accountsArgs<ExtArgs>
@@ -2488,6 +2688,7 @@ export type UserIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensi
 export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "User"
   objects: {
+    clientPins: Prisma.$ClientPinPayload<ExtArgs>[]
     org: Prisma.$OrgPayload<ExtArgs> | null
     sessions: Prisma.$SessionPayload<ExtArgs>[]
     accounts: Prisma.$AccountPayload<ExtArgs>[]
@@ -2907,6 +3108,7 @@ readonly fields: UserFieldRefs;
  */
 export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  clientPins<T extends Prisma.User$clientPinsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$clientPinsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ClientPinPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   org<T extends Prisma.User$orgArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$orgArgs<ExtArgs>>): Prisma.Prisma__OrgClient<runtime.Types.Result.GetResult<Prisma.$OrgPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   sessions<T extends Prisma.User$sessionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$sessionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SessionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   accounts<T extends Prisma.User$accountsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$accountsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -3357,6 +3559,30 @@ export type UserDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Internal
    * Limit how many Users to delete.
    */
   limit?: number
+}
+
+/**
+ * User.clientPins
+ */
+export type User$clientPinsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ClientPin
+   */
+  select?: Prisma.ClientPinSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ClientPin
+   */
+  omit?: Prisma.ClientPinOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ClientPinInclude<ExtArgs> | null
+  where?: Prisma.ClientPinWhereInput
+  orderBy?: Prisma.ClientPinOrderByWithRelationInput | Prisma.ClientPinOrderByWithRelationInput[]
+  cursor?: Prisma.ClientPinWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ClientPinScalarFieldEnum | Prisma.ClientPinScalarFieldEnum[]
 }
 
 /**

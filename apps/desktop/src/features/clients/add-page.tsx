@@ -4,11 +4,11 @@ import { type FormEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Dropdown } from "../../components/dropdown";
 import { buttonClass, inputClass, textareaClass } from "../../lib/ui";
-import { AppShell } from "../../routes/shared";
 import {
   type MeetingFormDraft,
   meetingFormDraftKey,
 } from "../meetings/setup/meeting-draft";
+import { ClientWorkspace } from "./components/client-workspace";
 import type { Client, ClientMemberRole } from "./types";
 import { type CreateClientInput, useCreateClient } from "./use-create-client";
 
@@ -115,7 +115,10 @@ export function AddClientPage() {
   const submitLabel = setupKey ? "Create & return to meeting" : "Create client";
 
   return (
-    <AppShell title="Add client">
+    <ClientWorkspace>
+      <header className="settings-header">
+        <h1>Add client</h1>
+      </header>
       <form
         className="mx-auto grid w-full max-w-[620px] gap-4"
         onSubmit={submit}
@@ -289,6 +292,6 @@ export function AddClientPage() {
           </button>
         </div>
       </form>
-    </AppShell>
+    </ClientWorkspace>
   );
 }

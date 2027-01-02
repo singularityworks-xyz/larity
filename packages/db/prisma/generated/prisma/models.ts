@@ -10,6 +10,7 @@
  */
 export type * from './models/Org.ts'
 export type * from './models/Client.ts'
+export type * from './models/ClientPin.ts'
 export type * from './models/User.ts'
 export type * from './models/OrgInvite.ts'
 export type * from './models/ClientMember.ts'

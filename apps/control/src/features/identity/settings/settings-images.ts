@@ -18,7 +18,7 @@ const IMAGE_EDGE = 768;
 const imagePrefix = "/profile-images/";
 const log = createControlLogger("profile-images");
 const uuid = z.uuid();
-const scopeSchema = z.enum(["account", "workspace"]);
+const scopeSchema = z.enum(["account", "workspace", "client", "contact"]);
 interface ImageOwner {
   ownerId: string;
   scope: z.infer<typeof scopeSchema>;

@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Info, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, memo, useCallback, useState } from "react";
+import { Avatar } from "../../../components/avatar";
 import {
   buttonClass,
   formErrorClass,
@@ -8,6 +10,7 @@ import {
   labelClass,
 } from "../../../lib/ui";
 import { useAuthSession } from "../../auth/use-session";
+import { ImageSettings } from "../../settings/profile-settings";
 import type { ClientMember } from "../types";
 import { useClientMembers } from "../use-client-members";
 import { useCreateClientMember } from "../use-create-client-member";
@@ -200,9 +203,10 @@ const EditableMemberCard = memo(function EditableMemberCard({
   canManage: boolean;
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const cache = useQueryClient();
   const [editName, setEditName] = useState(member.name);
   const [editEmail, setEditEmail] = useState(member.email || "");
-  const [editImage, setEditImage] = useState(member.image || "");
+
   const [error, setError] = useState<string | null>(null);
 
   const updateMember = useUpdateClientMember();
@@ -223,7 +227,6 @@ const EditableMemberCard = memo(function EditableMemberCard({
           data: {
             name: editName.trim(),
             email: editEmail.trim() || undefined,
-            image: editImage.trim() || undefined,
           },
         });
         setIsEditing(false);
@@ -234,7 +237,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
         setError(message);
       }
     },
-    [clientId, editEmail, editImage, editName, member.id, updateMember]
+    [clientId, editEmail, editName, member.id, updateMember]
   );
 
   const handleDelete = useCallback(async () => {
@@ -300,22 +303,17 @@ const EditableMemberCard = memo(function EditableMemberCard({
             value={editEmail}
           />
         </div>
-        <div className="grid gap-1.5">
-          <label
-            className={labelClass}
-            htmlFor={`edit-member-image-${member.id}`}
-          >
-            Image URL (optional)
-          </label>
-          <input
-            className={inputClass}
-            id={`edit-member-image-${member.id}`}
-            onChange={(e) => setEditImage(e.target.value)}
-            placeholder="https://..."
-            type="url"
-            value={editImage}
-          />
-        </div>
+        <ImageSettings
+          image={member.image}
+          label="Contact photo"
+          name={member.name}
+          path={`/clients/members/${member.id}/image`}
+          saved={async () => {
+            await cache.invalidateQueries({
+              queryKey: ["client-members", clientId],
+            });
+          }}
+        />
         {error ? <p className={formErrorClass}>{error}</p> : null}
         <div className="mt-2 flex items-center justify-between">
           <button
@@ -353,22 +351,11 @@ const EditableMemberCard = memo(function EditableMemberCard({
       initial={{ opacity: 0, y: 10 }}
       transition={{ delay: index * 0.05 }}
     >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-zinc-800 to-zinc-900">
-        {member.image ? (
-          // biome-ignore lint/performance/noImgElement: not a Next.js project
-          <img
-            alt={member.name}
-            className="h-full w-full rounded-full object-cover"
-            height={40}
-            src={member.image}
-            width={40}
-          />
-        ) : (
-          <span className="font-bold text-[14px] text-fg-muted uppercase">
-            {member.name.charAt(0)}
-          </span>
-        )}
-      </div>
+      <Avatar
+        className="size-10 shrink-0 bg-bg-emphasis text-sm"
+        image={member.image}
+        name={member.name}
+      />
       <div className="flex flex-col overflow-hidden">
         <span className="truncate font-semibold text-[13px] text-fg">
           {member.name}
@@ -379,7 +366,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
       </div>
 
       {canManage && (
-        <div className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="ml-auto shrink-0">
           <button
             className="rounded bg-bg-subtle px-2 py-1 font-medium text-[10px] text-fg-muted hover:bg-bg-emphasis hover:text-fg"
             onClick={handleStartEdit}

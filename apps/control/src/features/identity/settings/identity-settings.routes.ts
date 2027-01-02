@@ -35,7 +35,7 @@ function manager(id: string, userId: string) {
   });
 }
 
-async function changeImage(
+export async function changeImage(
   owner: Parameters<typeof storeSettingsImage>[1],
   request: Request | undefined,
   previous: string | null,

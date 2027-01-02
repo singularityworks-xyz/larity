@@ -495,6 +495,7 @@ for (const row of previewClients.slice(1, 8)) {
     }))
   );
 }
+const previewPins = new Set<string>();
 const previewClientTasks = new Map<string, Record<string, unknown>[]>([
   [
     client.id,
@@ -527,6 +528,18 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   }
   const fields = typeof init?.body === "string" ? JSON.parse(init.body) : {};
   const params = url.searchParams;
+  if (id === "pins" && method === "GET") {
+    return reply({ success: true, data: [...previewPins] });
+  }
+  if (id && section === "pin" && method === "POST") {
+    if (fields.pinned) {
+      previewPins.add(id);
+    } else {
+      previewPins.delete(id);
+    }
+    return reply({ success: true, data: fields });
+  }
+
   if (!id && method === "GET") {
     const search = params.get("search")?.toLowerCase() ?? "";
     const status = params.get("status");

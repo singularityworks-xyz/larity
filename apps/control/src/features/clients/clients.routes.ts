@@ -1,6 +1,8 @@
 import { Elysia } from "elysia";
 import { z } from "zod";
+import { prisma } from "../../lib/prisma";
 import { requireAuth, requireOwnerOrAdmin } from "../../middleware/auth";
+import { changeImage } from "../identity/settings/identity-settings.routes";
 import { ClientService } from "./client.service";
 import {
   clientIdSchema,
@@ -14,6 +16,62 @@ import {
   createClientMemberSchema,
   updateClientMemberSchema,
 } from "./members/client-member.validator";
+
+async function clientImage(
+  id: string,
+  orgId: string | null | undefined,
+  set: { status?: number | string },
+  request?: Request
+) {
+  const client =
+    orgId &&
+    (await prisma.client.findFirst({
+      where: { id, orgId },
+      select: { image: true },
+    }));
+  if (!(client && orgId)) {
+    set.status = 404;
+    return { success: false, error: "Client not found" };
+  }
+  return changeImage(
+    { scope: "client", ownerId: id },
+    request,
+    client.image,
+    (image) =>
+      prisma.client.updateMany({
+        where: { id, orgId, image: client.image },
+        data: { image },
+      })
+  );
+}
+
+async function contactImage(
+  id: string,
+  orgId: string | null | undefined,
+  set: { status?: number | string },
+  request?: Request
+) {
+  const contact =
+    orgId &&
+    (await prisma.clientMember.findFirst({
+      where: { id, client: { orgId } },
+      select: { image: true },
+    }));
+  if (!(contact && orgId)) {
+    set.status = 404;
+    return { success: false, error: "Contact not found" };
+  }
+  return changeImage(
+    { scope: "contact", ownerId: id },
+    request,
+    contact.image,
+    (image) =>
+      prisma.clientMember.updateMany({
+        where: { id, client: { orgId }, image: contact.image },
+        data: { image },
+      })
+  );
+}
 
 export const clientsRoutes = new Elysia({ prefix: "/clients" })
   .use(requireAuth)
@@ -34,6 +92,38 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
       return { success: true, data: clients };
     },
     { query: clientQuerySchema }
+  )
+  .get("/pins", async ({ user }) => {
+    const pins = user?.orgId
+      ? await prisma.clientPin.findMany({
+          where: { userId: user.id, client: { orgId: user.orgId } },
+          select: { clientId: true },
+        })
+      : [];
+    return { success: true, data: pins.map(({ clientId }) => clientId) };
+  })
+  .post(
+    "/:id/pin",
+    async ({ params, user, body, set }) => {
+      if (
+        !(user?.orgId && (await ClientService.findById(params.id, user.orgId)))
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
+      if (body.pinned) {
+        await prisma.clientPin.createMany({
+          data: { clientId: params.id, userId: user.id },
+          skipDuplicates: true,
+        });
+      } else {
+        await prisma.clientPin.deleteMany({
+          where: { clientId: params.id, userId: user.id },
+        });
+      }
+      return { success: true, data: body };
+    },
+    { params: clientIdSchema, body: z.object({ pinned: z.boolean() }) }
   )
   .get(
     "/:id",
@@ -81,6 +171,28 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     { params: clientIdSchema, query: clientQuerySchema }
   )
   .use(requireOwnerOrAdmin)
+  .put(
+    "/:id/image",
+    ({ params, user, request, set }) =>
+      clientImage(params.id, user?.orgId, set, request),
+    { params: clientIdSchema, parse: "none" }
+  )
+  .delete(
+    "/:id/image",
+    ({ params, user, set }) => clientImage(params.id, user?.orgId, set),
+    { params: clientIdSchema }
+  )
+  .put(
+    "/members/:id/image",
+    ({ params, user, request, set }) =>
+      contactImage(params.id, user?.orgId, set, request),
+    { params: clientMemberIdSchema, parse: "none" }
+  )
+  .delete(
+    "/members/:id/image",
+    ({ params, user, set }) => contactImage(params.id, user?.orgId, set),
+    { params: clientMemberIdSchema }
+  )
   .patch(
     "/:id/tasks/:taskId",
     async ({ params, user, body, set }) => {

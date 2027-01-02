@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Video } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import {
@@ -13,6 +14,7 @@ import { useAuthSession } from "../auth/use-session";
 import { HomeDialog } from "../home/home-dialog";
 import { MeetingHistory } from "../home/meeting-history";
 import { useMeetings } from "../meetings/use-meetings";
+import { ImageSettings } from "../settings/profile-settings";
 import { ClientGuardrails } from "./components/client-guardrails";
 import { ClientMembersRoster } from "./components/client-members-roster";
 import { ClientTasks } from "./components/client-tasks";
@@ -20,6 +22,7 @@ import { ClientWorkspace } from "./components/client-workspace";
 import type { Client } from "./types";
 import { useClient } from "./use-client";
 import { useClientMembers } from "./use-client-members";
+import { useClientPins } from "./use-client-pins";
 import { useUpdateClient } from "./use-update-client";
 
 const tabs = ["Overview", "Meetings", "People", "Tasks", "Guardrails"];
@@ -164,6 +167,7 @@ function ClientOverview({
 
 function EditClient({ client, close }: { client: Client; close: () => void }) {
   const update = useUpdateClient();
+  const cache = useQueryClient();
   const [status, setStatus] = useState(client.status);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -189,6 +193,19 @@ function EditClient({ client, close }: { client: Client; close: () => void }) {
   }
   return (
     <HomeDialog onClose={close} title="Edit client">
+      <ImageSettings
+        image={client.image}
+        label="Client logo"
+        name={client.name}
+        path={`/clients/${client.id}/image`}
+        saved={async (image) => {
+          cache.setQueryData<Client>(
+            ["client", client.id],
+            (previous) => previous && { ...previous, image }
+          );
+          await cache.invalidateQueries({ queryKey: ["clients"] });
+        }}
+      />
       <form className="grid gap-3" onSubmit={submit}>
         {(["name", "industry", "website"] as const).map((field) => (
           <label className="grid gap-1 text-sm capitalize" key={field}>
@@ -259,6 +276,8 @@ export function ClientDetailPage() {
   const { user } = useAuthSession();
   const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
   const query = useClient(clientId);
+  const { pins, update: updatePin } = useClientPins();
+  const pinned = pins.data?.includes(clientId) ?? false;
   const client = query.data;
   const [editing, setEditing] = useState(false);
   const start = `/meetings/start?clientId=${encodeURIComponent(clientId)}`;
@@ -299,6 +318,17 @@ export function ClientDetailPage() {
                 </p>
               </div>
             </div>
+            <button
+              aria-pressed={pinned}
+              className={buttonClass({ variant: "secondary" })}
+              disabled={!pins.isSuccess || updatePin.isPending}
+              onClick={() =>
+                updatePin.mutate({ id: clientId, pinned: !pinned })
+              }
+              type="button"
+            >
+              {pinned ? "Unpin client" : "Pin client"}
+            </button>
             {canManage && (
               <div className="flex flex-wrap gap-2">
                 <button
@@ -359,6 +389,11 @@ export function ClientDetailPage() {
           {tab === "Guardrails" && <ClientGuardrails clientId={client.id} />}
           {(!tabs.includes(tab) || tab === "Overview") && (
             <ClientOverview canManage={canManage} client={client} />
+          )}
+          {updatePin.isError && (
+            <p className="text-danger-fg" role="alert">
+              Could not update the pin.
+            </p>
           )}
           {editing && (
             <EditClient client={client} close={() => setEditing(false)} />

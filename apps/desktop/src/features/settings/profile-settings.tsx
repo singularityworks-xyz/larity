@@ -22,7 +22,7 @@ const timezones = ["UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])];
 const formats = ["image/jpeg", "image/png", "image/webp"];
 const maxImageBytes = 10 * 1024 * 1024;
 
-function ImageSettings({
+export function ImageSettings({
   email,
   image,
   label,

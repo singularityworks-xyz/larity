@@ -52,6 +52,11 @@ export type Org = Prisma.OrgModel
  */
 export type Client = Prisma.ClientModel
 /**
+ * Model ClientPin
+ * 
+ */
+export type ClientPin = Prisma.ClientPinModel
+/**
  * Model User
  * 
  */

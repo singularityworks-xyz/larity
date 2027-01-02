@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "../../../lib/api";
 import { inputClass } from "../../../lib/ui";
 import type { Client } from "../types";
+import { useClientPins } from "../use-client-pins";
 
 export function ClientPicker({
   client,
@@ -19,6 +20,7 @@ export function ClientPicker({
   onCreate: (name: string) => void;
   onSelect: (client: Client) => void;
 }) {
+  const { pins } = useClientPins();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [resultsLimit, setResultsLimit] = useState(25);
@@ -85,22 +87,29 @@ export function ClientPicker({
               {results.data?.length === 0 && (
                 <p className="px-2 py-2 text-fg-muted">No matching clients</p>
               )}
-              {results.data?.map((row) => (
-                <button
-                  className="larity-dropdown-option w-full justify-between"
-                  key={row.id}
-                  onClick={() => {
-                    onSelect(row);
-                    setOpen(false);
-                  }}
-                  type="button"
-                >
-                  {row.name}
-                  {client?.id === row.id && (
-                    <Check aria-label="Selected" size={14} />
-                  )}
-                </button>
-              ))}
+              {results.data
+                ?.slice()
+                .sort(
+                  (left, right) =>
+                    Number(pins.data?.includes(right.id) ?? false) -
+                    Number(pins.data?.includes(left.id) ?? false)
+                )
+                .map((row) => (
+                  <button
+                    className="larity-dropdown-option w-full justify-between"
+                    key={row.id}
+                    onClick={() => {
+                      onSelect(row);
+                      setOpen(false);
+                    }}
+                    type="button"
+                  >
+                    {row.name}
+                    {client?.id === row.id && (
+                      <Check aria-label="Selected" size={14} />
+                    )}
+                  </button>
+                ))}
               {results.data?.length === resultsLimit && resultsLimit < 100 && (
                 <button
                   className="larity-dropdown-option w-full"

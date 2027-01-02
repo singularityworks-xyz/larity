@@ -386,6 +386,7 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 export const ModelName = {
   Org: 'Org',
   Client: 'Client',
+  ClientPin: 'ClientPin',
   User: 'User',
   OrgInvite: 'OrgInvite',
   ClientMember: 'ClientMember',
@@ -428,7 +429,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingBriefVersion" | "meetingParticipant" | "transcript" | "transcriptReview" | "transcriptReviewTurn" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
+    modelProps: "org" | "client" | "clientPin" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingBriefVersion" | "meetingParticipant" | "transcript" | "transcriptReview" | "transcriptReviewTurn" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -577,6 +578,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ClientCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ClientCountAggregateOutputType> | number
+        }
+      }
+    }
+    ClientPin: {
+      payload: Prisma.$ClientPinPayload<ExtArgs>
+      fields: Prisma.ClientPinFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ClientPinFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ClientPinFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        findFirst: {
+          args: Prisma.ClientPinFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ClientPinFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        findMany: {
+          args: Prisma.ClientPinFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        create: {
+          args: Prisma.ClientPinCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        createMany: {
+          args: Prisma.ClientPinCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ClientPinCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        delete: {
+          args: Prisma.ClientPinDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        update: {
+          args: Prisma.ClientPinUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        deleteMany: {
+          args: Prisma.ClientPinDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ClientPinUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ClientPinUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        upsert: {
+          args: Prisma.ClientPinUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        aggregate: {
+          args: Prisma.ClientPinAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateClientPin>
+        }
+        groupBy: {
+          args: Prisma.ClientPinGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ClientPinGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ClientPinCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ClientPinCountAggregateOutputType> | number
         }
       }
     }
@@ -2639,11 +2714,21 @@ export const ClientScalarFieldEnum = {
   status: 'status',
   industry: 'industry',
   metadata: 'metadata',
+  image: 'image',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type ClientScalarFieldEnum = (typeof ClientScalarFieldEnum)[keyof typeof ClientScalarFieldEnum]
+
+
+export const ClientPinScalarFieldEnum = {
+  userId: 'userId',
+  clientId: 'clientId',
+  createdAt: 'createdAt'
+} as const
+
+export type ClientPinScalarFieldEnum = (typeof ClientPinScalarFieldEnum)[keyof typeof ClientPinScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
@@ -3588,6 +3673,7 @@ export type PrismaClientOptions = ({
 export type GlobalOmitConfig = {
   org?: Prisma.OrgOmit
   client?: Prisma.ClientOmit
+  clientPin?: Prisma.ClientPinOmit
   user?: Prisma.UserOmit
   orgInvite?: Prisma.OrgInviteOmit
   clientMember?: Prisma.ClientMemberOmit

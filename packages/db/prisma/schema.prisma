@@ -29,6 +29,7 @@ model Org {
 }
 
 model Client {
+  pins ClientPin[]
   id          String       @id @default(uuid())
   orgId       String
   org         Org          @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -38,6 +39,7 @@ model Client {
   status      ClientStatus @default(ACTIVE)
   industry    String?
   metadata    Json?
+  image       String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -58,6 +60,18 @@ model Client {
   @@map("clients")
 }
 
+model ClientPin {
+  userId    String
+  clientId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, clientId])
+  @@index([clientId])
+  @@map("client_pins")
+}
+
 enum ClientStatus {
   ACTIVE
   INACTIVE
@@ -65,6 +79,7 @@ enum ClientStatus {
 }
 
 model User {
+  clientPins ClientPin[]
   id            String   @id @default(uuid())
   orgId         String?
   org           Org?      @relation(fields: [orgId], references: [id], onDelete: Cascade)

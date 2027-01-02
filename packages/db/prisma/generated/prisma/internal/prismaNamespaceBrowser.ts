@@ -53,6 +53,7 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   Org: 'Org',
   Client: 'Client',
+  ClientPin: 'ClientPin',
   User: 'User',
   OrgInvite: 'OrgInvite',
   ClientMember: 'ClientMember',
@@ -120,11 +121,21 @@ export const ClientScalarFieldEnum = {
   status: 'status',
   industry: 'industry',
   metadata: 'metadata',
+  image: 'image',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type ClientScalarFieldEnum = (typeof ClientScalarFieldEnum)[keyof typeof ClientScalarFieldEnum]
+
+
+export const ClientPinScalarFieldEnum = {
+  userId: 'userId',
+  clientId: 'clientId',
+  createdAt: 'createdAt'
+} as const
+
+export type ClientPinScalarFieldEnum = (typeof ClientPinScalarFieldEnum)[keyof typeof ClientPinScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
