@@ -16,6 +16,7 @@ import { buttonClass, cx } from "../../../lib/ui";
 import { reviewAccess } from "./access";
 import { ProcessingBanner } from "./processing-banner";
 import { type Tab, TabContent, type TabId } from "./review-tabs";
+import { SpeechActivity } from "./speech-activity";
 import { useMeetingInsights } from "./use-meeting-insights";
 import {
   isProcessingComplete,
@@ -28,6 +29,11 @@ export function MeetingPostPage() {
   const { meetingId = "" } = useParams<{ meetingId: string }>();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabId>("brief");
+  const documentHeading = useRef<HTMLHeadingElement>(null);
+  function showDocument(id: TabId) {
+    setActiveTab(id);
+    documentHeading.current?.scrollIntoView({ block: "nearest" });
+  }
   const queryClient = useQueryClient();
 
   const review = useMeetingInsights(meetingId);
@@ -60,7 +66,7 @@ export function MeetingPostPage() {
 
   const tabs: Tab[] = useMemo(
     () => [
-      { id: "brief", label: "Brief", icon: FileText },
+      { id: "brief", label: "Read brief", icon: FileText },
       { id: "transcript", label: "Transcript", icon: MessageSquare },
       { id: "notes", label: "Notes", icon: FileDigit },
       {
@@ -146,151 +152,133 @@ export function MeetingPostPage() {
     );
   }
   return (
-    <div className="absolute inset-0 flex flex-col overflow-hidden bg-bg text-fg">
-      <div className="mx-auto flex h-full w-full max-w-[1200px] flex-col gap-4 overflow-hidden px-4 pt-12 pb-4 sm:px-6 sm:pt-14 sm:pb-6 md:px-8 md:pt-16 md:pb-6">
-        <div className="relative shrink-0 overflow-hidden rounded-2xl border border-border/40 px-6 py-8 md:flex-row md:items-end">
-          <div
-            className="pointer-events-none absolute inset-0 bg-bottom bg-cover opacity-50 mix-blend-overlay"
-            style={{
-              backgroundImage: "url(/images/larity-banner-full.png)",
-            }}
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg-base/90 via-bg-base/50 to-bg-base/20" />
-          <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 transform-gpu rounded-full bg-accent/20 blur-[120px] will-change-transform" />
-
-          <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="flex flex-col gap-4">
+    <div className="absolute inset-0 overflow-auto bg-bg pt-12 text-fg">
+      <div className="mx-auto max-w-[1180px] px-5 pb-12 md:px-9">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-border border-b pb-4">
+          <button
+            className="flex items-center gap-2 font-medium text-sm text-text-secondary hover:text-fg"
+            onClick={() => navigate(-1)}
+            type="button"
+          >
+            <ArrowLeft className="size-4" />
+            Back to meetings
+          </button>
+          {settled && (
+            <div className="flex items-center gap-3">
+              {reprocess.error && (
+                <span className="text-danger text-xs" role="alert">
+                  {reprocess.error.message}
+                </span>
+              )}
               <button
-                aria-label="Go back"
-                className="group flex w-max items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 font-semibold text-white/70 text-xs backdrop-blur-md transition-all [-webkit-app-region:no-drag] [app-region:no-drag] hover:border-white/20 hover:bg-white/10 hover:text-white active:scale-95"
-                onClick={() => navigate(-1)}
+                className={buttonClass({ variant: "secondary" })}
+                disabled={reprocess.isPending}
+                onClick={() =>
+                  reprocess.mutate(undefined, {
+                    onSuccess: handleReprocessSuccess,
+                  })
+                }
                 type="button"
               >
-                <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
-                Back to Home
+                <RefreshCcw
+                  className={cx(
+                    "size-3.5",
+                    reprocess.isPending && "animate-spin"
+                  )}
+                />
+                {reprocess.isPending ? "Re-queuing…" : "Reprocess"}
               </button>
-              <div>
-                <h1 className="font-bold font-heading text-3xl text-white tracking-tight drop-shadow-md sm:text-4xl">
-                  Meeting Review
-                </h1>
-                <div className="mt-2 flex items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-white/90 text-xs backdrop-blur-sm">
-                    ID: {meetingId}
-                  </span>
-                  {complete && (
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-success/20 px-2.5 py-1 font-bold text-[10px] text-success uppercase tracking-wider shadow-[0_0_15px_rgba(var(--color-success),0.2)] backdrop-blur-sm">
-                      <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                      Analysis Ready
-                    </span>
-                  )}
-                </div>
-              </div>
             </div>
-
-            <div className="flex items-center gap-3">
-              {settled && (
-                <div className="flex items-center gap-3">
-                  {reprocess.error && (
-                    <span className="font-medium text-danger text-xs">
-                      {reprocess.error.message}
-                    </span>
-                  )}
-                  <button
-                    className="group relative flex items-center gap-2 overflow-hidden rounded-xl border border-white/10 bg-white/10 px-4 py-2.5 backdrop-blur-sm transition-all hover:border-white/20 hover:bg-white/20 active:scale-95 disabled:opacity-50"
-                    disabled={reprocess.isPending}
-                    onClick={() =>
-                      reprocess.mutate(undefined, {
-                        onSuccess: handleReprocessSuccess,
-                      })
-                    }
-                    type="button"
-                  >
-                    <RefreshCcw
-                      className={cx(
-                        "h-4 w-4 text-white",
-                        reprocess.isPending && "animate-spin"
-                      )}
-                    />
-                    <span className="font-semibold text-white text-xs">
-                      {reprocess.isPending ? "Re-queuing…" : "Reprocess"}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <main className="relative z-10 flex w-full flex-1 flex-col gap-4 overflow-hidden md:flex-row">
-          <div className="scrollbar-thin scrollbar-thumb-border-strong flex w-full shrink-0 flex-col gap-2 overflow-y-auto pr-2 pb-4 md:w-64">
+          )}
+        </header>
+        <main className="grid items-start gap-7 md:grid-cols-[244px_minmax(0,1fr)] lg:gap-12">
+          <aside className="space-y-5 md:sticky md:top-5 md:max-h-[calc(100vh-5rem)] md:overflow-auto">
+            <h1 className="font-bold font-heading text-2xl tracking-tight">
+              Meeting review
+            </h1>
             <ProcessingBanner
               onReprocessSuccess={handleReprocessSuccess}
               reprocess={reprocess}
               status={status}
             />
-
-            <div className="flex flex-col gap-1 rounded-xl border border-border bg-bg-elevated p-2 shadow-sm">
-              {tabs.map((tab) => {
-                const isActive = activeTab === tab.id;
-                const Icon = tab.icon;
-                return (
-                  <button
-                    className={cx(
-                      "relative flex w-full items-center justify-between rounded-lg px-3 py-2 font-semibold text-sm transition-all duration-200",
-                      isActive
-                        ? "border border-border bg-bg-subtle text-fg shadow-sm"
-                        : "text-fg-muted hover:bg-bg-subtle/50 hover:text-fg"
-                    )}
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    type="button"
-                  >
-                    <span className="relative z-10 flex items-center gap-2">
-                      <Icon
-                        className={cx(
-                          "h-4 w-4",
-                          isActive ? "text-info" : "text-fg-muted/70"
-                        )}
-                      />
-                      {tab.label}
-                    </span>
-                    {tab.count !== undefined && tab.count > 0 && (
-                      <span
-                        className={cx(
-                          "relative z-10 ml-2 flex h-5 min-w-[20px] items-center justify-center rounded-md px-1.5 font-mono text-[10px] tabular-nums transition-colors",
-                          isActive
-                            ? "border border-info/20 bg-info/10 text-info"
-                            : "bg-bg-emphasis/50 text-fg-muted"
-                        )}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-1 flex-col overflow-hidden rounded-[16px] border border-border bg-bg-elevated shadow-sm">
-            <div className="flex items-center justify-between border-border/40 border-b bg-bg-subtle/50 px-4 py-3 backdrop-blur-sm">
-              <h2 className="font-bold font-heading text-base text-fg tracking-tight">
-                {tabs.find((t) => t.id === activeTab)?.label}
+            <nav
+              aria-label="Meeting documents"
+              className="flex flex-wrap gap-1 md:flex-col"
+            >
+              {tabs.slice(0, 3).map(({ id, icon: Icon, label }) => (
+                <button
+                  aria-pressed={id === activeTab}
+                  className={cx(
+                    "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left font-medium text-sm transition-colors",
+                    id === activeTab
+                      ? "bg-fg text-bg"
+                      : "text-text-secondary hover:bg-bg-overlay"
+                  )}
+                  key={id}
+                  onClick={() => showDocument(id)}
+                  type="button"
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <nav
+              aria-label="Meeting insights"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-2"
+            >
+              {tabs.slice(3).map(({ id, icon: Icon, label, count }) => (
+                <button
+                  aria-pressed={id === activeTab}
+                  className={cx(
+                    "flex flex-col rounded-xl border px-3.5 py-3 text-left transition-colors",
+                    id === activeTab
+                      ? "border-accent bg-accent-muted"
+                      : "border-border bg-bg-elevated hover:border-border-strong"
+                  )}
+                  key={id}
+                  onClick={() => showDocument(id)}
+                  type="button"
+                >
+                  <span className="flex w-full items-center justify-between font-bold font-heading text-2xl tabular-nums">
+                    {count ?? "—"}
+                    <Icon className={cx("size-4", metricColor[id])} />
+                  </span>
+                  <span className="mt-1 font-medium text-text-secondary text-xs">
+                    {label}
+                  </span>
+                </button>
+              ))}
+            </nav>
+          </aside>
+          <section className="min-w-0 space-y-5">
+            <SpeechActivity meetingId={meetingId} />
+            <div className="rounded-2xl border border-border bg-bg-elevated px-5 py-7 sm:px-9 lg:px-12 lg:py-10">
+              <h2
+                className="mx-auto mb-6 max-w-[640px] scroll-mt-8 font-bold font-heading text-3xl tracking-tight"
+                ref={documentHeading}
+              >
+                {activeTab === "brief"
+                  ? "Meeting brief"
+                  : tabs.find((t) => t.id === activeTab)?.label}
               </h2>
+              <TabContent
+                activeTab={activeTab}
+                insights={insights}
+                insightsLoading={insightsLoading}
+                key={activeTab}
+                meetingId={meetingId}
+              />
             </div>
-            <div className="scrollbar-thin scrollbar-thumb-border-strong flex-1 overflow-y-auto p-4">
-              <div className="fade-in animate-in duration-150" key={activeTab}>
-                <TabContent
-                  activeTab={activeTab}
-                  insights={insights}
-                  insightsLoading={insightsLoading}
-                  meetingId={meetingId}
-                />
-              </div>
-            </div>
-          </div>
+          </section>
         </main>
       </div>
     </div>
   );
 }
+const metricColor: Partial<Record<TabId, string>> = {
+  decisions: "text-teal-600",
+  tasks: "text-blue-500",
+  questions: "text-amber-600",
+  points: "text-rose-500",
+};
