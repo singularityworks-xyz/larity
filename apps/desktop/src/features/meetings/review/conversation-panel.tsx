@@ -60,6 +60,7 @@ export function ConversationPanel({
     getScrollElement: () => list.current,
     estimateSize: () => 92,
     overscan: 6,
+    useAnimationFrameWithResizeObserver: true,
   });
   const visible = virtual.getVirtualItems();
   const [lastVisible] = visible.slice(-1);
