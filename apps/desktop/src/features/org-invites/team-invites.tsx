@@ -1,78 +1,241 @@
+import { Check, Copy, Ticket, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { useOrgInvites } from "./use-org-invites";
+import { settingsAction, settingsPrimary } from "../settings/settings-styles";
+import { type OrgInvite, useOrgInvites } from "./use-org-invites";
 
-const dialogButton =
-  "rounded-lg bg-(--workspace-strong) px-3 py-1.5 font-semibold text-(color:--workspace-on-strong) text-xs hover:brightness-110 disabled:opacity-60";
+const expiry = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const secondary = "text-(color:--workspace-secondary) text-xs leading-relaxed";
+
+function InviteRow({
+  invite,
+  confirming,
+  busy,
+  onConfirm,
+  onCopy,
+  onRevoke,
+}: {
+  invite: OrgInvite;
+  confirming: boolean;
+  busy: boolean;
+  onConfirm: (id?: string) => void;
+  onCopy: () => void;
+  onRevoke: () => void;
+}) {
+  const creator = invite.invitedByUser?.name.trim() || "Unknown creator";
+  return (
+    <li className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="select-all break-all font-semibold text-[13px] tracking-wider">
+            {invite.code}
+          </code>
+          <span className="rounded-md bg-(--workspace-tint) px-1.5 py-0.5 font-semibold text-[11px]">
+            {invite.role === "ADMIN" ? "Admin" : "Member"}
+          </span>
+        </div>
+        <p className={`${secondary} mt-1 break-words`}>
+          Created by <strong className="font-semibold">{creator}</strong>
+        </p>
+        <p className={secondary}>
+          Expires{" "}
+          <time dateTime={invite.expiresAt}>
+            {expiry.format(new Date(invite.expiresAt))}
+          </time>
+        </p>
+      </div>
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="w-full font-medium text-xs">
+            Revoke this code immediately?
+          </p>
+          <button
+            className={settingsAction}
+            disabled={busy}
+            onClick={() => onConfirm()}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white text-xs hover:bg-red-800 disabled:opacity-60"
+            disabled={busy}
+            onClick={onRevoke}
+            type="button"
+          >
+            {busy ? "Revoking…" : "Confirm revoke"}
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1">
+          <button
+            aria-label={`Copy code ${invite.code}`}
+            className={`${settingsAction} gap-1.5`}
+            onClick={onCopy}
+            type="button"
+          >
+            <Copy aria-hidden size={13} />
+            Copy
+          </button>
+          <button
+            aria-label={`Revoke code ${invite.code}`}
+            className="rounded-lg px-2 py-2 font-medium text-xs hover:bg-red-50 hover:text-red-800 disabled:opacity-50"
+            disabled={busy}
+            onClick={() => onConfirm(invite.id)}
+            type="button"
+          >
+            Revoke
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
 
 export function TeamInvites({ user }: { user: unknown }) {
   const { createInvite, invitesQuery, revokeInvite } = useOrgInvites(user);
   const [feedback, setFeedback] = useState("");
+  const [confirming, setConfirming] = useState<string>();
+  const [hours, setHours] = useState(168);
+  const invites = invitesQuery.data ?? [];
+
   async function copyCode(code: string) {
     try {
       await navigator.clipboard.writeText(code);
-      setFeedback("Invite code copied.");
+      setFeedback(`Copied ${code}.`);
     } catch {
-      setFeedback(`Copy this invite code: ${code}`);
+      setFeedback(`Select and copy this code manually: ${code}`);
     }
   }
+
+  function generate() {
+    setFeedback("");
+    setConfirming(undefined);
+    revokeInvite.reset();
+    createInvite.mutate(
+      { role: "MEMBER", ttlHours: hours },
+      {
+        onSuccess: (invite) => copyCode(invite.code),
+      }
+    );
+  }
+
+  function revoke(id: string) {
+    setFeedback("");
+    createInvite.reset();
+    revokeInvite.mutate(id, {
+      onSuccess: () => {
+        setConfirming(undefined);
+        setFeedback("Code revoked.");
+      },
+    });
+  }
+
+  const error = createInvite.error ?? revokeInvite.error ?? invitesQuery.error;
   return (
-    <div>
-      <button
-        className={dialogButton}
-        disabled={createInvite.isPending}
-        onClick={() =>
-          createInvite.mutate(
-            { role: "MEMBER" },
-            { onSuccess: (invite) => copyCode(invite.code) }
-          )
-        }
-        type="button"
-      >
-        Generate invite code
-      </button>
-      <p className="mt-2 text-xs" role="status">
-        {feedback}
-      </p>
-      {(createInvite.error || revokeInvite.error || invitesQuery.error) && (
-        <p
-          className="text-(color:--workspace-warning-text) mt-2 text-xs"
+    <div className="min-w-0">
+      <div className="rounded-xl border border-(--workspace-card-border) bg-(--workspace-row) p-4">
+        <div className="flex items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--workspace-tint)">
+            <UserPlus aria-hidden size={17} />
+          </span>
+          <div>
+            <h3 className="font-semibold text-sm">Invite a team member</h3>
+            <p className={secondary}>
+              Each code lets one person join as a member.
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex flex-wrap items-center gap-2 font-medium text-xs">
+            Expires in
+            <select
+              className="rounded-lg border border-(--workspace-line) bg-white px-2 py-2 font-semibold"
+              disabled={createInvite.isPending}
+              onChange={(event) => setHours(Number(event.currentTarget.value))}
+              value={hours}
+            >
+              <option value={1}>1 hour</option>
+              <option value={24}>1 day</option>
+              <option value={168}>7 days</option>
+              <option value={720}>30 days</option>
+            </select>
+          </label>
+          <button
+            className={`${settingsPrimary} gap-1.5`}
+            disabled={createInvite.isPending || revokeInvite.isPending}
+            onClick={generate}
+            type="button"
+          >
+            <Copy aria-hidden size={13} />
+            {createInvite.isPending ? "Creating…" : "Create & copy code"}
+          </button>
+        </div>
+      </div>
+      <div role="status">
+        {feedback && (
+          <p className="mt-2 flex select-text items-center gap-1.5 break-all text-xs">
+            <Check aria-hidden className="shrink-0" size={14} />
+            {feedback}
+          </p>
+        )}
+      </div>
+      {error && (
+        <div
+          className="text-(color:--workspace-warning-text) mt-3 flex flex-wrap gap-2 text-xs"
           role="alert"
         >
-          {
-            (createInvite.error ?? revokeInvite.error ?? invitesQuery.error)
-              ?.message
-          }
-        </p>
+          {error.message}
+          {invitesQuery.error && (
+            <button
+              className="underline"
+              onClick={() => invitesQuery.refetch()}
+              type="button"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       )}
-      <ul className="mt-2 grid gap-2">
-        {invitesQuery.data?.map((invite) => (
-          <li
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-(--workspace-tint) p-2 text-xs"
+      <h3 className="mt-5 flex items-center gap-2 border-(--workspace-line) border-b pb-2.5 font-semibold text-sm">
+        Active codes
+        {invitesQuery.data && (
+          <span className="rounded-md bg-(--workspace-tint) px-1.5 py-0.5 text-[11px] tabular-nums">
+            {invites.length}
+          </span>
+        )}
+      </h3>
+      {invitesQuery.isPending && (
+        <p className={`${secondary} py-4`}>Loading codes…</p>
+      )}
+      {invitesQuery.isSuccess && !invites.length && (
+        <div className="grid justify-items-center gap-2 py-7 text-center">
+          <Ticket
+            aria-hidden
+            className="text-(color:--workspace-secondary)"
+            size={22}
+          />
+          <p className="font-semibold text-sm">No active codes</p>
+          <p className={secondary}>
+            Codes appear here until used, expired, or revoked.
+          </p>
+        </div>
+      )}
+      <ul className="divide-y divide-(--workspace-line)">
+        {invites.map((invite) => (
+          <InviteRow
+            busy={revokeInvite.isPending || createInvite.isPending}
+            confirming={confirming === invite.id}
+            invite={invite}
             key={invite.id}
-          >
-            <code className="mr-auto">{invite.code}</code>
-            <time
-              className="text-(color:--workspace-secondary)"
-              dateTime={invite.expiresAt}
-            >
-              Expires {new Date(invite.expiresAt).toLocaleDateString()}
-            </time>
-            <button
-              className="rounded px-1.5 py-1 hover:bg-(--workspace-card)"
-              onClick={() => copyCode(invite.code)}
-              type="button"
-            >
-              Copy
-            </button>
-            <button
-              className="text-(color:--workspace-warning-text) rounded px-1.5 py-1 hover:bg-(--workspace-card)"
-              disabled={revokeInvite.isPending}
-              onClick={() => revokeInvite.mutate(invite.id)}
-              type="button"
-            >
-              Revoke
-            </button>
-          </li>
+            onConfirm={setConfirming}
+            onCopy={() => copyCode(invite.code)}
+            onRevoke={() => revoke(invite.id)}
+          />
         ))}
       </ul>
     </div>
