@@ -72,7 +72,7 @@ const GuardrailCard = memo(function GuardrailCard({
           </div>
 
           <button
-            className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out focus:outline-none ${
+            className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out ${
               g.isActive ? "bg-success-fg" : "bg-border-strong"
             }`}
             onClick={() => toggleGuardrail(g.id)}
@@ -248,7 +248,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                   Policy Name
                 </label>
                 <input
-                  className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors placeholder:text-fg-subtle focus:border-ring"
+                  className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
                   id="policy-name"
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. exclusive contract terms"
@@ -266,7 +266,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                     Rule Type
                   </label>
                   <Dropdown
-                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors focus:border-ring"
+                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors"
                     id="rule-type"
                     onValueChange={(selected) => setNewType(selected)}
                     options={[
@@ -288,7 +288,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                     Severity
                   </label>
                   <Dropdown
-                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors focus:border-ring"
+                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors"
                     id="severity"
                     onValueChange={(selected) => setNewSeverity(selected)}
                     options={[
@@ -310,7 +310,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                 Enforcement Criteria
               </label>
               <textarea
-                className="resize-none rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm outline-none transition-colors placeholder:text-fg-subtle focus:border-ring"
+                className="resize-none rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
                 id="enforcement-criteria"
                 onChange={(e) => setNewDesc(e.target.value)}
                 placeholder="Describe the exact criteria for this rule. The LLM will use this to evaluate live speech and generate compliance alerts."

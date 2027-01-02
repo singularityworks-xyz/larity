@@ -488,7 +488,7 @@ export function MeetingSidebar({
               "w-full resize-none rounded-[5px] border border-border bg-bg px-2.5 py-2",
               "font-mono text-[12px] text-fg leading-relaxed placeholder:text-fg-subtle/40",
               "transition-colors duration-100",
-              "min-h-[100px] focus:border-accent/50 focus:outline-none focus:ring-1 focus:ring-accent/30"
+              "min-h-[100px]"
             )}
             id={`notes-${sessionId}`}
             onChange={(e) => {

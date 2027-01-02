@@ -135,15 +135,6 @@
     background: transparent;
   }
 
-  :where(a):focus-visible,
-  :where(button):focus-visible,
-  :where(input):focus-visible,
-  :where(textarea):focus-visible,
-  :where(select):focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 1px var(--ring);
-  }
-
   code,
   pre {
     font-family: var(--font-mono);
@@ -280,9 +271,32 @@
     scroll-behavior: auto !important;
   }
 }
+/* One focus outline for controls. Composite fields put it on their wrapper. */
+:where(a, button, input, textarea, select, [role="combobox"]):focus-visible,
+:where([data-field-focus]):focus-within {
+  outline: 2px solid
+    var(
+      --control-focus,
+      color-mix(in srgb, var(--accent) 48%, var(--text-primary))
+    );
+  outline-offset: 2px;
+}
+:where([data-field-focus]) :where(input):focus-visible {
+  outline: none;
+}
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  textarea,
+  select,
+  [role="combobox"]
+):focus-visible,
+:where([data-field-focus]):focus-within {
+  border-color: transparent;
+}
+
 @media (forced-colors: active) {
-  :focus-visible {
-    outline: 2px solid Highlight;
+  :root {
+    --control-focus: Highlight;
   }
   button {
     border: 1px solid ButtonText;

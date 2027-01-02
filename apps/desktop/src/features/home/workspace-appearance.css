@@ -13,6 +13,7 @@
   );
   --workspace-strong: var(--workspace-ink-pigment);
   --workspace-on-strong: #fff;
+  --control-focus: var(--workspace-link);
   --workspace-main: color-mix(in srgb, var(--workspace-pigment) 6%, #f6f6f4);
   --workspace-card: #fff;
   --workspace-sidebar: color-mix(
@@ -165,11 +166,8 @@
   background: var(--workspace-ink);
 }
 .workspace-pill :focus-visible {
+  --control-focus: currentColor;
   outline-offset: -4px;
-}
-.workspace-shell :where(:focus-visible) {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
 }
 .workspace-shell[data-appearance-handoff]
   :is(.dashboard-scroll > *, aside > *) {

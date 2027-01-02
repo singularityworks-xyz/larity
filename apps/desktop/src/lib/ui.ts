@@ -29,7 +29,7 @@ export const labelClass =
   "block text-[11px] font-medium leading-[1.45] text-fg-muted";
 
 const fieldClass =
-  "w-full rounded-[var(--radius-button)] border border-border bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:shadow-[0_0_0_1px_var(--accent)]";
+  "w-full rounded-[var(--radius-button)] border border-border bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle";
 
 export const inputClass = cx(fieldClass, "h-7 min-h-7");
 
@@ -38,7 +38,7 @@ export const textareaClass = cx(fieldClass, "min-h-22 resize-y py-2");
 export const selectClass = cx(fieldClass, "h-7 min-h-7 cursor-pointer");
 
 export const errorInputClass =
-  "border-danger-fg focus:shadow-[0_0_0_1px_var(--danger-fg)]";
+  "border-danger-fg [--control-focus:var(--danger-fg)]";
 
 export const formErrorClass = "m-0 text-[11px] font-medium text-danger-fg";
 

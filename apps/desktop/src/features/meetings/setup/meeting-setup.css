@@ -86,6 +86,7 @@
   width: 100%;
   resize: none;
   background: transparent;
+  border-radius: 6px;
 }
 .setup-fields textarea::placeholder {
   color: #717e79;

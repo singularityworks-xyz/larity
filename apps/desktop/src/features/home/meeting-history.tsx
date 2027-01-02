@@ -293,11 +293,14 @@ export function MeetingHistory({
               </button>
             ))}
           </div>
-          <label className="flex min-w-0 @min-[620px]:max-w-64 flex-1 basis-52 items-center gap-2 rounded-xl border border-(--workspace-card-border) px-3 py-2 focus-within:border-(--workspace-link)">
+          <label
+            className="flex min-w-0 @min-[620px]:max-w-64 flex-1 basis-52 items-center gap-2 rounded-xl border border-(--workspace-card-border) px-3 py-2"
+            data-field-focus
+          >
             <Search size={15} />
             <input
               aria-label="Search by meeting or client"
-              className="min-w-0 flex-1 bg-transparent text-xs focus-visible:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-xs"
               id="meeting-search"
               maxLength={255}
               onChange={(e) => setInput(e.target.value)}

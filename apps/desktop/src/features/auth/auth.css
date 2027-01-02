@@ -374,10 +374,6 @@
   border: 1px solid #123c3329;
   border-radius: 12px;
 }
-.auth-shell .field input:focus {
-  outline: 2px solid #488876;
-  outline-offset: 1px;
-}
 .auth-shell .login .foot {
   display: flex;
   gap: 5px;

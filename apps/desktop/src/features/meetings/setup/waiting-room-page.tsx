@@ -460,7 +460,7 @@ export function WaitingRoomPage() {
                 Add discussion point
               </label>
               <input
-                className="h-10 flex-1 rounded-xl border border-border bg-bg-elevated px-3 font-medium text-fg text-sm shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] transition-colors placeholder:text-fg-subtle hover:border-border-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="h-10 flex-1 rounded-xl border border-border bg-bg-elevated px-3 font-medium text-fg text-sm shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] transition-colors placeholder:text-fg-subtle hover:border-border-strong"
                 id="custom-agenda-input"
                 onChange={(e) => setCustomAgendaText(e.target.value)}
                 placeholder="Add discussion point..."
