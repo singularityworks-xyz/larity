@@ -136,6 +136,10 @@ async function nativeMeter(id: string, level: Level, signal: AbortSignal) {
   }
 }
 
+export function waitForNativeMicPreview() {
+  return pending;
+}
+
 export function monitorInput(id: string, level: Level, signal: AbortSignal) {
   if (!isTauri()) {
     return Promise.resolve().then(() =>

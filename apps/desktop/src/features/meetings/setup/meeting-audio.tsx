@@ -1,5 +1,11 @@
-import { Mic, RefreshCw, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, Mic, RefreshCw, Volume2 } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Dropdown } from "../../../components/dropdown";
 import type { AudioDevice } from "../live/capture/use-audio-capture";
 import { listInputs, monitorInput } from "./mic-preview";
@@ -10,14 +16,21 @@ export interface AudioChoices {
   systemAudio: boolean;
 }
 const bars = Array.from({ length: 33 }, (_, i) => i - 16);
+const compactBars = bars.slice(13, 20);
 
 export function MeetingAudio({
   active,
   choices,
+  children,
+  compact = false,
+  showSystemAudio = true,
   onChange,
 }: {
   active: boolean;
   choices: AudioChoices;
+  children?: ReactNode;
+  compact?: boolean;
+  showSystemAudio?: boolean;
   onChange: (choices: AudioChoices) => void;
 }) {
   const { microphone, systemAudio, inputId } = choices;
@@ -74,8 +87,10 @@ export function MeetingAudio({
           Math.min(1, (20 * Math.log10(Math.max(rms, 0.000_01)) + 60) / 46)
         );
         for (const [i, node] of nodes.entries()) {
-          const n = Math.abs(i - 16);
-          const height = 6 + Math.round((samples[n] ?? 0) * 92 * (1 - n / 19));
+          const n = Math.abs(i - (nodes.length - 1) / 2);
+          const height =
+            6 +
+            Math.round((samples[n] ?? 0) * (compact ? 15 : 92) * (1 - n / 19));
           if (node.style.height !== `${height}px`) {
             node.style.height = `${height}px`;
           }
@@ -104,7 +119,7 @@ export function MeetingAudio({
       window.removeEventListener("pagehide", stop);
       stop();
     };
-  }, [active, microphone, inputId, attempt, refresh]);
+  }, [active, microphone, inputId, attempt, refresh, compact]);
   const defaultDevice = devices.find((d) => d.is_default);
   const inputs = [
     {
@@ -118,14 +133,15 @@ export function MeetingAudio({
   if (inputId && !devices.some((d) => d.id === inputId)) {
     inputs.push({ value: inputId, label: "Selected input unavailable" });
   }
-  return (
-    <section className="meeting-audio" inert={!active}>
-      <h2>Meeting audio</h2>
-      <div aria-hidden className="input-wave" ref={wave}>
-        {bars.map((n) => (
-          <i key={n} />
-        ))}
-      </div>
+  const meter = (
+    <div aria-hidden className="input-wave" ref={wave}>
+      {(compact ? compactBars : bars).map((n) => (
+        <i key={n} />
+      ))}
+    </div>
+  );
+  const controls = (
+    <>
       <div className="sound-row">
         <Mic />
         <div>
@@ -147,21 +163,23 @@ export function MeetingAudio({
           type="checkbox"
         />
       </div>
-      <div className="sound-row">
-        <Volume2 />
-        <div>
-          <label htmlFor="enable-system">System audio</label>
-          <small>Voices from your meeting app</small>
+      {showSystemAudio && (
+        <div className="sound-row">
+          <Volume2 />
+          <div>
+            <label htmlFor="enable-system">System audio</label>
+            <small>Voices from your meeting app</small>
+          </div>
+          <input
+            aria-checked={systemAudio}
+            checked={systemAudio}
+            id="enable-system"
+            onChange={() => onChange({ ...choices, systemAudio: !systemAudio })}
+            role="switch"
+            type="checkbox"
+          />
         </div>
-        <input
-          aria-checked={systemAudio}
-          checked={systemAudio}
-          id="enable-system"
-          onChange={() => onChange({ ...choices, systemAudio: !systemAudio })}
-          role="switch"
-          type="checkbox"
-        />
-      </div>
+      )}
       <div className="flex min-h-12 items-center justify-between gap-1">
         <small role="status">{microphone ? status : "Microphone off"}</small>
         <button
@@ -175,6 +193,46 @@ export function MeetingAudio({
           <RefreshCw size={15} />
         </button>
       </div>
+      {children}
+    </>
+  );
+  if (compact) {
+    const device =
+      devices.find((d) => d.id === inputId) ??
+      (inputId ? undefined : defaultDevice);
+    return (
+      <details className="waiting-audio" inert={!active}>
+        <summary>
+          {meter}
+          <div>
+            <strong>
+              {microphone
+                ? (device?.name ??
+                  (inputId ? "Selected microphone" : "System microphone"))
+                : "Microphone off"}
+            </strong>
+            <small>
+              {showSystemAudio && systemAudio
+                ? "System audio on"
+                : "Audio settings"}
+            </small>
+          </div>
+          <ChevronDown size={14} />
+        </summary>
+        <section
+          aria-label="Audio settings"
+          className="meeting-audio waiting-audio-panel"
+        >
+          {controls}
+        </section>
+      </details>
+    );
+  }
+  return (
+    <section className="meeting-audio" inert={!active}>
+      <h2>Meeting audio</h2>
+      {meter}
+      {controls}
     </section>
   );
 }
