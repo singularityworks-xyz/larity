@@ -208,6 +208,15 @@ async function verifyLargeTranscript() {
 
 async function main() {
   await report("started");
+  if (import.meta.env.VITE_SMOKE_REVIEW_ONLY === "1") {
+    await until(
+      () => location.pathname === "/home" && document.querySelector("main"),
+      "review fixture workspace"
+    );
+    await verifyLargeTranscript();
+    await report("passed");
+    return;
+  }
   const retry = await whenRendered(
     () =>
       Array.from(document.querySelectorAll('[role="alert"] button')).find(

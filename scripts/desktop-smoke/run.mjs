@@ -48,6 +48,7 @@ let sessionRequests = 0;
 let signedIn = false;
 let registrations = 0;
 const register = process.env.LARITY_SMOKE_REGISTER === "1";
+const reviewOnly = process.env.LARITY_SMOKE_REVIEW_ONLY === "1";
 const user = {
   id: "synthetic",
   name: "Test User",
@@ -59,7 +60,7 @@ let reviewTimings;
 function respondWithSession(res) {
   sessionRequests++;
   res.setHeader("Content-Type", "application/json");
-  if (!observations.has("offline")) {
+  if (!(reviewOnly || observations.has("offline"))) {
     if (process.env.LARITY_SMOKE_STALL === "1") {
       // Leave the session request unanswered until the real client aborts.
       const started = Date.now();
@@ -218,6 +219,7 @@ try {
   copyFileSync(join(here, "probe.js"), join(temp, "src/probe.js"));
   const frontend = {
     VITE_SMOKE_REGISTER: register ? "1" : "0",
+    VITE_SMOKE_REVIEW_ONLY: reviewOnly ? "1" : "0",
     VITE_CONTROL_URL: origin,
     VITE_WS_URL: origin.replace("http", "ws"),
   };
@@ -240,7 +242,9 @@ try {
     samples.push(await launch(exe, env));
   }
   console.log(
-    "Verified session recovery, authentication, organization setup, overlay lifecycle and 50,000-turn review"
+    reviewOnly
+      ? "Verified native 50,000-turn review"
+      : "Verified session recovery, authentication, organization setup, overlay lifecycle and 50,000-turn review"
   );
   if (runs > 1) {
     console.log(
@@ -281,8 +285,8 @@ function elapsed(start, end) {
 }
 
 async function launch(exe, env) {
-  user.orgId = undefined;
-  signedIn = false;
+  user.orgId = reviewOnly ? "fixture-org" : undefined;
+  signedIn = reviewOnly;
   registrations = 0;
   sessionRequests = 0;
   reviewRequests.length = 0;
@@ -301,15 +305,16 @@ async function launch(exe, env) {
     await result.promise;
     if (
       !(
-        sessionRequests &&
-        (process.env.LARITY_SMOKE_STALL !== "1" ||
-          observations.has("aborted")) &&
-        signedIn &&
-        user.orgId &&
-        (register ? registrations === 1 : observations.has("retry-login")) &&
-        ["offline", "login", "devices", "onboarding", "alpha", "bravo"].every(
-          (id) => observations.has(id)
-        )
+        reviewOnly ||
+        (sessionRequests &&
+          (process.env.LARITY_SMOKE_STALL !== "1" ||
+            observations.has("aborted")) &&
+          signedIn &&
+          user.orgId &&
+          (register ? registrations === 1 : observations.has("retry-login")) &&
+          ["offline", "login", "devices", "onboarding", "alpha", "bravo"].every(
+            (id) => observations.has(id)
+          ))
       )
     ) {
       throw new Error("Missing smoke check");
@@ -332,9 +337,13 @@ async function launch(exe, env) {
     );
     return {
       firstScript: elapsed("spawn", "started"),
-      retryReady: elapsed("spawn", "offline"),
-      firstOverlay: elapsed("open-alpha", "alpha"),
-      reopenedOverlay: elapsed("open-bravo", "bravo"),
+      ...(reviewOnly
+        ? {}
+        : {
+            retryReady: elapsed("spawn", "offline"),
+            firstOverlay: elapsed("open-alpha", "alpha"),
+            reopenedOverlay: elapsed("open-bravo", "bravo"),
+          }),
       ...reviewTimings,
     };
   } finally {
