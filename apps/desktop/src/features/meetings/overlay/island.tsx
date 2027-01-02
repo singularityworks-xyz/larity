@@ -1,7 +1,7 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   defaultAppearance,
   palettes,
@@ -74,6 +74,14 @@ export function Island() {
     topic: null,
   });
   const [hover, setHover] = useState(false);
+  useLayoutEffect(() => {
+    const release = listen<boolean>("island:hover", ({ payload }) =>
+      setHover(payload)
+    );
+    return () => {
+      release.then((off) => off());
+    };
+  }, []);
   const [keyboard, setKeyboard] = useState(false);
   const [message, setMessage] = useState("");
   const { busy, isHost, micOff, sessionId } = state.controls;
@@ -162,6 +170,11 @@ export function Island() {
       onFocusCapture={(e) => setKeyboard(e.target.matches(":focus-visible"))}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
+      onPointerMove={() => {
+        if (!hover) {
+          setHover(true);
+        }
+      }}
       style={
         {
           "--wave-top": `#${highlight}`,

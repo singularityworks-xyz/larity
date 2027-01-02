@@ -25,6 +25,7 @@ pub fn build(app: &tauri::AppHandle, label: &'static str) -> tauri::Result<Webvi
         .skip_taskbar(true)
         .shadow(false)
         .transparent(true)
+        .accept_first_mouse(true)
         .focused(false)
         .visible(false)
         .visible_on_all_workspaces(true)
