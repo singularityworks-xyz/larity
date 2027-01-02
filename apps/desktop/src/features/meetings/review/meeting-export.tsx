@@ -9,6 +9,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { briefItemText, type briefSections } from "./meeting-brief";
+import { renderBriefPdf } from "./render-brief-pdf";
 import { transcriptPage } from "./use-meeting-transcript";
 
 interface MeetingDocument {
@@ -243,36 +244,6 @@ function downloadBlob(name: string, blob: Blob) {
   return "Download requested";
 }
 
-function renderBriefPdf(
-  title: string,
-  metadata: string,
-  sections: MeetingDocument["sections"]
-) {
-  return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
-    const worker = new Worker(
-      new URL("./brief-pdf.worker.ts", import.meta.url),
-      { type: "module" }
-    );
-    worker.onmessage = ({
-      data,
-    }: {
-      data: { pdf?: Uint8Array<ArrayBuffer>; error?: string };
-    }) => {
-      worker.terminate();
-      if (data.pdf) {
-        resolve(data.pdf);
-      } else {
-        reject(new Error(data.error ?? "PDF generation failed"));
-      }
-    };
-    worker.onerror = (event) => {
-      worker.terminate();
-      reject(new Error(event.message));
-    };
-    worker.postMessage({ title, metadata, sections });
-  });
-}
-
 export function MeetingExport(
   doc: MeetingDocument & {
     meetingId: string;
@@ -304,7 +275,7 @@ export function MeetingExport(
         setMessage(
           await save({
             name: filename(doc.title, kind, format),
-            content: Uint8Array.from(content),
+            content,
           })
         );
       } else if (kind === "Transcript" && doc.transcript) {

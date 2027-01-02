@@ -320,7 +320,7 @@ async function launch(exe, env) {
       throw new Error("Missing smoke check");
     }
     if (
-      !reviewTimings ||
+      !(reviewTimings && observations.has("brief-pdf")) ||
       reviewRequests.length === 0 ||
       reviewRequests.some((page) => page.turns > 50)
     ) {

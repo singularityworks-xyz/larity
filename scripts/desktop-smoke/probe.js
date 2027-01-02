@@ -6,6 +6,30 @@ import {
   createOverlayWindow,
 } from "./features/meetings/overlay/window";
 
+async function verifyBriefPdf() {
+  const { renderBriefPdf } = await import(
+    "./features/meetings/review/render-brief-pdf"
+  );
+  const pdf = await renderBriefPdf(
+    "Native review fixture",
+    "Fixture workspace",
+    [
+      {
+        heading: "Summary",
+        items: [{ label: "A real PDF generated off the UI thread." }],
+        prose: true,
+      },
+    ]
+  );
+  if (
+    pdf.length < 1000 ||
+    new TextDecoder().decode(pdf.subarray(0, 5)) !== "%PDF-"
+  ) {
+    throw new Error("Native brief export did not render a PDF");
+  }
+  await report("brief-pdf");
+}
+
 const control = import.meta.env.VITE_CONTROL_URL;
 const report = (result) =>
   fetch(`${control}/probe`, { method: "POST", body: result });
@@ -214,6 +238,7 @@ async function main() {
       "review fixture workspace"
     );
     await verifyLargeTranscript();
+    await verifyBriefPdf();
     await report("passed");
     return;
   }
@@ -261,6 +286,7 @@ async function main() {
     );
   }
   await verifyLargeTranscript();
+  await verifyBriefPdf();
   await report("passed");
 }
 async function overlay() {
