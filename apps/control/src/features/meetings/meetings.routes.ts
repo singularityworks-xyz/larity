@@ -259,7 +259,20 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/:id/participants",
-    async ({ params, body, set }) => {
+    async ({ params, body, set, user }) => {
+      if (
+        !(
+          user?.orgId &&
+          (await MeetingParticipantService.canAdd(
+            params.id,
+            user.orgId,
+            body.clientMemberId
+          ))
+        )
+      ) {
+        set.status = 404;
+        return { success: false, error: "Meeting or contact not found" };
+      }
       try {
         const participant = await MeetingParticipantService.create({
           meetingId: params.id,
@@ -270,7 +283,7 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
         const err = e as { code?: string };
         if (err.code === "P2002") {
           set.status = 409;
-          return { success: false, error: "User is already a participant" };
+          return { success: false, error: "Already a participant" };
         }
         if (err.code === "P2003") {
           set.status = 400;

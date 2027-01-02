@@ -152,6 +152,7 @@ enum UserRole {
 
 // ClientMembers are NOT users - they are external contacts stored for organizational knowledge
 model ClientMember {
+  meetingParticipations MeetingParticipant[]
   id         String           @id @default(uuid())
   clientId   String
   client     Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -285,6 +286,11 @@ enum MeetingStatus {
 }
 
 model MeetingParticipant {
+  clientMemberId String?
+  clientMember ClientMember? @relation(fields: [clientMemberId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, clientMemberId])
+  @@index([clientMemberId])
   id         String                 @id @default(uuid())
   meetingId  String
   meeting    Meeting                @relation(fields: [meetingId], references: [id], onDelete: Cascade)

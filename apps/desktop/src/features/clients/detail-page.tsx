@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Video } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import {
@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
+import { api } from "../../lib/api";
 import { buttonClass, inputClass, textareaClass } from "../../lib/ui";
 import { useAuthSession } from "../auth/use-session";
 import { HomeDialog } from "../home/home-dialog";
@@ -38,6 +39,46 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+interface ClientOverviewData {
+  decisions: {
+    id: string;
+    title: string;
+    content: string;
+    meetingId?: string | null;
+  }[];
+  meetings: {
+    id: string;
+    title: string;
+    endedAt: string | null;
+    summary: unknown;
+  }[];
+  openQuestions: { id: string; question: string; meetingId?: string | null }[];
+  policyGuardrails: { id: string; name: string }[];
+}
+
+function sourceLink(meetingId?: string | null) {
+  return meetingId ? (
+    <Link
+      className="text-fg-muted text-xs underline"
+      to={`/meeting-post/${meetingId}`}
+    >
+      View source meeting
+    </Link>
+  ) : null;
+}
+
+function meetingOutcome(summary: unknown) {
+  if (
+    summary &&
+    typeof summary === "object" &&
+    "outcome" in summary &&
+    typeof summary.outcome === "string"
+  ) {
+    return summary.outcome;
+  }
+  return "";
+}
+
 function ClientOverview({
   client,
   canManage,
@@ -45,6 +86,18 @@ function ClientOverview({
   client: Client;
   canManage: boolean;
 }) {
+  const facts = useQuery({
+    queryKey: ["client", client.id, "overview"],
+    queryFn: ({ signal }) =>
+      api.get<ClientOverviewData>(`/clients/${client.id}/overview`, { signal }),
+  });
+  const memory =
+    facts.data?.meetings
+      .flatMap((meeting) => {
+        const outcome = meetingOutcome(meeting.summary);
+        return outcome ? [{ ...meeting, outcome }] : [];
+      })
+      .slice(0, 3) ?? [];
   const people = useClientMembers(client.id);
   const history = useMeetings({ clientId: client.id });
   const recent = (history.data ?? [])
@@ -63,6 +116,28 @@ function ClientOverview({
   return (
     <div className="grid @min-[690px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
       <div className="grid content-start gap-4">
+        <Section title="Client memory">
+          {memory.length ? (
+            memory.map((meeting) => (
+              <div
+                className="grid gap-1 border-border border-t border-dashed pt-3"
+                key={meeting.id}
+              >
+                <p className="text-sm">{meeting.outcome}</p>
+                <Link
+                  className="text-fg-muted text-xs underline"
+                  to={`/meeting-post/${meeting.id}`}
+                >
+                  {meeting.title}
+                </Link>
+              </div>
+            ))
+          ) : (
+            <p className="text-fg-muted text-sm">
+              Meeting outcomes will appear here after processing.
+            </p>
+          )}
+        </Section>
         <Section title="Client context">
           <p className="whitespace-pre-wrap text-fg-muted text-sm leading-relaxed">
             {client.description || "No relationship notes yet."}
@@ -73,6 +148,42 @@ function ClientOverview({
             </p>
           )}
         </Section>
+        {facts.isError && (
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            onClick={() => facts.refetch()}
+            type="button"
+          >
+            Could not load client activity. Retry
+          </button>
+        )}
+        {facts.data &&
+          (facts.data.decisions.length > 0 ||
+            facts.data.openQuestions.length > 0) && (
+            <Section title="Decisions and open questions">
+              {facts.data.decisions.map((decision) => (
+                <div
+                  className="grid gap-1 border-border border-t border-dashed pt-3"
+                  key={decision.id}
+                >
+                  <strong className="font-medium text-sm">
+                    {decision.title}
+                  </strong>
+                  <p className="text-fg-muted text-sm">{decision.content}</p>
+                  {sourceLink(decision.meetingId)}
+                </div>
+              ))}
+              {facts.data.openQuestions.map((question) => (
+                <div
+                  className="grid gap-1 border-border border-t border-dashed pt-3"
+                  key={question.id}
+                >
+                  <p className="text-sm">{question.question}</p>
+                  {sourceLink(question.meetingId)}
+                </div>
+              ))}
+            </Section>
+          )}
         <ClientTasks canManage={canManage} clientId={client.id} compact />
         <Section title="Recent meetings">
           {history.isPending && <p role="status">Loading meetings…</p>}
@@ -152,6 +263,15 @@ function ClientOverview({
             </div>
           ))}
         </Section>
+        {!!facts.data?.policyGuardrails.length && (
+          <Section title="Active client guardrails">
+            {facts.data.policyGuardrails.map((rule) => (
+              <p className="text-sm" key={rule.id}>
+                {rule.name}
+              </p>
+            ))}
+          </Section>
+        )}
         <Section title="Client details">
           <p className="text-fg-muted text-sm">
             {client.industry ?? "No industry specified"}

@@ -11,6 +11,13 @@ export interface CreateClientInput {
   >;
   metadata?: { website?: string; notes?: string };
   name: string;
+  policies?: {
+    name: string;
+    description: string;
+    ruleType: "CUSTOM";
+    severity: "WARNING";
+  }[];
+  requestId?: string;
   status?: Client["status"];
 }
 

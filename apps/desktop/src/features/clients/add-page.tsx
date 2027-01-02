@@ -38,6 +38,7 @@ export function AddClientPage() {
   const [status, setStatus] = useState<Client["status"]>("ACTIVE");
   const [error, setError] = useState("");
   const submitting = useRef(false);
+  const [requestId] = useState(() => crypto.randomUUID());
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: form validation and navigation share the save boundary.
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -58,9 +59,26 @@ export function AddClientPage() {
       );
       return;
     }
+    const policyName = read("policyName");
+    const criteria = read("policyCriteria");
+    if (Boolean(policyName) !== Boolean(criteria)) {
+      setError("Enter both a guardrail name and its criteria.");
+      return;
+    }
     submitting.current = true;
     try {
       const client = await createClient.mutateAsync({
+        requestId,
+        policies: policyName
+          ? [
+              {
+                name: policyName,
+                description: criteria,
+                ruleType: "CUSTOM",
+                severity: "WARNING",
+              },
+            ]
+          : undefined,
         name,
         description: read("description") || undefined,
         industry: read("industry") || undefined,
@@ -266,6 +284,23 @@ export function AddClientPage() {
               name="notes"
               placeholder="Internal notes"
               rows={3}
+            />
+            <label className="grid gap-2 border-border border-t border-dashed pt-3">
+              Client guardrail
+              <input
+                className={inputClass}
+                maxLength={255}
+                name="policyName"
+                placeholder="Optional name"
+              />
+            </label>
+            <textarea
+              aria-label="Enforcement criteria"
+              className={textareaClass}
+              maxLength={2000}
+              name="policyCriteria"
+              placeholder="When should Larity flag this?"
+              rows={2}
             />
           </div>
         </details>

@@ -7,7 +7,7 @@ import type {
 } from "./client.validator";
 
 export const ClientService = {
-  create({ members, slug, ...data }: CreateClientInput) {
+  create({ members, slug, requestId, policies, ...data }: CreateClientInput) {
     const generated = data.name
       .normalize("NFKD")
       .toLowerCase()
@@ -17,6 +17,18 @@ export const ClientService = {
     return prisma.client.create({
       data: {
         ...data,
+        ...(requestId ? { id: requestId } : {}),
+        ...(policies?.length
+          ? {
+              policyGuardrails: {
+                create: policies.map((policy) => ({
+                  ...policy,
+                  orgId: data.orgId,
+                  sourceType: "MANUAL" as const,
+                })),
+              },
+            }
+          : {}),
         slug:
           slug ?? `${generated || "client"}-${crypto.randomUUID().slice(0, 8)}`,
         ...(members?.length ? { members: { create: members } } : {}),
@@ -24,6 +36,16 @@ export const ClientService = {
       include: {
         org: { select: { id: true, name: true, slug: true } },
         members: true,
+      },
+    });
+  },
+
+  findCreated(id: string, orgId: string) {
+    return prisma.client.findUnique({
+      where: { id, orgId },
+      include: {
+        members: true,
+        org: { select: { id: true, name: true, slug: true } },
       },
     });
   },
@@ -130,6 +152,47 @@ export const ClientService = {
         { id: "asc" },
       ],
       ...applyPagination(query),
+    });
+  },
+
+  overview(id: string, orgId: string) {
+    return prisma.client.findUnique({
+      where: { id, orgId },
+      select: {
+        decisions: {
+          where: { status: "ACTIVE" },
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          take: 5,
+          select: {
+            id: true,
+            title: true,
+            content: true,
+            meetingId: true,
+            createdAt: true,
+          },
+        },
+        openQuestions: {
+          where: { status: "OPEN" },
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          take: 5,
+          select: { id: true, question: true, meetingId: true },
+        },
+        meetings: {
+          where: { status: "ENDED" },
+          orderBy: [
+            { endedAt: { sort: "desc", nulls: "last" } },
+            { id: "asc" },
+          ],
+          take: 6,
+          select: { id: true, title: true, endedAt: true, summary: true },
+        },
+        policyGuardrails: {
+          where: { isActive: true },
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          take: 5,
+          select: { id: true, name: true },
+        },
+      },
     });
   },
 

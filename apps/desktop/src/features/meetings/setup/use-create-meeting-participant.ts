@@ -5,6 +5,7 @@ type ISODateString = string;
 
 interface CreateMeetingParticipantInput {
   attendedAt?: ISODateString;
+  clientMemberId?: string;
   externalEmail?: string;
   externalName?: string;
   meetingId: string;
@@ -18,6 +19,7 @@ export function useCreateMeetingParticipant() {
   return useMutation({
     mutationFn: (input: CreateMeetingParticipantInput) =>
       api.post(`/meetings/${input.meetingId}/participants`, {
+        clientMemberId: input.clientMemberId,
         userId: input.userId,
         externalName: input.externalName,
         externalEmail: input.externalEmail,

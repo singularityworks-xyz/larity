@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Plus, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
@@ -28,12 +29,17 @@ export function ClientsPage() {
   const { user } = useAuthSession();
   const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
   const search = params.get("search") ?? "";
+  const [term, setTerm] = useState(search.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [search]);
   const status = params.get("status") ?? "ALL";
   const sort = params.get("sort") ?? "updated";
   const commitments = params.get("commitments") === "open";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const request = new URLSearchParams({
-    search: search.trim(),
+    search: term,
     sort,
     limit: String(pageSize + 1),
     offset: String(offset),

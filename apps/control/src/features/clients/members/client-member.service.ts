@@ -57,6 +57,19 @@ export const ClientMemberService = {
   findByClient(clientId: string) {
     return prisma.clientMember.findMany({
       where: { clientId },
+      include: {
+        _count: {
+          select: {
+            meetingParticipations: { where: { attendedAt: { not: null } } },
+          },
+        },
+        meetingParticipations: {
+          take: 1,
+          where: { attendedAt: { not: null } },
+          orderBy: { attendedAt: "desc" },
+          select: { attendedAt: true },
+        },
+      },
       orderBy: [{ role: "asc" }, { updatedAt: "desc" }],
     });
   },

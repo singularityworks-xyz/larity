@@ -170,6 +170,19 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
     },
     { params: clientIdSchema, query: clientQuerySchema }
   )
+  .get(
+    "/:id/overview",
+    async ({ user, params, set }) => {
+      const data =
+        user?.orgId && (await ClientService.overview(params.id, user.orgId));
+      if (!data) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
+      return { success: true, data };
+    },
+    { params: clientIdSchema }
+  )
   .use(requireOwnerOrAdmin)
   .put(
     "/:id/image",
@@ -232,6 +245,13 @@ export const clientsRoutes = new Elysia({ prefix: "/clients" })
       } catch (e: unknown) {
         const err = e as { code?: string };
         if (err.code === "P2002") {
+          const prior =
+            body.requestId &&
+            user?.orgId &&
+            (await ClientService.findCreated(body.requestId, user.orgId));
+          if (prior && prior.name === body.name) {
+            return { success: true, data: prior };
+          }
           set.status = 409;
           return {
             success: false,

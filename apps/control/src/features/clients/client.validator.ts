@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationSchema } from "../../lib/pagination";
+import { createPolicyGuardrailSchema } from "./guardrails/policy-guardrail.validator";
 import { createClientMemberSchema } from "./members/client-member.validator";
 
 export const ClientStatus = z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]);
@@ -63,6 +64,12 @@ export const createClientRequest = createClientSchema
   .omit({ orgId: true })
   .extend({
     slug: createClientSchema.shape.slug.optional(),
+    requestId: z.uuid().optional(),
+    policies: createPolicyGuardrailSchema
+      .pick({ name: true, description: true, ruleType: true, severity: true })
+      .array()
+      .max(20)
+      .optional(),
     members: createClientMemberSchema
       .omit({ clientId: true, persona: true })
       .array()

@@ -32,12 +32,14 @@ export interface MemberPersona {
 }
 
 export interface ClientMember {
+  _count?: { meetingParticipations: number };
   clientId: string;
   createdAt: string;
   department: string | null;
   email: string | null;
   id: string;
   image: string | null;
+  meetingParticipations?: { attendedAt: string | null }[];
   name: string;
   notes: string | null;
   persona: MemberPersona | null;

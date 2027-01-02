@@ -361,7 +361,16 @@ const EditableMemberCard = memo(function EditableMemberCard({
           {member.name}
         </span>
         <span className="truncate text-[11px] text-fg-muted">
-          {member.role.replace("_", " ")}
+          {[member.role.replace("_", " "), member.title, member.department]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        <span className="truncate text-fg-muted text-xs">
+          {member._count
+            ? `${member._count.meetingParticipations} attended`
+            : ""}
+          {member.meetingParticipations?.[0]?.attendedAt &&
+            ` · Last met ${new Date(member.meetingParticipations[0].attendedAt).toLocaleDateString()}`}
         </span>
       </div>
 

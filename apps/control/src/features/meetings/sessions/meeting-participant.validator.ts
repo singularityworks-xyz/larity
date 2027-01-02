@@ -23,6 +23,7 @@ export const meetingParticipantParamsSchema = z.object({
 export const createMeetingParticipantBaseSchema = z.object({
   meetingId: z.uuid("Invalid meeting ID"),
   userId: betterAuthId.optional(),
+  clientMemberId: z.uuid().optional(),
   externalName: z.string().max(255).optional(),
   externalEmail: z.email().optional(),
   role: MeetingParticipantRole.default("PARTICIPANT"),

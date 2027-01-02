@@ -40,7 +40,7 @@ const GuardrailCard = memo(function GuardrailCard({
   toggleGuardrail,
 }: {
   g: PolicyGuardrail;
-  toggleGuardrail: (id: string) => void;
+  toggleGuardrail?: (id: string) => void;
 }) {
   const wrapperClass = getGuardrailWrapperClass(g.isActive);
 
@@ -71,19 +71,23 @@ const GuardrailCard = memo(function GuardrailCard({
             </div>
           </div>
 
-          <button
-            className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out ${
-              g.isActive ? "bg-success-fg" : "bg-border-strong"
-            }`}
-            onClick={() => toggleGuardrail(g.id)}
-            type="button"
-          >
-            <span
-              className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow ring-0 transition duration-300 ease-in-out ${
-                g.isActive ? "translate-x-[14px]" : "translate-x-0"
+          {toggleGuardrail && (
+            <button
+              aria-label={g.name}
+              aria-pressed={g.isActive}
+              className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out ${
+                g.isActive ? "bg-success-fg" : "bg-border-strong"
               }`}
-            />
-          </button>
+              onClick={() => toggleGuardrail(g.id)}
+              type="button"
+            >
+              <span
+                className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow ring-0 transition duration-300 ease-in-out ${
+                  g.isActive ? "translate-x-[14px]" : "translate-x-0"
+                }`}
+              />
+            </button>
+          )}
         </div>
 
         <p className="mt-3 max-w-[90%] text-[13px] text-fg-muted leading-relaxed">
@@ -97,6 +101,10 @@ const GuardrailCard = memo(function GuardrailCard({
 export function ClientGuardrails({ clientId }: { clientId: string }) {
   const { user } = useAuthSession();
   const orgId = user?.orgId;
+  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
+  const [workspacePolicies, setWorkspacePolicies] = useState<PolicyGuardrail[]>(
+    []
+  );
 
   const [guardrails, setGuardrails] = useState<PolicyGuardrail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -115,6 +123,11 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
       try {
         const data = await api.get<PolicyGuardrail[]>(
           `/policy-guardrails/?orgId=${orgId}`
+        );
+        setWorkspacePolicies(
+          data.filter(
+            (g: PolicyGuardrail & { clientId?: string }) => !g.clientId
+          )
         );
         setGuardrails(
           data.filter(
@@ -212,15 +225,36 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
             </Link>
           </div>
         </div>
-        <button
-          className="inline-flex h-8 items-center justify-center rounded-md bg-accent px-4 font-semibold text-[11px] text-fg-on-accent tracking-wide transition-all hover:scale-[1.02] hover:bg-accent-hover active:scale-95"
-          onClick={() => setIsAdding(!isAdding)}
-          type="button"
-        >
-          {isAdding ? "Cancel" : "+ Add Policy"}
-        </button>
+        {canManage && (
+          <button
+            className="inline-flex h-8 items-center justify-center rounded-md bg-accent px-4 font-semibold text-[11px] text-fg-on-accent tracking-wide transition-all hover:scale-[1.02] hover:bg-accent-hover active:scale-95"
+            onClick={() => setIsAdding(!isAdding)}
+            type="button"
+          >
+            {isAdding ? "Cancel" : "+ Add Policy"}
+          </button>
+        )}
       </div>
 
+      <div className="grid gap-2 rounded-2xl border border-border bg-bg-elevated p-4">
+        <h3 className="font-semibold text-sm">Workspace guardrails</h3>
+        {workspacePolicies.map((rule) => (
+          <div
+            className="flex justify-between gap-2 border-border border-t border-dashed pt-2 text-sm"
+            key={rule.id}
+          >
+            <span>{rule.name}</span>
+            <span className="text-fg-muted text-xs">
+              {rule.isActive ? "Active" : "Off"}
+            </span>
+          </div>
+        ))}
+        {!(isLoading || workspacePolicies.length) && (
+          <p className="text-fg-muted text-xs">
+            No workspace guardrails configured.
+          </p>
+        )}
+      </div>
       {warning && (
         <p className="rounded-md border border-warning-fg/30 bg-warning-bg px-3 py-2.5 font-medium text-warning-fg text-xs">
           {warning}
@@ -341,7 +375,11 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
           </div>
         ) : (
           guardrails.map((g) => (
-            <GuardrailCard g={g} key={g.id} toggleGuardrail={toggleGuardrail} />
+            <GuardrailCard
+              g={g}
+              key={g.id}
+              toggleGuardrail={canManage ? toggleGuardrail : undefined}
+            />
           ))
         )}
 

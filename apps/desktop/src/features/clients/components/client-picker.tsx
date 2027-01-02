@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../../lib/api";
 import { inputClass } from "../../../lib/ui";
 import type { Client } from "../types";
@@ -23,16 +23,26 @@ export function ClientPicker({
   const { pins } = useClientPins();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [resultsLimit, setResultsLimit] = useState(25);
-  const results = useQuery({
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const size = 25;
+  const results = useInfiniteQuery({
     enabled: open,
-    queryKey: ["clients", "lookup", search.trim(), resultsLimit],
-    queryFn: ({ signal }) =>
+    initialPageParam: 0,
+    queryKey: ["clients", "lookup", term],
+    queryFn: ({ pageParam, signal }) =>
       api.get<Client[]>(
-        `/clients?${new URLSearchParams({ search: search.trim(), limit: String(resultsLimit) })}`,
+        `/clients?${new URLSearchParams({ search: term, status: "ACTIVE", limit: String(size + 1), offset: String(pageParam) })}`,
         { signal }
       ),
+    getNextPageParam: (last, _, offset) =>
+      last.length > size ? offset + size : undefined,
   });
+  const clients =
+    results.data?.pages.flatMap((page) => page.slice(0, size)) ?? [];
   return (
     <Popover.Root onOpenChange={setOpen} open={open}>
       <Popover.Trigger
@@ -61,10 +71,8 @@ export function ClientPicker({
               <input
                 aria-label="Search clients"
                 className={inputClass}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setResultsLimit(25);
-                }}
+                maxLength={255}
+                onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search clients…"
                 value={search}
               />
@@ -84,11 +92,11 @@ export function ClientPicker({
                   Could not load clients. Retry
                 </button>
               )}
-              {results.data?.length === 0 && (
+              {results.isSuccess && clients.length === 0 && (
                 <p className="px-2 py-2 text-fg-muted">No matching clients</p>
               )}
-              {results.data
-                ?.slice()
+              {clients
+                .slice()
                 .sort(
                   (left, right) =>
                     Number(pins.data?.includes(right.id) ?? false) -
@@ -110,12 +118,11 @@ export function ClientPicker({
                     )}
                   </button>
                 ))}
-              {results.data?.length === resultsLimit && resultsLimit < 100 && (
+              {results.hasNextPage && (
                 <button
                   className="larity-dropdown-option w-full"
-                  onClick={() =>
-                    setResultsLimit((limit) => Math.min(limit + 25, 100))
-                  }
+                  disabled={results.isFetchingNextPage}
+                  onClick={() => results.fetchNextPage()}
                   type="button"
                 >
                   Show more
@@ -126,11 +133,20 @@ export function ClientPicker({
               <div className="border-border border-t border-dashed pt-1">
                 <button
                   className="larity-dropdown-option w-full"
-                  onClick={() => onCreate(search.trim())}
+                  onClick={() =>
+                    onCreate(
+                      clients.some(
+                        (row) =>
+                          row.name.toLowerCase() === search.trim().toLowerCase()
+                      )
+                        ? ""
+                        : search.trim()
+                    )
+                  }
                   type="button"
                 >
                   <Plus size={15} />
-                  {search.trim() && !results.data?.length
+                  {search.trim() && !clients.length
                     ? `Create “${search.trim()}”`
                     : "Create new client"}
                 </button>

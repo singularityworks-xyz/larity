@@ -266,6 +266,7 @@ export type MeetingBriefVersionScalarFieldEnum = (typeof MeetingBriefVersionScal
 
 
 export const MeetingParticipantScalarFieldEnum = {
+  clientMemberId: 'clientMemberId',
   id: 'id',
   meetingId: 'meetingId',
   userId: 'userId',

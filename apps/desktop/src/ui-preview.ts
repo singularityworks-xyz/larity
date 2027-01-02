@@ -619,6 +619,50 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   if (!row) {
     return;
   }
+  if (section === "overview") {
+    return reply({
+      success: true,
+      data: {
+        decisions:
+          row.id === client.id
+            ? [
+                {
+                  id: "preview-decision",
+                  title: "Keep the rollout phased",
+                  content: "Start with two pilot teams before opening access.",
+                  meetingId: "kickoff",
+                  createdAt: time(-120),
+                },
+              ]
+            : [],
+        openQuestions:
+          row.id === client.id
+            ? [
+                {
+                  id: "preview-question",
+                  question: "Who owns sign-off for the second pilot?",
+                  meetingId: "kickoff",
+                },
+              ]
+            : [],
+        meetings: previewMeetings
+          .filter(
+            (meetingRow) =>
+              meetingRow.clientId === row.id && meetingRow.status === "ENDED"
+          )
+          .slice(0, 6),
+        policyGuardrails:
+          row.id === client.id
+            ? [
+                {
+                  id: "preview-policy",
+                  name: "Confirm scope changes before promising dates",
+                },
+              ]
+            : [],
+      },
+    });
+  }
   if (section === "tasks") {
     const tasks = previewClientTasks.get(row.id) ?? [];
     const item = tasks.find((task) => task.id === itemId);

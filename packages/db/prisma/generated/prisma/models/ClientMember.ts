@@ -242,6 +242,7 @@ export type ClientMemberWhereInput = {
   role?: Prisma.EnumClientMemberRoleFilter<"ClientMember"> | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFilter<"ClientMember"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ClientMember"> | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantListRelationFilter
   client?: Prisma.XOR<Prisma.ClientScalarRelationFilter, Prisma.ClientWhereInput>
 }
 
@@ -259,6 +260,7 @@ export type ClientMemberOrderByWithRelationInput = {
   role?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  meetingParticipations?: Prisma.MeetingParticipantOrderByRelationAggregateInput
   client?: Prisma.ClientOrderByWithRelationInput
 }
 
@@ -280,6 +282,7 @@ export type ClientMemberWhereUniqueInput = Prisma.AtLeast<{
   role?: Prisma.EnumClientMemberRoleFilter<"ClientMember"> | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFilter<"ClientMember"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ClientMember"> | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantListRelationFilter
   client?: Prisma.XOR<Prisma.ClientScalarRelationFilter, Prisma.ClientWhereInput>
 }, "id" | "clientId_email">
 
@@ -334,6 +337,7 @@ export type ClientMemberCreateInput = {
   role?: $Enums.ClientMemberRole
   createdAt?: Date | string
   updatedAt?: Date | string
+  meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutClientMemberInput
   client: Prisma.ClientCreateNestedOneWithoutMembersInput
 }
 
@@ -351,6 +355,7 @@ export type ClientMemberUncheckedCreateInput = {
   role?: $Enums.ClientMemberRole
   createdAt?: Date | string
   updatedAt?: Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutClientMemberInput
 }
 
 export type ClientMemberUpdateInput = {
@@ -366,6 +371,7 @@ export type ClientMemberUpdateInput = {
   role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutClientMemberNestedInput
   client?: Prisma.ClientUpdateOneRequiredWithoutMembersNestedInput
 }
 
@@ -383,6 +389,7 @@ export type ClientMemberUncheckedUpdateInput = {
   role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutClientMemberNestedInput
 }
 
 export type ClientMemberCreateManyInput = {
@@ -493,6 +500,11 @@ export type ClientMemberMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
+export type ClientMemberNullableScalarRelationFilter = {
+  is?: Prisma.ClientMemberWhereInput | null
+  isNot?: Prisma.ClientMemberWhereInput | null
+}
+
 export type ClientMemberCreateNestedManyWithoutClientInput = {
   create?: Prisma.XOR<Prisma.ClientMemberCreateWithoutClientInput, Prisma.ClientMemberUncheckedCreateWithoutClientInput> | Prisma.ClientMemberCreateWithoutClientInput[] | Prisma.ClientMemberUncheckedCreateWithoutClientInput[]
   connectOrCreate?: Prisma.ClientMemberCreateOrConnectWithoutClientInput | Prisma.ClientMemberCreateOrConnectWithoutClientInput[]
@@ -539,6 +551,22 @@ export type EnumClientMemberRoleFieldUpdateOperationsInput = {
   set?: $Enums.ClientMemberRole
 }
 
+export type ClientMemberCreateNestedOneWithoutMeetingParticipationsInput = {
+  create?: Prisma.XOR<Prisma.ClientMemberCreateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedCreateWithoutMeetingParticipationsInput>
+  connectOrCreate?: Prisma.ClientMemberCreateOrConnectWithoutMeetingParticipationsInput
+  connect?: Prisma.ClientMemberWhereUniqueInput
+}
+
+export type ClientMemberUpdateOneWithoutMeetingParticipationsNestedInput = {
+  create?: Prisma.XOR<Prisma.ClientMemberCreateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedCreateWithoutMeetingParticipationsInput>
+  connectOrCreate?: Prisma.ClientMemberCreateOrConnectWithoutMeetingParticipationsInput
+  upsert?: Prisma.ClientMemberUpsertWithoutMeetingParticipationsInput
+  disconnect?: Prisma.ClientMemberWhereInput | boolean
+  delete?: Prisma.ClientMemberWhereInput | boolean
+  connect?: Prisma.ClientMemberWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ClientMemberUpdateToOneWithWhereWithoutMeetingParticipationsInput, Prisma.ClientMemberUpdateWithoutMeetingParticipationsInput>, Prisma.ClientMemberUncheckedUpdateWithoutMeetingParticipationsInput>
+}
+
 export type ClientMemberCreateWithoutClientInput = {
   id?: string
   name: string
@@ -552,6 +580,7 @@ export type ClientMemberCreateWithoutClientInput = {
   role?: $Enums.ClientMemberRole
   createdAt?: Date | string
   updatedAt?: Date | string
+  meetingParticipations?: Prisma.MeetingParticipantCreateNestedManyWithoutClientMemberInput
 }
 
 export type ClientMemberUncheckedCreateWithoutClientInput = {
@@ -567,6 +596,7 @@ export type ClientMemberUncheckedCreateWithoutClientInput = {
   role?: $Enums.ClientMemberRole
   createdAt?: Date | string
   updatedAt?: Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedCreateNestedManyWithoutClientMemberInput
 }
 
 export type ClientMemberCreateOrConnectWithoutClientInput = {
@@ -614,6 +644,86 @@ export type ClientMemberScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"ClientMember"> | Date | string
 }
 
+export type ClientMemberCreateWithoutMeetingParticipationsInput = {
+  id?: string
+  name: string
+  email?: string | null
+  phone?: string | null
+  title?: string | null
+  department?: string | null
+  notes?: string | null
+  image?: string | null
+  persona?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  role?: $Enums.ClientMemberRole
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  client: Prisma.ClientCreateNestedOneWithoutMembersInput
+}
+
+export type ClientMemberUncheckedCreateWithoutMeetingParticipationsInput = {
+  id?: string
+  clientId: string
+  name: string
+  email?: string | null
+  phone?: string | null
+  title?: string | null
+  department?: string | null
+  notes?: string | null
+  image?: string | null
+  persona?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  role?: $Enums.ClientMemberRole
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type ClientMemberCreateOrConnectWithoutMeetingParticipationsInput = {
+  where: Prisma.ClientMemberWhereUniqueInput
+  create: Prisma.XOR<Prisma.ClientMemberCreateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedCreateWithoutMeetingParticipationsInput>
+}
+
+export type ClientMemberUpsertWithoutMeetingParticipationsInput = {
+  update: Prisma.XOR<Prisma.ClientMemberUpdateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedUpdateWithoutMeetingParticipationsInput>
+  create: Prisma.XOR<Prisma.ClientMemberCreateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedCreateWithoutMeetingParticipationsInput>
+  where?: Prisma.ClientMemberWhereInput
+}
+
+export type ClientMemberUpdateToOneWithWhereWithoutMeetingParticipationsInput = {
+  where?: Prisma.ClientMemberWhereInput
+  data: Prisma.XOR<Prisma.ClientMemberUpdateWithoutMeetingParticipationsInput, Prisma.ClientMemberUncheckedUpdateWithoutMeetingParticipationsInput>
+}
+
+export type ClientMemberUpdateWithoutMeetingParticipationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  department?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  persona?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  client?: Prisma.ClientUpdateOneRequiredWithoutMembersNestedInput
+}
+
+export type ClientMemberUncheckedUpdateWithoutMeetingParticipationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  clientId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  department?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  persona?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
 export type ClientMemberCreateManyClientInput = {
   id?: string
   name: string
@@ -642,6 +752,7 @@ export type ClientMemberUpdateWithoutClientInput = {
   role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUpdateManyWithoutClientMemberNestedInput
 }
 
 export type ClientMemberUncheckedUpdateWithoutClientInput = {
@@ -657,6 +768,7 @@ export type ClientMemberUncheckedUpdateWithoutClientInput = {
   role?: Prisma.EnumClientMemberRoleFieldUpdateOperationsInput | $Enums.ClientMemberRole
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  meetingParticipations?: Prisma.MeetingParticipantUncheckedUpdateManyWithoutClientMemberNestedInput
 }
 
 export type ClientMemberUncheckedUpdateManyWithoutClientInput = {
@@ -675,6 +787,35 @@ export type ClientMemberUncheckedUpdateManyWithoutClientInput = {
 }
 
 
+/**
+ * Count Type ClientMemberCountOutputType
+ */
+
+export type ClientMemberCountOutputType = {
+  meetingParticipations: number
+}
+
+export type ClientMemberCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  meetingParticipations?: boolean | ClientMemberCountOutputTypeCountMeetingParticipationsArgs
+}
+
+/**
+ * ClientMemberCountOutputType without action
+ */
+export type ClientMemberCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ClientMemberCountOutputType
+   */
+  select?: Prisma.ClientMemberCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * ClientMemberCountOutputType without action
+ */
+export type ClientMemberCountOutputTypeCountMeetingParticipationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.MeetingParticipantWhereInput
+}
+
 
 export type ClientMemberSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -690,7 +831,9 @@ export type ClientMemberSelect<ExtArgs extends runtime.Types.Extensions.Internal
   role?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  meetingParticipations?: boolean | Prisma.ClientMember$meetingParticipationsArgs<ExtArgs>
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
+  _count?: boolean | Prisma.ClientMemberCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["clientMember"]>
 
 export type ClientMemberSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -745,7 +888,9 @@ export type ClientMemberSelectScalar = {
 
 export type ClientMemberOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clientId" | "name" | "email" | "phone" | "title" | "department" | "notes" | "image" | "persona" | "role" | "createdAt" | "updatedAt", ExtArgs["result"]["clientMember"]>
 export type ClientMemberInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  meetingParticipations?: boolean | Prisma.ClientMember$meetingParticipationsArgs<ExtArgs>
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
+  _count?: boolean | Prisma.ClientMemberCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ClientMemberIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   client?: boolean | Prisma.ClientDefaultArgs<ExtArgs>
@@ -757,6 +902,7 @@ export type ClientMemberIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types
 export type $ClientMemberPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ClientMember"
   objects: {
+    meetingParticipations: Prisma.$MeetingParticipantPayload<ExtArgs>[]
     client: Prisma.$ClientPayload<ExtArgs>
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
@@ -1167,6 +1313,7 @@ readonly fields: ClientMemberFieldRefs;
  */
 export interface Prisma__ClientMemberClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  meetingParticipations<T extends Prisma.ClientMember$meetingParticipationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ClientMember$meetingParticipationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MeetingParticipantPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   client<T extends Prisma.ClientDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ClientDefaultArgs<ExtArgs>>): Prisma.Prisma__ClientClient<runtime.Types.Result.GetResult<Prisma.$ClientPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -1608,6 +1755,30 @@ export type ClientMemberDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.
    * Limit how many ClientMembers to delete.
    */
   limit?: number
+}
+
+/**
+ * ClientMember.meetingParticipations
+ */
+export type ClientMember$meetingParticipationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the MeetingParticipant
+   */
+  select?: Prisma.MeetingParticipantSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the MeetingParticipant
+   */
+  omit?: Prisma.MeetingParticipantOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.MeetingParticipantInclude<ExtArgs> | null
+  where?: Prisma.MeetingParticipantWhereInput
+  orderBy?: Prisma.MeetingParticipantOrderByWithRelationInput | Prisma.MeetingParticipantOrderByWithRelationInput[]
+  cursor?: Prisma.MeetingParticipantWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.MeetingParticipantScalarFieldEnum | Prisma.MeetingParticipantScalarFieldEnum[]
 }
 
 /**

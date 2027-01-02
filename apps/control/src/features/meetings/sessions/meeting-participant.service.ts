@@ -29,6 +29,21 @@ export const MeetingParticipantService = {
     });
   },
 
+  canAdd(meetingId: string, orgId: string, clientMemberId?: string) {
+    return prisma.meeting.findFirst({
+      where: {
+        id: meetingId,
+        client: {
+          orgId,
+          ...(clientMemberId
+            ? { members: { some: { id: clientMemberId } } }
+            : {}),
+        },
+      },
+      select: { id: true },
+    });
+  },
+
   create(data: CreateMeetingParticipantInput) {
     return prisma.meetingParticipant.create({
       data,

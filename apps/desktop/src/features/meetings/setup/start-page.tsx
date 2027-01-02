@@ -237,6 +237,7 @@ export function StartMeetingPage() {
         try {
           await createParticipant.mutateAsync({
             meetingId,
+            clientMemberId: member.id,
             externalName: member.name,
             externalEmail: member.email || undefined,
             role: "PARTICIPANT",
