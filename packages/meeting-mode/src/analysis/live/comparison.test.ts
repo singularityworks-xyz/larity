@@ -1199,3 +1199,86 @@ test("a detached fragment cannot create an unexplained entitlement warning", asy
   };
   expect((await decide([nomination], ctx)).result.responses).toHaveLength(0);
 });
+
+test("same-turn evidence survives publication and checkpoint restore until either clause is retired", async () => {
+  const { AlertDelivery } = await import("./delivery");
+  const { LiveRevisions } = await import("./revisions");
+  const { checkpointSchema } = await import("./checkpoints");
+  const { SpeakerStateTracker } = await import("../speaker-state/tracker");
+  const ctx = delivery();
+  ctx.utterance =
+    "Our agreement covers installation. Installation is excluded under our agreement.";
+  const earlier = ctx.recentUtterances[0];
+  assert(earlier);
+  const turn = {
+    ...earlier,
+    channel: 0,
+    text: ctx.utterance,
+    utteranceId: ctx.triggerUtteranceId,
+  };
+  ctx.recentUtterances = [];
+  const { result } = await decide(
+    [
+      {
+        ...conflict,
+        claim: 1,
+        ref: 0,
+        comparison: {
+          ...proof,
+          attribute: "entitlement",
+          priorClause: 0,
+          currentStatus: "assertion",
+        },
+      },
+    ],
+    ctx
+  );
+  const published: string[] = [];
+  const removed: string[] = [];
+  const publisher = {
+    publish: (_: string, a: { id: string }) => {
+      published.push(a.id);
+      return Promise.resolve();
+    },
+    retract: (_: string, a: { id: string }) => {
+      removed.push(a.id);
+      return Promise.resolve();
+    },
+  };
+  const service = new AlertDelivery({
+    publisher,
+    tracker: new SpeakerStateTracker(),
+    getAgendaItems: () => [],
+  });
+  const revisions = new LiveRevisions();
+  revisions.claims.remember(turn);
+  const deliveries = await service.publishRisks(revisions, turn, result);
+  expect(deliveries[0]?.surfaced).toBe(true);
+  await service.publishRisks(revisions, turn, result);
+  expect(published).toHaveLength(1);
+  const checkpoint = checkpointSchema.parse(
+    JSON.parse(
+      JSON.stringify({
+        version: 1,
+        state: "complete",
+        attempt: 0,
+        outcome: revisions.snapshot(turn.utteranceId),
+      })
+    )
+  );
+  for (const span of claimSpans(turn.text)) {
+    const restored = new LiveRevisions();
+    restored.restore({ utterance: turn, checkpoint });
+    const target = {
+      utteranceId: turn.utteranceId,
+      claimIndex: span.index,
+      text: span.text,
+    };
+    expect(restored.hasVisibleWarning(target)).toBe(true);
+    expect(await restored.correct(publisher, turn.sessionId, target)).toBe(
+      true
+    );
+    expect(restored.hasVisibleWarning(target)).toBe(false);
+  }
+  expect(removed).toEqual([...published, ...published]);
+});

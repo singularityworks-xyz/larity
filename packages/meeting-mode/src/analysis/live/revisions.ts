@@ -431,7 +431,10 @@ export class LiveRevisions {
     return !!existing && !existing.failed;
   }
 
-  suppressed(alert: Alert) {
+  suppressed(
+    alert: Alert,
+    support = this.entries.get(alert.triggerUtteranceId)?.get(alert.id)?.support
+  ) {
     if (this.closed) {
       return true;
     }
@@ -440,6 +443,11 @@ export class LiveRevisions {
     }
     const { triggerUtteranceId: id, claimIndex } = alert;
     return (
+      !!(
+        support &&
+        (this.superseded(support.utteranceId) ||
+          this.claims.retired(support.utteranceId, support.claimIndex))
+      ) ||
       this.superseded(id) ||
       (claimIndex !== undefined && this.claims.retired(id, claimIndex))
     );
@@ -452,12 +460,7 @@ export class LiveRevisions {
     response?: Tier4Response
   ) {
     const support = supportOf(alert.triggerUtteranceId, response);
-    if (
-      this.suppressed(alert) ||
-      (support &&
-        (this.superseded(support.utteranceId) ||
-          this.claims.retired(support.utteranceId, support.claimIndex)))
-    ) {
+    if (this.suppressed(alert, support)) {
       return false;
     }
     const id = alert.triggerUtteranceId;
