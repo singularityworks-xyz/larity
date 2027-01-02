@@ -55,7 +55,14 @@ function DesktopOverlay({
     setIndex((i) => i + 1);
     emitTo("meeting-overlay", "overlay-data", {
       type: "alert",
-      payload: { ...alert, id: crypto.randomUUID(), timestamp: Date.now() },
+      payload: {
+        ...alert,
+        id: crypto.randomUUID(),
+        sessionId,
+        timestamp: Date.now(),
+        targetUserId: alert.routing === "personal" ? params.userId : undefined,
+        speaker: { type: "TEAM", userId: params.userId, confidence: 1 },
+      },
     }).catch(() => setError(true));
   }
   const play = useEffectEvent(notify);

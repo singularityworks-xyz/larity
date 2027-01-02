@@ -265,7 +265,10 @@ export function useOverlayData(params: OverlayWindowParams) {
 
       switch (type) {
         case "alert_retracted":
-          if (typeof payload?.id === "string") {
+          if (
+            typeof payload?.id === "string" &&
+            payload.sessionId === params.sessionId
+          ) {
             currentQueue.current.retractAlert(payload.id);
             setDismissed((previous) =>
               previous.filter((alert) => alert.id !== payload.id)
