@@ -22,6 +22,20 @@ const timezones = ["UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])];
 const formats = ["image/jpeg", "image/png", "image/webp"];
 const maxImageBytes = 10 * 1024 * 1024;
 
+export async function uploadProfileImage(path: string, file: File) {
+  if (file.size > maxImageBytes) {
+    throw new Error("Choose an image under 10 MB.");
+  }
+  if (file.type && !formats.includes(file.type)) {
+    throw new Error("Choose a JPEG, PNG, or WebP image.");
+  }
+  return apiRequest<{ image: string }>(path, {
+    method: "PUT",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: await file.arrayBuffer(),
+  });
+}
+
 export function ImageSettings({
   email,
   image,
@@ -42,21 +56,11 @@ export function ImageSettings({
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const mutation = useMutation({
-    mutationFn: async (file: File | null) => {
+    mutationFn: (file: File | null): Promise<{ image: string | null }> => {
       if (!file) {
         return api.delete<{ image: null }>(path);
       }
-      if (file.size > maxImageBytes) {
-        throw new Error("Choose an image under 10 MB.");
-      }
-      if (file.type && !formats.includes(file.type)) {
-        throw new Error("Choose a JPEG, PNG, or WebP image.");
-      }
-      return apiRequest<{ image: string }>(path, {
-        method: "PUT",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: await file.arrayBuffer(),
-      });
+      return uploadProfileImage(path, file);
     },
     onMutate: () => {
       setFeedback("");

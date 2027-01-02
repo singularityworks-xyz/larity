@@ -198,6 +198,9 @@ export function StartMeetingPage() {
   const { data: selectedClient } = useClient(clientId);
 
   function createClient(suggestedName: string) {
+    cache.setQueryDefaults(["meeting-form-draft"], {
+      gcTime: MEETING_DRAFT_GC_TIME,
+    });
     cache.setQueryData<MeetingFormDraft>(formKey, {
       clientId,
       title,

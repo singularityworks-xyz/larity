@@ -520,6 +520,21 @@ const previewClientTasks = new Map<string, Record<string, unknown>[]>([
   ],
 ]);
 
+function clientPreviewImage(
+  previous: string | null | undefined,
+  method: string,
+  init?: RequestInit
+) {
+  if (previous?.startsWith("blob:")) {
+    URL.revokeObjectURL(previous);
+  }
+  if (method === "DELETE" || !(init?.body instanceof ArrayBuffer)) {
+    return null;
+  }
+  const type = new Headers(init.headers).get("Content-Type") ?? "image/png";
+  return URL.createObjectURL(new Blob([init.body], { type }));
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: dispatch for the preview client HTTP routes.
 function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   const [, , resource, id, section, itemId] = url.pathname.split("/");
@@ -614,6 +629,13 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   if (id === "members" && section) {
     for (const people of previewContacts.values()) {
       const index = people.findIndex((person) => person.id === section);
+      const contact = people[index] as
+        | ((typeof contacts)[number] & { image?: string | null })
+        | undefined;
+      if (contact && itemId === "image") {
+        contact.image = clientPreviewImage(contact.image, method, init);
+        return reply({ success: true, data: { image: contact.image } });
+      }
       if (index !== -1 && method === "DELETE") {
         people.splice(index, 1);
         return reply({ success: true });
@@ -627,6 +649,10 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
   const row = previewClients.find((entry) => entry.id === id);
   if (!row) {
     return;
+  }
+  if (section === "image") {
+    row.image = clientPreviewImage(row.image, method, init);
+    return reply({ success: true, data: { image: row.image } });
   }
   if (section === "overview") {
     return reply({

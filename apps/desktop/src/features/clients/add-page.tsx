@@ -8,6 +8,7 @@ import {
   type MeetingFormDraft,
   meetingFormDraftKey,
 } from "../meetings/setup/meeting-draft";
+import { uploadProfileImage } from "../settings/profile-settings";
 import { ClientWorkspace } from "./components/client-workspace";
 import type { Client, ClientMemberRole } from "./types";
 import { type CreateClientInput, useCreateClient } from "./use-create-client";
@@ -36,9 +37,29 @@ export function AddClientPage() {
   const createClient = useCreateClient();
   const [members, setMembers] = useState<Contact[]>([]);
   const [status, setStatus] = useState<Client["status"]>("ACTIVE");
+  const [saving, setSaving] = useState(false);
+  const [savedClient, setSavedClient] = useState<Client>();
   const [error, setError] = useState("");
   const submitting = useRef(false);
   const [requestId] = useState(() => crypto.randomUUID());
+
+  function finish(client: Client) {
+    if (setupKey && cache.getQueryData(meetingFormDraftKey(setupKey))) {
+      cache.setQueryData<MeetingFormDraft>(
+        meetingFormDraftKey(setupKey),
+        (draft) =>
+          draft && { ...draft, clientId: client.id, participantIds: [] }
+      );
+      navigate(-1);
+      return;
+    }
+    navigate(
+      setupKey
+        ? `/meetings/start?clientId=${client.id}`
+        : `/clients/${client.id}`,
+      { replace: true }
+    );
+  }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: form validation and navigation share the save boundary.
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -66,53 +87,52 @@ export function AddClientPage() {
       return;
     }
     submitting.current = true;
+    setSaving(true);
     try {
-      const client = await createClient.mutateAsync({
-        requestId,
-        policies: policyName
-          ? [
-              {
-                name: policyName,
-                description: criteria,
-                ruleType: "CUSTOM",
-                severity: "WARNING",
-              },
-            ]
-          : undefined,
-        name,
-        description: read("description") || undefined,
-        industry: read("industry") || undefined,
-        status,
-        metadata: {
-          website: website || undefined,
-          notes: read("notes") || undefined,
-        },
-        members: members.map(
-          ({ name: contactName, role, email, title, phone, department }) => ({
-            name: contactName.trim(),
-            role,
-            email: email?.trim() || undefined,
-            title: title?.trim() || undefined,
-            phone: phone?.trim() || undefined,
-            department: department?.trim() || undefined,
-          })
-        ),
-      });
-      if (setupKey && cache.getQueryData(meetingFormDraftKey(setupKey))) {
-        cache.setQueryData<MeetingFormDraft>(
-          meetingFormDraftKey(setupKey),
-          (draft) =>
-            draft && { ...draft, clientId: client.id, participantIds: [] }
+      const client =
+        savedClient ??
+        (await createClient.mutateAsync({
+          requestId,
+          policies: policyName
+            ? [
+                {
+                  name: policyName,
+                  description: criteria,
+                  ruleType: "CUSTOM",
+                  severity: "WARNING",
+                },
+              ]
+            : undefined,
+          name,
+          description: read("description") || undefined,
+          industry: read("industry") || undefined,
+          status,
+          metadata: {
+            website: website || undefined,
+            notes: read("notes") || undefined,
+          },
+          members: members.map(
+            ({ name: contactName, role, email, title, phone, department }) => ({
+              name: contactName.trim(),
+              role,
+              email: email?.trim() || undefined,
+              title: title?.trim() || undefined,
+              phone: phone?.trim() || undefined,
+              department: department?.trim() || undefined,
+            })
+          ),
+        }));
+      setSavedClient(client);
+      const logo = fields.get("logo");
+      if (logo instanceof File && logo.size) {
+        const { image } = await uploadProfileImage(
+          `/clients/${client.id}/image`,
+          logo
         );
-        navigate(-1);
-        return;
+        cache.setQueryData<Client>(["client", client.id], { ...client, image });
+        cache.invalidateQueries({ queryKey: ["clients"] });
       }
-      navigate(
-        setupKey
-          ? `/meetings/start?clientId=${client.id}`
-          : `/clients/${client.id}`,
-        { replace: true }
-      );
+      finish(client);
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -121,6 +141,7 @@ export function AddClientPage() {
       );
     } finally {
       submitting.current = false;
+      setSaving(false);
     }
   }
 
@@ -154,6 +175,15 @@ export function AddClientPage() {
             placeholder="Client name"
             required
           />
+          <label className="grid gap-2 border-border border-t border-dashed pt-4">
+            Logo{" "}
+            <input
+              accept="image/jpeg,image/png,image/webp"
+              className={inputClass}
+              name="logo"
+              type="file"
+            />
+          </label>
           <label className="grid gap-2 border-border border-t border-dashed pt-4">
             Industry
             <input
@@ -304,6 +334,11 @@ export function AddClientPage() {
             />
           </div>
         </details>
+        {savedClient && error && (
+          <p className="text-fg-muted text-sm">
+            The client was saved. Retry the logo or continue without it.
+          </p>
+        )}
         {error && (
           <p className="text-danger-fg" role="alert">
             {error}
@@ -312,18 +347,22 @@ export function AddClientPage() {
         <div className="flex flex-wrap justify-end gap-3">
           <button
             className={buttonClass({ variant: "secondary" })}
-            disabled={createClient.isPending}
-            onClick={() => (setupKey ? navigate(-1) : navigate("/clients"))}
+            disabled={saving}
+            onClick={() => {
+              if (savedClient) {
+                finish(savedClient);
+              } else if (setupKey) {
+                navigate(-1);
+              } else {
+                navigate("/clients");
+              }
+            }}
             type="button"
           >
-            Cancel
+            {savedClient ? "Continue without logo" : "Cancel"}
           </button>
-          <button
-            className={buttonClass()}
-            disabled={createClient.isPending}
-            type="submit"
-          >
-            {createClient.isPending ? "Creating…" : submitLabel}
+          <button className={buttonClass()} disabled={saving} type="submit">
+            {saving ? "Saving…" : submitLabel}
           </button>
         </div>
       </form>
