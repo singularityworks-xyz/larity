@@ -17,6 +17,10 @@ const WaitingRoomPage = React.lazy(async () => ({
 const AuthLayout = React.lazy(async () => ({
   default: (await import("./features/auth/welcome-page")).AuthLayout,
 }));
+const ClientWorkspace = React.lazy(async () => ({
+  default: (await import("./features/clients/components/client-workspace"))
+    .ClientWorkspace,
+}));
 const AddClientPage = React.lazy(async () => ({
   default: (await import("./features/clients/add-page")).AddClientPage,
 }));
@@ -134,27 +138,14 @@ async function start() {
           loader: authGateLoader,
           element: (
             <AuthGuardSkeleton>
-              <ClientsPage />
+              <ClientWorkspace />
             </AuthGuardSkeleton>
           ),
-        },
-        {
-          path: "clients/:clientId",
-          loader: authGateLoader,
-          element: (
-            <AuthGuardSkeleton>
-              <ClientDetailPage />
-            </AuthGuardSkeleton>
-          ),
-        },
-        {
-          path: "clients/add",
-          loader: authGateLoader,
-          element: (
-            <AuthGuardSkeleton>
-              <AddClientPage />
-            </AuthGuardSkeleton>
-          ),
+          children: [
+            { index: true, element: <ClientsPage /> },
+            { path: "add", element: <AddClientPage /> },
+            { path: ":clientId", element: <ClientDetailPage /> },
+          ],
         },
         {
           path: "meetings/start",

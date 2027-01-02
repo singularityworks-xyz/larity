@@ -9,7 +9,6 @@ import {
   meetingFormDraftKey,
 } from "../meetings/setup/meeting-draft";
 import { uploadProfileImage } from "../settings/profile-settings";
-import { ClientWorkspace } from "./components/client-workspace";
 import type { Client, ClientMemberRole } from "./types";
 import { type CreateClientInput, useCreateClient } from "./use-create-client";
 
@@ -154,8 +153,8 @@ export function AddClientPage() {
   const submitLabel = setupKey ? "Create & return to meeting" : "Create client";
 
   return (
-    <ClientWorkspace>
-      <header className="settings-header">
+    <>
+      <header className="clients-heading">
         <h1>Add client</h1>
       </header>
       <form
@@ -368,6 +367,6 @@ export function AddClientPage() {
           </button>
         </div>
       </form>
-    </ClientWorkspace>
+    </>
   );
 }

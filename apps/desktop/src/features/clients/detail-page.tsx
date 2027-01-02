@@ -19,7 +19,6 @@ import { ImageSettings } from "../settings/profile-settings";
 import { ClientGuardrails } from "./components/client-guardrails";
 import { ClientMembersRoster } from "./components/client-members-roster";
 import { ClientTasks } from "./components/client-tasks";
-import { ClientWorkspace } from "./components/client-workspace";
 import type { Client } from "./types";
 import { useClient } from "./use-client";
 import { useClientMembers } from "./use-client-members";
@@ -449,7 +448,7 @@ export function ClientDetailPage() {
   const [editing, setEditing] = useState(location.state?.edit === true);
   const start = `/meetings/start?clientId=${encodeURIComponent(clientId)}`;
   return (
-    <ClientWorkspace>
+    <>
       <Link
         className="mb-4 inline-flex items-center gap-2 text-fg-muted text-sm hover:text-fg"
         to={location.state?.directory ?? "/clients"}
@@ -468,7 +467,7 @@ export function ClientDetailPage() {
       )}
       {client && (
         <>
-          <header className="settings-header flex flex-wrap items-center justify-between gap-4">
+          <header className="clients-heading flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Avatar
                 className="size-12 shrink-0 rounded-[12px] bg-bg-emphasis text-sm"
@@ -567,6 +566,6 @@ export function ClientDetailPage() {
           )}
         </>
       )}
-    </ClientWorkspace>
+    </>
   );
 }

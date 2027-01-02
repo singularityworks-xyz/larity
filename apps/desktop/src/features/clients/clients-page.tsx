@@ -5,9 +5,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
 import { api } from "../../lib/api";
-import { buttonClass, inputClass } from "../../lib/ui";
+import { buttonClass } from "../../lib/ui";
 import { useAuthSession } from "../auth/use-session";
-import { ClientWorkspace } from "./components/client-workspace";
 import type { Client } from "./types";
 import { useUpdateClient } from "./use-update-client";
 
@@ -138,21 +137,21 @@ export function ClientsPage() {
   const rows = directory.data?.slice(0, pageSize) ?? [];
 
   return (
-    <ClientWorkspace>
-      <header className="settings-header flex flex-wrap items-center justify-between gap-3">
+    <>
+      <header className="clients-heading flex flex-wrap items-center justify-between gap-3">
         <h1>Clients</h1>
         {canManage && (
-          <Link className={buttonClass()} to="/clients/add">
+          <Link className="clients-add" to="/clients/add">
             <Plus size={16} /> Add client
           </Link>
         )}
       </header>
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <label className="flex min-w-[170px] flex-1 items-center gap-2">
+      <div className="clients-toolbar">
+        <label className="clients-search">
           <Search aria-hidden className="shrink-0 text-fg-muted" size={16} />
           <input
             aria-label="Search clients"
-            className={inputClass}
+            className="min-w-0 flex-1 bg-transparent text-sm"
             maxLength={255}
             onChange={(event) => update("search", event.target.value)}
             placeholder="Search clients or people"
@@ -174,7 +173,7 @@ export function ClientsPage() {
           options={sortOptions}
           value={sort}
         />
-        <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-sm">
+        <label className="clients-filter">
           <input
             checked={commitments}
             onChange={(event) =>
@@ -184,7 +183,7 @@ export function ClientsPage() {
           />{" "}
           Open tasks
         </label>
-        <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-sm">
+        <label className="clients-filter">
           <input
             checked={pinnedOnly}
             onChange={(event) =>
@@ -195,11 +194,6 @@ export function ClientsPage() {
           Pinned
         </label>
       </div>
-      {directory.isPending && (
-        <p className="p-5 text-fg-muted" role="status">
-          Loading clients…
-        </p>
-      )}
       {directory.isError && (
         <button
           className={buttonClass({ variant: "secondary" })}
@@ -216,33 +210,29 @@ export function ClientsPage() {
             : "No clients yet."}
         </p>
       )}
-      {rows.length > 0 && (
-        <section
-          aria-label="Client directory"
-          className="overflow-hidden rounded-2xl border border-border bg-bg-elevated px-4"
-        >
-          <div
-            aria-hidden
-            className="@min-[620px]:grid hidden grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_auto] gap-4 py-3 text-fg-muted text-xs"
-          >
+      {(rows.length > 0 || directory.isPending) && (
+        <section aria-label="Client directory" className="clients-directory">
+          <div aria-hidden className="clients-grid clients-grid-header">
             <span>Client</span>
             <span>People</span>
             <span>Last meeting</span>
             <span>Open tasks</span>
             <span>Status</span>
           </div>
+          {directory.isPending && (
+            <div className="clients-grid-row px-1 text-sm" role="status">
+              Loading clients…
+            </div>
+          )}
           {rows.map((client) => (
-            <div
-              className="group grid @min-[620px]:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_auto] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-border border-t border-dashed py-3"
-              key={client.id}
-            >
+            <div className="clients-grid clients-grid-row" key={client.id}>
               <Link
                 className="flex min-w-0 items-center gap-3 rounded-lg outline-offset-4 hover:text-accent"
                 state={{ directory: `/clients?${params}` }}
                 to={`/clients/${client.id}`}
               >
                 <Avatar
-                  className="size-9 shrink-0 rounded-[10px] bg-bg-emphasis text-xs"
+                  className="clients-mark size-9 shrink-0 text-xs"
                   image={client.image}
                   name={client.name}
                   size={36}
@@ -256,10 +246,10 @@ export function ClientsPage() {
                   </small>
                 </span>
               </Link>
-              <span className="@min-[620px]:flex hidden items-center -space-x-1">
+              <span className="clients-people">
                 {client.members?.map((member) => (
                   <Avatar
-                    className="size-6 border-bg-elevated text-[9px]"
+                    className="clients-person size-6 text-[9px]"
                     image={member.image}
                     key={member.id}
                     name={member.name}
@@ -270,16 +260,14 @@ export function ClientsPage() {
                   <span className="text-fg-muted">—</span>
                 )}
               </span>
-              <span className="@min-[620px]:block hidden text-fg-muted text-xs">
+              <span className="clients-meta">
                 {client.meetings?.[0]?.endedAt
                   ? new Date(client.meetings[0].endedAt).toLocaleDateString()
                   : "—"}
               </span>
-              <span className="@min-[620px]:block hidden text-fg-muted text-xs">
-                {client._count?.tasks ?? 0}
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-bg-subtle px-2 py-1 text-fg-muted text-xs capitalize">
+              <span className="clients-meta">{client._count?.tasks ?? 0}</span>
+              <div className="clients-actions">
+                <span className="clients-status" data-status={client.status}>
                   {client.status.toLowerCase()}
                 </span>
                 {canManage && (
@@ -320,6 +308,6 @@ export function ClientsPage() {
           </button>
         </nav>
       )}
-    </ClientWorkspace>
+    </>
   );
 }

@@ -134,9 +134,9 @@ export function WorkspaceSidebar({
         >
           <CircleCheck aria-hidden /> <span className={label}>Follow-ups</span>
         </Link>
-        <Link className={link} title={tooltip("Clients")} to="/clients">
+        <NavLink className={link} title={tooltip("Clients")} to="/clients">
           <Users aria-hidden /> <span className={label}>Clients</span>
-        </Link>
+        </NavLink>
       </nav>
       {clients.length > 0 && (
         <nav

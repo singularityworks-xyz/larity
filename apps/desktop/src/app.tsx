@@ -49,6 +49,7 @@ function App() {
     ["/home", "/meetings", "/meetings/start", "/settings"].includes(
       location.pathname
     ) ||
+    matchPath("/clients/*", location.pathname) ||
     matchPath("/meeting/:sessionId/waiting-room", location.pathname) ||
     matchPath("/meeting-post/:meetingId", location.pathname)
   ) {
