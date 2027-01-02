@@ -22,7 +22,7 @@ import { MeetingExport } from "./meeting-export";
 import { useMeetingTranscript } from "./use-meeting-transcript";
 import "../../home/workspace-appearance.css";
 import "./meeting-review.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ProcessingBanner } from "./processing-banner";
@@ -114,6 +114,10 @@ function Review({ meetingId }: { meetingId: string }) {
   const [search, setSearch] = useState("");
   const { state } = useLocation();
   const [activeTab, setActiveTab] = useState<TabId>("transcript");
+  const selectSpeaker = useCallback((name: string) => {
+    setSpeaker(name);
+    setActiveTab("transcript");
+  }, []);
 
   const { data: insights, isLoading: insightsLoading } =
     useMeetingInsights(meetingId);
@@ -201,7 +205,7 @@ function Review({ meetingId }: { meetingId: string }) {
           ))}
         </nav>
         <div className="review-actions">
-          <CopyBrief prose={briefText(sections)} title={title} />
+          <CopyBrief sections={sections} title={title} />
           <MeetingExport
             client={clientName}
             date={date}
@@ -267,10 +271,7 @@ function Review({ meetingId }: { meetingId: string }) {
           </div>
 
           <ReviewSpeakers
-            onSelect={(name) => {
-              setSpeaker(name);
-              setActiveTab("transcript");
-            }}
+            onSelect={selectSpeaker}
             overview={data}
             speaker={speaker}
           />
@@ -342,7 +343,7 @@ function Review({ meetingId }: { meetingId: string }) {
   );
 }
 
-function ReviewSpeakers({
+const ReviewSpeakers = memo(function ReviewSpeakers({
   overview,
   speaker,
   onSelect,
@@ -378,9 +379,15 @@ function ReviewSpeakers({
       {!people.length && <p>Speaker data unavailable</p>}
     </section>
   );
-}
+});
 
-function CopyBrief({ prose, title }: { prose?: string; title: string }) {
+function CopyBrief({
+  sections,
+  title,
+}: {
+  sections: ReturnType<typeof briefSections>;
+  title: string;
+}) {
   const [label, setLabel] = useState("Copy brief");
   useEffect(() => {
     if (label === "Copy brief") {
@@ -391,7 +398,7 @@ function CopyBrief({ prose, title }: { prose?: string; title: string }) {
   }, [label]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`${title}\n\n${prose}`);
+      await navigator.clipboard.writeText(`${title}\n\n${briefText(sections)}`);
       setLabel("Copied");
     } catch {
       setLabel("Copy failed");
@@ -401,7 +408,7 @@ function CopyBrief({ prose, title }: { prose?: string; title: string }) {
     <button
       aria-live="polite"
       className="review-copy"
-      disabled={!prose}
+      disabled={!sections.length}
       onClick={copy}
       type="button"
     >

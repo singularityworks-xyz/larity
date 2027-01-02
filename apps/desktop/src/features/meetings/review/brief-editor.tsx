@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Pencil, Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../../lib/api";
 import { type briefSections, MeetingBrief } from "./meeting-brief";
 
@@ -70,7 +70,19 @@ export function useBriefEditor(id: string, generated: Sections) {
   const current = selected === null ? latest : selectedVersion.data;
   const sections = draft?.sections ?? current?.sections ?? generated;
   const preview = selected !== null;
-  const visible = draft ? cleaned(sections) : sections;
+  const normalized = useMemo(
+    () => draft?.sections && cleaned(draft.sections),
+    [draft?.sections]
+  );
+  const originalText = useMemo(
+    () => draft?.original && JSON.stringify(cleaned(draft.original)),
+    [draft?.original]
+  );
+  const changed = useMemo(
+    () => Boolean(normalized && JSON.stringify(normalized) !== originalText),
+    [normalized, originalText]
+  );
+  const visible = normalized ?? sections;
   const output = history.isSuccess && (!preview || current) ? visible : [];
 
   function edit() {
@@ -136,6 +148,7 @@ export function useBriefEditor(id: string, generated: Sections) {
     saving,
     error,
     change,
+    changed,
     draft,
     history,
     choose: (version: number | null) => {
@@ -243,9 +256,6 @@ export function BriefEditor({
     saving,
   } = editor;
   const saveLabel = preview ? "Restore" : "Save";
-  const changed =
-    draft &&
-    JSON.stringify(cleaned(draft.original)) !== JSON.stringify(editor.output);
   if (history.isPending) {
     return <p role="status">Loading brief…</p>;
   }
@@ -275,7 +285,9 @@ export function BriefEditor({
           <button
             className="brief-save"
             disabled={
-              saving || !editor.output.length || Boolean(draft && !changed)
+              saving ||
+              !editor.output.length ||
+              Boolean(draft && !editor.changed)
             }
             onClick={editor.save}
             type="button"
