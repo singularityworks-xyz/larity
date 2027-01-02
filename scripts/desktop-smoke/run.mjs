@@ -16,7 +16,11 @@ import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { meetingId, transcriptFixture } from "./transcript-fixture.mjs";
+import {
+  meetingId,
+  transcriptFixture,
+  turnCount,
+} from "./transcript-fixture.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = resolve(here, "../../apps/desktop");
@@ -334,8 +338,9 @@ async function launch(exe, env) {
     if (reviewRequests.filter((page) => page.query === "").length !== 1) {
       throw new Error("Review requested the initial page more than once");
     }
-    const seek = reviewRequests.findIndex((page) =>
-      new URLSearchParams(page.query).has("time")
+    const seek = reviewRequests.findIndex(
+      (page) =>
+        Number(new URLSearchParams(page.query).get("time")) === turnCount * 2
     );
     const resultSearch = reviewRequests.findIndex(
       (page) => new URLSearchParams(page.query).get("q") === "Transcript turn"

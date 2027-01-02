@@ -119,6 +119,7 @@ export function ConversationPanel({
       return;
     }
     previousScrollKey.current = scrollKey;
+    virtual.cancelScroll();
     virtual.measure();
     if (timelineJump.current) {
       return;
@@ -127,8 +128,8 @@ export function ConversationPanel({
     const restore = !filtered && anchor.revision === root?.revision;
     if (restore && anchor.index > 0) {
       virtual.scrollToIndex(anchor.index, { align: "start" });
-    } else if (list.current) {
-      list.current.scrollTop = 0;
+    } else {
+      virtual.scrollToOffset(0, { behavior: "instant" });
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
