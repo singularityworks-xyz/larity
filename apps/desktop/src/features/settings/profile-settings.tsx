@@ -23,12 +23,14 @@ const formats = ["image/jpeg", "image/png", "image/webp"];
 const maxImageBytes = 10 * 1024 * 1024;
 
 function ImageSettings({
+  email,
   image,
   label,
   name,
   path,
   saved,
 }: {
+  email?: string;
   image?: string | null;
   label: string;
   name: string;
@@ -77,11 +79,16 @@ function ImageSettings({
           size={64}
         />
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-lg">{name}</h2>
-          <p className="settings-muted mt-1 text-xs">
-            Still JPEG, PNG, or WebP. Up to 10 MB and 32 MP.
+          <h2 className="break-words font-semibold text-lg">{name}</h2>
+          {email && (
+            <p className="settings-muted break-all text-[13px]">{email}</p>
+          )}
+        </div>
+        <div className="settings-image-actions">
+          <p className="settings-muted mb-2 text-xs">
+            JPEG, PNG, or WebP · up to 10 MB and 32 MP
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="flex flex-wrap @min-[430px]:justify-end gap-2">
             <input
               accept={formats.join(",")}
               aria-label={label}
@@ -295,6 +302,7 @@ export function AccountSettings({
       {profile.data && (
         <>
           <ImageSettings
+            email={user.email}
             image={profile.data.image}
             label="Profile photo"
             name={profile.data.name}
@@ -333,15 +341,15 @@ export function AccountSettings({
           Loading profile…
         </p>
       )}
-      <div className="settings-row">
-        <div className="min-w-0">
+      {!profile.data && (
+        <div className="settings-row">
           <h3>Email address</h3>
           <p className="break-all">{user.email}</p>
         </div>
-        <div className="min-w-0">
-          <h3>Current workspace</h3>
-          <p className="break-words">{orgName}</p>
-        </div>
+      )}
+      <div className="settings-row">
+        <h3>Current workspace</h3>
+        <p className="break-words">{orgName}</p>
       </div>
       <h2 className="settings-section-title">Sessions</h2>
       <div className="settings-row">

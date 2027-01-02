@@ -321,3 +321,12 @@
     transition: none;
   }
 }
+.settings-image-actions {
+  flex: 1 0 100%;
+}
+@container (min-width: 430px) {
+  .settings-image-actions {
+    flex: 0 1 auto;
+    text-align: end;
+  }
+}
