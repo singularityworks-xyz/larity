@@ -6,6 +6,7 @@ export interface OrgInvite {
   createdAt: string;
   expiresAt: string;
   id: string;
+  invitedByUser?: { name: string };
   role: "ADMIN" | "MEMBER";
 }
 
@@ -37,6 +38,7 @@ export function useOrgInvites(user: unknown) {
 
   const invitesQuery = useQuery({
     queryKey: ["org-invites", orgId],
+    refetchInterval: 60_000,
     enabled: Boolean(orgId) && canManageInvites(normalizedUser),
     queryFn: () => api.get<OrgInvite[]>(`/orgs/${orgId}/invites`),
   });
@@ -52,7 +54,14 @@ export function useOrgInvites(user: unknown) {
       };
       return api.post<OrgInvite>(`/orgs/${orgId}/invites`, payload);
     },
-    onSuccess: async () => {
+    onSuccess: async (invite) => {
+      queryClient.setQueryData<OrgInvite[]>(
+        ["org-invites", orgId],
+        (items = []) => [
+          invite,
+          ...items.filter((item) => item.id !== invite.id),
+        ]
+      );
       await queryClient.invalidateQueries({ queryKey: ["org-invites", orgId] });
     },
   });
@@ -60,7 +69,10 @@ export function useOrgInvites(user: unknown) {
   const revokeInvite = useMutation({
     mutationFn: (inviteId: string) =>
       api.delete<{ success: boolean }>(`/orgs/invites/${inviteId}`),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      queryClient.setQueryData<OrgInvite[]>(["org-invites", orgId], (items) =>
+        items?.filter((item) => item.id !== id)
+      );
       await queryClient.invalidateQueries({ queryKey: ["org-invites", orgId] });
     },
   });

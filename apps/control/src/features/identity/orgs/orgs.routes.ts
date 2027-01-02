@@ -128,6 +128,7 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
           data: {
             id: invite.id,
             code: invite.code,
+            invitedByUser: { name: invite.invitedByUser.name },
             role: invite.role,
             expiresAt: invite.expiresAt,
             createdAt: invite.createdAt,
@@ -169,7 +170,7 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
     async ({ params, user, set }) => {
       try {
         await orgInviteService.revoke(params.inviteId, user!.id);
-        return { success: true };
+        return { success: true, data: { success: true } };
       } catch (error) {
         if (error instanceof OrgInviteError) {
           set.status = getHttpStatusForOrgInviteError(error.code);

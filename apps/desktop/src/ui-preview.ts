@@ -2,6 +2,7 @@
 import { DEFAULT_POLICY_GUARDRAILS } from "@larity/contracts/default-guardrails";
 import type { Client } from "./features/clients/types";
 import type { HomeData } from "./features/home/types";
+import type { OrgInvite } from "./features/org-invites/use-org-invites";
 
 const time = (minutes: number) =>
   new Date(Date.now() + minutes * 60_000).toISOString();
@@ -115,7 +116,7 @@ const fixtures = new Map<string, unknown>([
   ["/api/clients/atlas/members", []],
   ["/api/meeting-session/active", []],
   ["/api/orgs/studio", org],
-  ["/api/orgs/studio/invites", []],
+
   ["/api/meetings", [meeting]],
   [
     "/api/meetings/roadmap/brief",
@@ -138,6 +139,62 @@ const previewGuardrails = DEFAULT_POLICY_GUARDRAILS.map((rule, index) => ({
   id: `default-${index + 1}`,
 }));
 
+let previewInvites: OrgInvite[] = [
+  {
+    id: "preview-invite",
+    code: "6DC028B150AD",
+    role: "MEMBER",
+    invitedByUser: { name: "Sam Lee" },
+    createdAt: time(-1440),
+    expiresAt: time(8640),
+  },
+];
+
+const reply = (value: unknown, status = 200) =>
+  Promise.resolve(Response.json(value, { status }));
+function handleInvite(path: string, method: string, init?: RequestInit) {
+  if (path === "/api/orgs/studio/invites" && method === "GET") {
+    return reply({
+      success: true,
+      data: previewInvites.filter(
+        (item) => Date.parse(item.expiresAt) > Date.now()
+      ),
+    });
+  }
+  if (path === "/api/orgs/studio/invites" && method === "POST") {
+    const payload = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    const id = crypto.randomUUID();
+    const invite: OrgInvite = {
+      id,
+      code: id.split("-").join("").slice(0, 12).toUpperCase(),
+      role: "MEMBER",
+      createdAt: time(0),
+      expiresAt: time((payload.ttlHours ?? 168) * 60),
+      invitedByUser: { name: user.name },
+    };
+    previewInvites.unshift(invite);
+    return reply({ success: true, data: invite });
+  }
+  if (method === "DELETE" && path.startsWith("/api/orgs/invites/")) {
+    previewInvites = previewInvites.filter(
+      (item) => item.id !== path.split("/").pop()
+    );
+    return reply({ success: true, data: { success: true } });
+  }
+}
+
+function handleGuardrail(path: string, method: string) {
+  const guardrailAction = previewGuardrailAction.exec(path);
+  if (method === "POST" && guardrailAction) {
+    const [, id, action] = guardrailAction;
+    const rule = previewGuardrails.find((candidate) => candidate.id === id);
+    if (rule) {
+      rule.isActive = action === "activate";
+      return reply({ success: true, data: rule });
+    }
+  }
+}
+
 let hasOrg = true;
 let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
 const browserFetch = window.fetch.bind(window);
@@ -150,19 +207,16 @@ browser.fetch = (input, init) => {
   if (url.origin !== "https://ui.invalid") {
     return browserFetch(input, init);
   }
-  const reply = (value: unknown, status = 200) =>
-    Promise.resolve(Response.json(value, { status }));
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
-  const guardrailAction = previewGuardrailAction.exec(path);
-  if (method === "POST" && guardrailAction) {
-    const [, id, action] = guardrailAction;
-    const rule = previewGuardrails.find((candidate) => candidate.id === id);
-    if (rule) {
-      rule.isActive = action === "activate";
-      return reply({ success: true, data: rule });
-    }
+  const inviteResponse = handleInvite(path, method, init);
+  if (inviteResponse) {
+    return inviteResponse;
+  }
+  const guardrailResponse = handleGuardrail(path, method);
+  if (guardrailResponse) {
+    return guardrailResponse;
   }
   switch (path) {
     case guardrailsPath:
