@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export interface OrgInvite {
@@ -6,8 +11,11 @@ export interface OrgInvite {
   createdAt: string;
   expiresAt: string;
   id: string;
-  invitedByUser?: { name: string };
+  invitedByUser?: { name: string } | null;
+  revokedAt?: string | null;
   role: "ADMIN" | "MEMBER";
+  usedAt?: string | null;
+  usedByUser?: { name: string } | null;
 }
 
 interface SessionUser {
@@ -83,4 +91,22 @@ export function useOrgInvites(user: unknown) {
     createInvite,
     revokeInvite,
   };
+}
+
+export function useInviteHistory(user: unknown) {
+  const session = toSessionUser(user);
+  const orgId = session?.orgId;
+  return useInfiniteQuery({
+    queryKey: ["org-invites", orgId, "history"],
+    enabled: Boolean(orgId) && canManageInvites(session),
+    refetchInterval: 60_000,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const query = pageParam ? `?after=${encodeURIComponent(pageParam)}` : "";
+      return api.get<{ items: OrgInvite[]; nextCursor?: string }>(
+        `/orgs/${orgId}/invites/history${query}`
+      );
+    },
+    getNextPageParam: (page) => page.nextCursor,
+  });
 }

@@ -5,6 +5,7 @@ import type { CreateOrgInviteInput } from "./org.validator";
 const DEFAULT_INVITE_TTL_HOURS = 24 * 7;
 const INVITE_CODE_BYTES = 6;
 const MAX_CODE_ATTEMPTS = 5;
+const HISTORY_PAGE_SIZE = 25;
 
 export class OrgInviteError extends Error {
   code: string;
@@ -23,6 +24,7 @@ export function getHttpStatusForOrgInviteError(code: string): number {
     INVITE_NOT_FOUND: 404,
     INVITE_EXPIRED: 400,
     INVITE_ALREADY_USED: 409,
+    INVITE_INACTIVE: 409,
     USER_ALREADY_IN_ORG: 409,
   };
 
@@ -101,7 +103,7 @@ export const orgInviteService = {
     );
   },
 
-  async listActive(orgId: string, actorUserId: string) {
+  async list(orgId: string, actorUserId: string, history?: { after?: string }) {
     const actor = await prisma.user.findUnique({
       where: { id: actorUserId },
       select: { orgId: true, role: true },
@@ -115,33 +117,47 @@ export const orgInviteService = {
       throw new OrgInviteError("Forbidden", "FORBIDDEN");
     }
 
-    return prisma.orgInvite.findMany({
+    const now = new Date();
+    const invites = await prisma.orgInvite.findMany({
       where: {
         orgId,
-        usedAt: null,
-        expiresAt: {
-          gt: new Date(),
-        },
+        ...(history
+          ? {
+              OR: [
+                { usedAt: { not: null } },
+                { revokedAt: { not: null } },
+                { expiresAt: { lte: now } },
+              ],
+            }
+          : { usedAt: null, revokedAt: null, expiresAt: { gt: now } }),
       },
       include: {
-        invitedByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
+        invitedByUser: { select: { name: true } },
+        usedByUser: { select: { name: true } },
       },
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(history && {
+        take: HISTORY_PAGE_SIZE + 1,
+        ...(history.after && { cursor: { id: history.after }, skip: 1 }),
+      }),
     });
+    return invites;
+  },
+
+  async listHistory(orgId: string, actorUserId: string, after?: string) {
+    const invites = await this.list(orgId, actorUserId, { after });
+    const items = invites.slice(0, HISTORY_PAGE_SIZE);
+    return {
+      items,
+      nextCursor:
+        invites.length > HISTORY_PAGE_SIZE ? items.at(-1)?.id : undefined,
+    };
   },
 
   async revoke(inviteId: string, actorUserId: string): Promise<void> {
     const invite = await prisma.orgInvite.findUnique({
       where: { id: inviteId },
-      select: { id: true, orgId: true, usedAt: true },
+      select: { id: true, orgId: true, usedAt: true, revokedAt: true },
     });
 
     if (!invite) {
@@ -165,9 +181,23 @@ export const orgInviteService = {
       throw new OrgInviteError("Invite already used", "INVITE_ALREADY_USED");
     }
 
-    await prisma.orgInvite.delete({
-      where: { id: inviteId },
+    if (invite.revokedAt) {
+      return;
+    }
+
+    const now = new Date();
+    const revoked = await prisma.orgInvite.updateMany({
+      where: {
+        id: inviteId,
+        usedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { revokedAt: now },
     });
+    if (revoked.count === 0) {
+      throw new OrgInviteError("Invite is no longer active", "INVITE_INACTIVE");
+    }
   },
 
   redeem(code: string, userId: string) {
@@ -176,18 +206,9 @@ export const orgInviteService = {
     return prisma.$transaction(async (tx) => {
       const invite = await tx.orgInvite.findUnique({
         where: { code: normalizedCode },
-        include: {
-          invitedByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
       });
 
-      if (!invite) {
+      if (!invite || invite.revokedAt) {
         throw new OrgInviteError("Invite not found", "INVITE_NOT_FOUND");
       }
 
@@ -215,37 +236,34 @@ export const orgInviteService = {
         );
       }
 
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          orgId: invite.orgId,
-          role: invite.role,
+      const usedAt = new Date();
+      const claimed = await tx.orgInvite.updateMany({
+        where: {
+          id: invite.id,
+          usedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: usedAt },
         },
+        data: { usedAt, usedByUserId: userId },
       });
+      if (claimed.count === 0) {
+        throw new OrgInviteError(
+          "Invite is no longer active",
+          "INVITE_INACTIVE"
+        );
+      }
 
-      return tx.orgInvite.update({
-        where: { id: invite.id },
-        data: {
-          usedAt: new Date(),
-          usedByUserId: userId,
-        },
-        include: {
-          invitedByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-          usedByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
+      const joined = await tx.user.updateMany({
+        where: { id: userId, orgId: null },
+        data: { orgId: invite.orgId, role: invite.role },
       });
+      if (joined.count === 0) {
+        throw new OrgInviteError(
+          "User already belongs to an organization",
+          "USER_ALREADY_IN_ORG"
+        );
+      }
+      return { orgId: invite.orgId, role: invite.role, usedAt };
     });
   },
 };

@@ -368,7 +368,7 @@ export function SettingsPage() {
                 orgId={user?.orgId}
               />
             )}
-            {tab.id === "team" && <TeamInvites user={user} />}
+            {tab.id === "team" && <TeamInvites showHistory user={user} />}
             {tab.id === "account" && (
               <AccountSettings
                 orgName={orgName}

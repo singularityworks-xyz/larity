@@ -31,6 +31,7 @@ export type OrgInviteMinAggregateOutputType = {
   role: $Enums.UserRole | null
   invitedByUserId: string | null
   expiresAt: Date | null
+  revokedAt: Date | null
   usedAt: Date | null
   usedByUserId: string | null
   createdAt: Date | null
@@ -43,6 +44,7 @@ export type OrgInviteMaxAggregateOutputType = {
   role: $Enums.UserRole | null
   invitedByUserId: string | null
   expiresAt: Date | null
+  revokedAt: Date | null
   usedAt: Date | null
   usedByUserId: string | null
   createdAt: Date | null
@@ -55,6 +57,7 @@ export type OrgInviteCountAggregateOutputType = {
   role: number
   invitedByUserId: number
   expiresAt: number
+  revokedAt: number
   usedAt: number
   usedByUserId: number
   createdAt: number
@@ -69,6 +72,7 @@ export type OrgInviteMinAggregateInputType = {
   role?: true
   invitedByUserId?: true
   expiresAt?: true
+  revokedAt?: true
   usedAt?: true
   usedByUserId?: true
   createdAt?: true
@@ -81,6 +85,7 @@ export type OrgInviteMaxAggregateInputType = {
   role?: true
   invitedByUserId?: true
   expiresAt?: true
+  revokedAt?: true
   usedAt?: true
   usedByUserId?: true
   createdAt?: true
@@ -93,6 +98,7 @@ export type OrgInviteCountAggregateInputType = {
   role?: true
   invitedByUserId?: true
   expiresAt?: true
+  revokedAt?: true
   usedAt?: true
   usedByUserId?: true
   createdAt?: true
@@ -176,8 +182,9 @@ export type OrgInviteGroupByOutputType = {
   orgId: string
   code: string
   role: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId: string | null
   expiresAt: Date
+  revokedAt: Date | null
   usedAt: Date | null
   usedByUserId: string | null
   createdAt: Date
@@ -209,13 +216,14 @@ export type OrgInviteWhereInput = {
   orgId?: Prisma.StringFilter<"OrgInvite"> | string
   code?: Prisma.StringFilter<"OrgInvite"> | string
   role?: Prisma.EnumUserRoleFilter<"OrgInvite"> | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFilter<"OrgInvite"> | string
+  invitedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
+  revokedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   createdAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
   org?: Prisma.XOR<Prisma.OrgScalarRelationFilter, Prisma.OrgWhereInput>
-  invitedByUser?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
+  invitedByUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   usedByUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
 }
 
@@ -224,8 +232,9 @@ export type OrgInviteOrderByWithRelationInput = {
   orgId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   role?: Prisma.SortOrder
-  invitedByUserId?: Prisma.SortOrder
+  invitedByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
+  revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   usedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   usedByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -242,13 +251,14 @@ export type OrgInviteWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.OrgInviteWhereInput | Prisma.OrgInviteWhereInput[]
   orgId?: Prisma.StringFilter<"OrgInvite"> | string
   role?: Prisma.EnumUserRoleFilter<"OrgInvite"> | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFilter<"OrgInvite"> | string
+  invitedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
+  revokedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   createdAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
   org?: Prisma.XOR<Prisma.OrgScalarRelationFilter, Prisma.OrgWhereInput>
-  invitedByUser?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
+  invitedByUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   usedByUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
 }, "id" | "code">
 
@@ -257,8 +267,9 @@ export type OrgInviteOrderByWithAggregationInput = {
   orgId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   role?: Prisma.SortOrder
-  invitedByUserId?: Prisma.SortOrder
+  invitedByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
+  revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   usedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   usedByUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -275,8 +286,9 @@ export type OrgInviteScalarWhereWithAggregatesInput = {
   orgId?: Prisma.StringWithAggregatesFilter<"OrgInvite"> | string
   code?: Prisma.StringWithAggregatesFilter<"OrgInvite"> | string
   role?: Prisma.EnumUserRoleWithAggregatesFilter<"OrgInvite"> | $Enums.UserRole
-  invitedByUserId?: Prisma.StringWithAggregatesFilter<"OrgInvite"> | string
+  invitedByUserId?: Prisma.StringNullableWithAggregatesFilter<"OrgInvite"> | string | null
   expiresAt?: Prisma.DateTimeWithAggregatesFilter<"OrgInvite"> | Date | string
+  revokedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"OrgInvite"> | Date | string | null
   usedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"OrgInvite"> | Date | string | null
   usedByUserId?: Prisma.StringNullableWithAggregatesFilter<"OrgInvite"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"OrgInvite"> | Date | string
@@ -287,10 +299,11 @@ export type OrgInviteCreateInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
   org: Prisma.OrgCreateNestedOneWithoutInvitesInput
-  invitedByUser: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
+  invitedByUser?: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
   usedByUser?: Prisma.UserCreateNestedOneWithoutRedeemedOrgInvitesInput
 }
 
@@ -299,8 +312,9 @@ export type OrgInviteUncheckedCreateInput = {
   orgId: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -311,10 +325,11 @@ export type OrgInviteUpdateInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   org?: Prisma.OrgUpdateOneRequiredWithoutInvitesNestedInput
-  invitedByUser?: Prisma.UserUpdateOneRequiredWithoutCreatedOrgInvitesNestedInput
+  invitedByUser?: Prisma.UserUpdateOneWithoutCreatedOrgInvitesNestedInput
   usedByUser?: Prisma.UserUpdateOneWithoutRedeemedOrgInvitesNestedInput
 }
 
@@ -323,8 +338,9 @@ export type OrgInviteUncheckedUpdateInput = {
   orgId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -335,8 +351,9 @@ export type OrgInviteCreateManyInput = {
   orgId: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -347,6 +364,7 @@ export type OrgInviteUpdateManyMutationInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -356,8 +374,9 @@ export type OrgInviteUncheckedUpdateManyInput = {
   orgId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -380,6 +399,7 @@ export type OrgInviteCountOrderByAggregateInput = {
   role?: Prisma.SortOrder
   invitedByUserId?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
+  revokedAt?: Prisma.SortOrder
   usedAt?: Prisma.SortOrder
   usedByUserId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -392,6 +412,7 @@ export type OrgInviteMaxOrderByAggregateInput = {
   role?: Prisma.SortOrder
   invitedByUserId?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
+  revokedAt?: Prisma.SortOrder
   usedAt?: Prisma.SortOrder
   usedByUserId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -404,6 +425,7 @@ export type OrgInviteMinOrderByAggregateInput = {
   role?: Prisma.SortOrder
   invitedByUserId?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
+  revokedAt?: Prisma.SortOrder
   usedAt?: Prisma.SortOrder
   usedByUserId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -544,9 +566,10 @@ export type OrgInviteCreateWithoutOrgInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
-  invitedByUser: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
+  invitedByUser?: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
   usedByUser?: Prisma.UserCreateNestedOneWithoutRedeemedOrgInvitesInput
 }
 
@@ -554,8 +577,9 @@ export type OrgInviteUncheckedCreateWithoutOrgInput = {
   id?: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -595,8 +619,9 @@ export type OrgInviteScalarWhereInput = {
   orgId?: Prisma.StringFilter<"OrgInvite"> | string
   code?: Prisma.StringFilter<"OrgInvite"> | string
   role?: Prisma.EnumUserRoleFilter<"OrgInvite"> | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFilter<"OrgInvite"> | string
+  invitedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
+  revokedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedAt?: Prisma.DateTimeNullableFilter<"OrgInvite"> | Date | string | null
   usedByUserId?: Prisma.StringNullableFilter<"OrgInvite"> | string | null
   createdAt?: Prisma.DateTimeFilter<"OrgInvite"> | Date | string
@@ -607,6 +632,7 @@ export type OrgInviteCreateWithoutInvitedByUserInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
   org: Prisma.OrgCreateNestedOneWithoutInvitesInput
@@ -619,6 +645,7 @@ export type OrgInviteUncheckedCreateWithoutInvitedByUserInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -639,10 +666,11 @@ export type OrgInviteCreateWithoutUsedByUserInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
   org: Prisma.OrgCreateNestedOneWithoutInvitesInput
-  invitedByUser: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
+  invitedByUser?: Prisma.UserCreateNestedOneWithoutCreatedOrgInvitesInput
 }
 
 export type OrgInviteUncheckedCreateWithoutUsedByUserInput = {
@@ -650,8 +678,9 @@ export type OrgInviteUncheckedCreateWithoutUsedByUserInput = {
   orgId: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -702,8 +731,9 @@ export type OrgInviteCreateManyOrgInput = {
   id?: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -714,9 +744,10 @@ export type OrgInviteUpdateWithoutOrgInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  invitedByUser?: Prisma.UserUpdateOneRequiredWithoutCreatedOrgInvitesNestedInput
+  invitedByUser?: Prisma.UserUpdateOneWithoutCreatedOrgInvitesNestedInput
   usedByUser?: Prisma.UserUpdateOneWithoutRedeemedOrgInvitesNestedInput
 }
 
@@ -724,8 +755,9 @@ export type OrgInviteUncheckedUpdateWithoutOrgInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -735,8 +767,9 @@ export type OrgInviteUncheckedUpdateManyWithoutOrgInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -748,6 +781,7 @@ export type OrgInviteCreateManyInvitedByUserInput = {
   code: string
   role?: $Enums.UserRole
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   usedByUserId?: string | null
   createdAt?: Date | string
@@ -758,8 +792,9 @@ export type OrgInviteCreateManyUsedByUserInput = {
   orgId: string
   code: string
   role?: $Enums.UserRole
-  invitedByUserId: string
+  invitedByUserId?: string | null
   expiresAt: Date | string
+  revokedAt?: Date | string | null
   usedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -769,6 +804,7 @@ export type OrgInviteUpdateWithoutInvitedByUserInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   org?: Prisma.OrgUpdateOneRequiredWithoutInvitesNestedInput
@@ -781,6 +817,7 @@ export type OrgInviteUncheckedUpdateWithoutInvitedByUserInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -792,6 +829,7 @@ export type OrgInviteUncheckedUpdateManyWithoutInvitedByUserInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -802,10 +840,11 @@ export type OrgInviteUpdateWithoutUsedByUserInput = {
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   org?: Prisma.OrgUpdateOneRequiredWithoutInvitesNestedInput
-  invitedByUser?: Prisma.UserUpdateOneRequiredWithoutCreatedOrgInvitesNestedInput
+  invitedByUser?: Prisma.UserUpdateOneWithoutCreatedOrgInvitesNestedInput
 }
 
 export type OrgInviteUncheckedUpdateWithoutUsedByUserInput = {
@@ -813,8 +852,9 @@ export type OrgInviteUncheckedUpdateWithoutUsedByUserInput = {
   orgId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -824,8 +864,9 @@ export type OrgInviteUncheckedUpdateManyWithoutUsedByUserInput = {
   orgId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
-  invitedByUserId?: Prisma.StringFieldUpdateOperationsInput | string
+  invitedByUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   usedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -839,11 +880,12 @@ export type OrgInviteSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   role?: boolean
   invitedByUserId?: boolean
   expiresAt?: boolean
+  revokedAt?: boolean
   usedAt?: boolean
   usedByUserId?: boolean
   createdAt?: boolean
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }, ExtArgs["result"]["orgInvite"]>
 
@@ -854,11 +896,12 @@ export type OrgInviteSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   role?: boolean
   invitedByUserId?: boolean
   expiresAt?: boolean
+  revokedAt?: boolean
   usedAt?: boolean
   usedByUserId?: boolean
   createdAt?: boolean
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }, ExtArgs["result"]["orgInvite"]>
 
@@ -869,11 +912,12 @@ export type OrgInviteSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   role?: boolean
   invitedByUserId?: boolean
   expiresAt?: boolean
+  revokedAt?: boolean
   usedAt?: boolean
   usedByUserId?: boolean
   createdAt?: boolean
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }, ExtArgs["result"]["orgInvite"]>
 
@@ -884,25 +928,26 @@ export type OrgInviteSelectScalar = {
   role?: boolean
   invitedByUserId?: boolean
   expiresAt?: boolean
+  revokedAt?: boolean
   usedAt?: boolean
   usedByUserId?: boolean
   createdAt?: boolean
 }
 
-export type OrgInviteOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orgId" | "code" | "role" | "invitedByUserId" | "expiresAt" | "usedAt" | "usedByUserId" | "createdAt", ExtArgs["result"]["orgInvite"]>
+export type OrgInviteOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orgId" | "code" | "role" | "invitedByUserId" | "expiresAt" | "revokedAt" | "usedAt" | "usedByUserId" | "createdAt", ExtArgs["result"]["orgInvite"]>
 export type OrgInviteInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }
 export type OrgInviteIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }
 export type OrgInviteIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
-  invitedByUser?: boolean | Prisma.UserDefaultArgs<ExtArgs>
+  invitedByUser?: boolean | Prisma.OrgInvite$invitedByUserArgs<ExtArgs>
   usedByUser?: boolean | Prisma.OrgInvite$usedByUserArgs<ExtArgs>
 }
 
@@ -910,7 +955,7 @@ export type $OrgInvitePayload<ExtArgs extends runtime.Types.Extensions.InternalA
   name: "OrgInvite"
   objects: {
     org: Prisma.$OrgPayload<ExtArgs>
-    invitedByUser: Prisma.$UserPayload<ExtArgs>
+    invitedByUser: Prisma.$UserPayload<ExtArgs> | null
     usedByUser: Prisma.$UserPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
@@ -918,8 +963,9 @@ export type $OrgInvitePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     orgId: string
     code: string
     role: $Enums.UserRole
-    invitedByUserId: string
+    invitedByUserId: string | null
     expiresAt: Date
+    revokedAt: Date | null
     usedAt: Date | null
     usedByUserId: string | null
     createdAt: Date
@@ -1318,7 +1364,7 @@ readonly fields: OrgInviteFieldRefs;
 export interface Prisma__OrgInviteClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   org<T extends Prisma.OrgDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrgDefaultArgs<ExtArgs>>): Prisma.Prisma__OrgClient<runtime.Types.Result.GetResult<Prisma.$OrgPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
-  invitedByUser<T extends Prisma.UserDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.UserDefaultArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  invitedByUser<T extends Prisma.OrgInvite$invitedByUserArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrgInvite$invitedByUserArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   usedByUser<T extends Prisma.OrgInvite$usedByUserArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrgInvite$usedByUserArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -1355,6 +1401,7 @@ export interface OrgInviteFieldRefs {
   readonly role: Prisma.FieldRef<"OrgInvite", 'UserRole'>
   readonly invitedByUserId: Prisma.FieldRef<"OrgInvite", 'String'>
   readonly expiresAt: Prisma.FieldRef<"OrgInvite", 'DateTime'>
+  readonly revokedAt: Prisma.FieldRef<"OrgInvite", 'DateTime'>
   readonly usedAt: Prisma.FieldRef<"OrgInvite", 'DateTime'>
   readonly usedByUserId: Prisma.FieldRef<"OrgInvite", 'String'>
   readonly createdAt: Prisma.FieldRef<"OrgInvite", 'DateTime'>
@@ -1756,6 +1803,25 @@ export type OrgInviteDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Int
    * Limit how many OrgInvites to delete.
    */
   limit?: number
+}
+
+/**
+ * OrgInvite.invitedByUser
+ */
+export type OrgInvite$invitedByUserArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the User
+   */
+  select?: Prisma.UserSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the User
+   */
+  omit?: Prisma.UserOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.UserInclude<ExtArgs> | null
+  where?: Prisma.UserWhereInput
 }
 
 /**

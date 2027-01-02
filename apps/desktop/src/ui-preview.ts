@@ -139,7 +139,7 @@ const previewGuardrails = DEFAULT_POLICY_GUARDRAILS.map((rule, index) => ({
   id: `default-${index + 1}`,
 }));
 
-let previewInvites: OrgInvite[] = [
+const previewInvites: OrgInvite[] = [
   {
     id: "preview-invite",
     code: "6DC028B150AD",
@@ -148,16 +148,49 @@ let previewInvites: OrgInvite[] = [
     createdAt: time(-1440),
     expiresAt: time(8640),
   },
+  {
+    id: "preview-used",
+    code: "204C5631F20D",
+    role: "MEMBER",
+    invitedByUser: { name: "Sam Lee" },
+    usedByUser: { name: "Jamie Chen" },
+    createdAt: time(-2880),
+    usedAt: time(-2400),
+    expiresAt: time(7200),
+  },
+  {
+    id: "preview-expired",
+    code: "81ED70436B9C",
+    role: "MEMBER",
+    invitedByUser: { name: user.name },
+    createdAt: time(-11_520),
+    expiresAt: time(-1440),
+  },
 ];
 
 const reply = (value: unknown, status = 200) =>
   Promise.resolve(Response.json(value, { status }));
 function handleInvite(path: string, method: string, init?: RequestInit) {
+  if (path === "/api/orgs/studio/invites/history" && method === "GET") {
+    return reply({
+      success: true,
+      data: {
+        items: previewInvites.filter(
+          (item) =>
+            item.usedAt ||
+            item.revokedAt ||
+            Date.parse(item.expiresAt) <= Date.now()
+        ),
+      },
+    });
+  }
   if (path === "/api/orgs/studio/invites" && method === "GET") {
     return reply({
       success: true,
       data: previewInvites.filter(
-        (item) => Date.parse(item.expiresAt) > Date.now()
+        (item) =>
+          !(item.usedAt || item.revokedAt) &&
+          Date.parse(item.expiresAt) > Date.now()
       ),
     });
   }
@@ -176,9 +209,12 @@ function handleInvite(path: string, method: string, init?: RequestInit) {
     return reply({ success: true, data: invite });
   }
   if (method === "DELETE" && path.startsWith("/api/orgs/invites/")) {
-    previewInvites = previewInvites.filter(
-      (item) => item.id !== path.split("/").pop()
+    const invite = previewInvites.find(
+      (item) => item.id === path.split("/").pop()
     );
+    if (invite) {
+      invite.revokedAt = time(0);
+    }
     return reply({ success: true, data: { success: true } });
   }
 }

@@ -115,9 +115,10 @@ model OrgInvite {
   org             Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   code            String   @unique
   role            UserRole @default(MEMBER)
-  invitedByUserId String
-  invitedByUser   User     @relation("OrgInviteCreator", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  invitedByUserId String?
+  invitedByUser   User?    @relation("OrgInviteCreator", fields: [invitedByUserId], references: [id], onDelete: SetNull)
   expiresAt       DateTime
+  revokedAt       DateTime?
   usedAt          DateTime?
   usedByUserId    String?
   usedByUser      User?    @relation("OrgInviteRedeemer", fields: [usedByUserId], references: [id], onDelete: SetNull)

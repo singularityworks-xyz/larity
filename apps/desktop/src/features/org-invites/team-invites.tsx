@@ -1,7 +1,18 @@
-import { Check, Copy, Ticket, UserPlus } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  History,
+  Ticket,
+  UserPlus,
+} from "lucide-react";
 import { useState } from "react";
 import { settingsAction, settingsPrimary } from "../settings/settings-styles";
-import { type OrgInvite, useOrgInvites } from "./use-org-invites";
+import {
+  type OrgInvite,
+  useInviteHistory,
+  useOrgInvites,
+} from "./use-org-invites";
 
 const expiry = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -96,10 +107,119 @@ function InviteRow({
   );
 }
 
-export function TeamInvites({ user }: { user: unknown }) {
+const historyDate = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+function HistoryTime({ date }: { date: string }) {
+  return <time dateTime={date}>{historyDate.format(new Date(date))}</time>;
+}
+
+function InviteHistoryRow({ invite }: { invite: OrgInvite }) {
+  const inactiveStatus = invite.revokedAt ? "Revoked" : "Expired";
+  const status = invite.usedAt ? "Used" : inactiveStatus;
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="break-all font-semibold text-[13px] tracking-wider">
+          {invite.code}
+        </code>
+        <span className="rounded-md bg-(--workspace-tint) px-1.5 py-0.5 font-semibold text-[11px]">
+          {status}
+        </span>
+      </div>
+      <p className={`${secondary} mt-1 break-words`}>
+        Created by{" "}
+        <strong className="font-semibold">
+          {invite.invitedByUser?.name.trim() || "Unknown creator"}
+        </strong>
+        {" · "}
+        <HistoryTime date={invite.createdAt} />
+      </p>
+      <p className={`${secondary} break-words`}>
+        {invite.usedAt ? (
+          <>
+            Used by{" "}
+            <strong className="font-semibold">
+              {invite.usedByUser?.name.trim() || "Unknown user"}
+            </strong>
+            {" · "}
+            <HistoryTime date={invite.usedAt} />
+          </>
+        ) : (
+          <>
+            {status}
+            {" · "}
+            <HistoryTime date={invite.revokedAt ?? invite.expiresAt} />
+          </>
+        )}
+      </p>
+    </li>
+  );
+}
+
+function InviteHistory({ user }: { user: unknown }) {
+  const history = useInviteHistory(user);
+  const invites = history.data?.pages.flatMap((page) => page.items) ?? [];
+  return (
+    <div className="mt-2" id="invite-history">
+      {history.isPending && (
+        <p className={secondary} role="status">
+          Loading invite history…
+        </p>
+      )}
+      {history.isError && (
+        <div className="flex flex-wrap items-center gap-2" role="alert">
+          <p className={secondary}>{history.error.message}</p>
+          <button
+            className={settingsAction}
+            onClick={() =>
+              history.isFetchNextPageError
+                ? history.fetchNextPage()
+                : history.refetch()
+            }
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {history.isSuccess && invites.length === 0 && (
+        <p className={secondary}>
+          Used, expired, and revoked codes will appear here.
+        </p>
+      )}
+      <ul className="divide-y divide-(--workspace-line)">
+        {invites.map((invite) => (
+          <InviteHistoryRow invite={invite} key={invite.id} />
+        ))}
+      </ul>
+      {history.hasNextPage && !history.isFetchNextPageError && (
+        <button
+          className={settingsAction}
+          disabled={history.isFetching}
+          onClick={() => history.fetchNextPage()}
+          type="button"
+        >
+          {history.isFetchingNextPage ? "Loading…" : "Load older invites"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function TeamInvites({
+  user,
+  showHistory = false,
+}: {
+  user: unknown;
+  showHistory?: boolean;
+}) {
   const { createInvite, invitesQuery, revokeInvite } = useOrgInvites(user);
   const [feedback, setFeedback] = useState("");
   const [confirming, setConfirming] = useState<string>();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [hours, setHours] = useState(168);
   const invites = invitesQuery.data ?? [];
 
@@ -238,6 +358,28 @@ export function TeamInvites({ user }: { user: unknown }) {
           />
         ))}
       </ul>
+      {showHistory && (
+        <section className="mt-4 border-(--workspace-line) border-t pt-3">
+          <h3>
+            <button
+              aria-controls={historyOpen ? "invite-history" : undefined}
+              aria-expanded={historyOpen}
+              className={`${settingsAction} w-full justify-start gap-2`}
+              onClick={() => setHistoryOpen(!historyOpen)}
+              type="button"
+            >
+              <History aria-hidden size={15} />
+              Invite history
+              <ChevronDown
+                aria-hidden
+                className={historyOpen ? "ml-auto rotate-180" : "ml-auto"}
+                size={15}
+              />
+            </button>
+          </h3>
+          {historyOpen && <InviteHistory user={user} />}
+        </section>
+      )}
     </div>
   );
 }

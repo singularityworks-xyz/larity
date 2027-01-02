@@ -511,14 +511,14 @@ export type UserMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
-export type UserScalarRelationFilter = {
-  is?: Prisma.UserWhereInput
-  isNot?: Prisma.UserWhereInput
-}
-
 export type UserNullableScalarRelationFilter = {
   is?: Prisma.UserWhereInput | null
   isNot?: Prisma.UserWhereInput | null
+}
+
+export type UserScalarRelationFilter = {
+  is?: Prisma.UserWhereInput
+  isNot?: Prisma.UserWhereInput
 }
 
 export type UserCreateNestedManyWithoutOrgInput = {
@@ -583,10 +583,12 @@ export type UserCreateNestedOneWithoutRedeemedOrgInvitesInput = {
   connect?: Prisma.UserWhereUniqueInput
 }
 
-export type UserUpdateOneRequiredWithoutCreatedOrgInvitesNestedInput = {
+export type UserUpdateOneWithoutCreatedOrgInvitesNestedInput = {
   create?: Prisma.XOR<Prisma.UserCreateWithoutCreatedOrgInvitesInput, Prisma.UserUncheckedCreateWithoutCreatedOrgInvitesInput>
   connectOrCreate?: Prisma.UserCreateOrConnectWithoutCreatedOrgInvitesInput
   upsert?: Prisma.UserUpsertWithoutCreatedOrgInvitesInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
   connect?: Prisma.UserWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutCreatedOrgInvitesInput, Prisma.UserUpdateWithoutCreatedOrgInvitesInput>, Prisma.UserUncheckedUpdateWithoutCreatedOrgInvitesInput>
 }

@@ -146,6 +146,7 @@ export const OrgInviteScalarFieldEnum = {
   role: 'role',
   invitedByUserId: 'invitedByUserId',
   expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
   usedAt: 'usedAt',
   usedByUserId: 'usedByUserId',
   createdAt: 'createdAt'

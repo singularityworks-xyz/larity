@@ -7,6 +7,7 @@ import {
   createOrgSchema,
   joinOrgSchema,
   orgIdSchema,
+  orgInviteHistoryQuerySchema,
   orgInviteIdSchema,
   orgQuerySchema,
   updateOrgSchema,
@@ -128,7 +129,9 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
           data: {
             id: invite.id,
             code: invite.code,
-            invitedByUser: { name: invite.invitedByUser.name },
+            invitedByUser: invite.invitedByUser && {
+              name: invite.invitedByUser.name,
+            },
             role: invite.role,
             expiresAt: invite.expiresAt,
             createdAt: invite.createdAt,
@@ -151,7 +154,7 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
     "/:id/invites",
     async ({ params, user, set }) => {
       try {
-        const invites = await orgInviteService.listActive(params.id, user!.id);
+        const invites = await orgInviteService.list(params.id, user!.id);
         return { success: true, data: invites };
       } catch (error) {
         if (error instanceof OrgInviteError) {
@@ -163,6 +166,29 @@ export const orgsRoutes = new Elysia({ prefix: "/orgs" })
     },
     {
       params: orgIdSchema,
+    }
+  )
+  .get(
+    "/:id/invites/history",
+    async ({ params, query, user, set }) => {
+      try {
+        const invites = await orgInviteService.listHistory(
+          params.id,
+          user!.id,
+          query.after
+        );
+        return { success: true, data: invites };
+      } catch (error) {
+        if (error instanceof OrgInviteError) {
+          set.status = getHttpStatusForOrgInviteError(error.code);
+          return { success: false, error: error.code, message: error.message };
+        }
+        throw error;
+      }
+    },
+    {
+      params: orgIdSchema,
+      query: orgInviteHistoryQuerySchema,
     }
   )
   .delete(
