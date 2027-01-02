@@ -8,7 +8,7 @@ import {
   Search,
   Sunrise,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { defaultAppearance, readAppearance } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
@@ -43,8 +43,7 @@ const nameSeparator = /\s+/;
 
 type Dialog = "search" | "invite" | QueueKind;
 
-function greeting(date: Date) {
-  const hour = date.getHours();
+function greeting(hour: number) {
   if (hour < 12) {
     return "Good morning";
   }
@@ -54,20 +53,51 @@ function greeting(date: Date) {
   return "Good evening";
 }
 
+function dashboardClock(timeZone?: string | null) {
+  if (timeZone) {
+    try {
+      return {
+        day: new Intl.DateTimeFormat(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          timeZone,
+        }),
+        time: new Intl.DateTimeFormat(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone,
+        }),
+        hour: new Intl.DateTimeFormat("en", {
+          hour: "numeric",
+          hourCycle: "h23",
+          timeZone,
+        }),
+      };
+    } catch {
+      // Older profiles can contain a timezone that no longer resolves.
+    }
+  }
+  return { day: dayFormatter, time: meetingTime };
+}
+
 function DashboardHeader({
   name,
   orgName,
+  timezone,
   canManage,
   data,
   onSearch,
 }: {
   name?: string;
   orgName: string;
+  timezone?: string | null;
   canManage: boolean;
   data?: HomeData;
   onSearch: () => void;
 }) {
   const [now, setNow] = useState(() => new Date());
+  const clock = useMemo(() => dashboardClock(timezone), [timezone]);
   const next = data?.nextMeeting;
   const scheduled = next?.scheduledAt ? new Date(next.scheduledAt) : null;
   const minutes =
@@ -84,14 +114,16 @@ function DashboardHeader({
           <div className="flex items-center gap-2 font-semibold text-xs">
             <Sunrise aria-hidden className="shrink-0" size={16} />
             <time className="min-w-0" dateTime={now.toISOString()}>
-              {dayFormatter.format(now)} · {meetingTime.format(now)}
+              {clock.day.format(now)} · {clock.time.format(now)}
             </time>
             <span className="truncate" title={orgName}>
               · {orgName}
             </span>
           </div>
           <h1 className="mt-2 break-words font-['Space_Grotesk'] font-semibold text-[clamp(1.7rem,5cqw,2.7rem)] leading-tight tracking-[-0.065em]">
-            {greeting(now)}
+            {greeting(
+              clock.hour ? Number(clock.hour.format(now)) : now.getHours()
+            )}
             {name ? `, ${name}` : ""}.
           </h1>
         </div>
@@ -325,7 +357,9 @@ export function HomePage() {
         onInvite={() => setDialog("invite")}
         onSignOut={signOut}
         onToggle={toggleSidebar}
+        orgImage={organization.data?.image}
         orgName={organization.data?.name ?? "Workspace"}
+        profileImage={user?.image}
       />
       <main className="workspace-content workspace-main @container relative isolate rounded-l-[22px] pt-10">
         <div
@@ -338,6 +372,7 @@ export function HomePage() {
             name={user?.name.trim().split(nameSeparator)[0]}
             onSearch={() => setDialog("search")}
             orgName={organization.data?.name ?? "Workspace"}
+            timezone={user?.timezone}
           />
           {home.isPending && (
             <p

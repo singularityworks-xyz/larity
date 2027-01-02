@@ -7,6 +7,7 @@ export interface AuthUser {
   name: string;
   orgId?: string | null;
   role?: string;
+  timezone?: string | null;
 }
 
 export function useAuthSession() {

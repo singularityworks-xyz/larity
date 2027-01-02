@@ -27,7 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://pub-7499bc1836a04bc988d92a1fb64db638.r2.dev; media-src 'self' blob: mediastream:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420 https://larity-api.aamn.dev wss://larity-api.aamn.dev wss://larity-ws.aamn.dev;",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://larity-api.aamn.dev http://localhost:3000 http://127.0.0.1:3000 https://pub-7499bc1836a04bc988d92a1fb64db638.r2.dev; media-src 'self' blob: mediastream:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420 https://larity-api.aamn.dev wss://larity-api.aamn.dev wss://larity-ws.aamn.dev;",
       "headers": {
         "Cross-Origin-Opener-Policy": "same-origin"
       }

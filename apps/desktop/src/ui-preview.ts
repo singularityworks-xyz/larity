@@ -6,10 +6,16 @@ import type { OrgInvite } from "./features/org-invites/use-org-invites";
 
 const time = (minutes: number) =>
   new Date(Date.now() + minutes * 60_000).toISOString();
-const org = { id: "studio", name: "Studio North" };
+const org = {
+  id: "studio",
+  name: "Studio North",
+  image: null as string | null,
+};
 const user = {
   id: "demo",
   name: "Alex Morgan",
+  image: null as string | null,
+  timezone: null as string | null,
   email: "alex@example.invalid",
   orgId: org.id,
   role: "OWNER",
@@ -219,6 +225,87 @@ function handleInvite(path: string, method: string, init?: RequestInit) {
   }
 }
 
+const previewMembers = [
+  user,
+  {
+    id: "sam",
+    name: "Sam Lee",
+    email: "sam@example.invalid",
+    image: null,
+    role: "ADMIN",
+  },
+  {
+    id: "jamie",
+    name: "Jamie Chen",
+    email: "jamie@example.invalid",
+    image: null,
+    role: "MEMBER",
+  },
+];
+
+function previewImage(body: BodyInit | null | undefined, type: string) {
+  if (!(body instanceof ArrayBuffer)) {
+    return null;
+  }
+  return new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(new Blob([body], { type }));
+  });
+}
+
+async function handlePreviewProfile(
+  path: string,
+  method: string,
+  init?: RequestInit
+) {
+  const target = path.startsWith("/api/account") ? user : org;
+  if (path.endsWith("/image")) {
+    if (method === "PUT" || method === "DELETE") {
+      target.image =
+        method === "PUT"
+          ? await previewImage(
+              init?.body,
+              new Headers(init?.headers).get("Content-Type") ?? "image/png"
+            )
+          : null;
+      return reply({ success: true, data: { image: target.image } });
+    }
+  } else if (method === "PATCH" && typeof init?.body === "string") {
+    const body = JSON.parse(init.body);
+    if (typeof body.name === "string") {
+      target.name = body.name;
+    }
+    if (target === user) {
+      user.timezone = body.timezone ?? null;
+    }
+  }
+  return reply({ success: true, data: target });
+}
+
+function handlePreviewMember(path: string, method: string, init?: RequestInit) {
+  if (method === "GET") {
+    return reply({ success: true, data: previewMembers });
+  }
+  const member = previewMembers.find(
+    (item) => item.id === path.split("/").pop()
+  );
+  if (!member || member === user) {
+    return reply(
+      { success: false, message: "This member cannot be managed." },
+      403
+    );
+  }
+  if (method === "DELETE") {
+    previewMembers.splice(previewMembers.indexOf(member), 1);
+  } else if (method === "PATCH" && typeof init?.body === "string") {
+    member.role = JSON.parse(init.body).role;
+  }
+  return reply({ success: true, data: { changed: true } });
+}
+
 function handleGuardrail(path: string, method: string) {
   const guardrailAction = previewGuardrailAction.exec(path);
   if (method === "POST" && guardrailAction) {
@@ -232,6 +319,22 @@ function handleGuardrail(path: string, method: string) {
 }
 
 let hasOrg = true;
+function handlePreviewSettings(
+  path: string,
+  method: string,
+  init?: RequestInit
+) {
+  if (path.startsWith("/api/workspace/studio/members")) {
+    return handlePreviewMember(path, method, init);
+  }
+  if (
+    path.startsWith("/api/account") ||
+    path.startsWith("/api/workspace/studio")
+  ) {
+    return handlePreviewProfile(path, method, init);
+  }
+  return handleInvite(path, method, init);
+}
 let signedIn = !["/login", "/register", "/welcome"].includes(location.pathname);
 const browserFetch = window.fetch.bind(window);
 const browser: Window = window;
@@ -246,9 +349,9 @@ browser.fetch = (input, init) => {
   const path = url.pathname;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
-  const inviteResponse = handleInvite(path, method, init);
-  if (inviteResponse) {
-    return inviteResponse;
+  const settingsResponse = handlePreviewSettings(path, method, init);
+  if (settingsResponse) {
+    return settingsResponse;
   }
   const guardrailResponse = handleGuardrail(path, method);
   if (guardrailResponse) {
@@ -277,6 +380,8 @@ browser.fetch = (input, init) => {
             }
           : null
       );
+    case "/auth/revoke-other-sessions":
+      return reply({ status: true });
     case "/auth/sign-out":
       signedIn = false;
       return reply({ success: true });

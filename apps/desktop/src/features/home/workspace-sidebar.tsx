@@ -10,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
-import { getInitials } from "../../components/avatar";
+import { Avatar, getInitials } from "../../components/avatar";
 import { cx } from "../../lib/ui";
 import type { Client } from "../clients/types";
 
@@ -20,6 +20,8 @@ export function WorkspaceSidebar({
   collapsed,
   name,
   orgName,
+  orgImage,
+  profileImage,
   onInvite,
   onSignOut,
   onToggle,
@@ -29,6 +31,8 @@ export function WorkspaceSidebar({
   collapsed: boolean;
   name: string;
   orgName: string;
+  orgImage?: string | null;
+  profileImage?: string | null;
   onInvite: () => void;
   onSignOut: () => Promise<void>;
   onToggle: () => void;
@@ -92,12 +96,12 @@ export function WorkspaceSidebar({
         )}
         title={orgName}
       >
-        <span
-          aria-hidden
-          className="text-(color:--workspace-secondary) grid size-5 shrink-0 place-items-center rounded bg-(--workspace-tint) text-[9px]"
-        >
-          {getInitials(orgName)}
-        </span>
+        <Avatar
+          className="rounded! size-5 shrink-0 border-0! bg-(--workspace-tint) text-[9px] shadow-none!"
+          image={orgImage}
+          name={orgName}
+          size={20}
+        />
         <span className={label}>{orgName}</span>
       </div>
       <p
@@ -202,13 +206,12 @@ export function WorkspaceSidebar({
             collapsed && "flex-col"
           )}
         >
-          <span
-            aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-(--workspace-tint) font-semibold text-[10px]"
-            title={name}
-          >
-            {getInitials(name)}
-          </span>
+          <Avatar
+            className="size-7 shrink-0 border-0! bg-(--workspace-tint) text-[10px] shadow-none!"
+            image={profileImage}
+            name={name}
+            size={28}
+          />
           <span
             className={cx("min-w-0 flex-1 font-semibold text-[11px]", label)}
             title={name}

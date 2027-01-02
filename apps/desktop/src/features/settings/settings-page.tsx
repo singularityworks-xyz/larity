@@ -3,6 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   Bell,
+  Building2,
   Info,
   Mic,
   Palette,
@@ -14,23 +15,23 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
-import { Avatar } from "../../components/avatar";
 import {
   type Appearance,
   defaultAppearance,
   readAppearance,
   saveAppearance,
 } from "../auth/appearance";
-import { type AuthUser, useAuthSession } from "../auth/use-session";
+import { useAuthSession } from "../auth/use-session";
 import { useClients } from "../clients/use-clients";
 import { useWorkspaceSidebar } from "../home/use-workspace-sidebar";
 import { WorkspaceSidebar } from "../home/workspace-sidebar";
 import { workspaceThemeStyle } from "../home/workspace-theme";
-import { TeamInvites } from "../org-invites/team-invites";
+import { TeamSettings } from "../org-invites/team-settings";
 import { useOrg } from "../orgs/use-org";
 import { AppearanceSettings } from "./appearance-settings";
 import { AudioSettings } from "./audio-settings";
 import { GuardrailSettings } from "./guardrail-settings";
+import { AccountSettings, WorkspaceSettings } from "./profile-settings";
 import { settingsAction } from "./settings-styles";
 import "../home/workspace-appearance.css";
 import "./settings.css";
@@ -74,12 +75,20 @@ const personalTabs = [
   },
 ] as const;
 
+const workspaceOverview = {
+  id: "workspace",
+  label: "Workspace profile",
+  icon: Building2,
+  description: "Your workspace name and image.",
+} as const;
+
 const workspaceTabs = [
+  workspaceOverview,
   {
     id: "team",
     label: "Team & invites",
     icon: Users,
-    description: "Generate, share, and revoke invitation codes.",
+    description: "Manage members and invitation codes.",
   },
   {
     id: "guardrails",
@@ -101,7 +110,14 @@ type SettingsTab =
   | (typeof workspaceTabs)[number]
   | typeof supportTab;
 const appearanceTab = personalTabs[1];
-const auditTab = workspaceTabs[1];
+const auditTab = workspaceTabs[2];
+const memberWorkspaceTabs = [workspaceOverview, auditTab];
+
+function workspaceGroup(canManage: boolean) {
+  return canManage
+    ? { label: "Workspace · Admin", tabs: workspaceTabs }
+    : { label: "Workspace", tabs: memberWorkspaceTabs };
+}
 
 function SettingsNavigation({
   activeTab,
@@ -219,44 +235,6 @@ function NotificationSettings() {
   );
 }
 
-function AccountSettings({
-  orgName,
-  signOut,
-  user,
-}: {
-  orgName: string;
-  signOut: () => Promise<void>;
-  user?: AuthUser;
-}) {
-  return (
-    <>
-      {user && (
-        <div className="mb-3 flex items-center gap-3 rounded-xl bg-(--workspace-tint) p-3">
-          <Avatar
-            className="size-9 shrink-0"
-            image={user.image}
-            name={user.name}
-            size={36}
-          />
-          <p className="min-w-0 break-words font-semibold text-sm">
-            {user.name}
-          </p>
-        </div>
-      )}
-      <SettingsRow description={user?.email} label="Email address" />
-      <SettingsRow description={orgName} label="Current workspace" />
-      <SettingsRow
-        description="End your current session on this device."
-        label="Session"
-      >
-        <button className={settingsAction} onClick={signOut} type="button">
-          Sign out
-        </button>
-      </SettingsRow>
-    </>
-  );
-}
-
 function AboutSettings() {
   const version = useQuery({
     enabled: isTauri(),
@@ -280,9 +258,39 @@ function AboutSettings() {
   );
 }
 
+function WorkspaceTab({
+  canManage,
+  organization,
+}: {
+  canManage: boolean;
+  organization: ReturnType<typeof useOrg>;
+}) {
+  if (organization.data) {
+    return (
+      <WorkspaceSettings canManage={canManage} workspace={organization.data} />
+    );
+  }
+  if (organization.isError) {
+    return (
+      <button
+        className={settingsAction}
+        onClick={() => organization.refetch()}
+        type="button"
+      >
+        Retry loading workspace
+      </button>
+    );
+  }
+  return (
+    <p className="settings-muted text-sm" role="status">
+      Loading workspace…
+    </p>
+  );
+}
+
 export function SettingsPage() {
   const signOut = useOutletContext<() => Promise<void>>();
-  const { user } = useAuthSession();
+  const { user, refetch } = useAuthSession();
   const organization = useOrg(user?.orgId);
   const orgName = organization.data?.name ?? "Workspace";
   const clients = useClients();
@@ -294,10 +302,7 @@ export function SettingsPage() {
   const [search, setSearch] = useSearchParams();
   const groups: { label: string; tabs: readonly SettingsTab[] }[] = [
     { label: "Personal", tabs: personalTabs },
-    {
-      label: canManage ? "Workspace · Admin" : "Workspace",
-      tabs: canManage ? workspaceTabs : [auditTab],
-    },
+    workspaceGroup(canManage),
     { label: "Larity", tabs: [supportTab] },
   ];
   const tab =
@@ -327,7 +332,9 @@ export function SettingsPage() {
         onInvite={() => setSearch({ tab: "team" })}
         onSignOut={signOut}
         onToggle={toggleSidebar}
+        orgImage={organization.data?.image}
         orgName={orgName}
+        profileImage={user?.image}
       />
       <main className="workspace-content workspace-main @container rounded-l-[22px] px-3 pt-10 pb-5 min-[760px]:px-4">
         <h1 className="mb-4 font-['Space_Grotesk'] font-semibold text-[clamp(1.75rem,5cqw,2.3rem)] tracking-tight">
@@ -368,10 +375,14 @@ export function SettingsPage() {
                 orgId={user?.orgId}
               />
             )}
-            {tab.id === "team" && <TeamInvites showHistory user={user} />}
-            {tab.id === "account" && (
+            {tab.id === "team" && user && <TeamSettings user={user} />}
+            {tab.id === "workspace" && (
+              <WorkspaceTab canManage={canManage} organization={organization} />
+            )}
+            {tab.id === "account" && user && (
               <AccountSettings
                 orgName={orgName}
+                refreshSession={refetch}
                 signOut={signOut}
                 user={user}
               />

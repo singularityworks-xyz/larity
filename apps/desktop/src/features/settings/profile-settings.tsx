@@ -1,0 +1,383 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Upload } from "lucide-react";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { Avatar } from "../../components/avatar";
+import { api, apiRequest } from "../../lib/api";
+import { authClient } from "../../lib/auth-client";
+import type { AuthUser } from "../auth/use-session";
+import type { OrgInfo } from "../orgs/use-org";
+import { settingsAction, settingsPrimary } from "./settings-styles";
+
+export const settingsInput =
+  "w-full min-w-0 rounded-lg border border-(--workspace-line) bg-white px-3 py-2 text-sm";
+
+interface Profile {
+  image: string | null;
+  name: string;
+  timezone: string | null;
+}
+
+const timezones = ["UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])];
+const formats = ["image/jpeg", "image/png", "image/webp"];
+const maxImageBytes = 10 * 1024 * 1024;
+
+function ImageSettings({
+  image,
+  label,
+  name,
+  path,
+  saved,
+}: {
+  image?: string | null;
+  label: string;
+  name: string;
+  path: string;
+  saved: (image: string | null) => Promise<void> | void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const uploadLabel = image ? "Change image" : "Upload image";
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) {
+        return api.delete<{ image: null }>(path);
+      }
+      if (file.size > maxImageBytes) {
+        throw new Error("Choose an image under 10 MB.");
+      }
+      if (file.type && !formats.includes(file.type)) {
+        throw new Error("Choose a JPEG, PNG, or WebP image.");
+      }
+      return apiRequest<{ image: string }>(path, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: await file.arrayBuffer(),
+      });
+    },
+    onMutate: () => {
+      setFeedback("");
+      setError("");
+    },
+    onSuccess: async (result) => {
+      await saved(result.image);
+      setFeedback(result.image ? "Image updated." : "Image removed.");
+    },
+    onError: (failure) => setError(failure.message),
+  });
+
+  return (
+    <div className="rounded-xl border border-(--workspace-card-border) bg-(--workspace-row) p-4">
+      <div className="flex flex-wrap items-center gap-4">
+        <Avatar
+          className="size-14 shrink-0 bg-(--workspace-tint) text-sm"
+          image={image}
+          name={name}
+          size={56}
+        />
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-sm">{label}</h3>
+          <p className="settings-muted mt-1 text-xs">
+            Still JPEG, PNG, or WebP. Up to 10 MB and 32 MP.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input
+              accept={formats.join(",")}
+              aria-label={label}
+              className="hidden"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) {
+                  mutation.mutate(file);
+                }
+              }}
+              ref={input}
+              type="file"
+            />
+            <button
+              className={`${settingsAction} gap-1.5`}
+              disabled={mutation.isPending}
+              onClick={() => input.current?.click()}
+              type="button"
+            >
+              <Upload aria-hidden size={13} />
+              {mutation.isPending ? "Updating…" : uploadLabel}
+            </button>
+            {image && (
+              <button
+                className={settingsAction}
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate(null)}
+                type="button"
+              >
+                Remove image
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {feedback && (
+        <p className="settings-muted mt-2 text-xs" role="status">
+          {feedback}
+        </p>
+      )}
+      {error && (
+        <p className="mt-2 text-red-800 text-xs" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DetailsForm({
+  current,
+  save,
+  workspace = false,
+}: {
+  current: { name: string; timezone?: string | null };
+  save: (details: { name: string; timezone: string | null }) => Promise<void>;
+  workspace?: boolean;
+}) {
+  const zonesId = useId();
+  const [name, setName] = useState(current.name);
+  const [timezone, setTimezone] = useState(current.timezone ?? "");
+  const [saved, setSaved] = useState(false);
+  const mutation = useMutation({
+    mutationFn: save,
+    onSuccess: () => setSaved(true),
+  });
+  const changed =
+    current.name !== name.trim() ||
+    (current.timezone ?? "") !== timezone.trim();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (name.trim() && changed) {
+      mutation.mutate({ name: name.trim(), timezone: timezone.trim() || null });
+    }
+  }
+
+  return (
+    <form className="my-4 grid gap-3" onSubmit={submit}>
+      <label className="grid gap-1.5 font-semibold text-sm">
+        {workspace ? "Workspace name" : "Display name"}
+        <input
+          autoComplete={workspace ? "organization" : "name"}
+          className={settingsInput}
+          disabled={mutation.isPending}
+          maxLength={100}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            setSaved(false);
+          }}
+          required
+          value={name}
+        />
+      </label>
+      {!workspace && (
+        <label className="grid gap-1.5 font-semibold text-sm">
+          Dashboard time zone
+          <input
+            className={settingsInput}
+            disabled={mutation.isPending}
+            list={zonesId}
+            maxLength={100}
+            onChange={(event) => {
+              setTimezone(event.currentTarget.value);
+              setSaved(false);
+            }}
+            placeholder="Use device time zone"
+            value={timezone}
+          />
+          <datalist id={zonesId}>
+            {timezones.map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          className={settingsPrimary}
+          disabled={mutation.isPending || !changed || !name.trim()}
+          type="submit"
+        >
+          {mutation.isPending ? "Saving…" : "Save changes"}
+        </button>
+        {saved && (
+          <span className="settings-muted text-xs" role="status">
+            Changes saved.
+          </span>
+        )}
+      </div>
+      {mutation.error && (
+        <p className="text-red-800 text-xs" role="alert">
+          {mutation.error.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function AccountSettings({
+  user,
+  signOut,
+  refreshSession,
+  orgName,
+}: {
+  user: AuthUser;
+  signOut: () => Promise<void>;
+  refreshSession: () => Promise<unknown>;
+  orgName: string;
+}) {
+  const queryClient = useQueryClient();
+  const accountKey = ["account", user.id];
+  const profile = useQuery({
+    queryKey: accountKey,
+    queryFn: () => api.get<Profile>("/account"),
+  });
+  const otherSessions = useMutation({
+    mutationFn: async () => {
+      const result = await authClient.revokeOtherSessions();
+      if (result.error) {
+        throw new Error(
+          result.error.message ?? "Could not sign out other devices."
+        );
+      }
+    },
+  });
+  return (
+    <>
+      {profile.data && (
+        <>
+          <ImageSettings
+            image={profile.data.image}
+            label="Profile photo"
+            name={profile.data.name}
+            path="/account/image"
+            saved={async (image) => {
+              queryClient.setQueryData<Profile>(
+                accountKey,
+                (previous) => previous && { ...previous, image }
+              );
+              await refreshSession();
+            }}
+          />
+          <DetailsForm
+            current={profile.data}
+            save={async (details) => {
+              queryClient.setQueryData(
+                accountKey,
+                await api.patch<Profile>("/account", details)
+              );
+              await refreshSession();
+            }}
+          />
+        </>
+      )}
+      {profile.isError && (
+        <button
+          className={settingsAction}
+          onClick={() => profile.refetch()}
+          type="button"
+        >
+          Retry loading profile
+        </button>
+      )}
+      {profile.isPending && (
+        <p className="settings-muted text-sm" role="status">
+          Loading profile…
+        </p>
+      )}
+      <div className="settings-row">
+        <div className="min-w-0">
+          <h3>Email address</h3>
+          <p className="break-all">{user.email}</p>
+        </div>
+        <div className="min-w-0">
+          <h3>Current workspace</h3>
+          <p className="break-words">{orgName}</p>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div>
+          <h3>Sessions</h3>
+          <p>Sign out here or end your other sessions.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className={settingsAction}
+            disabled={otherSessions.isPending}
+            onClick={() => otherSessions.mutate()}
+            type="button"
+          >
+            Sign out other devices
+          </button>
+          <button className={settingsAction} onClick={signOut} type="button">
+            Sign out
+          </button>
+        </div>
+        {otherSessions.isSuccess && (
+          <p className="w-full" role="status">
+            Other sessions signed out.
+          </p>
+        )}
+        {otherSessions.error && (
+          <p className="w-full" role="alert">
+            {otherSessions.error.message}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function WorkspaceSettings({
+  workspace,
+  canManage,
+}: {
+  workspace: OrgInfo;
+  canManage: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const key = ["org", workspace.id];
+  const path = `/workspace/${workspace.id}`;
+  return canManage ? (
+    <>
+      <ImageSettings
+        image={workspace.image}
+        label="Workspace image"
+        name={workspace.name}
+        path={`${path}/image`}
+        saved={(image) => {
+          queryClient.setQueryData<OrgInfo>(
+            key,
+            (previous) => previous && { ...previous, image }
+          );
+        }}
+      />
+      <DetailsForm
+        current={workspace}
+        save={async ({ name }) => {
+          const changed = await api.patch<OrgInfo>(path, { name });
+          queryClient.setQueryData<OrgInfo>(key, (previous) => ({
+            ...previous,
+            ...changed,
+          }));
+        }}
+        workspace
+      />
+    </>
+  ) : (
+    <div className="flex items-center gap-3">
+      <Avatar
+        className="size-10"
+        image={workspace.image}
+        name={workspace.name}
+      />
+      <p className="font-semibold text-sm">{workspace.name}</p>
+    </div>
+  );
+}

@@ -15,7 +15,7 @@
   border: 1px solid var(--workspace-card-border);
   border-radius: 8px;
 }
-@media (min-height: 560px) {
+@media (min-height: 610px) {
   @container (min-width: 620px) {
     .settings-layout {
       grid-template: minmax(0, 1fr) / 10.5rem minmax(0, 1fr);
