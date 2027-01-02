@@ -63,6 +63,11 @@ export type Verification = Prisma.VerificationModel
  */
 export type Meeting = Prisma.MeetingModel
 /**
+ * Model MeetingBriefVersion
+ * 
+ */
+export type MeetingBriefVersion = Prisma.MeetingBriefVersionModel
+/**
  * Model MeetingParticipant
  * 
  */
@@ -144,6 +149,6 @@ export type MeetingStage = Prisma.MeetingStageModel
 export type MeetingOutbox = Prisma.MeetingOutboxModel
 /**
  * Model MeetingAdmission
- *
+ * 
  */
 export type MeetingAdmission = Prisma.MeetingAdmissionModel

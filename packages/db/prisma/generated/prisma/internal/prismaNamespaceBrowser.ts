@@ -60,6 +60,7 @@ export const ModelName = {
   Account: 'Account',
   Verification: 'Verification',
   Meeting: 'Meeting',
+  MeetingBriefVersion: 'MeetingBriefVersion',
   MeetingParticipant: 'MeetingParticipant',
   Transcript: 'Transcript',
   Decision: 'Decision',
@@ -239,6 +240,16 @@ export const MeetingScalarFieldEnum = {
 } as const
 
 export type MeetingScalarFieldEnum = (typeof MeetingScalarFieldEnum)[keyof typeof MeetingScalarFieldEnum]
+
+
+export const MeetingBriefVersionScalarFieldEnum = {
+  meetingId: 'meetingId',
+  version: 'version',
+  sections: 'sections',
+  createdAt: 'createdAt'
+} as const
+
+export type MeetingBriefVersionScalarFieldEnum = (typeof MeetingBriefVersionScalarFieldEnum)[keyof typeof MeetingBriefVersionScalarFieldEnum]
 
 
 export const MeetingParticipantScalarFieldEnum = {

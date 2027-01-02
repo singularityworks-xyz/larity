@@ -20,6 +20,11 @@ import {
   meetingQuerySchema,
   updateMeetingSchema,
 } from "./meeting.validator";
+import {
+  briefHistory,
+  saveBrief,
+  saveBriefSchema,
+} from "./review/brief-versions";
 import { MeetingInsightsService } from "./review/meeting-insights.service";
 import { TranscriptService } from "./review/transcript.service";
 import {
@@ -440,6 +445,39 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
       }
     },
     { params: meetingIdSchema }
+  )
+  .get(
+    "/:id/brief-versions",
+    async ({ params, user, set }) => {
+      if (!user?.orgId) {
+        set.status = 403;
+        return { success: false, error: "Workspace required" };
+      }
+      return { success: true, data: await briefHistory(params.id, user.orgId) };
+    },
+    { params: meetingIdSchema }
+  )
+  .post(
+    "/:id/brief-versions",
+    async ({ params, user, set, body }) => {
+      if (!user?.orgId) {
+        set.status = 403;
+        return { success: false, error: "Workspace required" };
+      }
+      const data = await saveBrief(params.id, user.orgId, body);
+      if (data === "missing" || data === "conflict") {
+        set.status = data === "missing" ? 404 : 409;
+        return {
+          success: false,
+          error:
+            data === "missing"
+              ? "Meeting not found"
+              : "A newer version is available. Copy your edits before reloading.",
+        };
+      }
+      return { success: true, data };
+    },
+    { params: meetingIdSchema, body: saveBriefSchema }
   )
   .get(
     "/:id/insights",

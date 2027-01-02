@@ -1,0 +1,70 @@
+import { z } from "zod";
+import { prisma } from "../../../lib/prisma";
+
+const sections = z
+  .array(
+    z.object({
+      heading: z.string().trim().min(1).max(250),
+      prose: z.boolean().optional(),
+      items: z
+        .array(
+          z.object({
+            label: z.string().trim().min(1),
+            detail: z.string().optional(),
+            meta: z.string().optional(),
+          })
+        )
+        .min(1),
+    })
+  )
+  .min(1);
+
+export const saveBriefSchema = z.object({
+  base: z.number().int().nonnegative(),
+  original: sections.optional(),
+  sections,
+});
+
+export function briefHistory(meetingId: string, orgId: string) {
+  return prisma.meetingBriefVersion.findMany({
+    where: { meetingId, meeting: { client: { orgId } } },
+    orderBy: { version: "desc" },
+    select: { version: true, sections: true, createdAt: true },
+  });
+}
+
+export function saveBrief(
+  meetingId: string,
+  orgId: string,
+  body: z.infer<typeof saveBriefSchema>
+) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT m.id FROM meetings m JOIN clients c ON m."clientId" = c.id
+      WHERE m.id = ${meetingId} AND c."orgId" = ${orgId} FOR UPDATE OF m
+    `;
+    if (!rows.length) {
+      return "missing";
+    }
+    const last = await tx.meetingBriefVersion.findFirst({
+      where: { meetingId },
+      orderBy: { version: "desc" },
+      select: { version: true },
+    });
+    if ((last?.version ?? 0) !== body.base) {
+      return "conflict";
+    }
+    if (!last) {
+      if (!body.original) {
+        return "conflict";
+      }
+      await tx.meetingBriefVersion.create({
+        data: { meetingId, version: 0, sections: body.original },
+      });
+    }
+    return tx.meetingBriefVersion.create({
+      data: { meetingId, version: body.base + 1, sections: body.sections },
+      select: { version: true, sections: true, createdAt: true },
+    });
+  });
+}

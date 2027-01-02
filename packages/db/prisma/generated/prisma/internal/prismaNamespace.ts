@@ -393,6 +393,7 @@ export const ModelName = {
   Account: 'Account',
   Verification: 'Verification',
   Meeting: 'Meeting',
+  MeetingBriefVersion: 'MeetingBriefVersion',
   MeetingParticipant: 'MeetingParticipant',
   Transcript: 'Transcript',
   Decision: 'Decision',
@@ -425,7 +426,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingParticipant" | "transcript" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
+    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingBriefVersion" | "meetingParticipant" | "transcript" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1092,6 +1093,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.MeetingCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.MeetingCountAggregateOutputType> | number
+        }
+      }
+    }
+    MeetingBriefVersion: {
+      payload: Prisma.$MeetingBriefVersionPayload<ExtArgs>
+      fields: Prisma.MeetingBriefVersionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.MeetingBriefVersionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.MeetingBriefVersionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        findFirst: {
+          args: Prisma.MeetingBriefVersionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.MeetingBriefVersionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        findMany: {
+          args: Prisma.MeetingBriefVersionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        create: {
+          args: Prisma.MeetingBriefVersionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        createMany: {
+          args: Prisma.MeetingBriefVersionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.MeetingBriefVersionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        delete: {
+          args: Prisma.MeetingBriefVersionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        update: {
+          args: Prisma.MeetingBriefVersionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        deleteMany: {
+          args: Prisma.MeetingBriefVersionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.MeetingBriefVersionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.MeetingBriefVersionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        upsert: {
+          args: Prisma.MeetingBriefVersionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        aggregate: {
+          args: Prisma.MeetingBriefVersionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMeetingBriefVersion>
+        }
+        groupBy: {
+          args: Prisma.MeetingBriefVersionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingBriefVersionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.MeetingBriefVersionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingBriefVersionCountAggregateOutputType> | number
         }
       }
     }
@@ -2538,6 +2613,16 @@ export const MeetingScalarFieldEnum = {
 export type MeetingScalarFieldEnum = (typeof MeetingScalarFieldEnum)[keyof typeof MeetingScalarFieldEnum]
 
 
+export const MeetingBriefVersionScalarFieldEnum = {
+  meetingId: 'meetingId',
+  version: 'version',
+  sections: 'sections',
+  createdAt: 'createdAt'
+} as const
+
+export type MeetingBriefVersionScalarFieldEnum = (typeof MeetingBriefVersionScalarFieldEnum)[keyof typeof MeetingBriefVersionScalarFieldEnum]
+
+
 export const MeetingParticipantScalarFieldEnum = {
   id: 'id',
   meetingId: 'meetingId',
@@ -2953,6 +3038,20 @@ export type ListEnumMeetingStatusFieldRefInput<$PrismaModel> = FieldRefInputType
 
 
 /**
+ * Reference to a field of type 'Int'
+ */
+export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+    
+
+
+/**
+ * Reference to a field of type 'Int[]'
+ */
+export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+    
+
+
+/**
  * Reference to a field of type 'MeetingParticipantRole'
  */
 export type EnumMeetingParticipantRoleFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'MeetingParticipantRole'>
@@ -2977,20 +3076,6 @@ export type EnumTranscriptFormatFieldRefInput<$PrismaModel> = FieldRefInputType<
  * Reference to a field of type 'TranscriptFormat[]'
  */
 export type ListEnumTranscriptFormatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TranscriptFormat[]'>
-    
-
-
-/**
- * Reference to a field of type 'Int'
- */
-export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
-    
-
-
-/**
- * Reference to a field of type 'Int[]'
- */
-export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
     
 
 
@@ -3336,6 +3421,7 @@ export type GlobalOmitConfig = {
   account?: Prisma.AccountOmit
   verification?: Prisma.VerificationOmit
   meeting?: Prisma.MeetingOmit
+  meetingBriefVersion?: Prisma.MeetingBriefVersionOmit
   meetingParticipant?: Prisma.MeetingParticipantOmit
   transcript?: Prisma.TranscriptOmit
   decision?: Prisma.DecisionOmit
