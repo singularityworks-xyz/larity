@@ -16,6 +16,8 @@ import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { meetingId, transcriptFixture } from "./transcript-fixture.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = resolve(here, "../../apps/desktop");
 const target = resolve(
@@ -52,6 +54,8 @@ const user = {
   email: "fixture@example.invalid",
 };
 let result;
+const reviewRequests = [];
+let reviewTimings;
 function respondWithSession(res) {
   sessionRequests++;
   res.setHeader("Content-Type", "application/json");
@@ -106,6 +110,25 @@ function respondToAuth(req, res) {
   // Keep the session in memory. No credential is issued or stored.
   res.end(JSON.stringify({ user, redirect: false }));
 }
+function respondToReview(req, res) {
+  const request = new URL(req.url ?? "/", "http://fixture.invalid");
+  const fixture = signedIn ? transcriptFixture(request) : undefined;
+  if (request.pathname === `/api/meetings/${meetingId}/transcript`) {
+    result.reject(new Error("Review requested the full transcript"));
+  }
+  if (fixture !== undefined) {
+    if (request.pathname.endsWith("/transcript-review")) {
+      reviewRequests.push({
+        query: request.search,
+        turns: fixture.turns.length,
+      });
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ success: true, data: fixture }));
+    return true;
+  }
+  return false;
+}
 const authPath = register ? "/auth/sign-up/email" : "/auth/sign-in/email";
 const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -121,6 +144,9 @@ const server = createServer(async (req, res) => {
     respondToOrganization(res);
     return;
   }
+  if (respondToReview(req, res)) {
+    return;
+  }
   if (req.url === "/probe" && req.method === "POST") {
     let message = "";
     for await (const piece of req) {
@@ -129,6 +155,9 @@ const server = createServer(async (req, res) => {
     console.log("WebView", message);
     if (message.startsWith("failed")) {
       result.reject(new Error(message));
+    }
+    if (message.startsWith("review timings ")) {
+      reviewTimings = JSON.parse(message.slice("review timings ".length));
     }
     observations.set(message, performance.now());
     if (message === "passed") {
@@ -211,7 +240,7 @@ try {
     samples.push(await launch(exe, env));
   }
   console.log(
-    "Verified session recovery, authentication, organization setup, overlay isolation and reopen"
+    "Verified session recovery, authentication, organization setup, overlay lifecycle and 50,000-turn review"
   );
   if (runs > 1) {
     console.log(
@@ -235,6 +264,8 @@ function summarize(samples) {
         {
           median: (sorted[Math.floor(half)] + sorted[Math.ceil(half) - 1]) / 2,
           p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+          min: sorted[0],
+          max: sorted.at(-1),
         },
       ];
     })
@@ -254,6 +285,8 @@ async function launch(exe, env) {
   signedIn = false;
   registrations = 0;
   sessionRequests = 0;
+  reviewRequests.length = 0;
+  reviewTimings = undefined;
   result = Promise.withResolvers();
   observations.clear();
   observations.set("spawn", performance.now());
@@ -281,11 +314,28 @@ async function launch(exe, env) {
     ) {
       throw new Error("Missing smoke check");
     }
+    if (
+      !reviewTimings ||
+      reviewRequests.length === 0 ||
+      reviewRequests.some((page) => page.turns > 50)
+    ) {
+      throw new Error("Review did not use bounded page responses");
+    }
+    if (reviewRequests.filter((page) => page.query === "").length !== 1) {
+      throw new Error("Review requested the initial page more than once");
+    }
+    console.log(
+      "Transcript pages",
+      reviewRequests.length,
+      "largest page",
+      Math.max(...reviewRequests.map((page) => page.turns))
+    );
     return {
       firstScript: elapsed("spawn", "started"),
       retryReady: elapsed("spawn", "offline"),
       firstOverlay: elapsed("open-alpha", "alpha"),
       reopenedOverlay: elapsed("open-bravo", "bravo"),
+      ...reviewTimings,
     };
   } finally {
     clearTimeout(deadline);

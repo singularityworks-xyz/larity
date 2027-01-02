@@ -117,6 +117,68 @@ async function setup() {
   }
   await report("devices");
 }
+async function verifyLargeTranscript() {
+  const start = performance.now();
+  history.pushState(
+    null,
+    "",
+    "/meeting-post/00000000-0000-4000-8000-000000000001"
+  );
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const first = await whenRendered(
+    () => document.querySelector('[data-turn="0"]'),
+    "first transcript row"
+  );
+  const openMs = Math.round(performance.now() - start);
+  if (
+    !(
+      first.textContent.includes("Transcript turn 0") &&
+      document.body.innerText.includes("50000 results")
+    )
+  ) {
+    throw new Error("Review did not render the first page and full turn count");
+  }
+  const rows = () =>
+    document.querySelectorAll(".review-turn[data-turn]").length;
+  const mounted = rows();
+  if (mounted === 0 || mounted > 60) {
+    throw new Error(`Unexpected mounted transcript rows ${mounted}`);
+  }
+  const searchStart = performance.now();
+  fill('[aria-label="Search transcript"]', "Final transcript sentinel");
+  await whenRendered(
+    () => document.querySelector('[data-turn="49999"]'),
+    "last turn search"
+  );
+  const searchMs = Math.round(performance.now() - searchStart);
+  if (rows() !== 1) {
+    throw new Error("Search should return exactly one turn");
+  }
+  const timeline = document.querySelector(".review-bars");
+  const box = timeline.getBoundingClientRect();
+  const seekStart = performance.now();
+  timeline.dispatchEvent(
+    new MouseEvent("click", {
+      bubbles: true,
+      detail: 1,
+      clientX: box.right - 1,
+      clientY: box.top + box.height / 2,
+    })
+  );
+  const target = await whenRendered(
+    () => document.querySelector(".review-turn:focus"),
+    "timeline target focus"
+  );
+  const seekMs = Math.round(performance.now() - seekStart);
+  const position = Number(target.dataset.turn);
+  if (position < 49_500 || rows() > 60) {
+    throw new Error("Timeline did not seek near the end in a bounded window");
+  }
+  await report(
+    `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted })}`
+  );
+}
+
 async function main() {
   await report("started");
   const retry = await whenRendered(
@@ -159,6 +221,7 @@ async function main() {
       "overlay close"
     );
   }
+  await verifyLargeTranscript();
   await report("passed");
 }
 async function overlay() {
