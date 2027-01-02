@@ -141,7 +141,11 @@ export function ClientsPage() {
       <header className="clients-heading flex flex-wrap items-center justify-between gap-3">
         <h1>Clients</h1>
         {canManage && (
-          <Link className="clients-add" to="/clients/add">
+          <Link
+            className="clients-add"
+            state={{ directory: `/clients?${params}` }}
+            to="/clients/add"
+          >
             <Plus size={16} /> Add client
           </Link>
         )}

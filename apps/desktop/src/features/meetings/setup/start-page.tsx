@@ -1,6 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, CalendarDays, Video } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { getInitials } from "../../../components/avatar";
 import { ApiError, api } from "../../../lib/api";
@@ -196,6 +196,13 @@ export function StartMeetingPage() {
   );
 
   const { data: selectedClient } = useClient(clientId);
+
+  const returningFromClientSetup = Boolean(restored);
+  useEffect(() => {
+    if (returningFromClientSetup) {
+      document.getElementById("meeting-client")?.focus();
+    }
+  }, [returningFromClientSetup]);
 
   function createClient(suggestedName: string) {
     cache.setQueryDefaults(["meeting-form-draft"], {

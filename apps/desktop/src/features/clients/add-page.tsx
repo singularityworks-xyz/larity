@@ -1,9 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Building2,
+  ChevronDown,
+  Plus,
+  Upload,
+  X,
+} from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { getInitials } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
-import { buttonClass, inputClass, textareaClass } from "../../lib/ui";
+import { inputClass, textareaClass } from "../../lib/ui";
 import {
   type MeetingFormDraft,
   meetingFormDraftKey,
@@ -29,11 +37,21 @@ export function AddClientPage() {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const location = useLocation();
-  const { setupKey, suggestedName } = (location.state ?? {}) as {
+  const { setupKey, suggestedName, directory } = (location.state ?? {}) as {
+    directory?: string;
     setupKey?: string;
     suggestedName?: string;
   };
   const createClient = useCreateClient();
+  const [clientName, setClientName] = useState(suggestedName ?? "");
+  const [logoName, setLogoName] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (setupKey) {
+      nameInput.current?.focus();
+    }
+  }, [setupKey]);
   const [members, setMembers] = useState<Contact[]>([]);
   const [status, setStatus] = useState<Client["status"]>("ACTIVE");
   const [saving, setSaving] = useState(false);
@@ -60,6 +78,16 @@ export function AddClientPage() {
     );
   }
 
+  function goBack() {
+    if (savedClient) {
+      finish(savedClient);
+    } else if (setupKey) {
+      navigate(-1);
+    } else {
+      navigate(directory ?? "/clients");
+    }
+  }
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: form validation and navigation share the save boundary.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,7 +99,10 @@ export function AddClientPage() {
     const read = (key: string) => String(fields.get(key) ?? "").trim();
     const name = read("name");
     const website = read("website");
-    if (!name || (website && !websiteProtocol.test(website))) {
+    if (
+      !savedClient &&
+      (!name || (website && !websiteProtocol.test(website)))
+    ) {
       setError(
         name
           ? "Enter a website starting with https:// or http://."
@@ -81,7 +112,7 @@ export function AddClientPage() {
     }
     const policyName = read("policyName");
     const criteria = read("policyCriteria");
-    if (Boolean(policyName) !== Boolean(criteria)) {
+    if (!savedClient && Boolean(policyName) !== Boolean(criteria)) {
       setError("Enter both a guardrail name and its criteria.");
       return;
     }
@@ -154,69 +185,153 @@ export function AddClientPage() {
 
   return (
     <>
+      <button
+        className="client-detail-back"
+        disabled={saving}
+        onClick={goBack}
+        type="button"
+      >
+        <ArrowLeft aria-hidden size={15} />{" "}
+        {setupKey ? "Meeting setup" : "Clients"}
+      </button>
       <header className="clients-heading">
         <h1>Add client</h1>
+        {setupKey && (
+          <p className="mt-1 text-(--workspace-secondary) text-sm">
+            The new client will be selected when you return to your meeting
+            draft.
+          </p>
+        )}
       </header>
-      <form
-        className="mx-auto grid w-full max-w-[620px] gap-4"
-        onSubmit={submit}
-      >
+      <form className="client-create-form" onSubmit={submit}>
         <section
           aria-label="Client details"
-          className="grid gap-4 rounded-2xl border border-border bg-bg-elevated p-5"
+          className="client-detail-panel grid gap-3"
         >
-          <input
-            aria-label="Client name"
-            className="w-full rounded-lg bg-transparent px-2 py-2 font-semibold text-2xl"
-            defaultValue={suggestedName}
-            maxLength={255}
-            name="name"
-            placeholder="Client name"
-            required
-          />
-          <label className="grid gap-2 border-border border-t border-dashed pt-4">
-            Logo{" "}
-            <input
-              accept="image/jpeg,image/png,image/webp"
-              className={inputClass}
-              name="logo"
-              type="file"
-            />
-          </label>
-          <label className="grid gap-2 border-border border-t border-dashed pt-4">
-            Industry
-            <input
-              className={inputClass}
-              maxLength={100}
-              name="industry"
-              placeholder="Optional"
-            />
-          </label>
-          <label className="grid gap-2">
-            Website
-            <input
-              className={inputClass}
-              name="website"
-              placeholder="https://example.com"
-              type="url"
-            />
-          </label>
-          <label className="grid gap-2">
-            Description
-            <textarea
-              className={textareaClass}
-              maxLength={1000}
-              name="description"
-              placeholder="What are you working on together?"
-              rows={3}
-            />
-          </label>
+          <div className="client-create-identity">
+            <span aria-hidden className="clients-mark client-create-mark">
+              {clientName.trim() ? (
+                getInitials(clientName)
+              ) : (
+                <Building2 size={19} />
+              )}
+            </span>
+            <label className="client-create-field min-w-0 flex-1">
+              Client name
+              <input
+                className={inputClass}
+                disabled={saving || Boolean(savedClient)}
+                maxLength={255}
+                name="name"
+                onChange={(event) => setClientName(event.target.value)}
+                placeholder="e.g. Northwind"
+                ref={nameInput}
+                required
+                value={clientName}
+              />
+            </label>
+            <div className="client-create-logo">
+              <input
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Logo"
+                className="hidden"
+                disabled={saving}
+                name="logo"
+                onChange={(event) =>
+                  setLogoName(event.target.files?.[0]?.name ?? "")
+                }
+                ref={logoInput}
+                type="file"
+              />
+              <button
+                className="client-detail-action"
+                disabled={saving}
+                onClick={() => logoInput.current?.click()}
+                type="button"
+              >
+                <Upload aria-hidden size={14} />
+                {logoName ? "Change logo" : "Add logo"}
+              </button>
+            </div>
+          </div>
+          {logoName && (
+            <div className="flex items-center gap-2 text-fg-muted text-xs">
+              <span className="truncate" title={logoName}>
+                {logoName}
+              </span>
+              <button
+                className="shrink-0 underline"
+                disabled={saving}
+                onClick={() => {
+                  if (logoInput.current) {
+                    logoInput.current.value = "";
+                  }
+                  setLogoName("");
+                }}
+                type="button"
+              >
+                Remove logo
+              </button>
+            </div>
+          )}
+          <details
+            className="client-create-disclosure"
+            open={setupKey ? undefined : true}
+          >
+            <summary>
+              <ChevronDown aria-hidden size={14} /> Company details{" "}
+              <span>Optional</span>
+            </summary>
+            <fieldset
+              className="client-create-fields"
+              disabled={saving || Boolean(savedClient)}
+            >
+              <label className="client-create-field">
+                Industry
+                <input
+                  className={inputClass}
+                  maxLength={100}
+                  name="industry"
+                  placeholder="Optional"
+                />
+              </label>
+              <label className="client-create-field">
+                Website
+                <input
+                  className={inputClass}
+                  name="website"
+                  placeholder="https://example.com"
+                  type="url"
+                />
+              </label>
+              <label className="client-create-field client-create-description">
+                Description
+                <textarea
+                  className={textareaClass}
+                  maxLength={1000}
+                  name="description"
+                  placeholder="What are you working on together?"
+                  rows={3}
+                />
+              </label>
+            </fieldset>
+          </details>
         </section>
-        <section className="grid gap-3 rounded-2xl border border-border bg-bg-elevated p-5">
+        <fieldset
+          className="client-detail-panel client-create-people grid gap-3"
+          disabled={saving || Boolean(savedClient)}
+        >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Key people</h2>
+            <div>
+              <h2>Key people</h2>
+              {!members.length && (
+                <p className="mt-0.5 text-fg-muted text-xs">
+                  Contacts are optional.
+                </p>
+              )}
+            </div>
             <button
-              className={buttonClass({ variant: "secondary" })}
+              className="client-detail-action"
               disabled={members.length >= 50}
               onClick={() =>
                 setMembers((previous) => [
@@ -248,7 +363,7 @@ export function AddClientPage() {
                 />
                 <button
                   aria-label="Remove contact"
-                  className={buttonClass({ variant: "secondary" })}
+                  className="client-detail-action"
                   onClick={() =>
                     setMembers((previous) =>
                       previous.filter(({ key }) => key !== person.key)
@@ -291,12 +406,16 @@ export function AddClientPage() {
               </div>
             </div>
           ))}
-        </section>
-        <details className="rounded-2xl border border-border bg-bg-elevated p-5">
-          <summary className="cursor-pointer font-semibold">
-            Additional preferences
+        </fieldset>
+        <details className="client-detail-panel client-create-disclosure client-create-preferences">
+          <summary>
+            <ChevronDown aria-hidden size={14} /> Additional preferences{" "}
+            <span>Optional</span>
           </summary>
-          <div className="mt-4 grid gap-3">
+          <fieldset
+            className="mt-4 grid gap-3"
+            disabled={saving || Boolean(savedClient)}
+          >
             {!setupKey && (
               <Dropdown
                 aria-label="Client status"
@@ -333,7 +452,7 @@ export function AddClientPage() {
               placeholder="When should Larity flag this?"
               rows={2}
             />
-          </div>
+          </fieldset>
         </details>
         {savedClient && error && (
           <p className="text-fg-muted text-sm">
@@ -345,24 +464,16 @@ export function AddClientPage() {
             {error}
           </p>
         )}
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="client-create-footer">
           <button
-            className={buttonClass({ variant: "secondary" })}
+            className="client-detail-action"
             disabled={saving}
-            onClick={() => {
-              if (savedClient) {
-                finish(savedClient);
-              } else if (setupKey) {
-                navigate(-1);
-              } else {
-                navigate("/clients");
-              }
-            }}
+            onClick={goBack}
             type="button"
           >
             {savedClient ? "Continue without logo" : "Cancel"}
           </button>
-          <button className={buttonClass()} disabled={saving} type="submit">
+          <button className="clients-add" disabled={saving} type="submit">
             {saving ? "Saving…" : submitLabel}
           </button>
         </div>

@@ -291,3 +291,121 @@
 .client-person-row > div:nth-child(2) {
   min-width: min(10rem, 100%);
 }
+
+.client-create-form {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 42rem;
+  margin: 0;
+}
+
+.client-create-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: flex-end;
+}
+
+.client-create-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.client-create-field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.client-create-field input,
+.client-create-field textarea {
+  font-weight: 400;
+}
+
+.client-create-logo {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+}
+
+.client-create-disclosure {
+  font-size: 0.8125rem;
+}
+
+.client-create-disclosure summary {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.client-create-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.client-create-disclosure summary svg {
+  flex: none;
+  color: var(--workspace-secondary);
+  transform: rotate(-90deg);
+}
+
+.client-create-disclosure[open] summary svg {
+  transform: none;
+}
+
+.client-create-disclosure summary span {
+  margin-inline-start: auto;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--workspace-secondary);
+}
+
+.client-create-identity ~ .client-create-disclosure {
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+
+.client-create-fields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin-top: 0.75rem;
+}
+
+.client-create-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+
+.client-create-form button:disabled {
+  opacity: 0.55;
+}
+
+@container (width >= 460px) {
+  .client-create-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .client-create-description {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 330px) {
+  .client-create-identity > label {
+    flex-basis: calc(100% - 64px);
+  }
+}
