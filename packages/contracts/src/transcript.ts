@@ -157,3 +157,53 @@ export function speechBins(turns: Turn[], duration: number, count: number) {
   }
   return bins;
 }
+
+export type ReviewTurn = ReturnType<typeof conversation>["turns"][number];
+
+export interface TranscriptOverview {
+  bins: ReturnType<typeof speechBins>;
+  duration: number;
+  people: ReturnType<typeof conversation>["people"];
+  previews: Array<Pick<
+    ReviewTurn,
+    "index" | "speaker" | "text" | "timestamp"
+  > | null>;
+  timed: boolean;
+  total: number;
+}
+
+export interface TranscriptReviewPage {
+  focus: number | null;
+  next: number | null;
+  overview?: TranscriptOverview;
+  revision: string;
+  total: number;
+  turns: ReviewTurn[];
+}
+
+export function transcriptOverview(
+  data: ReturnType<typeof conversation>
+): TranscriptOverview {
+  const bins = speechBins(data.turns, data.duration, 160);
+  return {
+    bins,
+    duration: data.duration,
+    people: data.people,
+    previews: bins.map(({ index }) => {
+      const turn = turnAt(
+        data.turns,
+        ((index + 0.5) / bins.length) * data.duration
+      );
+      return turn
+        ? {
+            index: turn.index,
+            speaker: turn.speaker,
+            text: turn.text.slice(0, 240),
+            timestamp: turn.timestamp,
+          }
+        : null;
+    }),
+    timed: data.timed,
+    total: data.turns.length,
+  };
+}

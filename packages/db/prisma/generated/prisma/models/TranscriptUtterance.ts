@@ -547,14 +547,6 @@ export type TranscriptUtteranceUncheckedUpdateManyWithoutMeetingNestedInput = {
   deleteMany?: Prisma.TranscriptUtteranceScalarWhereInput | Prisma.TranscriptUtteranceScalarWhereInput[]
 }
 
-export type FloatFieldUpdateOperationsInput = {
-  set?: number
-  increment?: number
-  decrement?: number
-  multiply?: number
-  divide?: number
-}
-
 export type TranscriptUtteranceCreateWithoutClientInput = {
   id?: string
   speaker: string

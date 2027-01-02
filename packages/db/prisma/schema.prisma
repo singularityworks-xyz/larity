@@ -302,8 +302,37 @@ model Transcript {
   wordCount Int?
   createdAt DateTime        @default(now())
 
+  review    TranscriptReview?
+
   @@index([meetingId])
   @@map("transcripts")
+}
+
+model TranscriptReview {
+  transcriptId String     @id
+  transcript   Transcript @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  revision     String     @unique
+  overview     Json
+  turnCount    Int
+  turns        TranscriptReviewTurn[]
+
+  @@map("transcript_reviews")
+}
+
+model TranscriptReviewTurn {
+  transcriptId String
+  review       TranscriptReview @relation(fields: [transcriptId], references: [transcriptId], onDelete: Cascade)
+  position     Int
+  timestamp    Float
+  endTime      Float
+  speaker      String
+  searchText   String
+  turn         Json
+
+  @@id([transcriptId, position])
+  @@index([transcriptId, timestamp, position])
+  @@index([transcriptId, speaker, position])
+  @@map("transcript_review_turns")
 }
 
 enum TranscriptFormat {

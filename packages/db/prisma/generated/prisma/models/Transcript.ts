@@ -237,6 +237,7 @@ export type TranscriptWhereInput = {
   wordCount?: Prisma.IntNullableFilter<"Transcript"> | number | null
   createdAt?: Prisma.DateTimeFilter<"Transcript"> | Date | string
   meeting?: Prisma.XOR<Prisma.MeetingScalarRelationFilter, Prisma.MeetingWhereInput>
+  review?: Prisma.XOR<Prisma.TranscriptReviewNullableScalarRelationFilter, Prisma.TranscriptReviewWhereInput> | null
 }
 
 export type TranscriptOrderByWithRelationInput = {
@@ -248,6 +249,7 @@ export type TranscriptOrderByWithRelationInput = {
   wordCount?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   meeting?: Prisma.MeetingOrderByWithRelationInput
+  review?: Prisma.TranscriptReviewOrderByWithRelationInput
 }
 
 export type TranscriptWhereUniqueInput = Prisma.AtLeast<{
@@ -262,6 +264,7 @@ export type TranscriptWhereUniqueInput = Prisma.AtLeast<{
   wordCount?: Prisma.IntNullableFilter<"Transcript"> | number | null
   createdAt?: Prisma.DateTimeFilter<"Transcript"> | Date | string
   meeting?: Prisma.XOR<Prisma.MeetingScalarRelationFilter, Prisma.MeetingWhereInput>
+  review?: Prisma.XOR<Prisma.TranscriptReviewNullableScalarRelationFilter, Prisma.TranscriptReviewWhereInput> | null
 }, "id" | "meetingId">
 
 export type TranscriptOrderByWithAggregationInput = {
@@ -300,6 +303,7 @@ export type TranscriptCreateInput = {
   wordCount?: number | null
   createdAt?: Date | string
   meeting: Prisma.MeetingCreateNestedOneWithoutTranscriptInput
+  review?: Prisma.TranscriptReviewCreateNestedOneWithoutTranscriptInput
 }
 
 export type TranscriptUncheckedCreateInput = {
@@ -310,6 +314,7 @@ export type TranscriptUncheckedCreateInput = {
   duration?: number | null
   wordCount?: number | null
   createdAt?: Date | string
+  review?: Prisma.TranscriptReviewUncheckedCreateNestedOneWithoutTranscriptInput
 }
 
 export type TranscriptUpdateInput = {
@@ -320,6 +325,7 @@ export type TranscriptUpdateInput = {
   wordCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   meeting?: Prisma.MeetingUpdateOneRequiredWithoutTranscriptNestedInput
+  review?: Prisma.TranscriptReviewUpdateOneWithoutTranscriptNestedInput
 }
 
 export type TranscriptUncheckedUpdateInput = {
@@ -330,6 +336,7 @@ export type TranscriptUncheckedUpdateInput = {
   duration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   wordCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  review?: Prisma.TranscriptReviewUncheckedUpdateOneWithoutTranscriptNestedInput
 }
 
 export type TranscriptCreateManyInput = {
@@ -406,6 +413,11 @@ export type TranscriptSumOrderByAggregateInput = {
   wordCount?: Prisma.SortOrder
 }
 
+export type TranscriptScalarRelationFilter = {
+  is?: Prisma.TranscriptWhereInput
+  isNot?: Prisma.TranscriptWhereInput
+}
+
 export type TranscriptCreateNestedOneWithoutMeetingInput = {
   create?: Prisma.XOR<Prisma.TranscriptCreateWithoutMeetingInput, Prisma.TranscriptUncheckedCreateWithoutMeetingInput>
   connectOrCreate?: Prisma.TranscriptCreateOrConnectWithoutMeetingInput
@@ -450,6 +462,20 @@ export type NullableIntFieldUpdateOperationsInput = {
   divide?: number
 }
 
+export type TranscriptCreateNestedOneWithoutReviewInput = {
+  create?: Prisma.XOR<Prisma.TranscriptCreateWithoutReviewInput, Prisma.TranscriptUncheckedCreateWithoutReviewInput>
+  connectOrCreate?: Prisma.TranscriptCreateOrConnectWithoutReviewInput
+  connect?: Prisma.TranscriptWhereUniqueInput
+}
+
+export type TranscriptUpdateOneRequiredWithoutReviewNestedInput = {
+  create?: Prisma.XOR<Prisma.TranscriptCreateWithoutReviewInput, Prisma.TranscriptUncheckedCreateWithoutReviewInput>
+  connectOrCreate?: Prisma.TranscriptCreateOrConnectWithoutReviewInput
+  upsert?: Prisma.TranscriptUpsertWithoutReviewInput
+  connect?: Prisma.TranscriptWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.TranscriptUpdateToOneWithWhereWithoutReviewInput, Prisma.TranscriptUpdateWithoutReviewInput>, Prisma.TranscriptUncheckedUpdateWithoutReviewInput>
+}
+
 export type TranscriptCreateWithoutMeetingInput = {
   id?: string
   content: string
@@ -457,6 +483,7 @@ export type TranscriptCreateWithoutMeetingInput = {
   duration?: number | null
   wordCount?: number | null
   createdAt?: Date | string
+  review?: Prisma.TranscriptReviewCreateNestedOneWithoutTranscriptInput
 }
 
 export type TranscriptUncheckedCreateWithoutMeetingInput = {
@@ -466,6 +493,7 @@ export type TranscriptUncheckedCreateWithoutMeetingInput = {
   duration?: number | null
   wordCount?: number | null
   createdAt?: Date | string
+  review?: Prisma.TranscriptReviewUncheckedCreateNestedOneWithoutTranscriptInput
 }
 
 export type TranscriptCreateOrConnectWithoutMeetingInput = {
@@ -491,10 +519,68 @@ export type TranscriptUpdateWithoutMeetingInput = {
   duration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   wordCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  review?: Prisma.TranscriptReviewUpdateOneWithoutTranscriptNestedInput
 }
 
 export type TranscriptUncheckedUpdateWithoutMeetingInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  content?: Prisma.StringFieldUpdateOperationsInput | string
+  format?: Prisma.EnumTranscriptFormatFieldUpdateOperationsInput | $Enums.TranscriptFormat
+  duration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  wordCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  review?: Prisma.TranscriptReviewUncheckedUpdateOneWithoutTranscriptNestedInput
+}
+
+export type TranscriptCreateWithoutReviewInput = {
+  id?: string
+  content: string
+  format?: $Enums.TranscriptFormat
+  duration?: number | null
+  wordCount?: number | null
+  createdAt?: Date | string
+  meeting: Prisma.MeetingCreateNestedOneWithoutTranscriptInput
+}
+
+export type TranscriptUncheckedCreateWithoutReviewInput = {
+  id?: string
+  meetingId: string
+  content: string
+  format?: $Enums.TranscriptFormat
+  duration?: number | null
+  wordCount?: number | null
+  createdAt?: Date | string
+}
+
+export type TranscriptCreateOrConnectWithoutReviewInput = {
+  where: Prisma.TranscriptWhereUniqueInput
+  create: Prisma.XOR<Prisma.TranscriptCreateWithoutReviewInput, Prisma.TranscriptUncheckedCreateWithoutReviewInput>
+}
+
+export type TranscriptUpsertWithoutReviewInput = {
+  update: Prisma.XOR<Prisma.TranscriptUpdateWithoutReviewInput, Prisma.TranscriptUncheckedUpdateWithoutReviewInput>
+  create: Prisma.XOR<Prisma.TranscriptCreateWithoutReviewInput, Prisma.TranscriptUncheckedCreateWithoutReviewInput>
+  where?: Prisma.TranscriptWhereInput
+}
+
+export type TranscriptUpdateToOneWithWhereWithoutReviewInput = {
+  where?: Prisma.TranscriptWhereInput
+  data: Prisma.XOR<Prisma.TranscriptUpdateWithoutReviewInput, Prisma.TranscriptUncheckedUpdateWithoutReviewInput>
+}
+
+export type TranscriptUpdateWithoutReviewInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  content?: Prisma.StringFieldUpdateOperationsInput | string
+  format?: Prisma.EnumTranscriptFormatFieldUpdateOperationsInput | $Enums.TranscriptFormat
+  duration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  wordCount?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  meeting?: Prisma.MeetingUpdateOneRequiredWithoutTranscriptNestedInput
+}
+
+export type TranscriptUncheckedUpdateWithoutReviewInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  meetingId?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   format?: Prisma.EnumTranscriptFormatFieldUpdateOperationsInput | $Enums.TranscriptFormat
   duration?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -513,6 +599,7 @@ export type TranscriptSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   wordCount?: boolean
   createdAt?: boolean
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
+  review?: boolean | Prisma.Transcript$reviewArgs<ExtArgs>
 }, ExtArgs["result"]["transcript"]>
 
 export type TranscriptSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -550,6 +637,7 @@ export type TranscriptSelectScalar = {
 export type TranscriptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "meetingId" | "content" | "format" | "duration" | "wordCount" | "createdAt", ExtArgs["result"]["transcript"]>
 export type TranscriptInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
+  review?: boolean | Prisma.Transcript$reviewArgs<ExtArgs>
 }
 export type TranscriptIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   meeting?: boolean | Prisma.MeetingDefaultArgs<ExtArgs>
@@ -562,6 +650,7 @@ export type $TranscriptPayload<ExtArgs extends runtime.Types.Extensions.Internal
   name: "Transcript"
   objects: {
     meeting: Prisma.$MeetingPayload<ExtArgs>
+    review: Prisma.$TranscriptReviewPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -966,6 +1055,7 @@ readonly fields: TranscriptFieldRefs;
 export interface Prisma__TranscriptClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   meeting<T extends Prisma.MeetingDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.MeetingDefaultArgs<ExtArgs>>): Prisma.Prisma__MeetingClient<runtime.Types.Result.GetResult<Prisma.$MeetingPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  review<T extends Prisma.Transcript$reviewArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Transcript$reviewArgs<ExtArgs>>): Prisma.Prisma__TranscriptReviewClient<runtime.Types.Result.GetResult<Prisma.$TranscriptReviewPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1400,6 +1490,25 @@ export type TranscriptDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.In
    * Limit how many Transcripts to delete.
    */
   limit?: number
+}
+
+/**
+ * Transcript.review
+ */
+export type Transcript$reviewArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the TranscriptReview
+   */
+  select?: Prisma.TranscriptReviewSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the TranscriptReview
+   */
+  omit?: Prisma.TranscriptReviewOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.TranscriptReviewInclude<ExtArgs> | null
+  where?: Prisma.TranscriptReviewWhereInput
 }
 
 /**

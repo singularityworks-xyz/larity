@@ -32,6 +32,10 @@ import {
   createTranscriptSchema,
   updateTranscriptSchema,
 } from "./review/transcript.validator";
+import {
+  readTranscriptReview,
+  transcriptReviewQuery,
+} from "./review/transcript-review.service";
 import { MeetingParticipantService } from "./sessions/meeting-participant.service";
 import {
   createMeetingParticipantBaseSchema,
@@ -334,6 +338,26 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
       }
     },
     { params: meetingParticipantIdSchema }
+  )
+  .get(
+    "/:id/transcript-review",
+    async ({ params, query, user, set }) => {
+      if (!user?.orgId) {
+        set.status = 403;
+        return { success: false, error: "Workspace required" };
+      }
+      const data = await readTranscriptReview(params.id, user.orgId, query);
+      if (!data || data === "changed") {
+        set.status = data === "changed" ? 409 : 404;
+        return {
+          success: false,
+          error:
+            data === "changed" ? "Transcript changed" : "Transcript not found",
+        };
+      }
+      return { success: true, data };
+    },
+    { params: meetingIdSchema, query: transcriptReviewQuery }
   )
   .get(
     "/:id/transcript",

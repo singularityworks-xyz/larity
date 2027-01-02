@@ -1,6 +1,7 @@
 import { prisma } from "@larity/db/client";
 import { getRedisClient } from "@larity/db/redis";
 import { redisKeys } from "@larity/db/redis/keys";
+import { prepareTranscriptReview } from "@larity/db/transcript-review";
 import {
   clientPersonaQueue,
   summaryQueue,
@@ -313,40 +314,45 @@ export class TranscribeWorker extends BaseWorker<
       "Saving refined transcript to Postgres"
     );
 
-    await prisma.$transaction(async (tx) => {
-      await tx.meetingRuntime.update({
-        where: {
-          meetingId,
-          revision,
-          state: { in: ["SEALED", "PROCESSING", "PARTIAL"] },
-        },
-        data: { state: "PROCESSING" },
-      });
-      await tx.transcript.upsert({
-        where: { meetingId },
-        create: {
-          meetingId,
-          content: JSON.stringify(mergedUtterances),
-          format: "NORMALIZED",
-          duration: Math.round(durationSec),
-          wordCount: totalWords,
-        },
-        update: {},
-      });
-      await tx.meetingStage.updateMany({
-        where: {
-          meetingId,
-          revision,
-          stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
-        },
-        data: { finishedAt: new Date() },
-      });
-      const key = { meetingId, revision, stage: "SUMMARY" as const };
-      await tx.meetingStage.upsert({
-        where: { meetingId_revision_stage: key },
-        create: { ...key, dispatch: { create: {} } },
-        update: {},
-      });
-    });
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.meetingRuntime.update({
+          where: {
+            meetingId,
+            revision,
+            state: { in: ["SEALED", "PROCESSING", "PARTIAL"] },
+          },
+          data: { state: "PROCESSING" },
+        });
+        const transcript = await tx.transcript.upsert({
+          where: { meetingId },
+          create: {
+            meetingId,
+            content: JSON.stringify(mergedUtterances),
+            format: "NORMALIZED",
+            duration: Math.round(durationSec),
+            wordCount: totalWords,
+          },
+          update: {},
+          select: { id: true },
+        });
+        await prepareTranscriptReview(tx, transcript.id);
+        await tx.meetingStage.updateMany({
+          where: {
+            meetingId,
+            revision,
+            stage: { in: ["TRANSCRIBE_MIC", "TRANSCRIBE_SYSTEM"] },
+          },
+          data: { finishedAt: new Date() },
+        });
+        const key = { meetingId, revision, stage: "SUMMARY" as const };
+        await tx.meetingStage.upsert({
+          where: { meetingId_revision_stage: key },
+          create: { ...key, dispatch: { create: {} } },
+          update: {},
+        });
+      },
+      { timeout: 30_000 }
+    );
   }
 }

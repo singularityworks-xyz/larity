@@ -78,6 +78,16 @@ export type MeetingParticipant = Prisma.MeetingParticipantModel
  */
 export type Transcript = Prisma.TranscriptModel
 /**
+ * Model TranscriptReview
+ * 
+ */
+export type TranscriptReview = Prisma.TranscriptReviewModel
+/**
+ * Model TranscriptReviewTurn
+ * 
+ */
+export type TranscriptReviewTurn = Prisma.TranscriptReviewTurnModel
+/**
  * Model Decision
  * 
  */

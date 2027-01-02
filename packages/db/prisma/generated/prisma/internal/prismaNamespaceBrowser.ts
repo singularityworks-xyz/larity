@@ -63,6 +63,8 @@ export const ModelName = {
   MeetingBriefVersion: 'MeetingBriefVersion',
   MeetingParticipant: 'MeetingParticipant',
   Transcript: 'Transcript',
+  TranscriptReview: 'TranscriptReview',
+  TranscriptReviewTurn: 'TranscriptReviewTurn',
   Decision: 'Decision',
   Task: 'Task',
   OpenQuestion: 'OpenQuestion',
@@ -276,6 +278,29 @@ export const TranscriptScalarFieldEnum = {
 } as const
 
 export type TranscriptScalarFieldEnum = (typeof TranscriptScalarFieldEnum)[keyof typeof TranscriptScalarFieldEnum]
+
+
+export const TranscriptReviewScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  revision: 'revision',
+  overview: 'overview',
+  turnCount: 'turnCount'
+} as const
+
+export type TranscriptReviewScalarFieldEnum = (typeof TranscriptReviewScalarFieldEnum)[keyof typeof TranscriptReviewScalarFieldEnum]
+
+
+export const TranscriptReviewTurnScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  position: 'position',
+  timestamp: 'timestamp',
+  endTime: 'endTime',
+  speaker: 'speaker',
+  searchText: 'searchText',
+  turn: 'turn'
+} as const
+
+export type TranscriptReviewTurnScalarFieldEnum = (typeof TranscriptReviewTurnScalarFieldEnum)[keyof typeof TranscriptReviewTurnScalarFieldEnum]
 
 
 export const DecisionScalarFieldEnum = {
