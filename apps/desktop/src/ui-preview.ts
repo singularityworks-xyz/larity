@@ -1395,7 +1395,7 @@ const previewLiveMutation =
 
 function finishLivePreview(id: string) {
   const entry = previewMeetings.find((item) => item.id === id);
-  if (entry?.status === "LIVE") {
+  if (entry) {
     entry.status = "ENDED";
     fixtures.set(`/api/meetings/${id}/processing-status`, {
       meetingId: id,
