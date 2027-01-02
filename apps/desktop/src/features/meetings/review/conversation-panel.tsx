@@ -78,6 +78,7 @@ export function ConversationPanel({
     [data?.people]
   );
   const pendingFocus = useRef<number | null>(null);
+  const timelineJump = useRef(false);
   const jumpRequest = useRef<AbortController | null>(null);
   const [seekFailure, setSeekFailure] = useState(false);
   const virtual = useVirtualizer({
@@ -119,6 +120,9 @@ export function ConversationPanel({
     }
     previousScrollKey.current = scrollKey;
     virtual.measure();
+    if (timelineJump.current) {
+      return;
+    }
     const anchor = unfilteredAnchor.current;
     const restore = !filtered && anchor.revision === root?.revision;
     if (restore && anchor.index > 0) {
@@ -147,13 +151,18 @@ export function ConversationPanel({
         return;
       }
       const index = turn.index;
-      flushSync(() => {
-        setSearch("");
-        setQuery("");
-        clearSpeaker();
-      });
+      timelineJump.current = true;
+      try {
+        flushSync(() => {
+          setSearch("");
+          setQuery("");
+          clearSpeaker();
+        });
+      } finally {
+        timelineJump.current = false;
+      }
       pendingFocus.current = index;
-      virtual.scrollToIndex(index, { align: "center" });
+      virtual.scrollToIndex(index, { align: "center", behavior: "instant" });
       const row = list.current?.querySelector<HTMLElement>(
         `[data-turn="${index}"]`
       );

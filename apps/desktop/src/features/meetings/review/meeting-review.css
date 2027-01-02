@@ -394,6 +394,9 @@
   overflow: auto;
   scrollbar-width: thin;
 }
+.review-lines {
+  overflow-anchor: none;
+}
 .review-turn {
   display: grid;
   grid-template-columns: 145px 1fr auto;

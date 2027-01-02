@@ -334,6 +334,24 @@ async function launch(exe, env) {
     if (reviewRequests.filter((page) => page.query === "").length !== 1) {
       throw new Error("Review requested the initial page more than once");
     }
+    const seek = reviewRequests.findIndex((page) =>
+      new URLSearchParams(page.query).has("time")
+    );
+    const resultSearch = reviewRequests.findIndex(
+      (page) => new URLSearchParams(page.query).get("q") === "Transcript turn"
+    );
+    if (
+      seek < 0 ||
+      resultSearch < seek ||
+      reviewRequests.slice(seek + 1, resultSearch).some((page) => {
+        const after = new URLSearchParams(page.query).get("after");
+        return after !== null && Number(after) < 49_000;
+      })
+    ) {
+      throw new Error(
+        "Timeline seek fetched transcript pages before its target"
+      );
+    }
     const filtered = reviewRequests.filter(
       (page) => new URLSearchParams(page.query).get("q") === "Transcript turn"
     );
