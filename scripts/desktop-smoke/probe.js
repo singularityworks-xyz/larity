@@ -313,6 +313,8 @@ async function verifyLargeTranscript() {
     "full count for filtered results"
   );
   const scroller = document.querySelector(".review-lines");
+  // Give the WebView one frame to present the filtered scroll range.
+  await new Promise(requestAnimationFrame);
   scroller.scrollTop = scroller.scrollHeight * 0.35;
   await whenRendered(
     () =>

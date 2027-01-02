@@ -128,8 +128,11 @@ export function ConversationPanel({
     const restore = !filtered && anchor.revision === root?.revision;
     if (restore && anchor.index > 0) {
       virtual.scrollToIndex(anchor.index, { align: "start" });
-    } else {
-      virtual.scrollToOffset(0, { behavior: "instant" });
+    } else if (list.current) {
+      // A filter reset is one synchronous write. An outstanding virtualizer
+      // scroll could otherwise override the first scroll into the new results.
+      list.current.scrollTop = 0;
+      list.current.dispatchEvent(new Event("scroll"));
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
@@ -260,7 +263,11 @@ export function ConversationPanel({
           <Search size={16} />
           <input
             aria-label="Search transcript"
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              jumpRequest.current?.abort();
+              pendingFocus.current = null;
+              setSearch(event.target.value);
+            }}
             placeholder="Search in transcript"
             type="search"
             value={search}
