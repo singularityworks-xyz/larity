@@ -3,6 +3,12 @@
 // Only the column coordinates and the brief ripple profile change each frame.
 import { type Appearance, defaultAppearance, palettes } from "./appearance";
 
+function makeOpaque(image: ImageData) {
+  for (let alpha = 3; alpha < image.data.length; alpha += 4) {
+    image.data[alpha] = 255;
+  }
+}
+
 export function createEucalyptus(
   scene: HTMLElement,
   glass: HTMLCanvasElement,
@@ -201,6 +207,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
       return;
     }
     const image = ctx.createImageData(art.width, art.height);
+    makeOpaque(image);
     buffer = image;
     sourcePixels = new Uint32Array(image.data.buffer);
   }
@@ -371,7 +378,6 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
         px[k] = (lut[j] ?? 0) + grain;
         px[k + 1] = (lut[j + 1] ?? 0) + grain;
         px[k + 2] = (lut[j + 2] ?? 0) + grain;
-        px[k + 3] = 255;
         if (live) {
           const g = glow[radii[i] ?? 0] ?? 0;
           px[k] = (px[k] ?? 0) + (229 - (lut[j] ?? 0)) * g;
@@ -422,7 +428,6 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
         px[k] = (lut[j] ?? 0) + grain;
         px[k + 1] = (lut[j + 1] ?? 0) + grain;
         px[k + 2] = (lut[j + 2] ?? 0) + grain;
-        px[k + 3] = 255;
         if (live) {
           const g = glow[radii[i] ?? 0] ?? 0;
           px[k] = (px[k] ?? 0) + (229 - (lut[j] ?? 0)) * g;
@@ -440,6 +445,7 @@ color=vec4((base+glint*(vec3(229.,255.,178.)-c.rgb))/255.,1.);
   glass.height = 96;
   const tile = gc.createImageData(304, 96),
     indices = new Int32Array(304 * 96);
+  makeOpaque(tile);
   const glassPixels = new Uint32Array(tile.data.buffer);
   const lx = new Uint16Array(indices.length),
     ly = new Uint16Array(indices.length);
