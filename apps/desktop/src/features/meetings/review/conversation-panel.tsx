@@ -93,6 +93,7 @@ export function ConversationPanel({
   const [seekFailure, setSeekFailure] = useState(false);
   const virtual = useVirtualizer({
     count: first?.total ?? 0,
+    enabled: Boolean(first),
     getScrollElement: () => list.current,
     estimateSize: () => 92,
     overscan: 6,
@@ -120,6 +121,7 @@ export function ConversationPanel({
   }, [changed, root?.revision, retry]);
 
   useEffect(() => () => jumpRequest.current?.abort(), []);
+  // A new result set gets a fresh viewport so prior scroll corrections cannot shrink it.
   const scrollKey = `${root?.revision ?? ""}\u001f${query}\u001f${speaker}`;
   const previousScrollKey = useRef(scrollKey);
   const unfilteredAnchor = useRef({ revision: root?.revision, index: 0 });
@@ -310,6 +312,7 @@ export function ConversationPanel({
       </div>
       <div
         className="review-lines"
+        key={scrollKey}
         onScroll={(event) => {
           if (!filtered) {
             const row = virtual.getVirtualItemForOffset(

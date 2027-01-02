@@ -263,7 +263,6 @@ async function verifyLargeTranscript() {
   const timeline = document.querySelector(".review-bars");
   const box = timeline.getBoundingClientRect();
   timeline.focus({ preventScroll: true });
-  const transcriptList = document.querySelector(".review-lines");
   const seekStart = performance.now();
   timeline.dispatchEvent(
     new MouseEvent("click", {
@@ -278,10 +277,11 @@ async function verifyLargeTranscript() {
     if (!target || currentControl('[aria-label="Search transcript"]').value) {
       return false;
     }
-    const viewport = transcriptList.getBoundingClientRect();
+    const viewport = target.closest(".review-lines").getBoundingClientRect();
     const row = target.getBoundingClientRect();
     return row.bottom > viewport.top && row.top < viewport.bottom;
   }, "timeline target in the transcript viewport").catch(async (error) => {
+    const transcriptList = document.querySelector(".review-lines");
     await report(
       `timeline state ${JSON.stringify({
         hidden: document.hidden,
@@ -312,7 +312,10 @@ async function verifyLargeTranscript() {
       document.querySelector('[data-turn="0"]'),
     "full count for filtered results"
   );
-  const scroller = document.querySelector(".review-lines");
+  const scroller = await until(() => {
+    const list = document.querySelector(".review-lines");
+    return list?.scrollHeight > 1_000_000 ? list : null;
+  }, "full filtered scroll range");
   // Drive a scrollbar jump and notify the same scroll listener that handles
   // native input. Some embedded WebViews coalesce programmatic scroll events.
   const destination = scroller.scrollHeight * 0.35;
