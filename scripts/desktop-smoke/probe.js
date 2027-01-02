@@ -37,17 +37,22 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
 // DOM mutations avoid adding a polling interval to measured response times.
 function whenRendered(check, label) {
   return new Promise((resolve, reject) => {
+    function cleanup() {
+      observer.disconnect();
+      clearTimeout(timer);
+      document.removeEventListener("focusin", inspect);
+      window.removeEventListener("focus", inspect);
+    }
     function inspect() {
       const value = check();
       if (value) {
-        observer.disconnect();
-        clearTimeout(timer);
+        cleanup();
         resolve(value);
       }
     }
     const observer = new MutationObserver(inspect);
     const timer = setTimeout(() => {
-      observer.disconnect();
+      cleanup();
       reject(new Error(`Timed out waiting for ${label}`));
     }, 30_000);
     observer.observe(document.body, {
@@ -56,6 +61,8 @@ function whenRendered(check, label) {
       characterData: true,
       attributes: true,
     });
+    document.addEventListener("focusin", inspect);
+    window.addEventListener("focus", inspect);
     inspect();
   });
 }
@@ -82,6 +89,11 @@ function fill(selector, value) {
   ).set;
   setter.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function searchTranscript(value) {
+  const selector = '[aria-label="Search transcript"]';
+  currentControl(selector).focus({ preventScroll: true });
+  fill(selector, value);
 }
 async function signIn() {
   fill('form input[autocomplete="email"]', "fixture@example.invalid");
@@ -237,7 +249,7 @@ async function verifyLargeTranscript() {
     throw new Error("Scrolling exceeded the mounted row budget");
   }
   const searchStart = performance.now();
-  fill('[aria-label="Search transcript"]', "Final transcript sentinel");
+  searchTranscript("Final transcript sentinel");
   await whenRendered(
     () => document.querySelector('[data-turn="49999"]'),
     "last turn search"
@@ -269,7 +281,7 @@ async function verifyLargeTranscript() {
   await report(
     `review timings ${JSON.stringify({ reviewOpen: openMs, reviewSearch: searchMs, reviewSeek: seekMs, reviewMounted: mounted, reviewScrollFrameP95 })}`
   );
-  fill('[aria-label="Search transcript"]', "Transcript turn");
+  searchTranscript("Transcript turn");
   await whenRendered(
     () =>
       document.body.innerText.includes("49999 results") &&
