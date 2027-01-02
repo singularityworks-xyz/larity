@@ -36,9 +36,15 @@ const client: Client = {
   id: "atlas",
   name: "Atlas Labs",
   slug: "atlas",
-  industry: "Technology",
+  industry: "B2B software",
   status: "ACTIVE",
-  description: "Product strategy and design",
+  description:
+    "Atlas Labs builds workflow software for operations teams. Studio North is helping them redesign workspace invitations and first-run onboarding.",
+  metadata: {
+    website: "https://atlaslabs.example",
+    notes:
+      "Maya leads the rollout. Sam owns instrumentation, and Aki coordinates pilot feedback with Customer Success.",
+  },
   orgId: org.id,
   createdAt: time(-14_400),
   updatedAt: time(-60),
@@ -110,11 +116,68 @@ const home: HomeData = {
     },
   ],
 };
-const contacts = ["Maya Chen", "Sam Rivera", "Aki Mori"].map((name, i) => ({
-  name,
-  id: `contact-${i}`,
+const contacts = [
+  {
+    name: "Maya Chen",
+    title: "Director of Product",
+    department: "Product",
+    role: "PRIMARY_CONTACT",
+    email: "maya@atlaslabs.example",
+    count: 8,
+    last: -120,
+    persona: {
+      communicationStyle: "Lead with the decision and the evidence behind it.",
+      keyPriorities: ["Pilot completion", "Clear rollout criteria"],
+      tone: "Direct and concise",
+    },
+  },
+  {
+    name: "Sam Rivera",
+    title: "Engineering Lead",
+    department: "Engineering",
+    role: "STAKEHOLDER",
+    email: "sam@atlaslabs.example",
+    count: 6,
+    last: -120,
+    persona: {
+      communicationStyle: "Share acceptance criteria before discussing dates.",
+      keyPriorities: ["Event instrumentation", "Invite-link reliability"],
+    },
+  },
+  {
+    name: "Aki Mori",
+    title: "Customer Success Lead",
+    department: "Customer Success",
+    role: "CONTACT",
+    email: "aki@atlaslabs.example",
+    count: 5,
+    last: -1485,
+    persona: {
+      communicationStyle: "Bring examples from pilot teams.",
+      keyPriorities: ["Support readiness", "Pilot feedback"],
+    },
+  },
+  {
+    name: "Elena Ortiz",
+    title: "VP of Operations",
+    department: "Operations",
+    role: "DECISION_MAKER",
+    email: "elena@atlaslabs.example",
+    count: 3,
+    last: -2870,
+    persona: {
+      communicationStyle:
+        "Share risks and the approval needed in a short written update.",
+      keyPriorities: ["Rollout approval", "Security sign-off"],
+    },
+  },
+].map(({ count, last, ...person }, index) => ({
+  ...person,
+  id: `contact-${index}`,
   clientId: client.id,
-  role: "CONTACT",
+  createdAt: time(-12_960 + index * 1440),
+  _count: { meetingParticipations: count },
+  meetingParticipations: [{ attendedAt: time(last) }],
 }));
 const fixtures = new Map<string, unknown>([
   ["/api/home", home],
@@ -297,9 +360,9 @@ const previewMeetings = [
   },
   ...[
     "Design kickoff",
-    "Launch planning",
-    "Prototype walkthrough",
-    "Customer interviews",
+    "Pilot rollout planning",
+    "Mobile invite prototype walkthrough",
+    "Onboarding customer interviews",
     "Product strategy",
     "Quarterly review",
     "Brand guidelines",
@@ -323,6 +386,12 @@ const previewMeetings = [
   ].map((title, index) => {
     const id = index === 0 ? "kickoff" : `review-${index}`;
     const end = -120 - index * 1440 + (index % 4) * 75;
+    const outcome = [
+      "Agreed to test cross-device onboarding with five pilot teams before expanding access.",
+      "Set a two-week pilot and agreed to track invite completion, time to first action, and support requests.",
+      "Chose a resume-on-mobile flow and asked Engineering to preserve invite context after sign-in.",
+      "Customer interviews identified expired invites and unclear next steps as the main onboarding friction.",
+    ][index];
     const minutes = 3;
     const createdAt = time(end);
     const shared = { meetingId: id, clientId: client.id, createdAt };
@@ -366,7 +435,8 @@ const previewMeetings = [
         purpose:
           "Choose a mobile onboarding flow and agree on how to test it with Atlas Labs.",
         outcome:
-          "The pilot will resume onboarding where customers left off on desktop. Atlas will choose five teams and track completion rates and support requests.",
+          outcome ??
+          "Agreed to capture follow-up feedback before the next review.",
         speakers: [user.name, "Sam Rivera", "Maya Chen"].map((name) => ({
           name,
         })),
@@ -424,6 +494,7 @@ const previewMeetings = [
       scheduledAt: time(end - minutes),
       startedAt: time(end - minutes),
       endedAt: createdAt,
+      summary: outcome ? { outcome } : null,
       status: "ENDED",
       _count: {
         participants: 4 + (index % 3),
@@ -511,10 +582,44 @@ const previewClientTasks = new Map<string, Record<string, unknown>[]>([
       },
       {
         id: "client-task-2",
-        title: "Confirm rollout milestones",
+        assignee: { name: "Sam Rivera" },
+        meeting: {
+          id: "review-2",
+          title: "Mobile invite prototype walkthrough",
+        },
+        title: "Validate cross-device invite events",
         status: "IN_PROGRESS",
         dueAt: time(2880),
         priority: "MEDIUM",
+      },
+      {
+        id: "client-task-3",
+        title: "Confirm the five pilot workspaces",
+        assignee: { name: "Aki Mori" },
+        status: "OPEN",
+        dueAt: time(4320),
+        priority: "MEDIUM",
+        meeting: { id: "review-1", title: "Pilot rollout planning" },
+      },
+      {
+        id: "client-task-4",
+        title: "Get approval for the retention window",
+        assignee: { name: "Elena Ortiz" },
+        status: "BLOCKED",
+        dueAt: time(7200),
+        priority: "HIGH",
+      },
+      {
+        id: "client-task-5",
+        title: "Document invite-link failure cases",
+        assignee: { name: "Sam Rivera" },
+        status: "DONE",
+        priority: "MEDIUM",
+        completedAt: time(-360),
+        meeting: {
+          id: "review-2",
+          title: "Mobile invite prototype walkthrough",
+        },
       },
     ],
   ],
@@ -686,15 +791,17 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
               meetingRow.clientId === row.id && meetingRow.status === "ENDED"
           )
           .slice(0, 6),
-        policyGuardrails:
-          row.id === client.id
-            ? [
-                {
-                  id: "preview-policy",
-                  name: "Confirm scope changes before promising dates",
-                },
-              ]
-            : [],
+        policyGuardrails: previewGuardrails.filter(
+          (rule) => rule.clientId === row.id && rule.isActive
+        ),
+        members: previewContacts.get(row.id),
+        tasks: (previewClientTasks.get(row.id) ?? [])
+          .filter((task) => task.status === "DONE")
+          .map((task) => ({
+            ...task,
+            meetingId:
+              (task.meeting as { id?: string } | undefined)?.id ?? null,
+          })),
       },
     });
   }
@@ -709,6 +816,7 @@ function handlePreviewClients(url: URL, method: string, init?: RequestInit) {
     const item = tasks.find((task) => task.id === itemId);
     if (item && method === "PATCH") {
       item.status = fields.done ? "DONE" : "OPEN";
+      item.completedAt = fields.done ? time(0) : null;
       return reply({ success: true, data: { done: fields.done } });
     }
     if (item && method === "PUT") {
@@ -1019,6 +1127,35 @@ const previewGuardrails: Array<
     severity: "WARNING",
     ruleType: "CUSTOM",
     isActive: true,
+    clientId: client.id,
+  },
+  {
+    id: "atlas-pilot",
+    name: "Keep pilot access limited",
+    description:
+      "Flag any promise to invite teams beyond the five workspaces approved for the pilot.",
+    severity: "WARNING",
+    ruleType: "CUSTOM",
+    isActive: true,
+    clientId: client.id,
+  },
+  {
+    id: "atlas-data",
+    name: "Keep customer data out of demos",
+    description:
+      "Use the sandbox workspace and synthetic records for every external demo.",
+    severity: "BLOCK",
+    ruleType: "NDA",
+    isActive: true,
+    clientId: client.id,
+  },
+  {
+    id: "atlas-brand",
+    name: "Use the rollout name in external notes",
+    description: "Use Workspace Onboarding Pilot in client-facing material.",
+    severity: "INFO",
+    ruleType: "TERMINOLOGY",
+    isActive: false,
     clientId: client.id,
   },
 ];

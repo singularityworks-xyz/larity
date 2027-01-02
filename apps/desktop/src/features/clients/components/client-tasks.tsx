@@ -162,8 +162,8 @@ export function ClientTasks({
     onSuccess: refresh,
   });
   return (
-    <section className="rounded-2xl border border-border bg-bg-elevated p-5">
-      <h2 className="mb-3 font-semibold">{compact ? "Open tasks" : "Tasks"}</h2>
+    <section className="client-detail-panel">
+      <h2 className="mb-3">{compact ? "Open tasks" : "Tasks"}</h2>
       {!compact && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <Dropdown
@@ -221,7 +221,7 @@ export function ClientTasks({
           new Date(task.dueAt).getTime() < Date.now();
         return (
           <div
-            className="flex items-start gap-3 border-border border-t border-dashed py-3"
+            className="flex flex-wrap items-start gap-3 border-(--workspace-line) border-t border-dashed py-3"
             key={task.id}
           >
             <input
@@ -240,7 +240,7 @@ export function ClientTasks({
               }
               type="checkbox"
             />
-            <div className="flex-1">
+            <div className="min-w-32 flex-1">
               <p className="font-medium">{task.title}</p>
               <p className="text-fg-muted text-xs">
                 {[

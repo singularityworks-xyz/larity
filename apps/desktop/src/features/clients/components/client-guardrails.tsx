@@ -9,16 +9,6 @@ import type {
   PolicyGuardrail,
 } from "../../settings/guardrail-settings";
 
-function getSeverityLineClass(severity: GuardrailSeverity): string {
-  if (severity === "BLOCK") {
-    return "bg-danger-fg";
-  }
-  if (severity === "WARNING") {
-    return "bg-warning-fg";
-  }
-  return "bg-info-fg";
-}
-
 function getSeverityBadgeClass(severity: GuardrailSeverity): string {
   if (severity === "BLOCK") {
     return "border-danger-fg/30 bg-danger-bg/50 text-danger-fg";
@@ -27,12 +17,6 @@ function getSeverityBadgeClass(severity: GuardrailSeverity): string {
     return "border-warning-fg/30 bg-warning-bg/50 text-warning-fg";
   }
   return "border-info-fg/30 bg-info-bg/50 text-info-fg";
-}
-
-function getGuardrailWrapperClass(isActive: boolean): string {
-  return `group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-bg-subtle transition-all duration-300 hover:border-border-strong hover:bg-bg-elevated hover:shadow-sm ${
-    isActive ? "" : "opacity-60 grayscale-[0.6]"
-  }`;
 }
 
 const GuardrailCard = memo(function GuardrailCard({
@@ -44,18 +28,11 @@ const GuardrailCard = memo(function GuardrailCard({
   onEdit?: (guardrail: PolicyGuardrail) => void;
   toggleGuardrail?: (id: string) => void;
 }) {
-  const wrapperClass = getGuardrailWrapperClass(g.isActive);
-
   return (
-    <div className={wrapperClass}>
-      <div
-        className={`absolute top-0 left-0 h-full w-1 ${getSeverityLineClass(
-          g.severity
-        )}`}
-      />
-      <div className="p-5 pl-6">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
+    <div className="client-detail-panel">
+      <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="font-semibold text-fg text-sm tracking-tight">
               {g.name}
             </h3>
@@ -271,55 +248,29 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
   }
 
   return (
-    <section className="mt-8 flex flex-col gap-4">
-      <div className="flex items-center justify-between border-border-subtle border-b pb-3">
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="m-0 font-medium text-[14px] text-fg">
-            Client-Specific Guardrails
+            Client guardrails
           </h2>
-          <div className="mt-1 flex items-center gap-1.5 text-fg-muted text-xs">
-            <span>
-              Note: Global organization policies are always enforced alongside
-              these by default.
-            </span>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-fg-muted text-xs">
+            <span>Workspace policies apply alongside these rules.</span>
             <Link
               className="font-semibold text-accent transition-colors hover:text-accent-hover hover:underline"
               to="/settings?tab=guardrails"
             >
-              Check Policies <span aria-hidden="true">&rarr;</span>
+              Manage workspace policies <span aria-hidden="true">&rarr;</span>
             </Link>
           </div>
         </div>
         {canManage && (
-          <button
-            className="inline-flex h-8 items-center justify-center rounded-md bg-accent px-4 font-semibold text-[11px] text-fg-on-accent tracking-wide transition-all hover:scale-[1.02] hover:bg-accent-hover active:scale-95"
-            onClick={toggleForm}
-            type="button"
-          >
+          <button className="clients-add" onClick={toggleForm} type="button">
             {isAdding ? "Cancel" : "+ Add Policy"}
           </button>
         )}
       </div>
 
-      <div className="grid gap-2 rounded-2xl border border-border bg-bg-elevated p-4">
-        <h3 className="font-semibold text-sm">Workspace guardrails</h3>
-        {workspacePolicies.map((rule) => (
-          <div
-            className="flex justify-between gap-2 border-border border-t border-dashed pt-2 text-sm"
-            key={rule.id}
-          >
-            <span>{rule.name}</span>
-            <span className="text-fg-muted text-xs">
-              {rule.isActive ? "Active" : "Off"}
-            </span>
-          </div>
-        ))}
-        {!(isLoading || workspacePolicies.length) && (
-          <p className="text-fg-muted text-xs">
-            No workspace guardrails configured.
-          </p>
-        )}
-      </div>
       {warning && (
         <p className="rounded-md border border-warning-fg/30 bg-warning-bg px-3 py-2.5 font-medium text-warning-fg text-xs">
           {warning}
@@ -327,10 +278,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
       )}
 
       {isAdding && (
-        <form
-          className="fade-in slide-in-from-top-4 mb-4 animate-in overflow-hidden rounded-xl border border-border bg-bg-elevated shadow-xl duration-300"
-          onSubmit={handleAddGuardrail}
-        >
+        <form className="client-detail-panel" onSubmit={handleAddGuardrail}>
           <div className="border-border border-b bg-bg-subtle px-5 py-4">
             <h3 className="font-semibold text-fg text-sm">
               {editingId ? "Edit client policy" : "Create client policy"}
@@ -440,7 +388,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
         </form>
       )}
 
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid gap-3">
         {isLoading ? (
           <div className="flex justify-center py-8">
             <span className="animate-pulse font-medium text-fg-muted text-xs">
@@ -469,6 +417,33 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
           </div>
         )}
       </div>
+      <details className="client-detail-panel">
+        <summary className="cursor-pointer font-semibold text-sm">
+          <span>Workspace guardrails</span>
+          {!isLoading && (
+            <span className="ml-2 font-normal text-fg-muted text-xs">
+              {workspacePolicies.filter(({ isActive }) => isActive).length}{" "}
+              active
+            </span>
+          )}
+        </summary>
+        {workspacePolicies.map((rule) => (
+          <div
+            className="mt-2 flex justify-between gap-2 border-(--workspace-line) border-t border-dashed pt-2 text-sm"
+            key={rule.id}
+          >
+            <span>{rule.name}</span>
+            <span className="text-fg-muted text-xs">
+              {rule.isActive ? "Active" : "Off"}
+            </span>
+          </div>
+        ))}
+        {!(isLoading || workspacePolicies.length) && (
+          <p className="text-fg-muted text-xs">
+            No workspace guardrails configured.
+          </p>
+        )}
+      </details>
     </section>
   );
 }

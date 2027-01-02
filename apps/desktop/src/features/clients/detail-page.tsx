@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, Video } from "lucide-react";
+import { ArrowLeft, CalendarDays, Pin, Video } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import {
   Link,
@@ -26,13 +26,12 @@ import { useClientPins } from "./use-client-pins";
 import { useUpdateClient } from "./use-update-client";
 
 const tabs = ["Overview", "Meetings", "People", "Tasks", "Guardrails"];
-const panel =
-  "grid content-start gap-3 rounded-2xl border border-border bg-bg-elevated p-5";
+const panel = "client-detail-panel grid content-start gap-3";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={panel}>
-      <h2 className="font-semibold">{title}</h2>
+      <h2>{title}</h2>
       {children}
     </section>
   );
@@ -208,16 +207,6 @@ function ClientOverview({
             </p>
           )}
         </Section>
-        <Section title="Client context">
-          <p className="whitespace-pre-wrap text-fg-muted text-sm leading-relaxed">
-            {client.description || "No relationship notes yet."}
-          </p>
-          {client.metadata?.notes && (
-            <p className="whitespace-pre-wrap border-border border-t border-dashed pt-3 text-sm">
-              {client.metadata.notes}
-            </p>
-          )}
-        </Section>
         {facts.isError && (
           <button
             className={buttonClass({ variant: "secondary" })}
@@ -261,7 +250,7 @@ function ClientOverview({
         <Section title="Up next">
           {upcoming ? (
             <Link
-              className="text-sm underline"
+              className="grid gap-1 font-medium text-(--workspace-link) text-sm hover:underline"
               to={`/meetings/${upcoming.id}/brief`}
             >
               {upcoming.title}
@@ -293,7 +282,7 @@ function ClientOverview({
               key={person.id}
             >
               <Avatar
-                className="size-8 text-xs"
+                className="clients-person size-8 shrink-0 text-xs"
                 image={person.image}
                 name={person.name}
                 size={32}
@@ -319,6 +308,16 @@ function ClientOverview({
           </Section>
         )}
         <Section title="Client details">
+          {client.description && (
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              {client.description}
+            </p>
+          )}
+          {client.metadata?.notes && (
+            <p className="whitespace-pre-wrap border-(--workspace-line) border-t border-dashed pt-3 text-fg-muted text-xs">
+              {client.metadata.notes}
+            </p>
+          )}
           <p className="text-fg-muted text-sm">
             {client.industry ?? "No industry specified"}
           </p>
@@ -450,7 +449,7 @@ export function ClientDetailPage() {
   return (
     <>
       <Link
-        className="mb-4 inline-flex items-center gap-2 text-fg-muted text-sm hover:text-fg"
+        className="client-detail-back"
         to={location.state?.directory ?? "/clients"}
       >
         <ArrowLeft size={15} /> Clients
@@ -467,38 +466,40 @@ export function ClientDetailPage() {
       )}
       {client && (
         <>
-          <header className="clients-heading flex flex-wrap items-center justify-between gap-4">
+          <header className="clients-heading client-detail-heading">
             <div className="flex items-center gap-3">
               <Avatar
-                className="size-12 shrink-0 rounded-[12px] bg-bg-emphasis text-sm"
+                className="clients-mark size-12 shrink-0 text-sm"
                 image={client.image}
                 name={client.name}
                 size={48}
               />
               <div>
                 <h1>{client.name}</h1>
-                <p className="text-fg-muted text-sm">
-                  {[client.industry, client.status.toLowerCase()]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-(--workspace-secondary) text-xs">
+                  {client.industry}
+                  <span className="clients-status" data-status={client.status}>
+                    {client.status.toLowerCase()}
+                  </span>
+                </div>
               </div>
             </div>
-            <button
-              aria-pressed={pinned}
-              className={buttonClass({ variant: "secondary" })}
-              disabled={!pins.isSuccess || updatePin.isPending}
-              onClick={() =>
-                updatePin.mutate({ id: clientId, pinned: !pinned })
-              }
-              type="button"
-            >
-              {pinned ? "Unpin client" : "Pin client"}
-            </button>
-            <div className="flex flex-wrap gap-2">
+            <div className="client-detail-actions">
+              <button
+                aria-label={pinned ? "Unpin client" : "Pin client"}
+                aria-pressed={pinned}
+                className="client-detail-action"
+                disabled={!pins.isSuccess || updatePin.isPending}
+                onClick={() =>
+                  updatePin.mutate({ id: clientId, pinned: !pinned })
+                }
+                type="button"
+              >
+                <Pin aria-hidden size={15} />
+              </button>
               {canManage && (
                 <button
-                  className={buttonClass({ variant: "secondary" })}
+                  className="client-detail-action"
                   onClick={() => setEditing(true)}
                   type="button"
                 >
@@ -508,26 +509,22 @@ export function ClientDetailPage() {
               {client.status === "ACTIVE" && (
                 <>
                   <Link
-                    className={buttonClass({ variant: "secondary" })}
+                    className="client-detail-action"
                     to={`${start}&mode=schedule`}
                   >
                     <CalendarDays size={15} /> Schedule
                   </Link>
-                  <Link className={buttonClass()} to={start}>
+                  <Link className="clients-add" to={start}>
                     <Video size={15} /> Start meeting
                   </Link>
                 </>
               )}
             </div>
           </header>
-          <nav
-            aria-label="Client sections"
-            className="mb-4 flex flex-wrap gap-1 border-border border-b border-dashed pb-3"
-          >
+          <nav aria-label="Client sections" className="client-detail-tabs">
             {tabs.map((label) => (
               <button
                 aria-pressed={tab === label}
-                className="rounded-lg px-3 py-2 text-sm hover:bg-bg-subtle aria-pressed:bg-bg-emphasis aria-pressed:font-semibold"
                 key={label}
                 onClick={() =>
                   setParams(label === "Overview" ? {} : { tab: label }, {

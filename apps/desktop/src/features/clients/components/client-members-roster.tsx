@@ -87,9 +87,9 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
   }
 
   return (
-    <section className="mt-8 flex flex-col gap-4">
-      <div className="flex items-center justify-between border-border-subtle border-b pb-2">
-        <h2 className="m-0 font-medium text-[14px] text-fg">Team Roster</h2>
+    <section className="client-detail-panel grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>People</h2>
         {canManage && (
           <button
             className={buttonClass({ variant: "ghost", size: "sm" })}
@@ -177,13 +177,12 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
       </AnimatePresence>
 
       {members?.length || isAdding ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid">
           <AnimatePresence>
-            {members?.map((member, i) => (
+            {members?.map((member) => (
               <EditableMemberCard
                 canManage={canManage}
                 clientId={clientId}
-                index={i}
                 key={member.id}
                 member={member}
               />
@@ -201,12 +200,10 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
 
 const EditableMemberCard = memo(function EditableMemberCard({
   member,
-  index,
   clientId,
   canManage,
 }: {
   member: ClientMember;
-  index: number;
   clientId: string;
   canManage: boolean;
 }) {
@@ -451,21 +448,24 @@ const EditableMemberCard = memo(function EditableMemberCard({
   return (
     <motion.div
       animate={{ opacity: 1, y: 0 }}
-      className="group relative flex cursor-default items-center gap-3 rounded-xl border border-border bg-bg-elevated p-3 transition-all hover:border-accent/50 hover:shadow-[0_0_15px_rgba(255,255,255,0.03)]"
+      className="client-person-row"
       initial={{ opacity: 0, y: 10 }}
-      transition={{ delay: index * 0.05 }}
     >
       <Avatar
-        className="size-10 shrink-0 bg-bg-emphasis text-sm"
+        className="clients-person size-9 shrink-0 text-xs"
         image={member.image}
         name={member.name}
       />
-      <div className="flex flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <span className="truncate font-semibold text-[13px] text-fg">
           {member.name}
         </span>
         <span className="truncate text-[11px] text-fg-muted">
-          {[member.role.replace("_", " "), member.title, member.department]
+          {[
+            contactRoles.find(({ value }) => value === member.role)?.label,
+            member.title,
+            member.department,
+          ]
             .filter(Boolean)
             .join(" · ")}
         </span>
