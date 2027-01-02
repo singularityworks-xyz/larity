@@ -1,11 +1,4 @@
-import {
-  Check,
-  ChevronDown,
-  Copy,
-  History,
-  Ticket,
-  UserPlus,
-} from "lucide-react";
+import { Check, ChevronDown, Copy, History, Ticket } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "../../components/dropdown";
 import { settingsAction, settingsPrimary } from "../settings/settings-styles";
@@ -191,7 +184,7 @@ function InviteHistory({ user }: { user: unknown }) {
           Used, expired, and revoked codes will appear here.
         </p>
       )}
-      <ul className="divide-y divide-(--workspace-line)">
+      <ul className="settings-dashed-list">
         {invites.map((invite) => (
           <InviteHistoryRow invite={invite} key={invite.id} />
         ))}
@@ -259,11 +252,8 @@ export function TeamInvites({
   const error = createInvite.error ?? revokeInvite.error ?? invitesQuery.error;
   return (
     <div className="min-w-0">
-      <div className="rounded-xl border border-(--workspace-card-border) bg-(--workspace-row) p-4">
+      <div className="pb-2">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--workspace-tint)">
-            <UserPlus aria-hidden size={17} />
-          </span>
           <div>
             <h3 className="font-semibold text-sm">Invite a team member</h3>
             <p className={secondary}>
@@ -327,10 +317,10 @@ export function TeamInvites({
           )}
         </div>
       )}
-      <h3 className="mt-5 flex items-center gap-2 border-(--workspace-line) border-b pb-2.5 font-semibold text-sm">
+      <h3 className="mt-5 flex items-center gap-2 border-(--workspace-line) border-b border-dashed pb-2.5 font-semibold text-sm">
         Active codes
         {invitesQuery.data && (
-          <span className="rounded-md bg-(--workspace-tint) px-1.5 py-0.5 text-[11px] tabular-nums">
+          <span className="settings-muted text-xs tabular-nums">
             {invites.length}
           </span>
         )}
@@ -351,7 +341,7 @@ export function TeamInvites({
           </p>
         </div>
       )}
-      <ul className="divide-y divide-(--workspace-line)">
+      <ul className="settings-dashed-list">
         {invites.map((invite) => (
           <InviteRow
             busy={revokeInvite.isPending || createInvite.isPending}
@@ -365,7 +355,7 @@ export function TeamInvites({
         ))}
       </ul>
       {showHistory && (
-        <section className="mt-4 border-(--workspace-line) border-t pt-3">
+        <section className="mt-4 border-(--workspace-line) border-t border-dashed pt-3">
           <h3>
             <button
               aria-controls={historyOpen ? "invite-history" : undefined}

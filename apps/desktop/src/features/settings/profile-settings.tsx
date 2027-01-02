@@ -68,16 +68,16 @@ function ImageSettings({
   });
 
   return (
-    <div className="rounded-xl border border-(--workspace-card-border) bg-(--workspace-row) p-4">
+    <div className="settings-identity">
       <div className="flex flex-wrap items-center gap-4">
         <Avatar
-          className="size-14 shrink-0 bg-(--workspace-tint) text-sm"
+          className="size-16 shrink-0 bg-(--workspace-strong) text-base text-white"
           image={image}
           name={name}
-          size={56}
+          size={64}
         />
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-sm">{label}</h3>
+          <h2 className="font-semibold text-lg">{name}</h2>
           <p className="settings-muted mt-1 text-xs">
             Still JPEG, PNG, or WebP. Up to 10 MB and 32 MP.
           </p>
@@ -161,8 +161,8 @@ function DetailsForm({
   }
 
   return (
-    <form className="my-4 grid gap-3" onSubmit={submit}>
-      <label className="grid gap-1.5 font-semibold text-sm">
+    <form className="mb-2" onSubmit={submit}>
+      <label className="settings-field">
         {workspace ? "Workspace name" : "Display name"}
         <input
           autoComplete={workspace ? "organization" : "name"}
@@ -178,10 +178,7 @@ function DetailsForm({
         />
       </label>
       {!workspace && (
-        <label
-          className="grid gap-1.5 font-semibold text-sm"
-          htmlFor={timezoneId}
-        >
+        <label className="settings-field" htmlFor={timezoneId}>
           Dashboard time zone
           <Autocomplete.Root
             disabled={mutation.isPending}
@@ -226,14 +223,31 @@ function DetailsForm({
           </Autocomplete.Root>
         </label>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          className={settingsPrimary}
-          disabled={mutation.isPending || !changed || !name.trim()}
-          type="submit"
-        >
-          {mutation.isPending ? "Saving…" : "Save changes"}
-        </button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {(changed || mutation.isPending) && (
+          <>
+            <button
+              className={settingsAction}
+              disabled={mutation.isPending}
+              onClick={() => {
+                setName(current.name);
+                setTimezone(current.timezone ?? "");
+                setSaved(false);
+                mutation.reset();
+              }}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className={settingsPrimary}
+              disabled={mutation.isPending || !name.trim()}
+              type="submit"
+            >
+              {mutation.isPending ? "Saving…" : "Save changes"}
+            </button>
+          </>
+        )}
         {saved && (
           <span className="settings-muted text-xs" role="status">
             Changes saved.
@@ -329,24 +343,23 @@ export function AccountSettings({
           <p className="break-words">{orgName}</p>
         </div>
       </div>
+      <h2 className="settings-section-title">Sessions</h2>
       <div className="settings-row">
-        <div>
-          <h3>Sessions</h3>
-          <p>Sign out here or end your other sessions.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            className={settingsAction}
-            disabled={otherSessions.isPending}
-            onClick={() => otherSessions.mutate()}
-            type="button"
-          >
-            Sign out other devices
-          </button>
-          <button className={settingsAction} onClick={signOut} type="button">
-            Sign out
-          </button>
-        </div>
+        <h3>This device</h3>
+        <button className={settingsAction} onClick={signOut} type="button">
+          Sign out
+        </button>
+      </div>
+      <div className="settings-row">
+        <h3>Other devices</h3>
+        <button
+          className={settingsAction}
+          disabled={otherSessions.isPending}
+          onClick={() => otherSessions.mutate()}
+          type="button"
+        >
+          Sign out other devices
+        </button>
         {otherSessions.isSuccess && (
           <p className="w-full" role="status">
             Other sessions signed out.

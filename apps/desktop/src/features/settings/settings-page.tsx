@@ -85,8 +85,6 @@ const workspaceTabs = [
     id: "guardrails",
     label: "Guardrails",
     icon: ShieldCheck,
-    description:
-      "Manage rules that apply across your workspace. Client-specific rules live on each client’s page.",
   },
 ] as const;
 
@@ -315,9 +313,6 @@ export function SettingsPage() {
         <div className="settings-content @container">
           <header className="settings-header">
             <h1 id="settings-heading">{tab.label}</h1>
-            {tab.id === "guardrails" && (
-              <p className="settings-muted text-sm">{tab.description}</p>
-            )}
           </header>
           {tab.id === "appearance" && (
             <AppearanceSettings

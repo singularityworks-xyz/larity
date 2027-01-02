@@ -21,33 +21,9 @@ export interface PolicyGuardrail {
   severity: GuardrailSeverity;
 }
 
-function getSeverityLineClass(severity: GuardrailSeverity): string {
-  if (severity === "BLOCK") {
-    return "bg-danger-fg";
-  }
-  if (severity === "WARNING") {
-    return "bg-warning-fg";
-  }
-  return "bg-info-fg";
-}
+const severityLabels = { BLOCK: "Block", WARNING: "Warn", INFO: "Inform" };
 
-function getSeverityBadgeClass(severity: GuardrailSeverity): string {
-  if (severity === "BLOCK") {
-    return "border-danger-fg/30 bg-danger-bg/50 text-danger-fg";
-  }
-  if (severity === "WARNING") {
-    return "border-warning-fg/30 bg-warning-bg/50 text-warning-fg";
-  }
-  return "border-info-fg/30 bg-info-bg/50 text-info-fg";
-}
-
-function getGuardrailWrapperClass(isActive: boolean): string {
-  return `group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-bg-subtle transition-all duration-300 hover:border-border-strong hover:bg-bg-elevated hover:shadow-sm ${
-    isActive ? "" : "opacity-60 grayscale-[0.6]"
-  }`;
-}
-
-const GuardrailCard = memo(function GuardrailCard({
+const GuardrailRow = memo(function GuardrailRow({
   g,
   toggleGuardrail,
   canManage,
@@ -56,57 +32,30 @@ const GuardrailCard = memo(function GuardrailCard({
   canManage: boolean;
   toggleGuardrail: (id: string) => void;
 }) {
-  const wrapperClass = getGuardrailWrapperClass(g.isActive);
-
   return (
-    <div className={wrapperClass}>
-      <div
-        className={`absolute top-0 left-0 h-full w-1 ${getSeverityLineClass(
-          g.severity
-        )}`}
-      />
-      <div className="p-5 pl-6">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <h3 className="font-semibold text-fg text-sm tracking-tight">
-              {g.name}
-            </h3>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-[4px] border border-border-subtle bg-bg px-2 py-0.5 font-bold text-[9px] text-fg-subtle uppercase tracking-widest">
-                {g.ruleType}
-              </span>
-              <span
-                className={`rounded-[4px] border px-2 py-0.5 font-bold text-[9px] uppercase tracking-widest ${getSeverityBadgeClass(
-                  g.severity
-                )}`}
-              >
-                {g.severity}
-              </span>
-            </div>
-          </div>
-
-          <button
-            aria-checked={g.isActive}
-            aria-label={g.name}
-            className={`relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out ${
-              g.isActive ? "bg-success-fg" : "bg-border-strong"
-            }`}
-            disabled={!canManage}
-            onClick={() => toggleGuardrail(g.id)}
-            role="switch"
-            type="button"
-          >
-            <span
-              className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow ring-0 transition duration-300 ease-in-out ${
-                g.isActive ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
-        </div>
-
-        <p className="mt-3 max-w-[90%] text-[13px] text-fg-muted leading-relaxed">
+    <div className="settings-rule">
+      <div className="min-w-0">
+        <h3 className="break-words font-semibold text-sm">{g.name}</h3>
+        <p className="settings-muted mt-1 break-words text-[13px] leading-relaxed">
           {g.description}
         </p>
+        <p className="settings-muted mt-1 text-xs">{g.ruleType}</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="settings-muted text-xs">
+          {severityLabels[g.severity]}
+        </span>
+        <button
+          aria-checked={g.isActive}
+          aria-label={g.name}
+          className="settings-switch"
+          disabled={!canManage}
+          onClick={() => toggleGuardrail(g.id)}
+          role="switch"
+          type="button"
+        >
+          <span />
+        </button>
       </div>
     </div>
   );
@@ -242,8 +191,11 @@ export function GuardrailSettings({
           {warning}
         </p>
       )}
-      {canManage && (
-        <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="settings-muted max-w-[42ch] text-[13px]">
+          These rules apply to every client in your workspace.
+        </p>
+        {canManage && (
           <button
             aria-expanded={isAdding}
             className={settingsPrimary}
@@ -253,17 +205,15 @@ export function GuardrailSettings({
           >
             {isAdding ? "Cancel" : "Add rule"}
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {canManage && isAdding && (
         <form
-          className="slide-in-from-top-4 mb-8 animate-in overflow-hidden rounded-xl border border-border bg-bg-elevated duration-300"
+          className="mb-5 rounded-lg border border-(--workspace-line)"
           onSubmit={handleAddGuardrail}
         >
-          <div className="border-border border-b bg-bg-subtle px-5 py-4">
-            <h3 className="font-semibold text-fg text-sm">
-              Create New Guardrail
-            </h3>
+          <div className="px-5 pt-4">
+            <h3 className="font-semibold text-fg text-sm">New rule</h3>
           </div>
 
           <div className="p-5">
@@ -361,7 +311,7 @@ export function GuardrailSettings({
         </form>
       )}
 
-      <div className="grid grid-cols-1 gap-4">
+      <div className="settings-dashed-list">
         {isLoadingGuardrails ? (
           <div className="flex justify-center py-12">
             <span className="animate-pulse font-medium text-fg-muted text-xs">
@@ -370,7 +320,7 @@ export function GuardrailSettings({
           </div>
         ) : (
           guardrails.map((g) => (
-            <GuardrailCard
+            <GuardrailRow
               canManage={canManage && !pending}
               g={g}
               key={g.id}
@@ -380,7 +330,7 @@ export function GuardrailSettings({
         )}
 
         {guardrails.length === 0 && !isAdding && !isLoadingGuardrails && (
-          <div className="fade-in flex animate-in flex-col items-center justify-center rounded-xl border border-border border-dashed bg-bg-subtle py-16 text-center duration-500">
+          <div className="flex flex-col items-start py-6">
             <p className="font-medium text-fg text-sm">
               No workspace guardrails
             </p>

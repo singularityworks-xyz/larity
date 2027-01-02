@@ -14,7 +14,7 @@ export function AppearanceSettings({
 }) {
   return (
     <div className="grid gap-5">
-      <div className="workspace-hero relative overflow-hidden rounded-2xl p-4">
+      <div className="workspace-hero relative overflow-hidden rounded-xl px-5 @min-[440px]:py-8 py-6">
         <div aria-hidden className="workspace-hero-gradient" />
         <p className="flex items-center gap-2 font-semibold text-xs">
           <Sunrise aria-hidden size={16} /> Dashboard preview
@@ -22,22 +22,6 @@ export function AppearanceSettings({
         <p className="mt-1 font-['Space_Grotesk'] font-semibold text-[clamp(1.4rem,4cqw,2.1rem)] tracking-tight">
           Good morning{name ? `, ${name}` : ""}.
         </p>
-        <div
-          aria-hidden
-          className="mt-3 grid @min-[420px]:grid-cols-4 grid-cols-2 gap-2"
-        >
-          {["Recent recaps", "Due in 7 days", "Meetings today", "Overdue"].map(
-            (label) => (
-              <div
-                className="rounded-lg bg-white/85 p-2 font-medium text-xs"
-                key={label}
-              >
-                {label}
-                <span className="mt-1 block font-semibold text-base">—</span>
-              </div>
-            )
-          )}
-        </div>
       </div>
       <fieldset className="min-w-0">
         <legend className="mb-2 font-semibold text-sm">
@@ -71,7 +55,7 @@ export function AppearanceSettings({
           })}
         </div>
       </fieldset>
-      <div className="grid gap-3 border-(--workspace-line) border-t pt-4">
+      <div className="grid gap-3 border-(--workspace-line) border-t border-dashed pt-4">
         {(["gradient", "grain"] as const).map((key) => (
           <label className="grid gap-2 font-semibold text-sm" key={key}>
             <span className="flex justify-between gap-2">

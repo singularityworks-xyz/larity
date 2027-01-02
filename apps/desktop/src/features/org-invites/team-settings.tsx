@@ -120,7 +120,7 @@ function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
           {feedback}
         </p>
       )}
-      <ul className="divide-y divide-(--workspace-line) border-(--workspace-line) border-t">
+      <ul className="settings-dashed-list">
         {visible.map((member) => {
           const isSelf = member.id === user.id;
           const canEdit = !isSelf && member.role !== "OWNER";
@@ -163,7 +163,7 @@ function TeamMembers({ user, orgId }: { user: AuthUser; orgId: string }) {
                       value={member.role === "ADMIN" ? "ADMIN" : "MEMBER"}
                     />
                   ) : (
-                    <span className="rounded-md bg-(--workspace-tint) px-2 py-1 font-semibold text-xs">
+                    <span className="settings-muted px-1 text-xs">
                       {roles[member.role]}
                     </span>
                   )}
@@ -249,7 +249,7 @@ export function TeamSettings({ user }: { user: AuthUser }) {
     <>
       <fieldset
         aria-label="Team settings"
-        className="mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-(--workspace-line) bg-(--workspace-row) p-1"
+        className="mb-4 inline-flex max-w-full flex-wrap gap-1 border-(--workspace-line) border-b border-dashed pb-3"
       >
         {teamSections.map(({ key, label, icon: Icon }) => (
           <button
