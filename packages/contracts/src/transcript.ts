@@ -163,6 +163,7 @@ export type ReviewTurn = ReturnType<typeof conversation>["turns"][number];
 export interface TranscriptOverview {
   bins: ReturnType<typeof speechBins>;
   duration: number;
+  hasTiming?: boolean;
   people: ReturnType<typeof conversation>["people"];
   previews: Array<Pick<
     ReviewTurn,
@@ -204,6 +205,9 @@ export function transcriptOverview(
         : null;
     }),
     timed: data.timed,
+    hasTiming: data.turns.some(
+      (turn) => turn.timestamp > 0 || turn.duration > 0
+    ),
     total: data.turns.length,
   };
 }

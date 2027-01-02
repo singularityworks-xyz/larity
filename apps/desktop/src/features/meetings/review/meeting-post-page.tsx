@@ -181,9 +181,10 @@ function Review({ meetingId }: { meetingId: string }) {
             client={clientName}
             date={date}
             duration={duration}
+            meetingId={meetingId}
             sections={sections}
             title={title}
-            transcriptId={transcript.data?.total ? meetingId : undefined}
+            transcript={transcript.data}
           />
         </div>
       </header>

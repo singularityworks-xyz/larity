@@ -688,3 +688,10 @@
   background: var(--workspace-row);
   border-radius: 4px;
 }
+
+.review-export-status button {
+  padding: 2px 6px;
+  margin-inline-start: 12px;
+  font-weight: 650;
+  border-radius: 4px;
+}

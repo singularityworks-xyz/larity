@@ -517,6 +517,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(notifications::Notifications::default());
             app.manage(OverlayState::default());
+            app.manage(meeting_export::TranscriptExports::default());
             app.manage(audio::AudioState::default());
             app.manage(audio::VadState::default());
             #[cfg(any(target_os = "linux", all(debug_assertions, target_os = "windows")))]
@@ -544,6 +545,9 @@ pub fn run() {
             if window.label() == audio::MAIN_WINDOW_LABEL
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
+                window
+                    .state::<meeting_export::TranscriptExports>()
+                    .cancel_all();
                 let app = window.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let capture = app.state::<audio::AudioState>().capture.lock().await.take();
@@ -556,6 +560,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             meeting_export::export_meeting,
+            meeting_export::write_transcript_export,
             resize_auth_frame,
             audio_preflight,
             create_overlay_window,

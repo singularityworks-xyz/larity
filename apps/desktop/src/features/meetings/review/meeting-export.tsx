@@ -1,14 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  conversation,
-  type MeetingTranscript,
+  type ReviewTurn,
+  type TranscriptReviewPage,
   timestamp,
 } from "@larity/contracts/transcript";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
-import { useEffect, useState } from "react";
-import { api } from "../../../lib/api";
+import { useEffect, useRef, useState } from "react";
 import { briefItemText, type briefSections } from "./meeting-brief";
+import { transcriptPage } from "./use-meeting-transcript";
 
 interface MeetingDocument {
   client?: string;
@@ -16,7 +16,6 @@ interface MeetingDocument {
   duration: number | null;
   sections: ReturnType<typeof briefSections>;
   title: string;
-  turns: ReturnType<typeof conversation>["turns"];
 }
 type TextFormat = "md" | "txt";
 type Format = TextFormat | "pdf";
@@ -26,7 +25,7 @@ const unsafeName = /[\\/:*?"<>|\p{C}]/gu;
 const markdownChars = /[\\*_`[\]<>#~|]/g;
 const spaces = /\s+/g;
 
-function meetingMetadata(doc: Omit<MeetingDocument, "turns">) {
+function meetingMetadata(doc: MeetingDocument) {
   const date =
     doc.date &&
     new Date(doc.date).toLocaleString(undefined, {
@@ -47,58 +46,161 @@ function filename(title: string, kind: Kind, format: Format) {
   return `Larity - ${stem} - ${kind}.${format}`;
 }
 
-export function meetingFile(
-  doc: MeetingDocument,
-  kind: Kind,
-  format: TextFormat
-) {
-  const md = format === "md";
-  function text(value: string) {
-    const clean = value.trim();
-    return md ? clean.replace(markdownChars, "\\$&") : clean;
-  }
+function formatText(value: string, md: boolean) {
+  return md ? value.trim().replace(markdownChars, "\\$&") : value.trim();
+}
+
+function documentHeader(doc: MeetingDocument, kind: Kind, md: boolean) {
   const meta = [kind, meetingMetadata(doc)].filter(Boolean).join("  ·  ");
-  const title = doc.title.replace(spaces, " ").trim();
-  const blocks = [md ? `# ${text(title)}` : title, text(meta)];
-  if (kind === "Meeting brief") {
-    for (const { heading, items, prose } of doc.sections) {
-      blocks.push(md ? `## ${heading}` : heading);
-      blocks.push(
-        Array.from(new Set(items.map(briefItemText)), (line) =>
-          prose ? text(line) : `- ${text(line).split("\n").join("\n  ")}`
-        ).join("\n")
-      );
-    }
-  } else {
-    appendTurns(doc, blocks, md, text);
+  const title = formatText(doc.title.replace(spaces, " "), md);
+  return [md ? `# ${title}` : title, formatText(meta, md)].join("\n\n");
+}
+
+function briefFile(doc: MeetingDocument, format: TextFormat) {
+  const md = format === "md";
+  const blocks = [documentHeader(doc, "Meeting brief", md)];
+  for (const { heading, items, prose } of doc.sections) {
+    blocks.push(md ? `## ${heading}` : heading);
+    blocks.push(
+      Array.from(new Set(items.map(briefItemText)), (line) =>
+        prose
+          ? formatText(line, md)
+          : `- ${formatText(line, md).split("\n").join("\n  ")}`
+      ).join("\n")
+    );
   }
   return {
-    name: filename(title, kind, format),
+    name: filename(doc.title, "Meeting brief", format),
     content: `${blocks.join("\n\n")}\n`,
   };
 }
 
-function appendTurns(
-  doc: MeetingDocument,
-  blocks: string[],
+function formatTurn(
+  turn: ReviewTurn,
   md: boolean,
-  text: (value: string) => string
+  timed: boolean,
+  total: number
 ) {
-  const timed = doc.turns.some(
-    (turn) => turn.timestamp > 0 || turn.duration > 0
+  const text = formatText(turn.text, md);
+  if (!text || (turn.speaker === "Transcript" && total === 1 && !timed)) {
+    return text;
+  }
+  const speaker = formatText(turn.speaker, md);
+  const label = md ? `**${speaker}**` : speaker;
+  const time = timed ? `  ·  ${timestamp(turn.timestamp)}` : "";
+  return `${label}${time}${md ? "  " : ""}\n${text}`;
+}
+
+interface TranscriptExport {
+  doc: MeetingDocument;
+  first: TranscriptReviewPage;
+  format: TextFormat;
+  meetingId: string;
+  progress: (percent: number) => void;
+  signal: AbortSignal;
+}
+
+function transcriptHasTiming(first: TranscriptReviewPage) {
+  return (
+    first.overview?.hasTiming ??
+    (Boolean(first.overview?.timed) ||
+      Boolean(
+        first.overview?.previews.some((turn) => turn && turn.timestamp > 0)
+      ))
   );
-  for (const turn of doc.turns) {
-    if (!turn.text.trim()) {
-      continue;
+}
+
+async function* transcriptChunks({
+  doc,
+  first,
+  format,
+  meetingId,
+  signal,
+  progress,
+}: TranscriptExport) {
+  const md = format === "md";
+  const timed = transcriptHasTiming(first);
+  yield documentHeader(doc, "Transcript", md);
+  let page = first;
+  let position = 0;
+  for (;;) {
+    if (signal.aborted) {
+      throw new Error("Export canceled");
     }
-    if (turn.speaker === "Transcript" && doc.turns.length === 1 && !timed) {
-      blocks.push(text(turn.text));
-      continue;
+    const blocks: string[] = [];
+    for (const turn of page.turns) {
+      if (turn.index !== position) {
+        throw new Error("Transcript pages are out of order");
+      }
+      position += 1;
+      const block = formatTurn(turn, md, timed, first.total);
+      if (block) {
+        blocks.push(block);
+      }
     }
-    const speaker = text(turn.speaker);
-    const label = md ? `**${speaker}**` : speaker;
-    const time = timed ? `  ·  ${timestamp(turn.timestamp)}` : "";
-    blocks.push(`${label}${time}${md ? "  " : ""}\n${text(turn.text)}`);
+    if (blocks.length) {
+      yield `\n\n${blocks.join("\n\n")}`;
+    }
+    progress(Math.round((position / first.total) * 100));
+    if (page.next === null) {
+      break;
+    }
+    if (page.next !== position - 1 || !page.turns.length) {
+      throw new Error("Transcript export did not advance");
+    }
+    page = await transcriptPage(
+      meetingId,
+      { revision: first.revision, after: page.next, limit: 100 },
+      signal
+    );
+  }
+  if (position !== first.total) {
+    throw new Error("Transcript export ended early");
+  }
+  yield "\n";
+}
+
+async function saveTranscript(input: TranscriptExport) {
+  const name = filename(input.doc.title, "Transcript", input.format);
+  const chunks = transcriptChunks(input);
+  if (!isTauri()) {
+    const parts: string[] = [];
+    for await (const chunk of chunks) {
+      parts.push(chunk);
+    }
+    if (input.signal.aborted) {
+      throw new Error("Export canceled");
+    }
+    return downloadBlob(
+      name,
+      new Blob(parts, { type: "text/plain;charset=utf-8" })
+    );
+  }
+  const id = crypto.randomUUID();
+  await invoke("write_transcript_export", {
+    id,
+    action: { kind: "begin", name },
+  });
+  try {
+    for await (const text of chunks) {
+      if (input.signal.aborted) {
+        throw new Error("Export canceled");
+      }
+      await invoke("write_transcript_export", {
+        id,
+        action: { kind: "append", text },
+      });
+    }
+    if (input.signal.aborted) {
+      throw new Error("Export canceled");
+    }
+    const completed = await invoke<string>("write_transcript_export", {
+      id,
+      action: { kind: "finish" },
+    });
+    return `Saved to Downloads · ${completed}`;
+  } finally {
+    await invoke("write_transcript_export", { id, action: { kind: "cancel" } });
   }
 }
 
@@ -116,9 +218,8 @@ async function save(file: {
     });
     return `Saved to Downloads · ${name}`;
   }
-  const link = document.createElement("a");
-  link.download = file.name;
-  link.href = URL.createObjectURL(
+  return downloadBlob(
+    file.name,
     new Blob([file.content], {
       type:
         typeof file.content === "string"
@@ -126,18 +227,58 @@ async function save(file: {
           : "application/pdf",
     })
   );
+}
+
+function downloadBlob(name: string, blob: Blob) {
+  const link = document.createElement("a");
+  link.download = name;
+  link.href = URL.createObjectURL(blob);
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
   return "Download requested";
 }
 
+function renderBriefPdf(
+  title: string,
+  metadata: string,
+  sections: MeetingDocument["sections"]
+) {
+  return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
+    const worker = new Worker(
+      new URL("./brief-pdf.worker.ts", import.meta.url),
+      { type: "module" }
+    );
+    worker.onmessage = ({
+      data,
+    }: {
+      data: { pdf?: Uint8Array<ArrayBuffer>; error?: string };
+    }) => {
+      worker.terminate();
+      if (data.pdf) {
+        resolve(data.pdf);
+      } else {
+        reject(new Error(data.error ?? "PDF generation failed"));
+      }
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message));
+    };
+    worker.postMessage({ title, metadata, sections });
+  });
+}
+
 export function MeetingExport(
-  doc: Omit<MeetingDocument, "turns"> & {
-    transcriptId?: string;
+  doc: MeetingDocument & {
+    meetingId: string;
+    transcript?: TranscriptReviewPage;
   }
 ) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
     if (!message) {
       return;
@@ -150,8 +291,7 @@ export function MeetingExport(
     setMessage("");
     try {
       if (format === "pdf") {
-        const { briefPdf } = await import("./brief-pdf");
-        const content = await briefPdf(
+        const content = await renderBriefPdf(
           doc.title,
           meetingMetadata(doc),
           doc.sections
@@ -162,32 +302,36 @@ export function MeetingExport(
             content: Uint8Array.from(content),
           })
         );
-      } else {
-        const transcript =
-          kind === "Transcript"
-            ? await api.get<MeetingTranscript>(
-                `/meetings/${doc.transcriptId}/transcript`
-              )
-            : undefined;
+      } else if (kind === "Transcript" && doc.transcript) {
+        const controller = new AbortController();
+        active.current = controller;
+        setProgress(0);
         setMessage(
-          await save(
-            meetingFile(
-              { ...doc, turns: conversation(transcript).turns },
-              kind,
-              format
-            )
-          )
+          await saveTranscript({
+            doc,
+            format,
+            first: doc.transcript,
+            meetingId: doc.meetingId,
+            signal: controller.signal,
+            progress: setProgress,
+          })
         );
+      } else {
+        setMessage(await save(briefFile(doc, format)));
       }
     } catch {
       setMessage(
-        "Couldn’t save the file. Check access to Downloads and try again."
+        active.current?.signal.aborted
+          ? "Export canceled"
+          : "Couldn’t finish exporting. Try again."
       );
     } finally {
+      active.current = null;
+      setProgress(null);
       setBusy(false);
     }
   }
-  const hasTranscript = Boolean(doc.transcriptId);
+  const hasTranscript = Boolean(doc.transcript?.total);
   return (
     <>
       <Menu.Root>
@@ -228,9 +372,20 @@ export function MeetingExport(
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      <span className="review-export-status" role="status">
-        {message}
-      </span>
+      {(message || progress !== null) && (
+        <div className="review-export-status">
+          <span role="status">
+            {progress === null
+              ? message
+              : `Exporting transcript · ${progress}%`}
+          </span>
+          {progress !== null && (
+            <button onClick={() => active.current?.abort()} type="button">
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
