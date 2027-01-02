@@ -27,18 +27,14 @@ import "./meeting-setup.css";
 
 type ScheduleMode = "now" | "schedule";
 
-function readStartMeetingValidationError(
+function previewStartClient(
   clientId: string,
-  scheduleMode: ScheduleMode,
-  scheduledAtLocal: string
-): string | null {
-  if (!clientId) {
-    return "Select a client first";
+  scheduled: boolean,
+  clients: ReturnType<typeof useClients>["data"]
+) {
+  if (import.meta.env.VITE_UI_PREVIEW && !scheduled && !clientId) {
+    return clients?.[0];
   }
-  if (scheduleMode === "schedule" && !scheduledAtLocal.trim()) {
-    return "Pick a date and time for a scheduled meeting";
-  }
-  return null;
 }
 
 function scheduledIsoFromForm(
@@ -144,7 +140,13 @@ export function StartMeetingPage() {
     [clientsQuery.data, clientId]
   );
 
-  const isSubmitDisabled = !selectedClient || busy || noSource;
+  const previewClient = previewStartClient(
+    clientId,
+    scheduled,
+    clientsQuery.data
+  );
+  const startClient = selectedClient ?? previewClient;
+  const isSubmitDisabled = !startClient || busy || noSource;
   function invalidate() {
     for (const key of ["home", "meetings", "meeting-sessions"]) {
       cache.invalidateQueries({ queryKey: [key] });
@@ -192,9 +194,12 @@ export function StartMeetingPage() {
     navigate("/home");
   }
 
-  async function handleStartMode(trimmedTitle: string) {
+  async function handleStartMode(
+    trimmedTitle: string,
+    client: NonNullable<typeof startClient>
+  ) {
     const session = await startMeetingMutation.mutateAsync({
-      clientId,
+      clientId: client.id,
       ...(trimmedTitle ? { title: trimmedTitle } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
     });
@@ -207,7 +212,7 @@ export function StartMeetingPage() {
         ...audio,
         role: "host",
         websocketUrl: session.websocketUrl,
-        clientName: selectedClient?.name ?? "Client",
+        clientName: client.name,
         meetingTitle: trimmedTitle || "Untitled meeting",
         startedAt: Date.now(),
         allowNameCustomization: session.allowNameCustomization,
@@ -217,19 +222,9 @@ export function StartMeetingPage() {
   }
 
   async function onSubmit() {
-    if (isSubmitDisabled) {
+    if (isSubmitDisabled || !startClient) {
       return;
     }
-    const validationError = readStartMeetingValidationError(
-      clientId,
-      scheduleMode,
-      scheduledAtLocal
-    );
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
     setBusy(true);
     setError(null);
 
@@ -239,14 +234,14 @@ export function StartMeetingPage() {
 
       if (scheduleMode === "schedule") {
         if (!scheduledIso) {
-          throw new Error("Schedule date is required");
+          throw new Error("Pick a date and time for a scheduled meeting");
         }
         if (Date.parse(scheduledIso) <= Date.now()) {
           throw new Error("Choose a future date and time.");
         }
         await handleScheduleMode(scheduledIso, trimmedTitle);
       } else {
-        await handleStartMode(trimmedTitle);
+        await handleStartMode(trimmedTitle, startClient);
       }
     } catch (requestError) {
       setBusy(false);
@@ -258,11 +253,9 @@ export function StartMeetingPage() {
     }
   }
 
-  const summary = meetingSummary(
-    scheduledAtLocal,
-    scheduled,
-    selectedClient?.name
-  );
+  const summary = previewClient
+    ? `Preview with ${previewClient.name}`
+    : meetingSummary(scheduledAtLocal, scheduled, selectedClient?.name);
   const action = scheduled ? "Schedule meeting" : "Start meeting";
   const problem =
     error ||
