@@ -45,7 +45,11 @@ function App() {
 
   const windowClass =
     "desktop-window h-dvh rounded-[14px] [clip-path:inset(0_round_14px)]";
-  if (["/home", "/meetings", "/settings"].includes(location.pathname)) {
+  if (
+    ["/home", "/meetings", "/meetings/start", "/settings"].includes(
+      location.pathname
+    )
+  ) {
     return (
       <div className={cx(windowClass, "overflow-clip")} ref={frame}>
         <TitleBar portrait />

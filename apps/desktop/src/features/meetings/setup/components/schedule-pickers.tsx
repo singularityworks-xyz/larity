@@ -1,7 +1,6 @@
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cx } from "../../../../lib/ui";
 
 const MONTH_NAMES = [
   "January",
@@ -66,8 +65,6 @@ export function CustomDatePicker({
   onChange,
   shortcuts,
 }: CustomDatePickerProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [year, month, day] = useMemo((): [number, number, number] => {
@@ -86,37 +83,6 @@ export function CustomDatePicker({
     setViewYear(year);
     setViewMonth(month);
   }, [year, month]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    function handleClickOutside(e: Event) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        trigger.current?.focus();
-        setIsOpen(false);
-      }
-    }
-    containerRef.current
-      ?.querySelector<HTMLButtonElement>('[data-day][aria-pressed="true"]')
-      ?.focus();
-    document.addEventListener("mousedown", handleClickOutside, true);
-    document.addEventListener("touchstart", handleClickOutside, true);
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside, true);
-      document.removeEventListener("touchstart", handleClickOutside, true);
-      document.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [isOpen]);
 
   const daysInMonth = useMemo(
     () => new Date(viewYear, viewMonth + 1, 0).getDate(),
@@ -157,131 +123,90 @@ export function CustomDatePicker({
     const formattedMonth = String(viewMonth + 1).padStart(2, "0");
     const formattedDay = String(d).padStart(2, "0");
     onChange(`${viewYear}-${formattedMonth}-${formattedDay}`);
-    setIsOpen(false);
-    trigger.current?.focus();
   };
-
-  const formattedDisplay = useMemo(() => {
-    const d = new Date(year, month, day);
-    return d.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  }, [year, month, day]);
-
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   return (
-    <div className="relative" ref={containerRef}>
-      <button
-        aria-expanded={isOpen}
-        aria-label={`Meeting date, ${formattedDisplay}`}
-        className="flex h-11 w-full items-center justify-between rounded-full border border-border bg-bg-subtle px-5 font-medium text-fg text-sm transition-colors [-webkit-app-region:no-drag] [app-region:no-drag] hover:border-border-strong focus:border-accent focus:outline-none"
-        onClick={() => setIsOpen(!isOpen)}
-        ref={trigger}
-        type="button"
-      >
-        <span>{formattedDisplay}</span>
-        <Calendar className="h-4 w-4 text-fg-muted" />
-      </button>
-
-      {isOpen && (
-        <div className="absolute left-0 z-50 mt-2 w-[280px] rounded-xl border border-border bg-bg-elevated p-4 shadow-xl">
-          <div className="mb-4 flex items-center justify-between">
+    <div ref={containerRef}>
+      <div className="month-head">
+        <h2 aria-live="polite">
+          {MONTH_NAMES[viewMonth]} {viewYear}
+        </h2>
+        <button
+          aria-label="Previous month"
+          disabled={
+            new Date(viewYear, viewMonth, 1) <=
+            new Date(today.getFullYear(), today.getMonth(), 1)
+          }
+          onClick={handlePrevMonth}
+          type="button"
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <button aria-label="Next month" onClick={handleNextMonth} type="button">
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <div className="month-grid">
+        {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
+          <span key={w}>{w}</span>
+        ))}
+        {emptyDays.map((k) => (
+          <span key={k} />
+        ))}
+        {Array.from({ length: daysInMonth }).map((_, i) => {
+          const d = i + 1;
+          const isSelected =
+            viewYear === year && viewMonth === month && d === day;
+          return (
             <button
-              aria-label="Previous month"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg transition-colors hover:bg-bg-subtle"
-              onClick={handlePrevMonth}
+              aria-current={
+                new Date(viewYear, viewMonth, d).getTime() === today.getTime()
+                  ? "date"
+                  : undefined
+              }
+              aria-label={new Date(viewYear, viewMonth, d).toLocaleDateString(
+                undefined,
+                { dateStyle: "full" }
+              )}
+              aria-pressed={isSelected}
+              data-day={d}
+              disabled={new Date(viewYear, viewMonth, d) < today}
+              key={`day-${d}`}
+              onClick={() => handleDayClick(d)}
+              onKeyDown={(event) => {
+                const offsets: Record<string, number> = {
+                  ArrowLeft: -1,
+                  ArrowRight: 1,
+                  ArrowUp: -7,
+                  ArrowDown: 7,
+                };
+                const offset = offsets[event.key];
+                if (offset) {
+                  event.preventDefault();
+                  containerRef.current
+                    ?.querySelector<HTMLButtonElement>(
+                      `[data-day="${d + offset}"]`
+                    )
+                    ?.focus();
+                }
+              }}
               type="button"
             >
-              <ChevronLeft className="h-4 w-4" />
+              {d}
             </button>
-            <span className="font-semibold text-fg text-xs">
-              {MONTH_NAMES[viewMonth]} {viewYear}
-            </span>
-            <button
-              aria-label="Next month"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg transition-colors hover:bg-bg-subtle"
-              onClick={handleNextMonth}
-              type="button"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="mb-2 grid grid-cols-7 text-center font-bold text-[10px] text-fg-muted uppercase tracking-wider">
-            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
-              <span key={w}>{w}</span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1 text-center text-xs">
-            {emptyDays.map((k) => (
-              <span key={k} />
-            ))}
-            {Array.from({ length: daysInMonth }).map((_, i) => {
-              const d = i + 1;
-              const isSelected =
-                viewYear === year && viewMonth === month && d === day;
-              return (
-                <button
-                  aria-label={new Date(
-                    viewYear,
-                    viewMonth,
-                    d
-                  ).toLocaleDateString(undefined, { dateStyle: "full" })}
-                  aria-pressed={isSelected}
-                  className={cx(
-                    "flex h-7 w-7 items-center justify-center rounded-full font-semibold transition-all active:scale-95",
-                    isSelected
-                      ? "bg-accent text-accent-fg"
-                      : "text-fg hover:bg-bg-subtle"
-                  )}
-                  data-day={d}
-                  key={`day-${d}`}
-                  onClick={() => handleDayClick(d)}
-                  onKeyDown={(event) => {
-                    const offsets: Record<string, number> = {
-                      ArrowLeft: -1,
-                      ArrowRight: 1,
-                      ArrowUp: -7,
-                      ArrowDown: 7,
-                    };
-                    const offset = offsets[event.key];
-                    if (offset) {
-                      event.preventDefault();
-                      containerRef.current
-                        ?.querySelector<HTMLButtonElement>(
-                          `[data-day="${d + offset}"]`
-                        )
-                        ?.focus();
-                    }
-                  }}
-                  type="button"
-                >
-                  {d}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
+          );
+        })}
+      </div>
+      <div className="setup-shortcuts">
         {shortcuts.map((s) => {
           const isActive = value === s.value;
           return (
             <button
-              className={cx(
-                "rounded-full border px-3 py-1 font-semibold text-[11px] transition-all active:scale-95",
-                isActive
-                  ? "border-accent bg-accent text-accent-fg"
-                  : "border-border bg-bg text-fg-muted hover:border-border-strong hover:text-fg"
-              )}
+              aria-pressed={isActive}
               key={s.label}
               onClick={() => {
                 onChange(s.value);
-                setIsOpen(false);
               }}
               type="button"
             >
@@ -533,12 +458,13 @@ export function CustomTimePicker({
   };
 
   return (
-    <div className="relative">
-      <div className="flex h-11 w-full items-center justify-between rounded-full border border-border bg-bg-subtle px-5 font-medium text-fg text-sm transition-colors [-webkit-app-region:no-drag] [app-region:no-drag] focus-within:border-accent focus-within:ring-1 focus-within:ring-accent hover:border-border-strong">
-        <div className="flex items-center gap-1">
+    <div className="setup-time">
+      <div className="time-editor">
+        <div className="digits">
+          {" "}
           <input
             aria-label="Hour"
-            className="w-7 border-none bg-transparent p-0 text-center font-medium text-fg text-sm outline-none focus:outline-none focus:ring-0"
+            className="time-digit"
             inputMode="numeric"
             maxLength={2}
             onBlur={handleHourBlur}
@@ -555,12 +481,10 @@ export function CustomTimePicker({
             type="text"
             value={hourInput}
           />
-          <span className="select-none font-semibold text-fg-muted text-sm">
-            :
-          </span>
+          <span className="select-none">:</span>
           <input
             aria-label="Minute"
-            className="w-7 border-none bg-transparent p-0 text-center font-medium text-fg text-sm outline-none focus:outline-none focus:ring-0"
+            className="time-digit"
             inputMode="numeric"
             maxLength={2}
             onBlur={handleMinuteBlur}
@@ -579,16 +503,28 @@ export function CustomTimePicker({
           />
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex rounded-full border border-border bg-bg-elevated p-0.5">
+        <div className="flex flex-col text-fg-muted">
+          <button
+            aria-label="Increase time"
+            className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
+            onClick={handleIncrementClick}
+            type="button"
+          >
+            ▲
+          </button>
+          <button
+            aria-label="Decrease time"
+            className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
+            onClick={handleDecrementClick}
+            type="button"
+          >
+            ▼
+          </button>
+        </div>
+        <div className="period">
+          <div className="flex">
             <button
               aria-pressed={!parsedIsPm}
-              className={cx(
-                "rounded-full px-2.5 py-0.5 font-bold text-[10px] uppercase transition-all active:scale-95",
-                parsedIsPm
-                  ? "text-fg-muted hover:text-fg"
-                  : "bg-accent text-accent-fg shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
-              )}
               onClick={() => {
                 onChange(formatTo24HourTime(parsedHour, parsedMinute, false));
                 hourRef.current?.focus();
@@ -599,12 +535,6 @@ export function CustomTimePicker({
             </button>
             <button
               aria-pressed={parsedIsPm}
-              className={cx(
-                "rounded-full px-2.5 py-0.5 font-bold text-[10px] uppercase transition-all active:scale-95",
-                parsedIsPm
-                  ? "bg-accent text-accent-fg shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
-                  : "text-fg-muted hover:text-fg"
-              )}
               onClick={() => {
                 onChange(formatTo24HourTime(parsedHour, parsedMinute, true));
                 hourRef.current?.focus();
@@ -614,39 +544,15 @@ export function CustomTimePicker({
               PM
             </button>
           </div>
-
-          <div className="flex flex-col text-fg-muted">
-            <button
-              aria-label="Increase time"
-              className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
-              onClick={handleIncrementClick}
-              type="button"
-            >
-              ▲
-            </button>
-            <button
-              aria-label="Decrease time"
-              className="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-bg-emphasis hover:text-fg active:scale-90"
-              onClick={handleDecrementClick}
-              type="button"
-            >
-              ▼
-            </button>
-          </div>
         </div>
       </div>
 
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <div className="setup-shortcuts">
         {shortcuts.map((t) => {
           const isActive = value === t.value;
           return (
             <button
-              className={cx(
-                "rounded-full border px-3 py-1 font-semibold text-[11px] transition-all active:scale-95",
-                isActive
-                  ? "border-accent bg-accent text-accent-fg"
-                  : "border-border bg-bg text-fg-muted hover:border-border-strong hover:text-fg"
-              )}
+              aria-pressed={isActive}
               key={t.label}
               onClick={() => {
                 onChange(t.value);
