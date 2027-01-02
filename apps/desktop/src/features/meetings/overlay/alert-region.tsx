@@ -1,5 +1,6 @@
 import { ChevronDown, ShieldAlert, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion, type Transition, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import {
   ALERT_CATEGORY_META,
   ALERT_EXPIRY_MS,
@@ -29,27 +30,7 @@ function Notice({
     onDismiss,
     onToggleExpand,
   } = controls;
-  const card = useRef<HTMLDivElement>(null);
-  const previousTop = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const el = card.current;
-    if (!el) {
-      return;
-    }
-    const top = el.offsetTop;
-    const delta = (previousTop.current ?? top) - top;
-    previousTop.current = top;
-    if (
-      !delta ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    el.animate([{ translate: `0 ${delta}px` }, { translate: "0 0" }], {
-      duration: 310,
-      easing: "cubic-bezier(.2,.85,.24,1)",
-    });
-  });
+  const reduced = useReducedMotion();
   const expanded = expandedAlertId === alert.id;
   const exiting = exitingIds.has(alert.id);
   const [hover, setHover] = useState(false);
@@ -75,58 +56,79 @@ function Notice({
     );
     return () => clearTimeout(timer);
   }, [alert.id, remaining, autoExpiryEnabled, paused, exiting]);
+  const transition: Transition = exiting
+    ? { duration: 0.19, ease: [0.4, 0, 0.8, 0.5] }
+    : {
+        type: "spring",
+        stiffness: 375,
+        damping: 32,
+        opacity: { duration: 0.15, ease: "easeOut" },
+      };
   const countdown = paused ? "Paused" : `${Math.ceil(remaining / 1000)}s`;
   return (
-    <div
-      className="island-notice"
-      data-exiting={exiting}
-      data-severity={alert.severity}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-      ref={card}
+    <motion.div
+      layout={reduced ? false : "position"}
+      transition={{ layout: { type: "spring", stiffness: 405, damping: 40 } }}
     >
-      <div className="notice-line">
-        <ShieldAlert size={17} />
-        <strong>{ALERT_CATEGORY_META[alert.category].title}</strong>
-        <span className="sr-only">{alert.severity} priority</span>
-        <button
-          aria-label="Dismiss alert"
-          onBlur={() => setFocus(false)}
-          onClick={() => onDismiss(alert.id)}
-          onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
-          type="button"
-        >
-          <X size={15} />
-        </button>
-      </div>
-      <h3 aria-live="polite">{alert.message || alert.title}</h3>
-      {alert.suggestion && <p>{alert.suggestion}</p>}
-      {expanded && (
-        <div className="notice-evidence">
-          {alert.evidence?.utterance && <q>{alert.evidence.utterance}</q>}
-          {alert.evidence?.reasoning && <p>{alert.evidence.reasoning}</p>}
-          <small>
-            {alert.routing === "personal"
-              ? "Personal alert"
-              : "Shared with team"}{" "}
-            · {new Date(alert.timestamp).toLocaleTimeString()}
-          </small>
+      <motion.div
+        animate={
+          exiting
+            ? { opacity: 0, y: -12, scale: 0.96 }
+            : { opacity: 1, y: 0, scale: 1 }
+        }
+        className="island-notice"
+        data-exiting={exiting}
+        data-severity={alert.severity}
+        initial={reduced ? false : { opacity: 0, y: -26, scale: 0.86 }}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => setHover(false)}
+        transition={reduced ? { duration: 0 } : transition}
+      >
+        <div className="notice-line">
+          <ShieldAlert size={17} />
+          <strong>{ALERT_CATEGORY_META[alert.category].title}</strong>
+          <span className="sr-only">{alert.severity} priority</span>
+          <button
+            aria-label="Dismiss alert"
+            onBlur={() => setFocus(false)}
+            onClick={() => onDismiss(alert.id)}
+            onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
+            type="button"
+          >
+            <X size={15} />
+          </button>
         </div>
-      )}
-      <div className="notice-foot">
-        <button
-          aria-expanded={expanded}
-          onBlur={() => setFocus(false)}
-          onClick={() => onToggleExpand(expanded ? null : alert.id)}
-          onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
-          type="button"
-        >
-          {expanded ? "Show less" : "Why this alert?"}
-          <ChevronDown size={13} />
-        </button>
-        <span aria-hidden>{autoExpiryEnabled ? countdown : "Persistent"}</span>
-      </div>
-    </div>
+        <h3 aria-live="polite">{alert.message || alert.title}</h3>
+        {alert.suggestion && <p>{alert.suggestion}</p>}
+        {expanded && (
+          <div className="notice-evidence">
+            {alert.evidence?.utterance && <q>{alert.evidence.utterance}</q>}
+            {alert.evidence?.reasoning && <p>{alert.evidence.reasoning}</p>}
+            <small>
+              {alert.routing === "personal"
+                ? "Personal alert"
+                : "Shared with team"}{" "}
+              · {new Date(alert.timestamp).toLocaleTimeString()}
+            </small>
+          </div>
+        )}
+        <div className="notice-foot">
+          <button
+            aria-expanded={expanded}
+            onBlur={() => setFocus(false)}
+            onClick={() => onToggleExpand(expanded ? null : alert.id)}
+            onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
+            type="button"
+          >
+            {expanded ? "Show less" : "Why this alert?"}
+            <ChevronDown size={13} />
+          </button>
+          <span aria-hidden>
+            {autoExpiryEnabled ? countdown : "Persistent"}
+          </span>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
