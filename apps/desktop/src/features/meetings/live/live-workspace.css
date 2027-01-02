@@ -1,5 +1,5 @@
 .workspace-shell.live-workspace {
-  --live-paper: color-mix(in srgb, var(--workspace-accent) 4%, white);
+  --live-paper: color-mix(in srgb, var(--workspace-accent) 7%, white);
   --live-accent: color-mix(
     in srgb,
     var(--workspace-ink-pigment) 39%,
@@ -87,8 +87,8 @@
 }
 .live-context :where(nav) button[aria-pressed="true"] {
   font-weight: 700;
-  background: white;
-  box-shadow: 0 1px 3px #14382a18;
+  color: white;
+  background: var(--live-accent);
 }
 .live-context h3 {
   font-size: 17px;
@@ -138,17 +138,11 @@
 }
 .live-count {
   padding-inline: 5px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: var(--workspace-row);
+  color: #942f12;
+  background: #ffddc7;
   border-radius: 5px;
-}
-.live-notifications {
-  position: absolute;
-  inset: 7px 8px auto auto;
-  z-index: 25;
-  width: min(345px, 92%);
-  max-height: 65%;
-  overflow: auto;
 }
 .live-transcript-scroll {
   scrollbar-gutter: stable;
@@ -676,10 +670,107 @@
 .live-agenda-item input:not([type="checkbox"]) {
   text-overflow: ellipsis;
 }
-.live-workspace .live-notifications {
-  top: auto;
-  bottom: 12px;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 5px 26px #152c2917;
+.live-transcript-row .live-risk {
+  padding: 3px 8px;
+  color: #8a310c;
+  background: #ffe4cd;
+  border-radius: 6px;
+}
+.live-notifications {
+  flex: none;
+  max-height: 46%;
+  margin: 8px 0 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-radius: 16px;
+}
+.live-conversation .live-notifications {
+  max-height: 32%;
+  margin-inline: 20px;
+}
+.live-alert {
+  --signal: #95dbff;
+  flex: none;
+  padding: 14px 16px;
+  font-size: 13px;
+  color: #fff;
+  overflow-wrap: anywhere;
+  background: #122c30;
+  border-radius: 16px;
+}
+.live-alert[data-severity="high"] {
+  --signal: #ffb675;
+}
+.live-alert[data-severity="critical"] {
+  --signal: #ffac9f;
+  background: #451c27;
+}
+.live-alert[data-severity="medium"] {
+  --signal: #ffe082;
+}
+.live-alert-heading,
+.live-alert-meta,
+.live-alert button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.live-alert-heading {
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--signal);
+}
+.live-alert-heading span {
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 750;
+  color: #172627;
+  text-transform: capitalize;
+  background: var(--signal);
+  border-radius: 5px;
+}
+.live-alert button {
+  padding: 4px;
+  color: white;
+  border-radius: 6px;
+}
+.live-alert button:hover {
+  background: #ffffff26;
+}
+.live-alert-heading button {
+  margin-left: auto;
+  background: #ffffff14;
+}
+.live-alert p:first-child {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.live-alert p + p,
+.live-alert-detail {
+  margin-top: 7px;
+  color: #e1ecea;
+}
+.live-alert-meta {
+  justify-content: space-between;
+  padding-top: 7px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #cedbd9;
+  border-top: 1px solid #ffffff38;
+}
+.live-alert-meta button {
+  font-weight: 700;
+  color: var(--signal);
+}
+.live-alert-meta button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.live-alert-detail q {
+  font-style: italic;
+}
+.live-alert-detail small {
+  display: block;
+  margin-top: 6px;
+  color: var(--signal);
 }

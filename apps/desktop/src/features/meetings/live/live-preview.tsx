@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
-import { AlertCard } from "../alerts/alert-card";
 import type { MeetingAlert } from "../alerts/types";
 import { AmbientStatusBar } from "./ambient-status-bar";
 import type { AudioSources } from "./capture/use-audio-capture";
+import { LiveAlert } from "./live-alert";
 import { LiveAudioControls } from "./live-audio-controls";
 import { LiveWorkspace } from "./live-workspace";
 import { MeetingHeader } from "./meeting-header";
@@ -228,7 +228,7 @@ export function LivePreview({
         visibleAlert &&
         alerts[0] && (
           <div className="live-notifications">
-            <AlertCard
+            <LiveAlert
               alert={alerts[0]}
               expandedId={alertExpanded}
               onDismiss={() => setVisibleAlert(false)}

@@ -17,6 +17,7 @@ export function LiveWorkspace({
   header,
   summary,
   alerts,
+  identityPrompts,
   alertCount = 0,
   conversation,
   sidebar,
@@ -25,6 +26,7 @@ export function LiveWorkspace({
 }: {
   header: ReactNode;
   summary: ReactNode;
+  identityPrompts?: ReactNode;
   alerts?: ReactNode;
   alertCount?: number;
   conversation: ReactNode;
@@ -71,6 +73,7 @@ export function LiveWorkspace({
               </button>
             </div>
             {conversation}
+            {collapsed && alerts}
           </section>
           <aside className="live-context" hidden={collapsed} id="live-context">
             <nav aria-label="Meeting context">
@@ -89,8 +92,9 @@ export function LiveWorkspace({
               {panel === "Insights" && summary}
               {sidebar(panel)}
             </div>
+            {!collapsed && alerts}
           </aside>
-          {alerts}
+          {identityPrompts}
         </div>
         <footer className="live-workspace-footer">
           <div className="live-audio-label">

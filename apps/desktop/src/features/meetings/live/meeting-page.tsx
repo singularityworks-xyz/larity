@@ -10,10 +10,10 @@ import {
   useParams,
 } from "react-router-dom";
 import { useAuthSession } from "../../auth/use-session";
-import { AlertCard } from "../alerts/alert-card";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { useOverlaySnapshot } from "../overlay/snapshot";
 import { AmbientStatusBar } from "./ambient-status-bar";
+import { LiveAlert } from "./live-alert";
 import { LiveAudioControls } from "./live-audio-controls";
 import { LiveWorkspace } from "./live-workspace";
 
@@ -590,99 +590,22 @@ function LiveSession({
     <LiveWorkspace
       alertCount={alertQueue.alertHistory.length}
       alerts={
-        <>
-          {!alertsMuted && alertQueue.visibleAlerts.length > 0 && (
-            <div className="live-notifications flex flex-col gap-2">
-              {alertQueue.visibleAlerts.map((alert) => (
-                <AlertCard
-                  alert={alert}
-                  expandedId={expandedAlertId}
-                  key={alert.id}
-                  onDismiss={() => alertQueue.dismissAlert(alert.id)}
-                  onToggleExpand={(id) =>
-                    setExpandedAlertId((prev) => (prev === id ? null : id))
-                  }
-                />
-              ))}
-            </div>
-          )}
-
-          {identityGuesses.length > 0 && (
-            <div className="live-identity-notices flex flex-col gap-2">
-              {identityGuesses.map((guess) => (
-                <div
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
-                  key={guess.id}
-                >
-                  <p className="text-fg text-sm">
-                    Map Speaker {guess.index} to Client Member{" "}
-                    {members.find((m) => m.id === guess.memberId)?.name ??
-                      guess.memberId}
-                    ?
-                  </p>
-                  {cardErrors[guess.id] && (
-                    <p className="text-danger-fg text-xs">
-                      {cardErrors[guess.id]}
-                    </p>
-                  )}
-                  <div className="flex justify-end gap-2">
-                    <button
-                      className="rounded bg-bg-subtle px-2 py-1 text-fg text-xs hover:bg-bg-hover"
-                      onClick={() => {
-                        dismissIdentityGuess(guess.id);
-                        if (cardErrors[guess.id]) {
-                          setCardErrors((prev) => {
-                            const next = { ...prev };
-                            delete next[guess.id];
-                            return next;
-                          });
-                        }
-                      }}
-                      type="button"
-                    >
-                      Dismiss
-                    </button>
-                    <button
-                      className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
-                      disabled={!meetingId}
-                      onClick={async () => {
-                        if (!meetingId) {
-                          return;
-                        }
-                        try {
-                          await confirmSpeakerMapping.mutateAsync({
-                            meetingId,
-                            deepgramIndex: guess.index,
-                            clientMemberId: guess.memberId,
-                          });
-                          dismissIdentityGuess(guess.id);
-                          if (cardErrors[guess.id]) {
-                            setCardErrors((prev) => {
-                              const next = { ...prev };
-                              delete next[guess.id];
-                              return next;
-                            });
-                          }
-                        } catch (err) {
-                          console.error("Failed to map speaker:", err);
-                          const msg =
-                            err instanceof Error ? err.message : String(err);
-                          setCardErrors((prev) => ({
-                            ...prev,
-                            [guess.id]: `Failed to confirm speaker mapping: ${msg}`,
-                          }));
-                        }
-                      }}
-                      type="button"
-                    >
-                      Confirm
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
+        !alertsMuted &&
+        alertQueue.visibleAlerts.length > 0 && (
+          <div className="live-notifications flex flex-col gap-2">
+            {alertQueue.visibleAlerts.map((alert) => (
+              <LiveAlert
+                alert={alert}
+                expandedId={expandedAlertId}
+                key={alert.id}
+                onDismiss={() => alertQueue.dismissAlert(alert.id)}
+                onToggleExpand={(id) =>
+                  setExpandedAlertId((prev) => (prev === id ? null : id))
+                }
+              />
+            ))}
+          </div>
+        )
       }
       audio={
         <>
@@ -816,6 +739,83 @@ function LiveSession({
           participants={participants}
           startedAtMs={meetingStartedAtMs}
         />
+      }
+      identityPrompts={
+        identityGuesses.length > 0 && (
+          <div className="live-identity-notices flex flex-col gap-2">
+            {identityGuesses.map((guess) => (
+              <div
+                className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
+                key={guess.id}
+              >
+                <p className="text-fg text-sm">
+                  Map Speaker {guess.index} to Client Member{" "}
+                  {members.find((m) => m.id === guess.memberId)?.name ??
+                    guess.memberId}
+                  ?
+                </p>
+                {cardErrors[guess.id] && (
+                  <p className="text-danger-fg text-xs">
+                    {cardErrors[guess.id]}
+                  </p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    className="rounded bg-bg-subtle px-2 py-1 text-fg text-xs hover:bg-bg-hover"
+                    onClick={() => {
+                      dismissIdentityGuess(guess.id);
+                      if (cardErrors[guess.id]) {
+                        setCardErrors((prev) => {
+                          const next = { ...prev };
+                          delete next[guess.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    type="button"
+                  >
+                    Dismiss
+                  </button>
+                  <button
+                    className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
+                    disabled={!meetingId}
+                    onClick={async () => {
+                      if (!meetingId) {
+                        return;
+                      }
+                      try {
+                        await confirmSpeakerMapping.mutateAsync({
+                          meetingId,
+                          deepgramIndex: guess.index,
+                          clientMemberId: guess.memberId,
+                        });
+                        dismissIdentityGuess(guess.id);
+                        if (cardErrors[guess.id]) {
+                          setCardErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[guess.id];
+                            return next;
+                          });
+                        }
+                      } catch (err) {
+                        console.error("Failed to map speaker:", err);
+                        const msg =
+                          err instanceof Error ? err.message : String(err);
+                        setCardErrors((prev) => ({
+                          ...prev,
+                          [guess.id]: `Failed to confirm speaker mapping: ${msg}`,
+                        }));
+                      }
+                    }}
+                    type="button"
+                  >
+                    Confirm
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
       }
       sessionActions={
         <div className="live-session-notices">

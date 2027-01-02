@@ -96,7 +96,7 @@ const TranscriptRow = memo(function TranscriptRow({
         {row.hasMemory && <small className="ml-2">Remembered</small>}
         {row.hasAlert && (
           <button
-            className="live-reference"
+            className="live-reference live-risk"
             onClick={() => actions?.openPanel("Insights")}
             type="button"
           >
