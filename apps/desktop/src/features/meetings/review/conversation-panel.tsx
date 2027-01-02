@@ -133,7 +133,7 @@ export function ConversationPanel({
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
-  function showTurn(index: number) {
+  async function showTurn(index: number, signal: AbortSignal) {
     timelineJump.current = true;
     try {
       flushSync(() => {
@@ -143,6 +143,14 @@ export function ConversationPanel({
       });
     } finally {
       timelineJump.current = false;
+    }
+    // The filtered list may have been shorter than the viewport. Wait for the
+    // unfiltered list's scroll range before writing the destination.
+    if (filtered) {
+      await new Promise(requestAnimationFrame);
+    }
+    if (signal.aborted) {
+      return;
     }
     pendingFocus.current = index;
     const viewport = list.current;
@@ -178,8 +186,8 @@ export function ConversationPanel({
       if (controller.signal.aborted || !turn) {
         return;
       }
-      showTurn(turn.index);
-      return turn;
+      await showTurn(turn.index, controller.signal);
+      return controller.signal.aborted ? undefined : turn;
     } catch (error) {
       if (!controller.signal.aborted) {
         if (error instanceof ApiError && error.status === 409) {
