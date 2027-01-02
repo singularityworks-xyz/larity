@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
-interface OrgInfo {
+export interface OrgInfo {
   id: string;
+  image?: string | null;
   name: string;
 }
 

@@ -43,6 +43,7 @@ export const meetingQuerySchema = z
   .object({
     clientId: z.uuid().optional(),
     status: MeetingStatus.optional(),
+    search: z.string().trim().max(255).optional(),
     scheduledAfter: z.coerce.date().optional(),
     scheduledBefore: z.coerce.date().optional(),
   })

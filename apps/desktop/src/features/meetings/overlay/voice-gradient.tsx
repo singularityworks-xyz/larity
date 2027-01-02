@@ -18,6 +18,9 @@ export function VoiceGradient({
 }: VoiceGradientProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  const refresh = useRef(() => {
+    /* initialized on mount */
+  });
   const propsRef = useRef({
     isSpeaking,
     hasActiveAlert,
@@ -29,6 +32,7 @@ export function VoiceGradient({
     propsRef.current.isSpeaking = isSpeaking;
     propsRef.current.hasActiveAlert = hasActiveAlert;
     propsRef.current.alertSeverity = alertSeverity;
+    refresh.current();
   }, [isSpeaking, hasActiveAlert, alertSeverity]);
 
   useEffect(() => {
@@ -65,6 +69,7 @@ export function VoiceGradient({
       return;
     }
 
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let rafId: number;
     let lastTime = performance.now();
 
@@ -103,6 +108,7 @@ export function VoiceGradient({
       return Math.max(0, Math.min(1, 0.35 + flutter + breath + tick));
     };
 
+    const animate = (idle: boolean) => !(idle || motion.matches);
     const drawFrame = (time: number) => {
       const {
         isSpeaking: pIsSpeaking,
@@ -249,11 +255,26 @@ export function VoiceGradient({
         0.08 + amp * 0.48
       );
 
-      rafId = requestAnimationFrame(drawFrame);
+      if (animate(isIdle)) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
     };
-
-    rafId = requestAnimationFrame(drawFrame);
+    const schedule = () => {
+      cancelAnimationFrame(rafId);
+      lastTime = performance.now() - 34;
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+    refresh.current = schedule;
+    document.addEventListener("visibilitychange", schedule);
+    window.addEventListener("resize", schedule);
+    motion.addEventListener("change", schedule);
+    schedule();
     return () => {
+      document.removeEventListener("visibilitychange", schedule);
+      motion.removeEventListener("change", schedule);
+      window.removeEventListener("resize", schedule);
       cancelAnimationFrame(rafId);
       document.documentElement.style.removeProperty("--grad-hue");
     };

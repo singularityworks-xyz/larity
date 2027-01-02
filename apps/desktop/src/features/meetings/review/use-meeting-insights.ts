@@ -9,8 +9,9 @@ export function useMeetingInsights(meetingId: string) {
   const viewer = useAuthSession().user;
   return useQuery({
     ...viewerQuery(["meeting-insights", meetingId], viewer, Boolean(meetingId)),
-    queryFn: () => api.get<MeetingInsights>(`/meetings/${meetingId}/insights`),
     retry: retryReview,
+    queryFn: ({ signal }) =>
+      api.get<MeetingInsights>(`/meetings/${meetingId}/insights`, { signal }),
     staleTime: 5 * 60 * 1000,
   });
 }

@@ -1,0 +1,212 @@
+.workspace-shell {
+  --workspace-sidebar-width: 124px;
+  --workspace-ink: color-mix(
+    in srgb,
+    var(--workspace-ink-pigment) 44%,
+    #141519
+  );
+  --workspace-secondary: color-mix(in srgb, var(--workspace-ink) 84%, #fff);
+  --workspace-link: color-mix(
+    in srgb,
+    var(--workspace-ink-pigment) 90%,
+    var(--workspace-accent)
+  );
+  --workspace-strong: var(--workspace-ink-pigment);
+  --workspace-on-strong: #fff;
+  --control-focus: var(--workspace-link);
+  --workspace-main: color-mix(in srgb, var(--workspace-pigment) 6%, #f6f6f4);
+  --workspace-card: #fff;
+  --workspace-sidebar: color-mix(
+    in srgb,
+    var(--workspace-pigment) 26%,
+    var(--workspace-paper)
+  );
+  --workspace-warning-surface: #f8dbb8;
+  --workspace-warning-text: #923c21;
+  --workspace-card-border: color-mix(
+    in srgb,
+    var(--workspace-ink) 10%,
+    transparent
+  );
+  --workspace-line: color-mix(in srgb, var(--workspace-ink) 13%, transparent);
+  --workspace-hover: color-mix(in srgb, var(--workspace-ink) 9%, transparent);
+  --workspace-row: color-mix(
+    in srgb,
+    var(--workspace-pigment) 8%,
+    var(--workspace-card)
+  );
+  --workspace-tint: color-mix(
+    in srgb,
+    var(--workspace-pigment) 19%,
+    var(--workspace-card)
+  );
+  --workspace-agenda: var(--workspace-card);
+  --text-primary: var(--workspace-ink);
+  --text-secondary: var(--workspace-secondary);
+  --text-tertiary: var(--workspace-secondary);
+  color: var(--workspace-ink);
+  color-scheme: light;
+  background:
+    radial-gradient(
+      ellipse 245px 380px at 0 100%,
+      color-mix(in srgb, var(--workspace-accent) 27%, transparent),
+      transparent
+    ),
+    linear-gradient(160deg, var(--workspace-sidebar), var(--workspace-main) 85%);
+}
+@media (min-width: 760px) {
+  .workspace-shell {
+    --workspace-sidebar-width: 162px;
+  }
+}
+.workspace-shell[data-sidebar-collapsed] {
+  --workspace-sidebar-width: 56px;
+}
+.desktop-window:has(> .workspace-shell[data-sidebar-collapsed])
+  > .window-titlebar:has(.window-traffic-lights) {
+  padding-inline-start: 6px;
+}
+.desktop-window:has(> .workspace-shell[data-sidebar-collapsed])
+  > .window-titlebar
+  > .window-traffic-lights {
+  gap: 4px;
+}
+.workspace-content {
+  background: var(--workspace-main);
+}
+.workspace-viewport {
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--workspace-sidebar-width) minmax(0, 1fr);
+  height: 100%;
+}
+.workspace-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workspace-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+.dashboard-scroll {
+  flex: 1;
+}
+.workspace-card-scroll {
+  max-height: min(20rem, 50dvh);
+  padding: 2px;
+  overflow-y: auto;
+}
+@media (max-height: 575px) {
+  .workspace-rail .workspace-rail-recents {
+    display: none;
+  }
+  .workspace-rail .workspace-rail-footer {
+    padding-top: 0.5rem;
+  }
+}
+@media (max-height: 495px) {
+  .workspace-rail-profile > span:first-child {
+    display: none;
+  }
+}
+.workspace-warning {
+  background: linear-gradient(
+    130deg,
+    color-mix(
+      in srgb,
+      var(--workspace-warning-surface) 48%,
+      var(--workspace-card)
+    ),
+    var(--workspace-warning-surface)
+  );
+}
+.workspace-warning h2 svg {
+  color: var(--workspace-warning-text);
+}
+.workspace-hero {
+  background: #fbfbf8;
+  isolation: isolate;
+}
+.workspace-hero-gradient {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--workspace-hero-strength, 1);
+  mask-image: linear-gradient(to right, #0005 0%, #0008 38%, #000d 82%, #000e);
+}
+.workspace-hero-gradient::before {
+  position: absolute;
+  inset: -20% -10%;
+  content: "";
+  background: var(--workspace-header-gradient);
+  animation: workspace-sky-drift 24s ease-in-out infinite alternate;
+}
+.workspace-hero-gradient::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAAAAADFHGIkAAACY0lEQVR4nAFYAqf9ANzxiDhtewXV4UighjwNiLl5GJLtd4Q7BQCDaRby9sCea9AEm3X3a2VZPhTU8cZO4f4Au+wfFEHocMTQJV4a7QlINmLwm7Fo9xdKANTDhVPwLYqnYTAhA2dGD/Wj+x54gOUA+gDL20HjbrbNMolkKdjGf9UghcGZ48an0fEAR4TCc5rHgm5sQBobea8gxoJUpVJGJf51AFoCspyWZTbPMVjKa9ICM9axMjIF3DdohQCbLfAy4A4pTaDvl1YrhLQf9VZxl+L6upIAQqf7RInMH9PNmyIpjFTptQhwCrGTcDbEAAlQSrGug2Rlq8+dCXigx8y/3ltlJwwU1AAOe8Nra08MXhCmhG+2co7+xQ5kIe774DYAqumGQbmp0A/ackPtLIkgvxNFnA7+lFhPAHYTDkZgPwoMV0Z0WB7uZ3YYco+WFsci/ACRSEqwCLwTDDov6AMP3goFRlj21bBQRcgAhWikuHqljoN+61pc/c5jPwye5tkzylviAGS1WqFKsSOqQHwzpm6PF9eaFLmX6sncZgA1q2pTivY0rhcHBEARYyJOSJKx2VSWuj4A0jjZrtw/DRtvwm6n9gl4IQMSFjTz1qadAHEguYMdvTW7q0WCZVt/FfycYxl7lKRJJAAYQUU4oIaflUlxPulS3OdV+3voPWZdtpUAiSFDv+9N2F6pcrK18q+ltbsgQHXFgO5pAB+WcTZkdbe1tR1y+2lJ67gRbfepic+YRQDNvGhaBraqar/evDP3BzoO4owOz1nKkmEA3w+RcE514qiVHzN1warG4ogQw+2JmM8Z66kbVPlVDMYAAAAASUVORK5CYII=");
+  opacity: var(--workspace-hero-grain, 0);
+}
+@keyframes workspace-sky-drift {
+  from {
+    transform: translate3d(-2%, 2%, 0) rotate(-3deg);
+  }
+  to {
+    transform: translate3d(2%, -2%, 0) rotate(2deg);
+  }
+}
+.workspace-pill {
+  color: white;
+  background: var(--workspace-ink);
+}
+.workspace-pill :focus-visible {
+  --control-focus: currentColor;
+  outline-offset: -4px;
+}
+.workspace-shell[data-appearance-handoff]
+  :is(.dashboard-scroll > *, aside > *) {
+  animation: workspace-arrive 0.34s ease-out both;
+}
+@keyframes workspace-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-hero-gradient::before {
+    animation: none;
+  }
+  .workspace-shell[data-appearance-handoff]
+    :is(.dashboard-scroll > *, aside > *) {
+    animation: none;
+  }
+}
+
+.workspace-meeting-glass {
+  color: var(--workspace-ink);
+  background: linear-gradient(
+    155deg,
+    rgb(255 255 255 / 94%),
+    color-mix(in srgb, var(--workspace-tint) 83%, transparent)
+  );
+  border: 1px solid rgb(255 255 255 / 88%);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 90%),
+    0 5px 16px rgb(16 37 32 / 15%),
+    0 1px 2px rgb(16 37 32 / 10%);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+.workspace-meeting-glass:hover {
+  background: color-mix(in srgb, white 78%, var(--workspace-tint));
+}

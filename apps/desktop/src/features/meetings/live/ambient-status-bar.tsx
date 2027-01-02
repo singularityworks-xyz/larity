@@ -102,13 +102,9 @@ export function AmbientStatusBar({
     <output
       aria-label="Meeting ambient status"
       className={cx(
-        "ambient-status-bar sticky top-[52px] z-[19] flex h-[44px] items-center gap-3 border-border-subtle border-b px-4",
+        "ambient-status-bar flex h-[32px] shrink-0 items-center gap-3 border-border-subtle border-b px-4",
         className
       )}
-      style={{
-        background:
-          "linear-gradient(180deg, var(--bg-elevated) 0%, var(--bg) 100%)",
-      }}
     >
       <span className="flex items-center">
         <span

@@ -1,13 +1,17 @@
 import { Bell, BellOff, PhoneOff, UserCog } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { cx } from "../../../lib/ui";
+import { LiveAvatar } from "./live-avatar";
+import { LiveActions } from "./live-workspace";
+import type { LiveParticipant } from "./types";
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const hours = h ? `${String(h).padStart(2, "0")}:` : "";
+  return `${hours}${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function LiveIndicator({ isActive }: { isActive: boolean }) {
@@ -36,11 +40,13 @@ interface MeetingHeaderProps {
   meetingTitle: string;
   onEndMeeting: () => void;
   onMuteAlertsToggle: () => void;
-  onToggleNameCustomization: () => void;
+  onToggleNameCustomization: () => void | Promise<void>;
+  participants: LiveParticipant[];
   startedAtMs: number;
 }
 
 export function MeetingHeader({
+  participants,
   clientName,
   meetingTitle,
   startedAtMs,
@@ -53,7 +59,31 @@ export function MeetingHeader({
   onEndMeeting,
   onToggleNameCustomization,
 }: MeetingHeaderProps) {
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const actions = useContext(LiveActions);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const previous = useRef({ allowNameCustomization, alertsMuted });
+  useEffect(() => {
+    let message = "";
+    if (previous.current.allowNameCustomization !== allowNameCustomization) {
+      message = allowNameCustomization
+        ? "New participants can choose a display name"
+        : "New participants will use their account name";
+    } else if (previous.current.alertsMuted !== alertsMuted) {
+      message = alertsMuted ? "Alerts muted" : "Alerts enabled";
+    }
+    previous.current = { allowNameCustomization, alertsMuted };
+    if (!message) {
+      return;
+    }
+    setFeedback(message);
+    const timer = window.setTimeout(() => setFeedback(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [allowNameCustomization, alertsMuted]);
+  const idleLabel = isHost ? "Capture inactive" : "In meeting";
+  const [elapsedMs, setElapsedMs] = useState(() =>
+    Math.max(0, Date.now() - startedAtMs)
+  );
 
   useEffect(() => {
     const tick = () => setElapsedMs(Math.max(0, Date.now() - startedAtMs));
@@ -68,19 +98,23 @@ export function MeetingHeader({
   );
 
   return (
-    <header className="meeting-header relative sticky top-0 z-20 flex h-[52px] shrink-0 items-center gap-4 border-border border-b bg-bg px-4">
+    <header className="live-header flex shrink-0 items-center gap-4 border-border border-b bg-bg px-4">
       <div className="relative z-[1] flex min-w-0 flex-1 items-center gap-2.5">
-        <LiveIndicator isActive={isStreamActive} />
+        <span className="live-client-mark">
+          {import.meta.env.VITE_UI_PREVIEW && clientName === "Atlas Labs" ? (
+            <svg aria-hidden="true" height="26" viewBox="0 0 30 30" width="26">
+              <path
+                d="M1 26 13 4h6L7 26zm10 0 9-17 9 17h-6l-3-6-3 6z"
+                fill="currentColor"
+              />
+            </svg>
+          ) : (
+            clientName.slice(0, 2).toUpperCase()
+          )}
+        </span>
         <div className="min-w-0">
-          <p className="truncate font-medium text-[10px] text-fg-subtle uppercase tracking-[0.06em]">
-            {clientName}
-          </p>
-          <h1
-            className="truncate font-medium text-[15px] text-fg leading-tight"
-            style={{ fontFamily: "var(--font-display, var(--font-sans))" }}
-          >
-            {meetingTitle}
-          </h1>
+          <p className="truncate text-fg-muted text-xs">{clientName}</p>
+          <h1 className="truncate text-fg">{meetingTitle}</h1>
         </div>
       </div>
 
@@ -88,19 +122,52 @@ export function MeetingHeader({
         className="relative z-[1] shrink-0 font-mono text-[12px] text-fg-muted tabular-nums"
         dateTime={`PT${Math.floor(elapsedMs / 1000)}S`}
       >
+        <LiveIndicator isActive={isStreamActive} />
+        <span className="font-semibold">
+          {isStreamActive ? "Live" : idleLabel}
+        </span>
         {formatElapsed(elapsedMs)}
       </time>
 
       <div className="relative z-[1] flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <button
+          aria-controls="live-context"
+          aria-label="People"
+          className="live-people"
+          onClick={() => actions?.openPanel("People")}
+          title="Manage participants"
+          type="button"
+        >
+          {participants.slice(0, 4).map((person) => (
+            <LiveAvatar key={person.id} name={person.name} />
+          ))}
+          {participants.length === 0 && "People"}
+          {participants.length > 4 && `+${participants.length - 4}`}
+        </button>
+        {feedback && (
+          <span className="live-setting-feedback" role="status">
+            {feedback}
+          </span>
+        )}
         {isHost && (
           <button
+            aria-busy={saving}
             aria-label={
               allowNameCustomization
                 ? "Disable name customization"
                 : "Enable name customization"
             }
+            aria-pressed={allowNameCustomization}
             className={ghostButtonClass}
-            onClick={onToggleNameCustomization}
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onToggleNameCustomization();
+              } finally {
+                setSaving(false);
+              }
+            }}
             title={
               allowNameCustomization
                 ? "Name customization on"
@@ -113,6 +180,7 @@ export function MeetingHeader({
         )}
         <button
           aria-label={alertsMuted ? "Unmute alerts" : "Mute alerts"}
+          aria-pressed={alertsMuted}
           className={ghostButtonClass}
           onClick={onMuteAlertsToggle}
           title={alertsMuted ? "Unmute alerts" : "Mute alerts"}
@@ -127,11 +195,11 @@ export function MeetingHeader({
         <button
           aria-busy={isEndingBusy}
           className={cx(
-            "inline-flex h-7 items-center gap-1.5 rounded-[5px] px-3",
+            "inline-flex items-center gap-1.5",
             "font-semibold text-[11px] transition-all duration-150",
             isHost
-              ? "border border-transparent bg-danger text-danger-fg shadow-sm hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-50"
-              : "border border-border bg-bg-subtle text-fg-muted hover:bg-bg-emphasis hover:text-fg active:scale-95 disabled:pointer-events-none disabled:opacity-50"
+              ? "live-end disabled:opacity-50"
+              : "live-control disabled:opacity-50"
           )}
           disabled={isEndingBusy}
           onClick={onEndMeeting}

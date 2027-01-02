@@ -632,14 +632,6 @@ export type DecisionCreatetagsInput = {
   set: string[]
 }
 
-export type IntFieldUpdateOperationsInput = {
-  set?: number
-  increment?: number
-  decrement?: number
-  multiply?: number
-  divide?: number
-}
-
 export type EnumDecisionStatusFieldUpdateOperationsInput = {
   set?: $Enums.DecisionStatus
 }

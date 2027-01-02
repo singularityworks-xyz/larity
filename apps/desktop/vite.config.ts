@@ -1,8 +1,10 @@
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
+  const previewUI = command === "serve" && !isPreview && mode === "ui";
   const host = process.env.TAURI_DEV_HOST;
   const env = loadEnv(mode, process.cwd(), "");
 
@@ -18,8 +20,28 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    resolve: previewUI
+      ? {
+          alias: {
+            "@tauri-apps/plugin-http": fileURLToPath(
+              new URL("./src/ui-preview.ts", import.meta.url)
+            ),
+          },
+        }
+      : undefined,
+    define: {
+      "import.meta.env.VITE_UI_PREVIEW": JSON.stringify(previewUI),
+      ...(previewUI
+        ? {
+            "import.meta.env.VITE_CONTROL_URL":
+              JSON.stringify("https://ui.invalid"),
+            "import.meta.env.VITE_WS_URL": JSON.stringify("ws://ui.invalid"),
+          }
+        : {}),
+    },
     plugins: [tailwindcss(), react()],
 
+    build: { rolldownOptions: { input: ["index.html", "overlay.html"] } },
     clearScreen: false,
     server: {
       port: 1420,

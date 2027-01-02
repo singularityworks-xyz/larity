@@ -1,129 +1,277 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { cx } from "../../lib/ui";
-import { applyWindowProfile, WINDOW_PROFILES } from "../../lib/window";
+import { ArrowRight } from "lucide-react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { TitleBar } from "../../components/title-bar";
+import { sizeAuthWindow } from "../../lib/window";
+import { OnboardingPage } from "../onboarding/onboarding-page";
+import {
+  type Appearance,
+  defaultAppearance,
+  palettes,
+  readAppearance,
+  saveAppearance,
+} from "./appearance";
+import { AuthSteps } from "./auth-steps";
+import { createEucalyptus } from "./eucalyptus";
+import { LoginPage } from "./login-page";
+import { RegisterPage } from "./register-page";
+import "./auth.css";
 
-const larityLogo = "/images/larity-logo-dark.svg";
+const stops = [
+  [0, 1],
+  [20, 1],
+  [30, 0.95],
+  [39, 0.8],
+  [46, 0.62],
+  [54, 0.4],
+  [62, 0.21],
+  [74, 0.09],
+  [88, 0.018],
+  [100, 0],
+] as const;
+function fade(v: number) {
+  const colors = stops.map(([y, alpha]) => {
+    const multiplier = { 100: 14, 88: 3 }[y as number] ?? 1;
+    const opacity = 1 - Math.min(1, v * multiplier) * (1 - alpha);
+    return `rgba(0,0,0,${opacity}) ${y}%`;
+  });
+  return `linear-gradient(180deg,${colors.join(",")})`;
+}
 
-type Stage = "idle" | "logo" | "wordmark" | "tagline" | "cta" | "complete";
-
-const STAGE_ORDER: Stage[] = [
-  "idle",
-  "logo",
-  "wordmark",
-  "tagline",
-  "cta",
-  "complete",
-];
-
-const STAGE_DELAYS: Record<Stage, number> = {
-  idle: 0,
-  logo: 400,
-  wordmark: 1000,
-  tagline: 1650,
-  cta: 2350,
-  complete: 3200,
-};
-
-export function WelcomePage() {
-  const [stage, setStage] = useState<Stage>("idle");
+export function AuthLayout() {
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    applyWindowProfile(WINDOW_PROFILES.intro, { center: true }).catch(() => {
-      // window resize is best-effort outside Tauri
-    });
-  }, []);
-
-  useEffect(() => {
-    const stages: Stage[] = ["logo", "wordmark", "tagline", "cta", "complete"];
-    const timers: ReturnType<typeof setTimeout>[] = [];
-
-    for (const s of stages) {
-      const id = setTimeout(() => {
-        setStage(s);
-      }, STAGE_DELAYS[s]);
-      timers.push(id);
+  const intro = pathname === "/welcome";
+  const [appearance, setAppearance] = useState(
+    () => readAppearance()?.appearance ?? defaultAppearance
+  );
+  const [workspaceStep, setWorkspaceStep] = useState(false);
+  const showingSetup =
+    pathname === "/onboarding" || (pathname === "/register" && workspaceStep);
+  const setupSize = useRef(showingSetup);
+  const container = useRef<HTMLElement>(null);
+  const renderer = useRef<ReturnType<typeof createEucalyptus> | null>(null);
+  const progress = useRef(intro ? 0 : 1);
+  const appearanceRef = useRef(appearance);
+  const pulse = useRef(Number.NEGATIVE_INFINITY);
+  useLayoutEffect(() => {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      renderer.current?.setPaused(reduced.matches);
+    };
+    reduced.addEventListener("change", sync);
+    const el = container.current;
+    const scene = el?.querySelector<HTMLElement>(".scene");
+    const glass = el?.querySelector<HTMLCanvasElement>(".begin canvas");
+    if (!(scene && glass)) {
+      return;
     }
-
+    // Defer allocation until the mount survives React's development-only effect probe.
+    const frame = requestAnimationFrame(() => {
+      const engine = createEucalyptus(scene, glass, reduced.matches);
+      renderer.current = engine;
+      engine.setProgress(progress.current);
+      engine.setAppearance(appearanceRef.current, false);
+    });
+    sizeAuthWindow(progress.current, true, true, setupSize.current);
     return () => {
-      for (const id of timers) {
-        clearTimeout(id);
-      }
+      cancelAnimationFrame(frame);
+      renderer.current?.dispose();
+      renderer.current = null;
+      reduced.removeEventListener("change", sync);
     };
   }, []);
+  useLayoutEffect(() => {
+    const el = container.current;
+    if (!el) {
+      return;
+    }
+    const scene = el.querySelector<HTMLElement>(".scene");
+    const shade = el.querySelector<HTMLElement>(".shade");
+    const id = el.querySelector<HTMLElement>(".identity");
+    const begin = el.querySelector<HTMLElement>(".begin");
+    const login = el.querySelector<HTMLElement>(".forms");
+    if (!(scene && shade && id && begin && login)) {
+      return;
+    }
+    const from = progress.current,
+      to = intro ? 0 : 1;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
+    const wait = to ? Math.max(0, 165 - (start - pulse.current)) : 0;
+    let frame = 0;
+    el.scrollTo(0, 0);
+    const applyStyles = (v: number, complete: boolean) => {
+      scene.style.height =
+        v === 0 ? "100%" : `${460 - 136 * v + 38 * Math.sin(Math.PI * v)}px`;
+      scene.style.maskImage = fade(v);
+      shade.style.background =
+        "radial-gradient(ellipse 65% 37% at 50% " +
+        (49 - 16 * v) +
+        "%,#062922df 0%,#0a352e99 34%,transparent 87%)";
+      id.style.top = v === 0 ? "calc(50% - 93px)" : `${137 - 105 * v}px`;
+      id.style.transform = `scale(${1 - 0.19 * v})`;
+      begin.style.visibility = v > 0.4 ? "hidden" : "visible";
+      begin.style.opacity = String(Math.max(0, 1 - v * 3));
+      login.style.visibility = v < 0.1 ? "hidden" : "visible";
+      login.style.opacity = String(Math.max(0, (v - 0.45) / 0.55));
+      login.style.transform = `translateY(${(1 - v) * 120}px)`;
+      login.inert = intro || !complete;
+      begin.inert = !(intro && complete);
+    };
+    const animate = !reduced && from !== to;
+    const tick = (now: number) => {
+      const p =
+        animate && !document.hidden
+          ? Math.max(0, Math.min(1, (now - start - wait) / 780))
+          : 1;
+      const v = from + (to - from) * (1 - (1 - p) ** 3);
+      if (progress.current !== v) {
+        sizeAuthWindow(v, false, p === 1, setupSize.current);
+      }
+      progress.current = v;
+      renderer.current?.setProgress(v);
+      applyStyles(v, p === 1);
+      frame = p < 1 ? requestAnimationFrame(tick) : 0;
+    };
+    const finishWhenHidden = () => {
+      if (document.hidden && frame) {
+        cancelAnimationFrame(frame);
+        tick(performance.now());
+      }
+    };
+    tick(start);
+    document.addEventListener("visibilitychange", finishWhenHidden);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", finishWhenHidden);
+    };
+  }, [intro]);
 
-  const visible = (s: Stage) =>
-    STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(s);
+  useLayoutEffect(() => {
+    if (pathname !== "/register" && workspaceStep) {
+      setWorkspaceStep(false);
+    }
+  }, [pathname, workspaceStep]);
+
+  useLayoutEffect(() => {
+    if (setupSize.current !== showingSetup) {
+      setupSize.current = showingSetup;
+      if (progress.current === 1 && !intro) {
+        sizeAuthWindow(1, false, true, showingSetup);
+      }
+    }
+  }, [intro, showingSetup]);
+
+  function changeAppearance(patch: Partial<Appearance>, boost = false) {
+    const value = { ...appearanceRef.current, ...patch };
+    appearanceRef.current = value;
+    setAppearance(value);
+    renderer.current?.setAppearance(value, boost);
+  }
+  function openWorkspace() {
+    const selected = appearanceRef.current;
+    saveAppearance(selected);
+    navigate("/home", { replace: true, state: { appearanceHandoff: true } });
+  }
+
+  let step = 0;
+  let content = intro ? null : <LoginPage />;
+  if (pathname === "/register") {
+    step = 1;
+    content = <RegisterPage onWorkspaceStep={setWorkspaceStep} />;
+  } else if (pathname === "/onboarding") {
+    step = 2;
+    content = (
+      <OnboardingPage
+        appearance={appearance}
+        onAppearance={changeAppearance}
+        onComplete={openWorkspace}
+      />
+    );
+  }
 
   return (
-    <div className="relative isolate flex h-screen w-screen items-center justify-center overflow-hidden bg-black">
-      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
-        <div className="h-[180vmax] w-[180vmax] shrink-0 transform-gpu animate-[welcomeSpin_22s_linear_infinite] rounded-full bg-[conic-gradient(from_0deg_at_50%_50%,transparent_0deg,#ffffff40_40deg,#cccccc60_80deg,#99999938_110deg,transparent_150deg,transparent_210deg,#e6e6e655_250deg,#ffffff48_290deg,transparent_330deg,transparent_360deg)] blur-[48px] will-change-transform" />
-
-        <div className="absolute h-[120vmax] w-[120vmax] transform-gpu animate-[splashBloom_5s_cubic-bezier(0.45,0,0.55,1)_infinite_alternate] rounded-full bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,255,255,0.22)_0%,rgba(200,200,200,0.12)_35%,transparent_70%)] blur-[40px] will-change-transform" />
-
-        <div className="absolute h-[80vmax] w-[80vmax] transform-gpu animate-[splashBloom_7s_cubic-bezier(0.45,0,0.55,1)_infinite_alternate-reverse] rounded-full bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,255,255,0.14)_0%,transparent_65%)] blur-[28px] will-change-transform" />
-      </div>
-
-      <main
-        aria-label="Larity introduction"
-        className="relative z-[1] flex w-full max-w-80 flex-col items-center bg-transparent px-10 pt-14 pb-12"
-      >
-        <div
-          className={cx(
-            "mb-7 translate-y-4 scale-[0.96] opacity-0 transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform",
-            visible("logo") && "translate-y-0 scale-100 opacity-100"
-          )}
-        >
-          {/* biome-ignore lint/performance/noImgElement: not a Next.js project */}
-          <img
-            alt="Larity logo"
-            className="block h-auto w-11 drop-shadow-[0_0_18px_rgba(255,255,255,0.55)]"
-            height={40}
-            src={larityLogo}
-            width={40}
-          />
+    <div
+      className="auth-shell"
+      data-appearance="light"
+      data-intro={intro || undefined}
+      data-setup={showingSetup || undefined}
+      style={
+        {
+          "--appearance-strength": appearance.gradient / 100,
+          "--appearance-logo":
+            appearance.gradient >= 42 ? "#fffff6" : "#17211e",
+          "--appearance-accent": `#${palettes[appearance.palette][4]}`,
+        } as CSSProperties
+      }
+    >
+      <TitleBar portrait />
+      <main ref={container}>
+        <div aria-hidden="true" className="scene">
+          <div className="shade" />
         </div>
-
-        <div
-          className={cx(
-            "mb-3.5 translate-y-4 scale-[0.98] text-center font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-[#f0f0f0] text-[28px] leading-none tracking-[0.26em] opacity-0 transition-[opacity,transform] delay-[100ms] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform [text-shadow:0_0_32px_rgba(255,255,255,0.45),0_0_8px_rgba(255,255,255,0.2)]",
-            visible("wordmark") && "translate-y-0 scale-100 opacity-100"
-          )}
-        >
-          LARITY
+        <div className="identity">
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="33"
+            viewBox="0 0 36 33"
+            width="36"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M13 7C13 8.10457 13.8954 9 15 9H25C26.1046 9 27 9.89543 27 11V15C27 16.1046 27.8954 17 29 17H34C35.1046 17 36 17.8954 36 19V30C36 31.6569 34.6569 33 33 33H3C1.34315 33 4.83199e-08 31.6569 0 30V3C0 1.34315 1.34315 4.83191e-08 3 0H11C12.1046 0 13 0.895431 13 2V7Z"
+              fill="#fffff6"
+            />
+            <rect fill="#153e35" height="24" rx="1" width="5" x="4" y="5" />
+            <rect
+              fill="#153e35"
+              height="26"
+              rx="1"
+              transform="rotate(-90 5 29)"
+              width="5"
+              x="5"
+              y="29"
+            />
+            <rect fill="#153e35" height="5" rx="1" width="4" x="27" y="22" />
+            <rect fill="#153e35" height="4" width="3" x="13" y="13" />
+            <rect fill="#153e35" height="4" width="3" x="20" y="13" />
+          </svg>
+          <h1>Larity</h1>
+          <p>Work, with memory.</p>
         </div>
-
-        <div
-          className={cx(
-            "mb-9 translate-y-3 text-center font-medium text-[rgba(161,161,161,0.7)] text-xs leading-normal tracking-[0.06em] opacity-0 transition-[opacity,transform] delay-[120ms] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform",
-            visible("tagline") && "translate-y-0 opacity-100"
-          )}
-        >
-          Work, with memory.
-        </div>
-
-        <div
-          className={cx(
-            "mb-9 h-px w-9 translate-y-2 scale-x-50 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.7),transparent)] opacity-0 transition-[opacity,transform] delay-[180ms] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform",
-            visible("tagline") && "translate-y-0 scale-x-100 opacity-100"
-          )}
-        />
-
         <button
-          className={cx(
-            "relative h-auto cursor-pointer overflow-hidden rounded-[var(--radius-button,6px)] border border-white/30 bg-[linear-gradient(180deg,rgba(255,255,255,0.16),rgba(255,255,255,0.045))] px-7 py-[11px] font-['Share_Tech_Mono','Courier_New',monospace] font-normal text-[11px] text-[rgba(248,248,248,0.96)] leading-none tracking-[0.22em] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_0_26px_rgba(255,255,255,0.12),inset_0_1px_0_rgba(255,255,255,0.18)] transition-[opacity,transform,border-color,color,box-shadow,background-color] delay-[150ms] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform before:absolute before:inset-0 before:bg-[linear-gradient(115deg,transparent_0%,rgba(255,255,255,0.24)_38%,transparent_62%)] before:opacity-0 before:transition-opacity before:duration-300 before:content-[''] after:absolute after:inset-[1px] after:rounded-[5px] after:bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,255,255,0.16),transparent_58%)] after:content-[''] hover:border-white/60 hover:bg-[linear-gradient(180deg,rgba(255,255,255,0.22),rgba(255,255,255,0.07))] hover:text-white hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_0_28px_rgba(255,255,255,0.22),inset_0_1px_0_rgba(255,255,255,0.28),inset_0_0_18px_rgba(255,255,255,0.08)] hover:before:opacity-100 active:scale-[0.96] active:shadow-[0_0_0_1px_rgba(255,255,255,0.04),inset_0_0_14px_rgba(0,0,0,0.35)]",
-            "translate-y-4 scale-[0.96] opacity-0",
-            visible("cta") && "translate-y-0 scale-100 opacity-100"
-          )}
+          className="begin"
           onClick={() => {
+            renderer.current?.ripple();
+            pulse.current = performance.now();
             navigate("/login");
+          }}
+          onPointerLeave={(e) =>
+            e.currentTarget.style.removeProperty("--shine")
+          }
+          onPointerMove={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty(
+              "--shine",
+              `${(100 * (e.clientX - box.left)) / box.width}%`
+            );
           }}
           type="button"
         >
-          <span className="relative z-10">BEGIN &gt;</span>
+          <canvas />
+          Begin <ArrowRight size={16} />
         </button>
+        <div className="forms">
+          <AuthSteps
+            login={pathname === "/login"}
+            step={step}
+            vertical={pathname === "/onboarding"}
+          >
+            {content}
+          </AuthSteps>
+        </div>
       </main>
     </div>
   );

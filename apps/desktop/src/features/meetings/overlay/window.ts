@@ -5,7 +5,7 @@ import { createLogger } from "../../../lib/logger";
 const OVERLAY_LABEL = "meeting-overlay";
 const logger = createLogger("overlay-window");
 
-interface OverlayWindowParams {
+export interface OverlayWindowParams {
   clientName: string;
   meetingTitle: string;
   role: string;
@@ -17,20 +17,14 @@ interface OverlayWindowParams {
 export async function createOverlayWindow(
   params: OverlayWindowParams
 ): Promise<void> {
-  const searchParams = new URLSearchParams({
-    sessionId: params.sessionId,
-    role: params.role,
-    clientName: params.clientName,
-    meetingTitle: params.meetingTitle,
-    startedAt: String(params.startedAt),
-    userId: params.userId,
-  });
-
-  const base = window.location.origin;
-  const url = `${base}/overlay?${searchParams.toString()}`;
-
   try {
-    await invoke("create_overlay_window", { url });
+    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    const existing = await WebviewWindow.getByLabel(OVERLAY_LABEL);
+    if (existing) {
+      await existing.emitTo(OVERLAY_LABEL, "island:open");
+      return;
+    }
+    await invoke("create_overlay_window", { params });
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
     logger.error("Overlay creation failed", { message: errMsg });
@@ -48,4 +42,21 @@ export async function closeOverlayWindow(): Promise<void> {
   } catch {
     // window may already be closed
   }
+}
+
+// Serialize native mutations so a slow show cannot overtake a later hide.
+let pending = Promise.resolve();
+export function fit(height: number, expanded = false) {
+  pending = pending
+    .then(() =>
+      invoke<void>("fit_meeting_overlay", {
+        expanded,
+        height: Math.ceil(height),
+      })
+    )
+    .catch((error) =>
+      logger.error("Could not position meeting overlay", {
+        message: String(error),
+      })
+    );
 }

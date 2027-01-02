@@ -19,14 +19,16 @@
     "./client": "./src/client.ts",
     "./prisma.config": "./prisma.config.ts",
     "./meeting-analysis.types": "./src/meeting-analysis.types.ts",
-    "./alert-deployment": "./src/alert-deployment.ts",
-    "./alert-profile": "./src/alert-profile.ts",
+    "./transcript-review": "./src/transcript-review.ts",
     "./meeting-runtime": "./src/meeting-runtime.ts",
     "./redis": "./redis/index.ts",
     "./redis/keys": "./redis/keys.ts",
-    "./redis/ttl": "./redis/ttl.ts"
+    "./redis/ttl": "./redis/ttl.ts",
+    "./alert-deployment": "./src/alert-deployment.ts",
+    "./alert-profile": "./src/alert-profile.ts"
   },
   "dependencies": {
+    "@larity/contracts": "workspace:*",
     "@larity/logger": "workspace:*",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",

@@ -32,10 +32,10 @@ const saved = {
   deleteMany: remove,
 };
 const prisma = {
-  meeting: { findFirst: next, findMany: recent },
+  meeting: { findFirst: next, findMany: recent, count: async () => 0 },
   decision: saved,
   importantPoint: saved,
-  task: saved,
+  task: { ...saved, count: async () => 0 },
   openQuestion: saved,
 };
 const getSession = mock(async () => ({

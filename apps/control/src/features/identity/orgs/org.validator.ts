@@ -50,6 +50,10 @@ export const createOrgInviteSchema = z.object({
     .optional(),
 });
 
+export const orgInviteHistoryQuerySchema = z.object({
+  after: z.uuid().optional(),
+});
+
 export const orgInviteIdSchema = z.object({
   inviteId: z.uuid("Invalid org invite ID"),
 });

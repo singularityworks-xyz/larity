@@ -386,6 +386,7 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 export const ModelName = {
   Org: 'Org',
   Client: 'Client',
+  ClientPin: 'ClientPin',
   User: 'User',
   OrgInvite: 'OrgInvite',
   ClientMember: 'ClientMember',
@@ -393,8 +394,11 @@ export const ModelName = {
   Account: 'Account',
   Verification: 'Verification',
   Meeting: 'Meeting',
+  MeetingBriefVersion: 'MeetingBriefVersion',
   MeetingParticipant: 'MeetingParticipant',
   Transcript: 'Transcript',
+  TranscriptReview: 'TranscriptReview',
+  TranscriptReviewTurn: 'TranscriptReviewTurn',
   Decision: 'Decision',
   Task: 'Task',
   OpenQuestion: 'OpenQuestion',
@@ -425,7 +429,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "org" | "client" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingParticipant" | "transcript" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
+    modelProps: "org" | "client" | "clientPin" | "user" | "orgInvite" | "clientMember" | "session" | "account" | "verification" | "meeting" | "meetingBriefVersion" | "meetingParticipant" | "transcript" | "transcriptReview" | "transcriptReviewTurn" | "decision" | "task" | "openQuestion" | "importantPoint" | "policyGuardrail" | "document" | "reminder" | "transcriptUtterance" | "meetingRuntime" | "recordingSegment" | "canonicalTurn" | "turnEvidence" | "meetingStage" | "meetingOutbox" | "meetingAdmission"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -574,6 +578,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ClientCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ClientCountAggregateOutputType> | number
+        }
+      }
+    }
+    ClientPin: {
+      payload: Prisma.$ClientPinPayload<ExtArgs>
+      fields: Prisma.ClientPinFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ClientPinFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ClientPinFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        findFirst: {
+          args: Prisma.ClientPinFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ClientPinFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        findMany: {
+          args: Prisma.ClientPinFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        create: {
+          args: Prisma.ClientPinCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        createMany: {
+          args: Prisma.ClientPinCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ClientPinCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        delete: {
+          args: Prisma.ClientPinDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        update: {
+          args: Prisma.ClientPinUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        deleteMany: {
+          args: Prisma.ClientPinDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ClientPinUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ClientPinUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>[]
+        }
+        upsert: {
+          args: Prisma.ClientPinUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ClientPinPayload>
+        }
+        aggregate: {
+          args: Prisma.ClientPinAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateClientPin>
+        }
+        groupBy: {
+          args: Prisma.ClientPinGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ClientPinGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ClientPinCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ClientPinCountAggregateOutputType> | number
         }
       }
     }
@@ -1095,6 +1173,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    MeetingBriefVersion: {
+      payload: Prisma.$MeetingBriefVersionPayload<ExtArgs>
+      fields: Prisma.MeetingBriefVersionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.MeetingBriefVersionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.MeetingBriefVersionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        findFirst: {
+          args: Prisma.MeetingBriefVersionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.MeetingBriefVersionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        findMany: {
+          args: Prisma.MeetingBriefVersionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        create: {
+          args: Prisma.MeetingBriefVersionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        createMany: {
+          args: Prisma.MeetingBriefVersionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.MeetingBriefVersionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        delete: {
+          args: Prisma.MeetingBriefVersionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        update: {
+          args: Prisma.MeetingBriefVersionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        deleteMany: {
+          args: Prisma.MeetingBriefVersionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.MeetingBriefVersionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.MeetingBriefVersionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>[]
+        }
+        upsert: {
+          args: Prisma.MeetingBriefVersionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$MeetingBriefVersionPayload>
+        }
+        aggregate: {
+          args: Prisma.MeetingBriefVersionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMeetingBriefVersion>
+        }
+        groupBy: {
+          args: Prisma.MeetingBriefVersionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingBriefVersionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.MeetingBriefVersionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.MeetingBriefVersionCountAggregateOutputType> | number
+        }
+      }
+    }
     MeetingParticipant: {
       payload: Prisma.$MeetingParticipantPayload<ExtArgs>
       fields: Prisma.MeetingParticipantFieldRefs
@@ -1240,6 +1392,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.TranscriptCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.TranscriptCountAggregateOutputType> | number
+        }
+      }
+    }
+    TranscriptReview: {
+      payload: Prisma.$TranscriptReviewPayload<ExtArgs>
+      fields: Prisma.TranscriptReviewFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TranscriptReviewFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TranscriptReviewFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        findFirst: {
+          args: Prisma.TranscriptReviewFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TranscriptReviewFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        findMany: {
+          args: Prisma.TranscriptReviewFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>[]
+        }
+        create: {
+          args: Prisma.TranscriptReviewCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        createMany: {
+          args: Prisma.TranscriptReviewCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TranscriptReviewCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>[]
+        }
+        delete: {
+          args: Prisma.TranscriptReviewDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        update: {
+          args: Prisma.TranscriptReviewUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        deleteMany: {
+          args: Prisma.TranscriptReviewDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TranscriptReviewUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TranscriptReviewUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>[]
+        }
+        upsert: {
+          args: Prisma.TranscriptReviewUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewPayload>
+        }
+        aggregate: {
+          args: Prisma.TranscriptReviewAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTranscriptReview>
+        }
+        groupBy: {
+          args: Prisma.TranscriptReviewGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TranscriptReviewGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TranscriptReviewCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TranscriptReviewCountAggregateOutputType> | number
+        }
+      }
+    }
+    TranscriptReviewTurn: {
+      payload: Prisma.$TranscriptReviewTurnPayload<ExtArgs>
+      fields: Prisma.TranscriptReviewTurnFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TranscriptReviewTurnFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TranscriptReviewTurnFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        findFirst: {
+          args: Prisma.TranscriptReviewTurnFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TranscriptReviewTurnFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        findMany: {
+          args: Prisma.TranscriptReviewTurnFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>[]
+        }
+        create: {
+          args: Prisma.TranscriptReviewTurnCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        createMany: {
+          args: Prisma.TranscriptReviewTurnCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TranscriptReviewTurnCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>[]
+        }
+        delete: {
+          args: Prisma.TranscriptReviewTurnDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        update: {
+          args: Prisma.TranscriptReviewTurnUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        deleteMany: {
+          args: Prisma.TranscriptReviewTurnDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TranscriptReviewTurnUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TranscriptReviewTurnUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>[]
+        }
+        upsert: {
+          args: Prisma.TranscriptReviewTurnUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TranscriptReviewTurnPayload>
+        }
+        aggregate: {
+          args: Prisma.TranscriptReviewTurnAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTranscriptReviewTurn>
+        }
+        groupBy: {
+          args: Prisma.TranscriptReviewTurnGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TranscriptReviewTurnGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TranscriptReviewTurnCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TranscriptReviewTurnCountAggregateOutputType> | number
         }
       }
     }
@@ -2396,6 +2696,7 @@ export const OrgScalarFieldEnum = {
   id: 'id',
   name: 'name',
   slug: 'slug',
+  image: 'image',
   settings: 'settings',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -2413,11 +2714,21 @@ export const ClientScalarFieldEnum = {
   status: 'status',
   industry: 'industry',
   metadata: 'metadata',
+  image: 'image',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type ClientScalarFieldEnum = (typeof ClientScalarFieldEnum)[keyof typeof ClientScalarFieldEnum]
+
+
+export const ClientPinScalarFieldEnum = {
+  userId: 'userId',
+  clientId: 'clientId',
+  createdAt: 'createdAt'
+} as const
+
+export type ClientPinScalarFieldEnum = (typeof ClientPinScalarFieldEnum)[keyof typeof ClientPinScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
@@ -2443,6 +2754,7 @@ export const OrgInviteScalarFieldEnum = {
   role: 'role',
   invitedByUserId: 'invitedByUserId',
   expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
   usedAt: 'usedAt',
   usedByUserId: 'usedByUserId',
   createdAt: 'createdAt'
@@ -2536,7 +2848,18 @@ export const MeetingScalarFieldEnum = {
 export type MeetingScalarFieldEnum = (typeof MeetingScalarFieldEnum)[keyof typeof MeetingScalarFieldEnum]
 
 
+export const MeetingBriefVersionScalarFieldEnum = {
+  meetingId: 'meetingId',
+  version: 'version',
+  sections: 'sections',
+  createdAt: 'createdAt'
+} as const
+
+export type MeetingBriefVersionScalarFieldEnum = (typeof MeetingBriefVersionScalarFieldEnum)[keyof typeof MeetingBriefVersionScalarFieldEnum]
+
+
 export const MeetingParticipantScalarFieldEnum = {
+  clientMemberId: 'clientMemberId',
   id: 'id',
   meetingId: 'meetingId',
   userId: 'userId',
@@ -2560,6 +2883,30 @@ export const TranscriptScalarFieldEnum = {
 } as const
 
 export type TranscriptScalarFieldEnum = (typeof TranscriptScalarFieldEnum)[keyof typeof TranscriptScalarFieldEnum]
+
+
+export const TranscriptReviewScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  revision: 'revision',
+  overview: 'overview',
+  turnCount: 'turnCount'
+} as const
+
+export type TranscriptReviewScalarFieldEnum = (typeof TranscriptReviewScalarFieldEnum)[keyof typeof TranscriptReviewScalarFieldEnum]
+
+
+export const TranscriptReviewTurnScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  position: 'position',
+  timestamp: 'timestamp',
+  endTime: 'endTime',
+  speaker: 'speaker',
+  searchText: 'searchText',
+  turn: 'turn',
+  byteSize: 'byteSize'
+} as const
+
+export type TranscriptReviewTurnScalarFieldEnum = (typeof TranscriptReviewTurnScalarFieldEnum)[keyof typeof TranscriptReviewTurnScalarFieldEnum]
 
 
 export const DecisionScalarFieldEnum = {
@@ -2954,6 +3301,20 @@ export type ListEnumMeetingStatusFieldRefInput<$PrismaModel> = FieldRefInputType
 
 
 /**
+ * Reference to a field of type 'Int'
+ */
+export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+    
+
+
+/**
+ * Reference to a field of type 'Int[]'
+ */
+export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+    
+
+
+/**
  * Reference to a field of type 'MeetingParticipantRole'
  */
 export type EnumMeetingParticipantRoleFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'MeetingParticipantRole'>
@@ -2982,16 +3343,16 @@ export type ListEnumTranscriptFormatFieldRefInput<$PrismaModel> = FieldRefInputT
 
 
 /**
- * Reference to a field of type 'Int'
+ * Reference to a field of type 'Float'
  */
-export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
     
 
 
 /**
- * Reference to a field of type 'Int[]'
+ * Reference to a field of type 'Float[]'
  */
-export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
     
 
 
@@ -3164,20 +3525,6 @@ export type ListEnumReminderEntityTypeFieldRefInput<$PrismaModel> = FieldRefInpu
 
 
 /**
- * Reference to a field of type 'Float'
- */
-export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
-    
-
-
-/**
- * Reference to a field of type 'Float[]'
- */
-export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
-    
-
-
-/**
  * Reference to a field of type 'RuntimeState'
  */
 export type EnumRuntimeStateFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'RuntimeState'>
@@ -3330,6 +3677,7 @@ export type PrismaClientOptions = ({
 export type GlobalOmitConfig = {
   org?: Prisma.OrgOmit
   client?: Prisma.ClientOmit
+  clientPin?: Prisma.ClientPinOmit
   user?: Prisma.UserOmit
   orgInvite?: Prisma.OrgInviteOmit
   clientMember?: Prisma.ClientMemberOmit
@@ -3337,8 +3685,11 @@ export type GlobalOmitConfig = {
   account?: Prisma.AccountOmit
   verification?: Prisma.VerificationOmit
   meeting?: Prisma.MeetingOmit
+  meetingBriefVersion?: Prisma.MeetingBriefVersionOmit
   meetingParticipant?: Prisma.MeetingParticipantOmit
   transcript?: Prisma.TranscriptOmit
+  transcriptReview?: Prisma.TranscriptReviewOmit
+  transcriptReviewTurn?: Prisma.TranscriptReviewTurnOmit
   decision?: Prisma.DecisionOmit
   task?: Prisma.TaskOmit
   openQuestion?: Prisma.OpenQuestionOmit

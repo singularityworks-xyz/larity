@@ -15,6 +15,7 @@ pkgs.stdenv.mkDerivation rec {
     pkgs.gtk3
     pkgs.webkitgtk_4_1
     pkgs.libayatana-appindicator
+    pkgs.dbus
     pkgs.alsa-lib
   ];
 
@@ -24,13 +25,15 @@ pkgs.stdenv.mkDerivation rec {
     mkdir -p $out
     cp -r usr/* $out/
     wrapProgram $out/bin/larity \
+      --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.pipewire pkgs.xdg-utils pkgs.desktop-file-utils ]}" \
       --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath buildInputs}"
   '';
 
   meta = with pkgs.lib; {
     description = "Larity - AI Meeting Companion and Workspace";
     homepage = "https://github.com/singularityworks-xyz/larity";
-    license = licenses.mit;
+    # The source repository does not declare an MIT license.
+    license = licenses.unfree;
     platforms = [ "x86_64-linux" ];
     mainProgram = "larity";
   };

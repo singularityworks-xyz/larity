@@ -4,8 +4,8 @@ use crate::audio::amplitude::{AmplitudeListeners, should_emit_amplitude};
 use crate::audio::mixer::{AudioMixer, MixerMessage, SourceType};
 use crate::audio::processor::AudioProcessor;
 use crate::audio::ring::SpscRing;
+use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Sample, Stream};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -31,12 +31,33 @@ pub(crate) fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+// 512 samples per frame at 16 kHz. Anchor once so backlog and wall clock
+// adjustments cannot compress or reverse the per-source timeline.
+#[derive(Default)]
+pub(super) struct FrameClock(Option<u64>);
+impl FrameClock {
+    pub(super) fn next(&mut self, received_ms: u64) -> u64 {
+        let ts = self.0.unwrap_or(received_ms);
+        self.0 = Some(ts + 32);
+        ts
+    }
+}
+#[test]
+fn frame_clock_ignores_backlog_and_clock_changes_for_four_hours() {
+    let mut clock = FrameClock::default();
+    for i in 0..450_000 {
+        assert_eq!(clock.next(if i % 2 == 0 { 1000 } else { 0 }), 1000 + i * 32);
+    }
+}
+
 pub struct StreamWorker {
+    pub ring: Arc<SpscRing>,
     join: Option<std::thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
 }
 
 struct WorkerParams {
+    preview: Option<Channel<Response>>,
     amplitude: AmplitudeListeners,
     app: AppHandle,
     is_mic: bool,
@@ -59,6 +80,7 @@ impl StreamWorker {
 
     fn spawn(params: WorkerParams) -> Self {
         let WorkerParams {
+            preview,
             amplitude,
             app,
             is_mic,
@@ -70,6 +92,7 @@ impl StreamWorker {
             source,
         } = params;
         let running_clone = running.clone();
+        let metrics = ring.clone();
         let join = std::thread::Builder::new()
             .name(name.to_string())
             .spawn(move || {
@@ -81,11 +104,13 @@ impl StreamWorker {
                     mixer,
                     source,
                     is_mic,
+                    preview,
                     amplitude,
                 );
             })
             .expect("capture worker thread");
         Self {
+            ring: metrics,
             join: Some(join),
             running,
         }
@@ -111,10 +136,12 @@ fn run_capture_worker(
     mixer: Option<Arc<AudioMixer>>,
     source: SourceType,
     is_mic: bool,
+    preview: Option<Channel<Response>>,
     amplitude: AmplitudeListeners,
 ) {
     let mut work = vec![0.0f32; WORK_QUANTUM];
     let mut frames: Vec<Vec<i16>> = Vec::new();
+    let mut clock = FrameClock::default();
     let mut last_display_amp: f32 = 0.0;
     let mut last_amp_emit_ms: u64 = 0;
 
@@ -130,16 +157,9 @@ fn run_capture_worker(
 
         processor.process_into(&work[..n], &mut frames);
         for chunk in frames.drain(..) {
-            let ts = now_ms();
+            let ts = clock.next(now_ms());
 
             if is_mic {
-                if let Some(vad_state) = app.try_state::<VadState>()
-                    && let Ok(guard) = vad_state.vad_tx.try_lock()
-                    && let Some(vad_tx) = &*guard
-                {
-                    vad_tx.send(chunk.clone());
-                }
-
                 let sum_sq: f32 = chunk
                     .iter()
                     .map(|&x| {
@@ -148,6 +168,21 @@ fn run_capture_worker(
                     })
                     .sum();
                 let rms = (sum_sq / chunk.len() as f32).sqrt();
+                // Preview owns a private channel. No samples reach VAD, the mixer or the overlay.
+                if let Some(levels) = &preview {
+                    if ts.saturating_sub(last_amp_emit_ms) >= 48 {
+                        last_amp_emit_ms = ts;
+                        let _ = levels.send(Response::new(rms.to_le_bytes().to_vec()));
+                    }
+                    continue;
+                }
+                if let Some(vad_state) = app.try_state::<VadState>()
+                    && let Ok(guard) = vad_state.vad_tx.try_lock()
+                    && let Some((_, vad_tx)) = &*guard
+                {
+                    vad_tx.send(chunk.clone());
+                }
+
                 let display_amp = (rms * 2.5).min(1.0);
 
                 // P4.4: ≤15 Hz, overlay window only (the sole consumer),
@@ -159,11 +194,7 @@ fn run_capture_worker(
                 {
                     last_display_amp = display_amp;
                     last_amp_emit_ms = ts;
-                    let _ = app.emit_to(
-                        crate::audio::OVERLAY_WINDOW_LABEL,
-                        "raw-mic-amplitude",
-                        display_amp,
-                    );
+                    let _ = app.emit_to(crate::overlay::PILL, "raw-mic-amplitude", display_amp);
                 }
             }
 
@@ -181,6 +212,16 @@ fn run_capture_worker(
         }
     }
 
+    if let Some(mixer) = mixer {
+        processor.finish(&mut frames);
+        for samples in frames {
+            mixer.send(MixerMessage {
+                source,
+                timestamp_ms: clock.next(now_ms()),
+                samples,
+            });
+        }
+    }
     let dropped = ring.dropped();
     if dropped > 0 {
         eprintln!("capture worker exit: ring dropped {dropped} samples (worker behind)");
@@ -195,7 +236,10 @@ pub struct CaptureHandles {
     pub _mic_worker: Option<StreamWorker>,
     pub _sys_worker: Option<StreamWorker>,
     pub sys_task: Option<tauri::async_runtime::JoinHandle<()>>,
+    pub sys_backend: Option<&'static str>,
     pub sys_error: Option<String>,
+    pub mic_failed: Arc<AtomicBool>,
+    pub sys_failed: Arc<AtomicBool>,
     pub _mixer: Option<Arc<AudioMixer>>,
 }
 
@@ -207,28 +251,26 @@ impl Drop for CaptureHandles {
     }
 }
 
-pub fn list_devices(output: bool) -> Result<Vec<AudioDevice>, String> {
+pub fn list_devices(outputs: bool) -> Result<Vec<AudioDevice>, String> {
     let host = cpal::default_host();
-    let (devices, default) = if output {
-        // Linux monitor sources and ScreenCaptureKit use their platform defaults.
-        if !cfg!(target_os = "windows") {
-            return Ok(Vec::new());
-        }
-        (
-            host.output_devices()
-                .map_err(|e| e.to_string())?
-                .collect::<Vec<_>>(),
-            host.default_output_device(),
-        )
+    if outputs && !cfg!(target_os = "windows") {
+        return Ok(vec![]);
+    }
+    let devices = if outputs {
+        host.output_devices()
     } else {
-        (
-            host.input_devices().map_err(|e| e.to_string())?.collect(),
-            host.default_input_device(),
-        )
-    };
+        host.input_devices()
+    }
+    .map_err(|e| e.to_string())?;
 
     let mut result = Vec::new();
-    let default_id = default.and_then(|d| d.id().ok()).map(|id| id.to_string());
+    let default_id = if outputs {
+        host.default_output_device()
+    } else {
+        host.default_input_device()
+    }
+    .and_then(|d| d.id().ok())
+    .map(|id| id.to_string());
 
     for device in devices {
         if let (Ok(desc), Ok(dev_id)) = (device.description(), device.id()) {
@@ -255,16 +297,17 @@ fn build_f32_input_stream(
     config: &cpal::StreamConfig,
     ring: &Arc<SpscRing>,
     unpark: &std::thread::Thread,
-    err_fn: fn(cpal::StreamError),
+    failed: &Arc<AtomicBool>,
 ) -> Result<Stream, String> {
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
+        let failed = failed.clone();
         device.build_input_stream(
             cfg,
             move |data: &[f32], _: &cpal::InputCallbackInfo| {
                 ring.push(data);
                 unpark.unpark();
             },
-            err_fn,
+            move |_| failed.store(true, Ordering::Release),
             None,
         )
     };
@@ -278,21 +321,26 @@ fn build_f32_input_stream(
     })
 }
 
-/// Same as `build_f32_input_stream` for i16 devices, converting to f32 in a
+/// Same as `build_f32_input_stream` for integer and Float64 devices, converting to f32 in a
 /// callback-local scratch buffer (allocated once per attempt, outside the
 /// RT path).
-fn build_i16_input_stream(
+fn build_converted_input_stream<T: cpal::SizedSample>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     ring: &Arc<SpscRing>,
     unpark: &std::thread::Thread,
-    err_fn: fn(cpal::StreamError),
-) -> Result<Stream, String> {
+    failed: &Arc<AtomicBool>,
+) -> Result<Stream, String>
+where
+    f32: cpal::FromSample<T>,
+{
     let attempt = |cfg: &cpal::StreamConfig, ring: Arc<SpscRing>, unpark: std::thread::Thread| {
-        let mut conv = vec![0.0f32; WORK_QUANTUM];
+        let channels = cfg.channels as usize;
+        let mut conv = vec![0.0f32; WORK_QUANTUM - WORK_QUANTUM % channels];
+        let failed = failed.clone();
         device.build_input_stream(
             cfg,
-            move |data: &[i16], _: &cpal::InputCallbackInfo| {
+            move |data: &[T], _: &cpal::InputCallbackInfo| {
                 for piece in data.chunks(conv.len()) {
                     for (d, s) in conv[..piece.len()].iter_mut().zip(piece.iter()) {
                         *d = s.to_sample::<f32>();
@@ -301,7 +349,7 @@ fn build_i16_input_stream(
                 }
                 unpark.unpark();
             },
-            err_fn,
+            move |_| failed.store(true, Ordering::Release),
             None,
         )
     };
@@ -315,97 +363,133 @@ fn build_i16_input_stream(
     })
 }
 
+fn build_pcm_stream(
+    format: cpal::SampleFormat,
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    ring: &Arc<SpscRing>,
+    unpark: &std::thread::Thread,
+    failed: &Arc<AtomicBool>,
+) -> Result<Stream, String> {
+    use cpal::SampleFormat as Pcm;
+    let build = match format {
+        Pcm::F32 => build_f32_input_stream,
+        Pcm::F64 => build_converted_input_stream::<f64>,
+        Pcm::I16 => build_converted_input_stream::<i16>,
+        Pcm::U16 => build_converted_input_stream::<u16>,
+        Pcm::I24 => build_converted_input_stream::<cpal::I24>,
+        Pcm::I32 => build_converted_input_stream::<i32>,
+        _ => return Err(format!("Unsupported audio format: {format}")),
+    };
+    build(device, config, ring, unpark, failed)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum CaptureMode {
+    Host,
+    Participant,
+    Preview,
+    MicrophoneOnly,
+    SystemOnly,
+    ProbeSystemTone,
+}
+
 pub fn start_capture(
     app: AppHandle,
-    _session_id: String,
     mic_device_id: Option<String>,
     sys_device_id: Option<String>,
-    role: String,
+    mode: CaptureMode,
     on_audio_frame: Channel<Response>,
 ) -> Result<CaptureHandles, String> {
     let host = cpal::default_host();
 
-    let is_host = role == "host";
-    let mixer = if is_host {
-        Some(Arc::new(AudioMixer::new(on_audio_frame)))
-    } else {
-        None
+    let (mixer, preview) = match mode {
+        CaptureMode::Participant => (None, None),
+        CaptureMode::Preview => (None, Some(on_audio_frame)),
+        _ => (Some(Arc::new(AudioMixer::new(on_audio_frame))), None),
     };
 
-    let mic_device = if let Some(id) = mic_device_id.clone() {
-        let devices = host.input_devices().map_err(|e| e.to_string())?;
-        let mut found = None;
-        for d in devices {
-            if d.id()
-                .map(|did| did.to_string())
-                .map_err(|e| e.to_string())?
-                == id
-            {
-                found = Some(d);
-                break;
-            }
-        }
-        found
-            .or_else(|| host.default_input_device())
-            .ok_or("No microphone device available")?
-    } else {
-        host.default_input_device()
-            .ok_or("No default input device available")?
-    };
+    let mic_failed = Arc::new(AtomicBool::new(false));
+    let sys_failed = Arc::new(AtomicBool::new(false));
 
-    let mic_id = mic_device
-        .id()
-        .map(|id| id.to_string())
-        .map_err(|e| e.to_string())?;
-    println!("Using Mic device (hash): {}", short_hash(&mic_id));
-    let mic_config = mic_device
-        .default_input_config()
-        .map_err(|e| e.to_string())?;
-
-    let mic_format = mic_config.sample_format();
-    let mic_config: cpal::StreamConfig = mic_config.into();
-
-    let mic_processor = AudioProcessor::new(
-        mic_config.sample_rate as usize,
-        mic_config.channels as usize,
-    );
-
-    let err_fn: fn(cpal::StreamError) = |err| {
-        eprintln!("an error occurred on stream: {}", err);
-    };
-
-    let mic_ring = Arc::new(SpscRing::new(RING_CAPACITY));
-    let mic_running = Arc::new(AtomicBool::new(true));
     // P4.4: the worker emits amplitude only while a JS listener is
     // registered (overlay visualizers / VadManager).
     let amplitude = app
         .try_state::<VadState>()
         .map(|state| state.amplitude_listeners.clone())
         .unwrap_or_default();
-    let mic_worker = StreamWorker::spawn(WorkerParams {
-        amplitude: amplitude.clone(),
-        app: app.clone(),
-        is_mic: true,
-        mixer: mixer.clone(),
-        name: "larity-mic-capture",
-        processor: mic_processor,
-        ring: mic_ring.clone(),
-        running: mic_running,
-        source: SourceType::Mic,
-    });
-    let mic_unpark = mic_worker.thread_handle();
+    let (mic_stream, mic_worker) =
+        if matches!(mode, CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone) {
+            (None, None)
+        } else {
+            let mic_device = if let Some(id) = mic_device_id {
+                let devices = host.input_devices().map_err(|e| e.to_string())?;
+                let mut found = None;
+                for d in devices {
+                    if d.id()
+                        .map(|did| did.to_string())
+                        .map_err(|e| e.to_string())?
+                        == id
+                    {
+                        found = Some(d);
+                        break;
+                    }
+                }
+                found.ok_or("Selected microphone unavailable. Choose another input.")?
+            } else {
+                host.default_input_device()
+                    .ok_or("No default input device available")?
+            };
 
-    let mic_stream = match mic_format {
-        cpal::SampleFormat::F32 => {
-            build_f32_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-        }
-        cpal::SampleFormat::I16 => {
-            build_i16_input_stream(&mic_device, &mic_config, &mic_ring, &mic_unpark, err_fn)
-        }
-        _ => return Err("Unsupported sample format".into()),
-    }?;
+            let mic_id = mic_device
+                .id()
+                .map(|id| id.to_string())
+                .map_err(|e| e.to_string())?;
+            println!("Using Mic device (hash): {}", short_hash(&mic_id));
+            let mic_config = mic_device
+                .default_input_config()
+                .map_err(|e| e.to_string())?;
 
-    mic_stream.play().map_err(|e| e.to_string())?;
+            let mic_format = mic_config.sample_format();
+            let mic_config: cpal::StreamConfig = mic_config.into();
+
+            let mic_processor = AudioProcessor::new(
+                mic_config.sample_rate as usize,
+                mic_config.channels as usize,
+            );
+
+            let mic_ring = Arc::new(SpscRing::interleaved(
+                RING_CAPACITY,
+                mic_config.channels as usize,
+            ));
+            let mic_running = Arc::new(AtomicBool::new(true));
+            let mic_worker = StreamWorker::spawn(WorkerParams {
+                amplitude: amplitude.clone(),
+                app: app.clone(),
+                is_mic: true,
+                preview,
+                mixer: mixer.clone(),
+                name: "larity-mic-capture",
+                processor: mic_processor,
+                ring: mic_ring.clone(),
+                running: mic_running,
+                source: SourceType::Mic,
+            });
+            let mic_unpark = mic_worker.thread_handle();
+
+            let mic_stream = build_pcm_stream(
+                mic_format,
+                &mic_device,
+                &mic_config,
+                &mic_ring,
+                &mic_unpark,
+                &mic_failed,
+            )?;
+
+            mic_stream.play().map_err(|e| e.to_string())?;
+
+            (Some(mic_stream), Some(mic_worker))
+        };
 
     #[cfg(target_os = "macos")]
     let mut mac_capture = None;
@@ -415,17 +499,26 @@ pub fn start_capture(
     let sys_task = None;
     #[cfg(target_os = "linux")]
     let mut sys_task = None;
+    let mut sys_backend = None;
     let mut sys_error: Option<String> = None;
 
     // 2. Setup System Audio (only if host / mixer initialized).
     // Best-effort: a loopback failure must not abort mic capture (P1.13).
     // Errors are collected and reported via `audio_capture_status`.
-    if let Some(m) = &mixer {
+    if matches!(
+        mode,
+        CaptureMode::Host | CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone
+    ) && let Some(m) = &mixer
+    {
         let setup: Result<(), String> = (|| {
             if cfg!(target_os = "linux") {
                 #[cfg(target_os = "linux")]
                 {
-                    let task = crate::audio::linux_capture::start_linux_sys_capture(m.queue())?;
+                    let (backend, task) = crate::audio::linux_capture::start_linux_sys_capture(
+                        m.queue(),
+                        sys_failed.clone(),
+                    )?;
+                    sys_backend = Some(backend);
                     sys_task = Some(task);
                 }
             } else if cfg!(target_os = "macos") {
@@ -436,6 +529,7 @@ pub fn start_capture(
                         amplitude: amplitude.clone(),
                         app: app.clone(),
                         is_mic: false,
+                        preview: None,
                         mixer: Some(m.clone()),
                         name: "larity-sys-capture",
                         processor: AudioProcessor::new(48000, 1),
@@ -443,16 +537,23 @@ pub fn start_capture(
                         running: Arc::new(AtomicBool::new(true)),
                         source: SourceType::Sys,
                     });
-                    mac_capture = Some(super::macos_capture::start(ring, worker.thread_handle())?);
+                    mac_capture = Some(super::macos_capture::start(
+                        sys_device_id.as_deref(),
+                        mode != CaptureMode::ProbeSystemTone,
+                        ring,
+                        worker.thread_handle(),
+                        sys_failed.clone(),
+                    )?);
+                    sys_backend = Some("screencapturekit");
                     sys_worker = Some(worker);
                 }
             } else {
                 // WASAPI loopback uses the output device's mix format.
-                let sys_device = if let Some(id) = &sys_device_id {
+                let sys_device = if let Some(id) = sys_device_id {
                     host.output_devices()
                         .map_err(|e| e.to_string())?
-                        .find(|d| d.id().is_ok_and(|device_id| device_id.to_string() == *id))
-                        .ok_or("Selected system audio device is unavailable")?
+                        .find(|d| d.id().is_ok_and(|key| key.to_string() == id))
+                        .ok_or("Selected output is no longer available")?
                 } else {
                     host.default_output_device()
                         .ok_or("No default output device available for loopback")?
@@ -464,8 +565,7 @@ pub fn start_capture(
                 println!("Using Sys device (hash): {}", short_hash(&sys_id));
 
                 let sys_config = sys_device
-                    .default_input_config()
-                    .or_else(|_| sys_device.default_output_config())
+                    .default_output_config()
                     .map_err(|e| e.to_string())?;
 
                 let sys_format = sys_config.sample_format();
@@ -475,12 +575,16 @@ pub fn start_capture(
                     sys_config.channels as usize,
                 );
 
-                let sys_ring = Arc::new(SpscRing::new(RING_CAPACITY));
+                let sys_ring = Arc::new(SpscRing::interleaved(
+                    RING_CAPACITY,
+                    sys_config.channels as usize,
+                ));
                 let sys_running = Arc::new(AtomicBool::new(true));
                 let worker = StreamWorker::spawn(WorkerParams {
                     amplitude: amplitude.clone(),
                     app: app.clone(),
                     is_mic: false,
+                    preview: None,
                     mixer: Some(m.clone()),
                     name: "larity-sys-capture",
                     processor: sys_processor,
@@ -491,30 +595,25 @@ pub fn start_capture(
                 let sys_unpark = worker.thread_handle();
                 sys_worker = Some(worker);
 
-                let stream = match sys_format {
-                    cpal::SampleFormat::F32 => build_f32_input_stream(
-                        &sys_device,
-                        &sys_config,
-                        &sys_ring,
-                        &sys_unpark,
-                        err_fn,
-                    ),
-                    cpal::SampleFormat::I16 => build_i16_input_stream(
-                        &sys_device,
-                        &sys_config,
-                        &sys_ring,
-                        &sys_unpark,
-                        err_fn,
-                    ),
-                    _ => return Err("Unsupported sample format".into()),
-                }?;
+                let stream = build_pcm_stream(
+                    sys_format,
+                    &sys_device,
+                    &sys_config,
+                    &sys_ring,
+                    &sys_unpark,
+                    &sys_failed,
+                )?;
 
                 stream.play().map_err(|e| e.to_string())?;
+                sys_backend = Some("wasapi");
                 sys_stream = Some(stream);
             }
             Ok(())
         })();
         if let Err(e) = setup {
+            if matches!(mode, CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone) {
+                return Err(e);
+            }
             sys_error = Some(e.clone());
             eprintln!(
                 "system audio capture failed, continuing with mic only: {}",
@@ -526,12 +625,15 @@ pub fn start_capture(
     Ok(CaptureHandles {
         #[cfg(target_os = "macos")]
         mac_capture,
-        _mic_stream: Some(mic_stream),
+        _mic_stream: mic_stream,
         _sys_stream: sys_stream,
-        _mic_worker: Some(mic_worker),
+        _mic_worker: mic_worker,
         _sys_worker: sys_worker,
         sys_task,
+        sys_backend,
         sys_error,
+        sys_failed,
+        mic_failed,
         _mixer: mixer,
     })
 }

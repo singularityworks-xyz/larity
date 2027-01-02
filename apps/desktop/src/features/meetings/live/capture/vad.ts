@@ -8,64 +8,53 @@ export interface VadCallbacks {
 }
 
 export class VadManager {
-  private unlistenStart: (() => void) | null = null;
-  private unlistenEnd: (() => void) | null = null;
-  private unlistenAmplitude: (() => void) | null = null;
-  private amplitudeAcquired = false;
-
-  async start(callbacks: VadCallbacks): Promise<void> {
-    this.unlistenStart = await listen("vad-speech-start", () =>
-      callbacks.onSpeechStart()
-    );
-    this.unlistenEnd = await listen("vad-speech-end", () =>
-      callbacks.onSpeechEnd()
-    );
-    if (callbacks.onAmplitude) {
-      const onAmp = callbacks.onAmplitude;
-      this.unlistenAmplitude = await listen<number>("vad-amplitude", (e) =>
-        onAmp(e.payload)
-      );
-      await invoke("vad_set_amplitude_listener", { enabled: true }).then(
-        () => {
-          this.amplitudeAcquired = true;
-        },
-        () => undefined
-      );
-    }
-    try {
-      await invoke("vad_start");
-    } catch {
-      this.unlistenStart?.();
-      this.unlistenEnd?.();
-      this.unlistenAmplitude?.();
-      this.unlistenStart = null;
-      this.unlistenEnd = null;
-      this.unlistenAmplitude = null;
-      if (this.amplitudeAcquired) {
-        this.amplitudeAcquired = false;
-        invoke("vad_set_amplitude_listener", { enabled: false }).catch(() => {
-          // best effort
-        });
+  private release?: () => void;
+  async start(callbacks: VadCallbacks) {
+    this.destroy();
+    const owner = crypto.randomUUID();
+    let cancelled = false;
+    const cleanups: Array<() => void> = [];
+    const track = (cleanup: () => void) => {
+      if (cancelled) {
+        cleanup();
+      } else {
+        cleanups.push(cleanup);
       }
-      throw new Error("VAD start failed");
+    };
+    function release() {
+      cancelled = true;
+      for (const cleanup of cleanups.splice(0)) {
+        cleanup();
+      }
+    }
+    this.release = release;
+    try {
+      track(await listen("vad-speech-start", callbacks.onSpeechStart));
+      track(await listen("vad-speech-end", callbacks.onSpeechEnd));
+      if (callbacks.onAmplitude && !cancelled) {
+        const amplitude = callbacks.onAmplitude;
+        track(
+          await listen<number>("vad-amplitude", (e) => amplitude(e.payload))
+        );
+        await invoke("vad_set_amplitude_listener", { enabled: true });
+        track(() =>
+          invoke("vad_set_amplitude_listener", { enabled: false }).catch(
+            () => undefined
+          )
+        );
+      }
+      if (cancelled) {
+        return;
+      }
+      await invoke("vad_start", { owner });
+      track(() => invoke("vad_stop", { owner }).catch(() => undefined));
+    } catch (error) {
+      release();
+      throw error;
     }
   }
-
-  destroy(): void {
-    invoke("vad_stop").catch(() => {
-      // best effort
-    });
-    if (this.amplitudeAcquired) {
-      this.amplitudeAcquired = false;
-      invoke("vad_set_amplitude_listener", { enabled: false }).catch(() => {
-        // best effort
-      });
-    }
-    this.unlistenStart?.();
-    this.unlistenEnd?.();
-    this.unlistenAmplitude?.();
-    this.unlistenStart = null;
-    this.unlistenEnd = null;
-    this.unlistenAmplitude = null;
+  destroy() {
+    this.release?.();
+    this.release = undefined;
   }
 }

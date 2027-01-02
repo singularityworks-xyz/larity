@@ -1,20 +1,35 @@
-import { Info, Plus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, memo, useCallback, useState } from "react";
+import { Avatar } from "../../../components/avatar";
+import { Dropdown } from "../../../components/dropdown";
 import {
   buttonClass,
   formErrorClass,
   inputClass,
   labelClass,
 } from "../../../lib/ui";
-import type { ClientMember } from "../types";
+import { useAuthSession } from "../../auth/use-session";
+import { HomeDialog } from "../../home/home-dialog";
+import { ImageSettings } from "../../settings/profile-settings";
+import type { ClientMember, ClientMemberRole } from "../types";
 import { useClientMembers } from "../use-client-members";
 import { useCreateClientMember } from "../use-create-client-member";
 import { useDeleteClientMember } from "../use-delete-client-member";
 import { useUpdateClientMember } from "../use-update-client-member";
 
+const contactRoles: { value: ClientMemberRole; label: string }[] = [
+  { value: "PRIMARY_CONTACT", label: "Primary contact" },
+  { value: "CONTACT", label: "Contact" },
+  { value: "STAKEHOLDER", label: "Stakeholder" },
+  { value: "DECISION_MAKER", label: "Decision-maker" },
+];
 export function ClientMembersRoster({ clientId }: { clientId: string }) {
-  const { data: members, isLoading, canManage } = useClientMembers(clientId);
+  const { user } = useAuthSession();
+  const canManage = user?.role === "OWNER" || user?.role === "ADMIN";
+
+  const { data: members, isLoading } = useClientMembers(clientId);
   const createMember = useCreateClientMember();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -26,7 +41,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
   const handleAdd = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      if (!(canManage && newMemberName.trim())) {
+      if (!newMemberName.trim()) {
         return;
       }
       setError(null);
@@ -51,14 +66,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
         setError(message);
       }
     },
-    [
-      canManage,
-      clientId,
-      createMember,
-      newMemberEmail,
-      newMemberImage,
-      newMemberName,
-    ]
+    [clientId, createMember, newMemberEmail, newMemberImage, newMemberName]
   );
 
   const handleToggleAdd = useCallback(() => {
@@ -79,9 +87,9 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
   }
 
   return (
-    <section className="mt-8 flex flex-col gap-4">
-      <div className="flex items-center justify-between border-border-subtle border-b pb-2">
-        <h2 className="m-0 font-medium text-[14px] text-fg">Team Roster</h2>
+    <section className="client-detail-panel grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>People</h2>
         {canManage && (
           <button
             className={buttonClass({ variant: "ghost", size: "sm" })}
@@ -95,7 +103,7 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
       </div>
 
       <AnimatePresence>
-        {canManage && isAdding && (
+        {isAdding && (
           <motion.form
             animate={{ height: "auto", opacity: 1 }}
             className="overflow-hidden"
@@ -168,14 +176,13 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
         )}
       </AnimatePresence>
 
-      {members?.length || (canManage && isAdding) ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      {members?.length || isAdding ? (
+        <div className="grid">
           <AnimatePresence>
-            {members?.map((member, i) => (
+            {members?.map((member) => (
               <EditableMemberCard
                 canManage={canManage}
                 clientId={clientId}
-                index={i}
                 key={member.id}
                 member={member}
               />
@@ -193,20 +200,20 @@ export function ClientMembersRoster({ clientId }: { clientId: string }) {
 
 const EditableMemberCard = memo(function EditableMemberCard({
   member,
-  index,
   clientId,
   canManage,
 }: {
   member: ClientMember;
-  index: number;
   clientId: string;
   canManage: boolean;
 }) {
-  const persona = canManage ? member.persona : null;
   const [isEditing, setIsEditing] = useState(false);
+  const cache = useQueryClient();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [role, setRole] = useState(member.role);
   const [editName, setEditName] = useState(member.name);
   const [editEmail, setEditEmail] = useState(member.email || "");
-  const [editImage, setEditImage] = useState(member.image || "");
+
   const [error, setError] = useState<string | null>(null);
 
   const updateMember = useUpdateClientMember();
@@ -215,10 +222,17 @@ const EditableMemberCard = memo(function EditableMemberCard({
   const handleSave = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      if (!(canManage && editName.trim())) {
+      if (!editName.trim()) {
         return;
       }
       setError(null);
+      const form = new FormData(e.currentTarget);
+      const read = (key: string) => String(form.get(key) ?? "").trim();
+      const list = (key: string) =>
+        read(key)
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
 
       try {
         await updateMember.mutateAsync({
@@ -226,8 +240,20 @@ const EditableMemberCard = memo(function EditableMemberCard({
           memberId: member.id,
           data: {
             name: editName.trim(),
-            email: editEmail.trim() || undefined,
-            image: editImage.trim() || undefined,
+            email: editEmail.trim() || null,
+            role,
+            title: read("title"),
+            department: read("department"),
+            phone: read("phone"),
+            notes: read("notes"),
+            persona: {
+              ...member.persona,
+              tone: read("tone"),
+              communicationStyle: read("communicationStyle"),
+              likes: list("likes"),
+              dislikes: list("dislikes"),
+              keyPriorities: list("keyPriorities"),
+            },
           },
         });
         setIsEditing(false);
@@ -239,21 +265,18 @@ const EditableMemberCard = memo(function EditableMemberCard({
       }
     },
     [
-      canManage,
       clientId,
       editEmail,
-      editImage,
       editName,
       member.id,
+      member.persona,
+      role,
       updateMember,
     ]
   );
 
   const handleDelete = useCallback(async () => {
-    if (!canManage) {
-      return;
-    }
-    // biome-ignore lint/suspicious/noAlert: explicit confirmation for permanent removal
+    // biome-ignore lint/suspicious/noAlert: MVP confirm
     if (!confirm(`Are you sure you want to remove ${member.name}?`)) {
       return;
     }
@@ -266,7 +289,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
         err instanceof Error ? err.message : "Failed to delete member";
       setError(message);
     }
-  }, [canManage, clientId, deleteMember, member.id, member.name]);
+  }, [clientId, deleteMember, member.id, member.name]);
 
   const handleCancelEdit = useCallback(() => {
     setIsEditing(false);
@@ -276,7 +299,7 @@ const EditableMemberCard = memo(function EditableMemberCard({
     setIsEditing(true);
   }, []);
 
-  if (canManage && isEditing) {
+  if (isEditing) {
     return (
       <motion.form
         animate={{ opacity: 1, y: 0 }}
@@ -315,22 +338,83 @@ const EditableMemberCard = memo(function EditableMemberCard({
             value={editEmail}
           />
         </div>
-        <div className="grid gap-1.5">
-          <label
-            className={labelClass}
-            htmlFor={`edit-member-image-${member.id}`}
-          >
-            Image URL (optional)
-          </label>
-          <input
-            className={inputClass}
-            id={`edit-member-image-${member.id}`}
-            onChange={(e) => setEditImage(e.target.value)}
-            placeholder="https://..."
-            type="url"
-            value={editImage}
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              { key: "title", label: "Job title", limit: 100 },
+              { key: "department", label: "Department", limit: 100 },
+              { key: "phone", label: "Phone", limit: 50 },
+            ] as const
+          ).map(({ key, label, limit }) => (
+            <label className="grid gap-1 text-sm" key={key}>
+              {label}
+              <input
+                className={inputClass}
+                defaultValue={member[key] ?? ""}
+                maxLength={limit}
+                name={key}
+              />
+            </label>
+          ))}
+          <Dropdown
+            aria-label="Contact role"
+            onValueChange={setRole}
+            options={contactRoles}
+            value={role}
           />
         </div>
+        <details className="rounded-xl border border-border p-3">
+          <summary className="cursor-pointer font-medium">
+            Communication preferences
+          </summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                { key: "tone", label: "Preferred tone" },
+                { key: "communicationStyle", label: "Communication style" },
+                { key: "keyPriorities", label: "Key priorities" },
+                { key: "likes", label: "Likes" },
+                { key: "dislikes", label: "Dislikes" },
+              ] as const
+            ).map(({ key, label }) => (
+              <label className="grid gap-1 text-sm" key={key}>
+                {label}
+                <textarea
+                  className={inputClass}
+                  defaultValue={
+                    Array.isArray(member.persona?.[key])
+                      ? member.persona?.[key].join("\n")
+                      : String(member.persona?.[key] ?? "")
+                  }
+                  maxLength={2000}
+                  name={key}
+                  rows={2}
+                />
+              </label>
+            ))}
+            <label className="grid gap-1 text-sm">
+              Notes
+              <textarea
+                className={inputClass}
+                defaultValue={member.notes ?? ""}
+                maxLength={2000}
+                name="notes"
+                rows={2}
+              />
+            </label>
+          </div>
+        </details>
+        <ImageSettings
+          image={member.image}
+          label="Contact photo"
+          name={member.name}
+          path={`/clients/members/${member.id}/image`}
+          saved={async () => {
+            await cache.invalidateQueries({
+              queryKey: ["client-members", clientId],
+            });
+          }}
+        />
         {error ? <p className={formErrorClass}>{error}</p> : null}
         <div className="mt-2 flex items-center justify-between">
           <button
@@ -364,37 +448,38 @@ const EditableMemberCard = memo(function EditableMemberCard({
   return (
     <motion.div
       animate={{ opacity: 1, y: 0 }}
-      className="group relative flex cursor-default items-center gap-3 rounded-xl border border-border bg-bg-elevated p-3 transition-all hover:border-accent/50 hover:shadow-[0_0_15px_rgba(255,255,255,0.03)]"
+      className="client-person-row"
       initial={{ opacity: 0, y: 10 }}
-      transition={{ delay: index * 0.05 }}
     >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-zinc-800 to-zinc-900">
-        {member.image ? (
-          // biome-ignore lint/performance/noImgElement: not a Next.js project
-          <img
-            alt={member.name}
-            className="h-full w-full rounded-full object-cover"
-            height={40}
-            src={member.image}
-            width={40}
-          />
-        ) : (
-          <span className="font-bold text-[14px] text-fg-muted uppercase">
-            {member.name.charAt(0)}
-          </span>
-        )}
-      </div>
-      <div className="flex flex-col overflow-hidden">
+      <Avatar
+        className="clients-person size-9 shrink-0 text-xs"
+        image={member.image}
+        name={member.name}
+      />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <span className="truncate font-semibold text-[13px] text-fg">
           {member.name}
         </span>
         <span className="truncate text-[11px] text-fg-muted">
-          {member.role.replace("_", " ")}
+          {[
+            contactRoles.find(({ value }) => value === member.role)?.label,
+            member.title,
+            member.department,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        <span className="truncate text-fg-muted text-xs">
+          {member._count
+            ? `${member._count.meetingParticipations} attended`
+            : ""}
+          {member.meetingParticipations?.[0]?.attendedAt &&
+            ` · Last met ${new Date(member.meetingParticipations[0].attendedAt).toLocaleDateString()}`}
         </span>
       </div>
 
       {canManage && (
-        <div className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="ml-auto shrink-0">
           <button
             className="rounded bg-bg-subtle px-2 py-1 font-medium text-[10px] text-fg-muted hover:bg-bg-emphasis hover:text-fg"
             onClick={handleStartEdit}
@@ -405,60 +490,53 @@ const EditableMemberCard = memo(function EditableMemberCard({
         </div>
       )}
 
-      {persona && Object.keys(persona).length > 0 && (
-        <div className="absolute top-8 right-3 opacity-0 transition-opacity group-hover:opacity-100">
-          <div className="relative flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">
-            <Info className="h-3 w-3" />
-
-            <div className="pointer-events-none absolute top-full right-0 z-20 mt-2 w-64 translate-y-2 rounded-xl border border-border-strong bg-bg-elevated p-4 font-medium text-[11px] text-fg-muted opacity-0 shadow-2xl transition-all group-hover:translate-y-0 group-hover:opacity-100">
-              <div className="mb-3 border-border-subtle border-b pb-2 font-semibold text-[13px] text-fg">
-                AI Persona Profile
-              </div>
-              <div className="flex flex-col gap-3">
-                {persona.tone && (
-                  <div>
-                    <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                      Tone
-                    </span>
-                    <span className="text-fg capitalize leading-tight">
-                      {persona.tone}
-                    </span>
-                  </div>
-                )}
-                {persona.communicationStyle && (
-                  <div>
-                    <span className="mb-0.5 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                      Style
-                    </span>
-                    <span className="text-fg leading-tight">
-                      {persona.communicationStyle}
-                    </span>
-                  </div>
-                )}
-                {Array.isArray(persona.keyPriorities) &&
-                  persona.keyPriorities.length > 0 && (
-                    <div>
-                      <span className="mb-1 block text-[10px] text-fg-subtle uppercase tracking-wider">
-                        Key Priorities
-                      </span>
-                      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                        {persona.keyPriorities
-                          .slice(0, 3)
-                          .map((priority: string) => (
-                            <li
-                              className="rounded border border-accent/20 bg-accent/10 px-1.5 py-0.5 font-medium text-[9px] text-accent"
-                              key={priority}
-                            >
-                              {priority}
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  )}
-              </div>
-            </div>
-          </div>
-        </div>
+      <button
+        className="rounded-lg px-2 py-1 text-fg-muted text-xs hover:bg-bg-emphasis"
+        onClick={() => setProfileOpen(true)}
+        type="button"
+      >
+        View contact
+      </button>
+      {profileOpen && (
+        <HomeDialog onClose={() => setProfileOpen(false)} title={member.name}>
+          <dl className="grid gap-3 text-sm">
+            {[
+              ["Email", member.email],
+              ["Phone", member.phone],
+              ["Notes", member.notes],
+              ["Preferred tone", member.persona?.tone],
+              ["Communication style", member.persona?.communicationStyle],
+              [
+                "Key priorities",
+                Array.isArray(member.persona?.keyPriorities)
+                  ? member.persona.keyPriorities.join(", ")
+                  : undefined,
+              ],
+              [
+                "Likes",
+                Array.isArray(member.persona?.likes)
+                  ? member.persona.likes.join(", ")
+                  : undefined,
+              ],
+              [
+                "Dislikes",
+                Array.isArray(member.persona?.dislikes)
+                  ? member.persona.dislikes.join(", ")
+                  : undefined,
+              ],
+            ]
+              .filter(([, value]) => value)
+              .map(([label, value]) => (
+                <div
+                  className="border-border border-t border-dashed pt-2"
+                  key={label}
+                >
+                  <dt className="text-fg-muted text-xs">{label}</dt>
+                  <dd className="whitespace-pre-wrap">{value}</dd>
+                </div>
+              ))}
+          </dl>
+        </HomeDialog>
       )}
     </motion.div>
   );

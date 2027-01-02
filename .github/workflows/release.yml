@@ -52,7 +52,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev rpm libarchive-tools desktop-file-utils xdg-utils xvfb xauth x11-utils
 
       - name: Setup Rust
         run: rustup default 1.93.1
@@ -75,6 +75,9 @@ jobs:
           projectPath: "./apps/desktop"
           args: --bundles deb,rpm
           includeRelease: true
+
+      - name: Check Debian and RPM metadata, launchers and URL handlers
+        run: bash scripts/test-desktop-packages.sh
 
       - name: Upload Linux desktop artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -99,18 +102,22 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/release-config.mjs
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.3.14"
       - name: Build AppImage on Arch Linux
         run: |
           HOST_UID="$(id -u)"
           HOST_GID="$(id -g)"
           docker run --rm \
+            -v "$(command -v bun):/usr/local/bin/bun:ro" \
             -v "$PWD:/app" \
             -w /app \
             -e VITE_CONTROL_URL="$VITE_CONTROL_URL" \
             -e VITE_WS_URL="$VITE_WS_URL" \
             -e HOST_UID="$HOST_UID" \
             -e HOST_GID="$HOST_GID" \
-            archlinux:latest bash /app/scripts/build-appimage-arch.sh
+            archlinux@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c bash /app/scripts/build-appimage-arch.sh
 
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -229,15 +236,12 @@ jobs:
         with:
           projectPath: "./apps/desktop"
           args: --bundles app,dmg
-      - name: Verify notarized application
-        working-directory: apps/desktop/src-tauri/target/release/bundle
-        run: |
-          codesign --verify --deep --strict macos/larity.app
-          codesign -d --entitlements :- macos/larity.app > "$RUNNER_TEMP/entitlements.plist"
-          test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.audio-input" "$RUNNER_TEMP/entitlements.plist")" = true
-          xcrun stapler validate macos/larity.app
-          spctl --assess --type execute macos/larity.app
-          hdiutil verify dmg/*.dmg
+      - name: Notarize the signed disk image and verify the installed app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/verify-macos-release.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: desktop-macos
@@ -335,7 +339,7 @@ jobs:
           sed -i 's/source=(.*)/source=("larity_${pkgver}_amd64.deb")/' apps/desktop/PKGBUILD
 
           # Compile package inside a pinned Arch image
-          docker run --rm -v "$PWD:/app" -w /app archlinux:base-devel bash -c "pacman -Sy --noconfirm binutils && useradd -m builder && chown -R builder:builder apps/desktop && cd apps/desktop && sudo -u builder makepkg -fd"
+          docker run --rm -v "$PWD:/app" -w /app archlinux@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8 bash -c "pacman -Sy --noconfirm binutils && useradd -m builder && chown -R builder:builder apps/desktop && cd apps/desktop && sudo -u builder makepkg -fd"
 
           # Restore host ownership (makepkg ran as container 'builder' uid)
           sudo chown -R "$(id -u):$(id -g)" apps/desktop/

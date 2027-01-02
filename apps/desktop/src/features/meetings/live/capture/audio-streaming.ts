@@ -25,9 +25,13 @@ export interface RawAudioFrame {
 }
 
 export interface AudioStreamingMetrics {
+  confirmed?: [number, number];
   framesDropped: number;
   framesSent: number;
   lastFrameTs: number;
+  pending?: number;
+  reconnectAttempts?: number;
+  unconfirmed?: number;
 }
 
 export interface AudioStreamingOptions {
@@ -144,6 +148,8 @@ export class AudioStreamingClient {
   private readonly maxPendingFrames: number;
   private recording: RecordingBuffer;
   private readonly nextSequence: [number, number] = [0, 0];
+  private readonly sentThrough: [number, number] = [0, 0];
+  private readonly confirmed: [number, number] = [0, 0];
   private readonly captureBase: [number, number] = [0, 0];
   private streamStarted = false;
   private audioReady = false;
@@ -155,8 +161,15 @@ export class AudioStreamingClient {
   }
 
   private resetAudio() {
+    Object.assign(this.metrics, {
+      framesDropped: 0,
+      framesSent: 0,
+      lastFrameTs: 0,
+    });
     this.nextSequence.fill(0);
     this.captureBase.fill(0);
+    this.sentThrough.fill(0);
+    this.confirmed.fill(0);
     this.recording = new RecordingBuffer(this.maxPendingFrames);
     this.warning = "";
     this.reconnectAttempts = 0;
@@ -172,10 +185,12 @@ export class AudioStreamingClient {
       typeof next !== "number" ||
       !Number.isSafeInteger(next) ||
       next < 0 ||
-      next > this.nextSequence[channel]
+      next < this.confirmed[channel] ||
+      next > this.sentThrough[channel]
     ) {
       return;
     }
+    this.confirmed[channel] = next;
     this.recording.acknowledge(channel, next);
   }
 
@@ -588,7 +603,13 @@ export class AudioStreamingClient {
   }
 
   getMetrics(): AudioStreamingMetrics {
-    return { ...this.metrics };
+    return {
+      ...this.metrics,
+      confirmed: [...this.confirmed],
+      pending: this.recording.queued,
+      unconfirmed: this.recording.awaitingConfirmation,
+      reconnectAttempts: this.reconnectAttempts,
+    };
   }
 
   getLastWsRecvPerf(): number {
@@ -737,6 +758,13 @@ export class AudioStreamingClient {
 
       this.socket.send(nextFrame.data as BufferSource);
       this.recording.retain(nextFrame);
+      const packet = decodeAudio(nextFrame.data);
+      if (packet) {
+        this.sentThrough[packet.channel] = Math.max(
+          this.sentThrough[packet.channel],
+          packet.sequence + 1
+        );
+      }
       this.metrics.framesSent += 1;
       sent = true;
     }
@@ -790,13 +818,21 @@ export class AudioStreamingClient {
     );
   }
 
+  markIncomplete() {
+    this.recording.missing = true;
+  }
+
   changeParticipantRole(
     sessionId: string,
     speakerId: string,
     role: "TEAM" | "EXTERNAL"
-  ): void {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      return;
+  ): boolean {
+    if (
+      this.role !== "host" ||
+      !this.socket ||
+      this.socket.readyState !== WebSocket.OPEN
+    ) {
+      return false;
     }
 
     this.socket.send(
@@ -808,6 +844,7 @@ export class AudioStreamingClient {
         clientSendTs: Date.now(),
       })
     );
+    return true;
   }
 }
 

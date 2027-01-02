@@ -1,10 +1,15 @@
-import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from "react";
 import { closeOverlayWindow, createOverlayWindow } from "../../overlay/window";
 import type { AudioStreamingClient } from "../capture/audio-streaming";
 
 interface UseMeetingConnectionOptions {
   allowNameCustomization: boolean;
-  clearAudioChannel: () => void;
   clientDisplayName: string;
   configuredName: string | null;
   meetingDisplayTitle: string;
@@ -23,13 +28,12 @@ interface UseMeetingConnectionOptions {
 // The overlay label is shared across navigations. An old close must settle
 // before the next create, independently of microphone or socket startup.
 let overlay = Promise.resolve();
+let captureCleanup = Promise.resolve();
 function updateOverlay(change: () => Promise<void>) {
   overlay = overlay.then(change).catch(() => undefined);
 }
 
-export function useMeetingConnection(
-  options: UseMeetingConnectionOptions
-): void {
+export function useMeetingConnection(options: UseMeetingConnectionOptions) {
   const { sessionId, userId, role, streamingClient } = options;
   const ready =
     !!sessionId &&
@@ -39,8 +43,22 @@ export function useMeetingConnection(
     latest.current = options;
   }, [options]);
 
+  const openOverlay = () => {
+    const current = latest.current;
+    return createOverlayWindow({
+      sessionId,
+      role,
+      userId,
+      clientName: current.clientDisplayName,
+      meetingTitle: current.meetingDisplayTitle,
+      startedAt: current.meetingStartedAtMs,
+    }).catch(() => current.setWarning("Could not open the meeting overlay."));
+  };
+  const showOverlay = useEffectEvent(openOverlay);
+
   // A normal host socket close ends the meeting. Changes to available
   // devices, labels or callbacks must not tear down a live transport.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The effect event reads current overlay metadata without reconnecting audio.
   useEffect(() => {
     if (!ready) {
       return;
@@ -49,25 +67,14 @@ export function useMeetingConnection(
     let mounted = true;
     let started = false;
     let timer: ReturnType<typeof setInterval> | undefined;
-    queueMicrotask(() => {
+    captureCleanup.then(() => {
       if (!mounted) {
         return;
       }
       started = true;
       streamingClient.connect(sessionId);
       initial.startCapture().catch(() => undefined);
-      updateOverlay(() =>
-        mounted
-          ? createOverlayWindow({
-              sessionId,
-              role,
-              userId,
-              clientName: initial.clientDisplayName,
-              meetingTitle: initial.meetingDisplayTitle,
-              startedAt: initial.meetingStartedAtMs,
-            })
-          : Promise.resolve()
-      );
+      updateOverlay(() => (mounted ? showOverlay() : Promise.resolve()));
 
       let lastSyncedWarning = streamingClient.getWarning();
       timer = setInterval(() => {
@@ -91,10 +98,13 @@ export function useMeetingConnection(
         return;
       }
       clearInterval(timer);
-      initial.stopCapture().catch(() => undefined);
-      initial.clearAudioChannel();
+
       updateOverlay(closeOverlayWindow);
-      streamingClient.disconnect();
+      captureCleanup = initial
+        .stopCapture()
+        .catch(() => undefined)
+        .finally(() => streamingClient.disconnect());
     };
   }, [ready, sessionId, userId, role, streamingClient]);
+  return () => updateOverlay(openOverlay);
 }

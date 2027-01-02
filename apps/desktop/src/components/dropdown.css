@@ -1,0 +1,90 @@
+.larity-dropdown-trigger {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  cursor: pointer;
+}
+.larity-dropdown-trigger:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.larity-dropdown-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.larity-dropdown-chevron {
+  display: flex;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+.larity-dropdown-positioner {
+  z-index: 200;
+  min-width: min(var(--anchor-width), var(--available-width));
+  max-width: var(--available-width);
+}
+.larity-dropdown-popup {
+  padding: 4px;
+  overflow: hidden;
+  font:
+    500 0.8125rem / 1.35 "DM Sans",
+    system-ui,
+    sans-serif;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow:
+    0 6px 24px #181c2420,
+    0 2px 4px #181c240a;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 120ms ease,
+    transform 140ms ease;
+}
+.larity-dropdown-popup[data-starting-style],
+.larity-dropdown-popup[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.98);
+}
+.larity-dropdown-list {
+  max-height: max(0px, min(280px, calc(var(--available-height) - 10px)));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.larity-dropdown-option {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  padding: 0.375rem 0.5rem;
+  overflow-wrap: anywhere;
+  cursor: default;
+  border-radius: 7px;
+}
+.larity-dropdown-option[data-highlighted] {
+  background: var(--bg-overlay);
+}
+.larity-dropdown-option[data-disabled] {
+  opacity: 0.5;
+}
+.larity-dropdown-check {
+  flex-shrink: 0;
+}
+.larity-dropdown-group-label {
+  padding: 0.5rem 0.5rem 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .larity-dropdown-popup {
+    transition: none;
+  }
+}

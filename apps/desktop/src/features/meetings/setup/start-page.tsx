@@ -1,35 +1,54 @@
-import { Calendar, Play, Video } from "lucide-react";
-import { motion } from "motion/react";
-import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { cx, formErrorClass } from "../../../lib/ui";
-import { AppShell } from "../../../routes/shared";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, CalendarDays, Video } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { getInitials } from "../../../components/avatar";
+import { ApiError, api } from "../../../lib/api";
+import { defaultAppearance, readAppearance } from "../../auth/appearance";
+import { useAuthSession } from "../../auth/use-session";
+import { ClientPicker } from "../../clients/components/client-picker";
+import { useClient } from "../../clients/use-client";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useClients } from "../../clients/use-clients";
+import { workspaceThemeStyle } from "../../home/workspace-theme";
+import type { AgendaItem } from "../types";
+import type { SessionStatus } from "../use-meeting-session-status";
 import { ExpectedParticipantsPicker } from "./components/expected-participants-picker";
 import {
   CustomDatePicker,
   CustomTimePicker,
 } from "./components/schedule-pickers";
+import {
+  localDate as formatDateString,
+  localToIso,
+  nextHour,
+} from "./local-schedule";
+import { type AudioChoices, MeetingAudio } from "./meeting-audio";
+import {
+  agendaDraftKey,
+  MEETING_DRAFT_GC_TIME,
+  type MeetingFormDraft,
+  matchingSetupDraft,
+  meetingFormDraftKey,
+  type SetupDraft,
+  setupDraftKey,
+} from "./meeting-draft";
 import { useCreateMeetingParticipant } from "./use-create-meeting-participant";
 import { useScheduleMeeting } from "./use-schedule-meeting";
 import { useStartMeeting } from "./use-start-meeting";
+import "../../home/workspace-appearance.css";
+import "./meeting-setup.css";
 
 type ScheduleMode = "now" | "schedule";
 
-function readStartMeetingValidationError(
+function previewStartClient(
   clientId: string,
-  scheduleMode: ScheduleMode,
-  scheduledAtLocal: string
-): string | null {
-  if (!clientId) {
-    return "Select a client first";
+  scheduled: boolean,
+  clients: ReturnType<typeof useClients>["data"]
+) {
+  if (import.meta.env.VITE_UI_PREVIEW && !scheduled && !clientId) {
+    return clients?.[0];
   }
-  if (scheduleMode === "schedule" && !scheduledAtLocal.trim()) {
-    return "Pick a date and time for a scheduled meeting";
-  }
-  return null;
 }
 
 function scheduledIsoFromForm(
@@ -40,37 +59,102 @@ function scheduledIsoFromForm(
     return;
   }
   const trimmed = scheduledAtLocal.trim();
-  return trimmed ? new Date(trimmed).toISOString() : undefined;
+  return trimmed ? localToIso(trimmed) : undefined;
+}
+
+function meetingSummary(
+  scheduledAtLocal: string,
+  scheduled: boolean,
+  name?: string
+) {
+  const start = new Date(scheduledAtLocal);
+  let summary = name ? `Start now with ${name}` : "Choose a client to start";
+  if (scheduled) {
+    summary = start.toLocaleString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  return summary;
+}
+
+async function resumeSetupDraft(draft: SetupDraft | undefined) {
+  if (!draft) {
+    return;
+  }
+  const { sessionId } = draft.session;
+  try {
+    const { status } = await api.get<SessionStatus>(
+      `/meeting-session/${sessionId}/status`
+    );
+    return status !== "ending" && status !== "ended" ? draft : undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return;
+    }
+    throw error;
+  }
+}
+
+function initialSetupFields(
+  draft: SetupDraft | undefined,
+  clientId: string | null
+) {
+  return {
+    audio: draft?.audio ?? { inputId: "", microphone: true, systemAudio: true },
+    clientId: draft?.selectedClientId ?? clientId ?? "",
+    title: draft?.details.title ?? "",
+    description: draft?.details.description ?? "",
+  };
 }
 
 export function StartMeetingPage() {
   const navigate = useNavigate();
+  const cache = useQueryClient();
+  const { key: setupLocationKey } = useLocation();
+  const draftKey = setupDraftKey(setupLocationKey);
+  const { data: draft } = useQuery<SetupDraft>({
+    queryKey: draftKey,
+    queryFn: skipToken,
+    gcTime: MEETING_DRAFT_GC_TIME,
+  });
   const [searchParams] = useSearchParams();
+  const formKey = meetingFormDraftKey(setupLocationKey);
+  const restored = cache.getQueryData<MeetingFormDraft>(formKey);
+  const fields =
+    restored ?? initialSetupFields(draft, searchParams.get("clientId"));
+  const { user } = useAuthSession();
+  const canCreateClient = user?.role === "OWNER" || user?.role === "ADMIN";
+  const [audio, setAudio] = useState<AudioChoices>(fields.audio);
+  const [busy, setBusy] = useState(false);
   const clientsQuery = useClients();
   const startMeetingMutation = useStartMeeting();
   const scheduleMeetingMutation = useScheduleMeeting();
   const createParticipant = useCreateMeetingParticipant();
 
-  const [clientId, setClientId] = useState(searchParams.get("clientId") || "");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("now");
-
-  const initialDate = useMemo(
-    () => new Date().toISOString().split("T")[0] ?? "",
-    []
+  const [clientId, setClientId] = useState(fields.clientId);
+  const [title, setTitle] = useState(fields.title);
+  const [description, setDescription] = useState(fields.description);
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>(
+    restored?.mode ??
+      (searchParams.get("mode") === "schedule" ? "schedule" : "now")
   );
-  const initialTime = useMemo(() => {
-    const d = new Date();
-    d.setHours(d.getHours() + 1);
-    return `${String(d.getHours()).padStart(2, "0")}:00`;
-  }, []);
 
-  const [selectedDate, setSelectedDate] = useState(initialDate);
-  const [selectedTime, setSelectedTime] = useState(initialTime);
-  const [scheduledAtLocal, setScheduledAtLocal] = useState(
-    `${initialDate}T${initialTime}`
+  const [{ date: initialDate, time: initialTime }] = useState(() =>
+    nextHour(new Date())
   );
+  const [selectedDate, setSelectedDate] = useState(
+    restored?.date ?? initialDate
+  );
+  const [selectedTime, setSelectedTime] = useState(
+    restored?.time ?? initialTime
+  );
+  const scheduledAtLocal = `${selectedDate}T${selectedTime}`;
+  const scheduled = scheduleMode === "schedule";
+  const noSource = !(scheduled || audio.microphone || audio.systemAudio);
   const [error, setError] = useState<string | null>(null);
 
   const dateShortcuts = useMemo(() => {
@@ -85,8 +169,6 @@ export function StartMeetingPage() {
     const nextFriday = new Date();
     const daysToFriday = (5 - today.getDay() + 7) % 7 || 7;
     nextFriday.setDate(today.getDate() + daysToFriday);
-
-    const formatDateString = (d: Date) => d.toISOString().split("T")[0] ?? "";
 
     return [
       { label: "Today", value: formatDateString(today) },
@@ -110,28 +192,48 @@ export function StartMeetingPage() {
   const { data: members } = useClientMembers(clientId);
 
   const [expectedMemberIds, setExpectedMemberIds] = useState<Set<string>>(
-    new Set()
+    () => new Set(restored?.participantIds ?? draft?.details.participantIds)
   );
 
-  const selectedClient = useMemo(
-    () => (clientsQuery.data ?? []).find((c) => c.id === clientId),
-    [clientsQuery.data, clientId]
-  );
+  const { data: selectedClient } = useClient(clientId);
 
-  const isSubmitDisabled = useMemo(
-    () =>
-      clientId.trim().length === 0 ||
-      startMeetingMutation.isPending ||
-      scheduleMeetingMutation.isPending ||
-      createParticipant.isPending,
-    [
+  const returningFromClientSetup = Boolean(restored);
+  useEffect(() => {
+    if (returningFromClientSetup) {
+      document.getElementById("meeting-client")?.focus();
+    }
+  }, [returningFromClientSetup]);
+
+  function createClient(suggestedName: string) {
+    cache.setQueryDefaults(["meeting-form-draft"], {
+      gcTime: MEETING_DRAFT_GC_TIME,
+    });
+    cache.setQueryData<MeetingFormDraft>(formKey, {
       clientId,
-      startMeetingMutation.isPending,
-      scheduleMeetingMutation.isPending,
-      createParticipant.isPending,
-    ]
+      title,
+      description,
+      audio,
+      mode: scheduleMode,
+      date: selectedDate,
+      time: selectedTime,
+      participantIds: [...expectedMemberIds],
+    });
+    navigate("/clients/add", {
+      state: { setupKey: setupLocationKey, suggestedName },
+    });
+  }
+  const previewClient = previewStartClient(
+    clientId,
+    scheduled,
+    clientsQuery.data
   );
-
+  const startClient = selectedClient ?? previewClient;
+  const isSubmitDisabled = !startClient || busy || noSource;
+  function invalidate() {
+    for (const key of ["home", "meetings", "meeting-sessions"]) {
+      cache.invalidateQueries({ queryKey: [key] });
+    }
+  }
   async function syncParticipants(meetingId: string) {
     if (expectedMemberIds.size === 0 || !members) {
       return;
@@ -145,6 +247,7 @@ export function StartMeetingPage() {
         try {
           await createParticipant.mutateAsync({
             meetingId,
+            clientMemberId: member.id,
             externalName: member.name,
             externalEmail: member.email || undefined,
             role: "PARTICIPANT",
@@ -170,43 +273,67 @@ export function StartMeetingPage() {
       scheduledAt: scheduledIso,
     });
     await syncParticipants(response.id);
+    invalidate();
+    cache.removeQueries({ queryKey: formKey, exact: true });
     navigate("/home");
   }
 
-  async function handleStartMode(trimmedTitle: string) {
-    const session = await startMeetingMutation.mutateAsync({
-      clientId,
-      ...(trimmedTitle ? { title: trimmedTitle } : {}),
-      ...(description.trim() ? { description: description.trim() } : {}),
+  async function handleStartMode(
+    trimmedTitle: string,
+    client: NonNullable<typeof startClient>
+  ) {
+    const details = {
+      clientId: client.id,
+      title: trimmedTitle,
+      description: description.trim(),
+      participantIds: [...expectedMemberIds].sort(),
+    };
+    const previous = matchingSetupDraft(draft, details);
+    const resumed = await resumeSetupDraft(previous);
+    const session =
+      resumed?.session ??
+      (await startMeetingMutation.mutateAsync({
+        clientId: details.clientId,
+        title: details.title,
+        description: details.description,
+      }));
+    if (!resumed) {
+      await syncParticipants(session.meetingId);
+      invalidate();
+      const previousAgenda = cache.getQueryData<AgendaItem[]>(
+        agendaDraftKey(previous?.session.sessionId ?? "")
+      );
+      cache.setQueryData(agendaDraftKey(session.sessionId), previousAgenda);
+    }
+    const startedAt = resumed?.startedAt ?? Date.now();
+    cache.setQueryData<SetupDraft>(draftKey, {
+      audio,
+      details,
+      selectedClientId: clientId,
+      session,
+      startedAt,
     });
-
-    await syncParticipants(session.meetingId);
-
+    cache.removeQueries({ queryKey: formKey, exact: true });
     navigate(`/meeting/${session.sessionId}/waiting-room`, {
       state: {
+        ...audio,
         role: "host",
         websocketUrl: session.websocketUrl,
-        clientName: selectedClient?.name ?? "Client",
+        clientName: client.name,
         meetingTitle: trimmedTitle || "Untitled meeting",
-        startedAt: Date.now(),
+        startedAt,
+        setupLocationKey,
         allowNameCustomization: session.allowNameCustomization,
         meetingId: session.meetingId,
       },
     });
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const validationError = readStartMeetingValidationError(
-      clientId,
-      scheduleMode,
-      scheduledAtLocal
-    );
-    if (validationError) {
-      setError(validationError);
+  async function onSubmit() {
+    if (isSubmitDisabled || !startClient) {
       return;
     }
-
+    setBusy(true);
     setError(null);
 
     try {
@@ -215,13 +342,17 @@ export function StartMeetingPage() {
 
       if (scheduleMode === "schedule") {
         if (!scheduledIso) {
-          throw new Error("Schedule date is required");
+          throw new Error("Pick a date and time for a scheduled meeting");
+        }
+        if (Date.parse(scheduledIso) <= Date.now()) {
+          throw new Error("Choose a future date and time.");
         }
         await handleScheduleMode(scheduledIso, trimmedTitle);
       } else {
-        await handleStartMode(trimmedTitle);
+        await handleStartMode(trimmedTitle, startClient);
       }
     } catch (requestError) {
+      setBusy(false);
       const message =
         requestError instanceof Error
           ? requestError.message
@@ -230,218 +361,166 @@ export function StartMeetingPage() {
     }
   }
 
+  const summary = previewClient
+    ? `Preview with ${previewClient.name}`
+    : meetingSummary(scheduledAtLocal, scheduled, selectedClient?.name);
+  const action = scheduled ? "Schedule meeting" : "Start meeting";
+  const problem =
+    error ||
+    clientsQuery.error?.message ||
+    (noSource ? "Enable a microphone or system audio." : "");
   return (
-    <AppShell
-      subtitle="Create an ad-hoc or scheduled session tied to a client."
-      title="Start Meeting"
+    <main
+      className="workspace-shell meeting-setup"
+      style={workspaceThemeStyle(
+        readAppearance()?.appearance ?? defaultAppearance
+      )}
     >
-      <motion.div
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full overflow-hidden rounded-[16px] border border-border bg-bg-elevated shadow-sm"
-        initial={{ opacity: 0, y: 20 }}
-        transition={{ duration: 0.3 }}
-      >
-        <div className="border-border/40 border-b bg-bg-subtle/50 px-6 py-5 backdrop-blur-sm">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <Video className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-bold font-heading text-fg text-lg tracking-tight">
-                Meeting Details
-              </h2>
-              <p className="font-medium text-fg-muted text-xs">
-                Configure your session parameters
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-6 pt-5">
-          {clientsQuery.isPending ? (
-            <p className="mb-4 text-fg-muted text-xs">Loading clients...</p>
-          ) : null}
-          {clientsQuery.error ? (
-            <p className={cx(formErrorClass, "mb-4")}>
-              {clientsQuery.error.message}
-            </p>
-          ) : null}
-
-          <form className="flex flex-col gap-6" onSubmit={onSubmit}>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <label
-                  className="font-semibold text-fg text-xs"
-                  htmlFor="meeting-client"
-                >
-                  Client <span className="text-danger">*</span>
-                </label>
-                <select
-                  className="h-11 w-full rounded-full border border-border bg-bg-subtle px-4 font-medium text-fg text-sm transition-colors hover:border-border-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-                  id="meeting-client"
-                  onChange={(event) => {
-                    setClientId(event.target.value);
-                    setExpectedMemberIds(new Set());
-                  }}
-                  required
-                  value={clientId}
-                >
-                  <option value="">Select a client</option>
-                  {(clientsQuery.data ?? []).map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name}
-                    </option>
-                  ))}
-                </select>
+      <h1>New meeting</h1>
+      <div className="setup-scroll">
+        <div className="setup-body" inert={busy}>
+          <section className="setup-fields">
+            <div className="setup-top">
+              <button
+                aria-label="Back"
+                disabled={busy}
+                onClick={() => navigate(-1)}
+                type="button"
+              >
+                <ArrowLeft size={17} />
+              </button>
+              <div className="setup-toggle">
+                {(["now", "schedule"] as const).map((mode) => (
+                  <button
+                    aria-pressed={mode === scheduleMode}
+                    disabled={busy}
+                    key={mode}
+                    onClick={() => {
+                      setError(null);
+                      setScheduleMode(mode);
+                    }}
+                    type="button"
+                  >
+                    {mode === "now" ? (
+                      <>
+                        <Video size={16} />
+                        Start now
+                      </>
+                    ) : (
+                      <>
+                        <CalendarDays size={16} />
+                        Schedule later
+                      </>
+                    )}
+                  </button>
+                ))}
               </div>
-
-              <div className="flex flex-col gap-2">
-                <label
-                  className="font-semibold text-fg text-xs"
-                  htmlFor="meeting-title"
-                >
-                  Meeting Title{" "}
-                  <span className="font-normal text-fg-muted">(optional)</span>
-                </label>
-                <input
-                  className="h-11 w-full rounded-full border border-border bg-bg-subtle px-4 font-medium text-fg text-sm transition-colors placeholder:text-fg-subtle hover:border-border-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-                  id="meeting-title"
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="e.g. Weekly sync"
-                  type="text"
-                  value={title}
+            </div>
+            <textarea
+              aria-label="Meeting title"
+              className="setup-title"
+              disabled={busy}
+              maxLength={255}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Untitled meeting"
+              rows={2}
+              value={title}
+            />
+            <div className="setup-row">
+              <label htmlFor="meeting-client">Client</label>
+              <div className="flex items-center gap-2">
+                {selectedClient && (
+                  <span className="client-mark">
+                    {getInitials(selectedClient.name)}
+                  </span>
+                )}
+                <ClientPicker
+                  canCreate={canCreateClient}
+                  client={selectedClient}
+                  disabled={busy}
+                  onCreate={createClient}
+                  onSelect={(client) => {
+                    cache.setQueryData(["client", client.id], client);
+                    if (clientId !== client.id) {
+                      setClientId(client.id);
+                      setExpectedMemberIds(new Set());
+                    }
+                    setError(null);
+                  }}
                 />
               </div>
             </div>
-
-            <ExpectedParticipantsPicker
-              clientId={clientId}
-              onSelectionChange={setExpectedMemberIds}
-              selectedIds={expectedMemberIds}
-            />
-
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-bg-subtle/30 p-4">
-              <span className="font-semibold text-fg text-xs">Timing</span>
-
-              <div className="flex w-full rounded-full border border-border/60 bg-bg-subtle/50 p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] backdrop-blur-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),inset_0_2px_4px_rgba(0,0,0,0.2)]">
-                <button
-                  className={cx(
-                    "flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-center font-semibold text-sm transition-all duration-300",
-                    scheduleMode === "now"
-                      ? "bg-bg-elevated text-fg shadow-[0_2px_8px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.1)] ring-1 ring-border"
-                      : "text-fg-muted hover:bg-fg/5 hover:text-fg"
-                  )}
-                  onClick={() => setScheduleMode("now")}
-                  type="button"
-                >
-                  <Video className="h-4 w-4" /> Start Now
-                </button>
-                <button
-                  className={cx(
-                    "flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-center font-semibold text-sm transition-all duration-300",
-                    scheduleMode === "schedule"
-                      ? "bg-bg-elevated text-fg shadow-[0_2px_8px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.1)] ring-1 ring-border"
-                      : "text-fg-muted hover:bg-fg/5 hover:text-fg"
-                  )}
-                  onClick={() => setScheduleMode("schedule")}
-                  type="button"
-                >
-                  <Calendar className="h-4 w-4" /> Schedule Later
-                </button>
-              </div>
-
-              {scheduleMode === "schedule" && (
-                <motion.div
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="mt-3 flex flex-col gap-5 border-border/40 border-t pt-5"
-                  exit={{ opacity: 0, height: 0 }}
-                  initial={{ opacity: 0, height: 0 }}
-                >
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                      <span className="font-semibold text-fg text-xs">
-                        Date
-                      </span>
-                      <CustomDatePicker
-                        onChange={(dateVal) => {
-                          setSelectedDate(dateVal);
-                          setScheduledAtLocal(`${dateVal}T${selectedTime}`);
-                        }}
-                        shortcuts={dateShortcuts}
-                        value={selectedDate}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <span className="font-semibold text-fg text-xs">
-                        Time
-                      </span>
-                      <CustomTimePicker
-                        onChange={(timeVal) => {
-                          setSelectedTime(timeVal);
-                          setScheduledAtLocal(`${selectedDate}T${timeVal}`);
-                        }}
-                        shortcuts={timeShortcuts}
-                        value={selectedTime}
-                      />
-                    </div>
-                  </div>
-                </motion.div>
+            <div className="setup-row">
+              <h3>Expected participants</h3>
+              {selectedClient ? (
+                <ExpectedParticipantsPicker
+                  clientId={clientId}
+                  key={clientId}
+                  onSelectionChange={setExpectedMemberIds}
+                  selectedIds={expectedMemberIds}
+                />
+              ) : (
+                <small>Select a client to see their contacts.</small>
               )}
             </div>
-
-            <div className="flex flex-col gap-2">
-              <label
-                className="font-semibold text-fg text-xs"
-                htmlFor="meeting-description"
-              >
-                Description{" "}
-                <span className="font-normal text-fg-muted">(optional)</span>
-              </label>
+            <div className="setup-row">
+              <label htmlFor="meeting-description">Context</label>
               <textarea
-                className="w-full resize-none rounded-lg border border-border bg-bg-subtle px-3 py-2.5 font-medium text-fg text-sm transition-colors placeholder:text-fg-subtle hover:border-border-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                disabled={busy}
                 id="meeting-description"
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Context or objectives"
-                rows={3}
+                maxLength={2000}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Add notes or a few talking points…"
+                rows={4}
                 value={description}
               />
             </div>
-
-            {error ? (
-              <div className="rounded-lg border border-danger/20 bg-danger/5 p-3 font-medium text-danger text-sm">
-                {error}
-              </div>
-            ) : null}
-
-            <div className="mt-2 flex justify-end border-border/40 border-t pt-5">
-              <button
-                className="flex items-center gap-2 rounded-full bg-gradient-to-b from-accent to-accent/90 px-6 py-2.5 font-semibold text-accent-fg text-sm shadow-[0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-black/5 ring-inset transition-all duration-300 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-50 dark:ring-white/10"
-                disabled={isSubmitDisabled}
-                type="submit"
-              >
-                {startMeetingMutation.isPending ||
-                scheduleMeetingMutation.isPending ||
-                createParticipant.isPending ? (
-                  <>
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-accent-fg/30 border-t-accent-fg" />
-                    {scheduleMode === "schedule"
-                      ? "Scheduling..."
-                      : "Starting..."}
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4 fill-current" />
-                    {scheduleMode === "now"
-                      ? "Start Session"
-                      : "Schedule Session"}
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+          </section>
+          <div className="setup-pane">
+            <MeetingAudio
+              active={!(scheduled || busy)}
+              choices={audio}
+              onChange={setAudio}
+            />
+            <section className="setup-schedule" inert={!scheduled}>
+              <CustomDatePicker
+                onChange={(v) => {
+                  setSelectedDate(v);
+                  setError(null);
+                }}
+                shortcuts={dateShortcuts}
+                value={selectedDate}
+              />
+              <CustomTimePicker
+                onChange={(v) => {
+                  setSelectedTime(v);
+                  setError(null);
+                }}
+                shortcuts={timeShortcuts}
+                value={selectedTime}
+              />
+            </section>
+          </div>
         </div>
-      </motion.div>
-    </AppShell>
+      </div>
+      <footer>
+        <div>
+          <strong>{summary}</strong>
+          <small>
+            {scheduled
+              ? Intl.DateTimeFormat()
+                  .resolvedOptions()
+                  .timeZone.split("_")
+                  .join(" ")
+              : "Next up · Waiting room"}
+          </small>
+          {problem && <small role="alert">{problem}</small>}
+        </div>
+        <button disabled={isSubmitDisabled} onClick={onSubmit} type="button">
+          {busy ? "Please wait…" : action}
+          <ArrowRight size={16} />
+        </button>
+      </footer>
+    </main>
   );
 }

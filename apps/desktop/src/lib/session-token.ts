@@ -1,61 +1,35 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { CONTROL_URL } from "./env";
+import { cancelIntent } from "./oauth-intent";
 import { queryClient } from "./query";
 
-const SESSION_TOKEN_KEY = "larity.session-token";
+import { createSessionVault } from "./session-vault";
 
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
-
-export function getStoredSessionToken(): string | null {
-  try {
-    return localStorage.getItem(SESSION_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function storeSessionToken(token: string): boolean {
-  queryClient.clear();
-  try {
-    localStorage.setItem(SESSION_TOKEN_KEY, token);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function clearStoredSessionToken(): void {
-  queryClient.clear();
-  try {
-    localStorage.removeItem(SESSION_TOKEN_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-export function isValidCallbackUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.protocol === "larity:" &&
-      parsed.host === "auth" &&
-      parsed.pathname === "/callback"
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function parseCallbackToken(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    const token = parsed.searchParams.get("token");
-    if (!(token && TOKEN_PATTERN.test(token))) {
-      return null;
+const vault = createSessionVault({
+  storage: () => localStorage,
+  origin: CONTROL_URL,
+  credential: (operation, token) => {
+    if (!isTauri()) {
+      return Promise.reject(new Error("Native vault unavailable"));
     }
-    if (token.length < 32 || token.length > 512) {
-      return null;
-    }
-    return token;
-  } catch {
-    return null;
-  }
+    return invoke<string | null>("session_credential", {
+      origin: CONTROL_URL,
+      operation,
+      token,
+    });
+  },
+  unavailable: () =>
+    globalThis.window?.dispatchEvent(new Event("larity:vault-unavailable")),
+});
+export const hydrateSession = vault.hydrate;
+export const getStoredSessionToken = vault.read;
+export function storeSessionToken(token: string) {
+  cancelIntent();
+  queryClient.clear();
+  return vault.save(token);
+}
+export function clearStoredSessionToken() {
+  cancelIntent();
+  queryClient.clear();
+  return vault.save(null);
 }

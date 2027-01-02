@@ -4,9 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./alerts": "./src/alerts.ts",
     "./audio": "./src/audio.ts",
+    "./default-guardrails": "./src/default-guardrails.ts",
+    "./meeting-analysis": "./src/meeting-analysis.ts",
     "./meeting": "./src/meeting.ts",
+    "./transcript": "./src/transcript.ts",
+    "./alerts": "./src/alerts.ts",
     "./speakers": "./src/speakers.ts"
   },
   "scripts": {

@@ -22,15 +22,13 @@ export function useClientMembers(clientId: string) {
     clientId,
     useAuthSession().user
   );
-  const { data, isLoading, isError } = useQuery({
+  const result = useQuery({
     ...query,
     queryFn: (): Promise<ClientMember[]> =>
       api.get<ClientMember[]>(`/clients/${clientId}/members`),
   });
   return {
-    data,
-    isLoading,
-    isError,
+    ...result,
     canManage,
   };
 }

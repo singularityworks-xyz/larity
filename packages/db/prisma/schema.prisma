@@ -15,6 +15,7 @@ model Org {
   id        String   @id @default(uuid())
   name      String
   slug      String   @unique
+  image     String?
   settings  Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -28,6 +29,7 @@ model Org {
 }
 
 model Client {
+  pins ClientPin[]
   id          String       @id @default(uuid())
   orgId       String
   org         Org          @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -37,6 +39,7 @@ model Client {
   status      ClientStatus @default(ACTIVE)
   industry    String?
   metadata    Json?
+  image       String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -57,6 +60,18 @@ model Client {
   @@map("clients")
 }
 
+model ClientPin {
+  userId    String
+  clientId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, clientId])
+  @@index([clientId])
+  @@map("client_pins")
+}
+
 enum ClientStatus {
   ACTIVE
   INACTIVE
@@ -64,6 +79,7 @@ enum ClientStatus {
 }
 
 model User {
+  clientPins ClientPin[]
   id            String   @id @default(uuid())
   orgId         String?
   org           Org?      @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -115,9 +131,10 @@ model OrgInvite {
   org             Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   code            String   @unique
   role            UserRole @default(MEMBER)
-  invitedByUserId String
-  invitedByUser   User     @relation("OrgInviteCreator", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  invitedByUserId String?
+  invitedByUser   User?    @relation("OrgInviteCreator", fields: [invitedByUserId], references: [id], onDelete: SetNull)
   expiresAt       DateTime
+  revokedAt       DateTime?
   usedAt          DateTime?
   usedByUserId    String?
   usedByUser      User?    @relation("OrgInviteRedeemer", fields: [usedByUserId], references: [id], onDelete: SetNull)
@@ -135,6 +152,7 @@ enum UserRole {
 
 // ClientMembers are NOT users - they are external contacts stored for organizational knowledge
 model ClientMember {
+  meetingParticipations MeetingParticipant[]
   id         String           @id @default(uuid())
   clientId   String
   client     Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -234,6 +252,7 @@ model Meeting {
   updatedAt     DateTime      @updatedAt
 
   participants    MeetingParticipant[]
+  briefVersions   MeetingBriefVersion[]
   runtime         MeetingRuntime?
   transcript      Transcript?
   decisions       Decision[]
@@ -248,6 +267,17 @@ model Meeting {
   @@map("meetings")
 }
 
+model MeetingBriefVersion {
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  version   Int
+  sections  Json
+  createdAt DateTime @default(now())
+
+  @@id([meetingId, version])
+  @@map("meeting_brief_versions")
+}
+
 enum MeetingStatus {
   SCHEDULED
   LIVE
@@ -256,6 +286,11 @@ enum MeetingStatus {
 }
 
 model MeetingParticipant {
+  clientMemberId String?
+  clientMember ClientMember? @relation(fields: [clientMemberId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, clientMemberId])
+  @@index([clientMemberId])
   id         String                 @id @default(uuid())
   meetingId  String
   meeting    Meeting                @relation(fields: [meetingId], references: [id], onDelete: Cascade)
@@ -288,8 +323,38 @@ model Transcript {
   wordCount Int?
   createdAt DateTime        @default(now())
 
+  review    TranscriptReview?
+
   @@index([meetingId])
   @@map("transcripts")
+}
+
+model TranscriptReview {
+  transcriptId String     @id
+  transcript   Transcript @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  revision     String     @unique
+  overview     Json
+  turnCount    Int
+  turns        TranscriptReviewTurn[]
+
+  @@map("transcript_reviews")
+}
+
+model TranscriptReviewTurn {
+  transcriptId String
+  review       TranscriptReview @relation(fields: [transcriptId], references: [transcriptId], onDelete: Cascade)
+  position     Int
+  timestamp    Float
+  endTime      Float
+  speaker      String
+  searchText   String
+  turn         Json
+  byteSize     Int?
+
+  @@id([transcriptId, position])
+  @@index([transcriptId, timestamp, position])
+  @@index([transcriptId, speaker, position])
+  @@map("transcript_review_turns")
 }
 
 enum TranscriptFormat {

@@ -53,6 +53,7 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   Org: 'Org',
   Client: 'Client',
+  ClientPin: 'ClientPin',
   User: 'User',
   OrgInvite: 'OrgInvite',
   ClientMember: 'ClientMember',
@@ -60,8 +61,11 @@ export const ModelName = {
   Account: 'Account',
   Verification: 'Verification',
   Meeting: 'Meeting',
+  MeetingBriefVersion: 'MeetingBriefVersion',
   MeetingParticipant: 'MeetingParticipant',
   Transcript: 'Transcript',
+  TranscriptReview: 'TranscriptReview',
+  TranscriptReviewTurn: 'TranscriptReviewTurn',
   Decision: 'Decision',
   Task: 'Task',
   OpenQuestion: 'OpenQuestion',
@@ -99,6 +103,7 @@ export const OrgScalarFieldEnum = {
   id: 'id',
   name: 'name',
   slug: 'slug',
+  image: 'image',
   settings: 'settings',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -116,11 +121,21 @@ export const ClientScalarFieldEnum = {
   status: 'status',
   industry: 'industry',
   metadata: 'metadata',
+  image: 'image',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type ClientScalarFieldEnum = (typeof ClientScalarFieldEnum)[keyof typeof ClientScalarFieldEnum]
+
+
+export const ClientPinScalarFieldEnum = {
+  userId: 'userId',
+  clientId: 'clientId',
+  createdAt: 'createdAt'
+} as const
+
+export type ClientPinScalarFieldEnum = (typeof ClientPinScalarFieldEnum)[keyof typeof ClientPinScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
@@ -146,6 +161,7 @@ export const OrgInviteScalarFieldEnum = {
   role: 'role',
   invitedByUserId: 'invitedByUserId',
   expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
   usedAt: 'usedAt',
   usedByUserId: 'usedByUserId',
   createdAt: 'createdAt'
@@ -239,7 +255,18 @@ export const MeetingScalarFieldEnum = {
 export type MeetingScalarFieldEnum = (typeof MeetingScalarFieldEnum)[keyof typeof MeetingScalarFieldEnum]
 
 
+export const MeetingBriefVersionScalarFieldEnum = {
+  meetingId: 'meetingId',
+  version: 'version',
+  sections: 'sections',
+  createdAt: 'createdAt'
+} as const
+
+export type MeetingBriefVersionScalarFieldEnum = (typeof MeetingBriefVersionScalarFieldEnum)[keyof typeof MeetingBriefVersionScalarFieldEnum]
+
+
 export const MeetingParticipantScalarFieldEnum = {
+  clientMemberId: 'clientMemberId',
   id: 'id',
   meetingId: 'meetingId',
   userId: 'userId',
@@ -263,6 +290,30 @@ export const TranscriptScalarFieldEnum = {
 } as const
 
 export type TranscriptScalarFieldEnum = (typeof TranscriptScalarFieldEnum)[keyof typeof TranscriptScalarFieldEnum]
+
+
+export const TranscriptReviewScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  revision: 'revision',
+  overview: 'overview',
+  turnCount: 'turnCount'
+} as const
+
+export type TranscriptReviewScalarFieldEnum = (typeof TranscriptReviewScalarFieldEnum)[keyof typeof TranscriptReviewScalarFieldEnum]
+
+
+export const TranscriptReviewTurnScalarFieldEnum = {
+  transcriptId: 'transcriptId',
+  position: 'position',
+  timestamp: 'timestamp',
+  endTime: 'endTime',
+  speaker: 'speaker',
+  searchText: 'searchText',
+  turn: 'turn',
+  byteSize: 'byteSize'
+} as const
+
+export type TranscriptReviewTurnScalarFieldEnum = (typeof TranscriptReviewTurnScalarFieldEnum)[keyof typeof TranscriptReviewTurnScalarFieldEnum]
 
 
 export const DecisionScalarFieldEnum = {

@@ -10,28 +10,57 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "Larity",
-        "width": 1200,
-        "height": 750,
-        "minWidth": 640,
-        "minHeight": 480,
+        "width": 360,
+        "height": 460,
+        "minWidth": 360,
+        "minHeight": 460,
         "center": true,
         "resizable": true,
         "decorations": false,
-        "backgroundColor": "#0b0c0e"
+        "backgroundThrottling": "disabled",
+        "transparent": true,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://pub-7499bc1836a04bc988d92a1fb64db638.r2.dev; media-src 'self' blob: mediastream:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420 https://larity-api.aamn.dev wss://larity-api.aamn.dev wss://larity-ws.aamn.dev;",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://larity-api.aamn.dev http://localhost:3000 http://127.0.0.1:3000 https://pub-7499bc1836a04bc988d92a1fb64db638.r2.dev; media-src 'self' blob: mediastream:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420 https://larity-api.aamn.dev wss://larity-api.aamn.dev wss://larity-ws.aamn.dev;",
       "headers": {
         "Cross-Origin-Opener-Policy": "same-origin"
       }
     }
   },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["larity"] } }
+  },
   "bundle": {
-    "macOS": { "entitlements": "Entitlements.plist" },
+    "linux": {
+      "deb": {
+        "depends": [
+          "xdg-utils",
+          "desktop-file-utils",
+          "libasound2t64 | libasound2",
+          "libdbus-1-3",
+          "pulseaudio-utils | pipewire-bin"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "xdg-utils",
+          "desktop-file-utils",
+          "libasound.so.2()(64bit)",
+          "libdbus-1.so.3()(64bit)"
+        ],
+        "recommends": ["pulseaudio-utils", "pipewire-utils"]
+      }
+    },
+    "macOS": {
+      "entitlements": "Entitlements.plist",
+      "minimumSystemVersion": "13.0"
+    },
     "active": true,
     "targets": "all",
     "icon": [

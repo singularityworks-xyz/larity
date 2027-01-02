@@ -1,93 +1,79 @@
+import type { LoaderFunctionArgs } from "react-router-dom";
 import { redirect } from "react-router-dom";
+import type { SessionStatus } from "../features/meetings/use-meeting-session-status";
+import { ApiError, api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
+import { queryClient } from "../lib/query";
 import {
   clearStoredSessionToken,
   getStoredSessionToken,
 } from "../lib/session-token";
 
-function isGuestPath(pathname: string): boolean {
-  return (
-    pathname === "/welcome" || pathname === "/login" || pathname === "/register"
-  );
-}
-
-export async function authGateLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<null> {
-  const pathname = new URL(request.url).pathname;
+let identity: string | undefined;
+async function validatedUser() {
   const token = getStoredSessionToken();
-
-  if (token) {
-    return null;
+  const unavailable =
+    "Unable to verify your session. Check your connection and retry.";
+  const { data, error } = await authClient.getSession().catch(() => {
+    throw new Error(unavailable);
+  });
+  if (error && error.status !== 401) {
+    throw new Error(unavailable);
   }
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    clearStoredSessionToken();
-    if (isGuestPath(pathname)) {
-      return null;
-    }
+  if (!data?.user && token && token === getStoredSessionToken()) {
+    await clearStoredSessionToken();
+  }
+  const user = data?.user as { id: string; orgId?: string } | undefined;
+  const next = user ? JSON.stringify([user.id, user.orgId]) : undefined;
+  if (identity && identity !== next) {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+  }
+  identity = next;
+  return user;
+}
+export async function authGateLoader() {
+  if (!(await validatedUser())) {
     throw redirect("/welcome");
   }
-
   return null;
 }
-
 export async function rootIndexLoader(): Promise<never> {
-  const token = getStoredSessionToken();
-  if (token) {
+  throw redirect((await validatedUser()) ? "/home" : "/welcome");
+}
+export async function guestOnlyLoader() {
+  if (await validatedUser()) {
     throw redirect("/home");
   }
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    clearStoredSessionToken();
+  return null;
+}
+export async function onboardingLoader() {
+  const user = await validatedUser();
+  if (!user) {
     throw redirect("/welcome");
   }
-
-  throw redirect("/home");
+  return { hasOrg: Boolean(user.orgId) };
 }
 
-export async function guestOnlyLoader({
+export async function liveSessionLoader({
+  params,
   request,
-}: {
-  request: Request;
-}): Promise<null> {
-  const pathname = new URL(request.url).pathname;
-  const token = getStoredSessionToken();
-
-  if (token && isGuestPath(pathname)) {
-    throw redirect("/home");
-  }
-  if (token) {
-    return null;
-  }
-
-  const { data } = await authClient.getSession();
-  if (data?.user && isGuestPath(pathname)) {
-    throw redirect("/home");
-  }
-
-  return null;
-}
-
-export async function onboardingLoader(): Promise<null> {
-  const token = getStoredSessionToken();
-
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    if (token) {
-      clearStoredSessionToken();
-    }
+}: LoaderFunctionArgs) {
+  const user = await validatedUser();
+  if (!user) {
     throw redirect("/welcome");
   }
-
-  const user = data.user as { orgId?: string | null };
-  if (user.orgId) {
-    throw redirect("/home");
+  const id = encodeURIComponent(params.sessionId ?? "");
+  try {
+    const status = await api.get<SessionStatus>(
+      `/meeting-session/${id}/status`,
+      { signal: request.signal }
+    );
+    return { userId: user.id, status };
+  } catch (error) {
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      throw redirect("/meetings/join");
+    }
+    throw error;
   }
-
-  return null;
 }

@@ -1,97 +1,100 @@
-import { onOpenUrl } from "@tauri-apps/plugin-deep-link";
-
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { authClient, signIn } from "./auth-client";
 import {
-  clearStoredSessionToken,
-  isValidCallbackUrl,
-  parseCallbackToken,
-  storeSessionToken,
-} from "./session-token";
+  beginIntent,
+  cancelIntent,
+  consumeIntent,
+  intentGeneration,
+} from "./oauth-intent";
+import { getStoredSessionToken, storeSessionToken } from "./session-token";
 
-const OAUTH_PENDING_KEY = "larity.oauth-pending";
-const OAUTH_PENDING_TTL_MS = 10 * 60 * 1000;
-
-let initialized = false;
-
-export function markOAuthPending(): void {
+export async function startOAuth(provider: "google" | "github") {
+  const callbackURL = beginIntent(localStorage);
+  const generation = intentGeneration();
   try {
-    sessionStorage.setItem(
-      OAUTH_PENDING_KEY,
-      String(Date.now() + OAUTH_PENDING_TTL_MS)
-    );
-  } catch {
-    // ignore
+    const result = await signIn.social({
+      provider,
+      callbackURL,
+      disableRedirect: true,
+    });
+    if (!result.data?.url) {
+      throw new Error("Missing provider URL");
+    }
+    const url = new URL(result.data.url);
+    const origin =
+      provider === "google"
+        ? "https://accounts.google.com"
+        : "https://github.com";
+    if (url.origin !== origin) {
+      throw new Error("Unexpected provider URL");
+    }
+    if (intentGeneration() === generation) {
+      await openUrl(url.href);
+    }
+  } catch (error) {
+    if (intentGeneration() === generation) {
+      cancelIntent();
+    }
+    throw error;
   }
 }
 
-function consumeOAuthPending(): boolean {
+type AuthResult = "signed-in" | "failed";
+
+export async function verifyCallback(
+  token: string,
+  onResult: (result: AuthResult) => void
+) {
+  const generation = intentGeneration();
   try {
-    const raw = sessionStorage.getItem(OAUTH_PENDING_KEY);
-    if (!raw) {
-      return false;
+    // Override Better Auth's stored bearer rather than merging two headers.
+    const res = await authClient.getSession({
+      fetchOptions: { auth: { type: "Bearer", token }, credentials: "omit" },
+    });
+    if (generation !== intentGeneration()) {
+      return;
     }
-    sessionStorage.removeItem(OAUTH_PENDING_KEY);
-    const expiry = Number(raw);
-    if (Number.isNaN(expiry) || Date.now() > expiry) {
-      return false;
+    // The callback holds the signed session cookie. The session API returns
+    // the same token without its signature.
+    if (res.data?.user && res.data.session?.token === token.split(".")[0]) {
+      await storeSessionToken(token);
+      if (getStoredSessionToken() === token) {
+        onResult("signed-in");
+      }
+      return;
     }
-    return true;
   } catch {
-    return false;
+    // Do not log credentials or callback URLs.
+  }
+  if (generation === intentGeneration()) {
+    onResult("failed");
   }
 }
 
-export function prepareOAuthDeepLink(): void {
-  markOAuthPending();
-}
-
-export function initAuthDeepLink(): void {
-  if (initialized || typeof window === "undefined") {
+function receive(urls: string[], onResult: (result: AuthResult) => void) {
+  for (const url of urls) {
+    const callback = consumeIntent(localStorage, url);
+    if (!callback) {
+      continue;
+    }
+    if (callback.token) {
+      verifyCallback(callback.token, onResult).catch(() => undefined);
+    } else {
+      onResult("failed");
+    }
     return;
   }
-  initialized = true;
+}
 
-  onOpenUrl((urls) => {
-    const callbackUrl = urls.find((u) => isValidCallbackUrl(u));
-    if (!callbackUrl) {
-      return;
-    }
-
-    if (!consumeOAuthPending()) {
-      return;
-    }
-
-    const token = parseCallbackToken(callbackUrl);
-    if (!token) {
-      return;
-    }
-
-    if (!storeSessionToken(token)) {
-      return;
-    }
-
-    import("./auth-client")
-      .then(({ authClient }) =>
-        authClient.getSession({
-          fetchOptions: {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
-        })
-      )
-      .then((res) => {
-        if (res.data) {
-          window.location.assign("/home");
-        } else {
-          clearStoredSessionToken();
-          window.location.assign("/login?error=oauth_verification_failed");
-        }
-      })
-      .catch(() => {
-        clearStoredSessionToken();
-        window.location.assign("/login?error=oauth_verification_failed");
-      });
-  }).catch(() => {
-    // deep-link handling is best-effort; ignore registration failures
-  });
+export function initAuthDeepLink(onResult: (result: AuthResult) => void) {
+  if (!isTauri()) {
+    return;
+  }
+  // Subscribe first so a callback arriving during startup cannot be missed.
+  onOpenUrl((urls) => receive(urls, onResult))
+    .then(() => getCurrent())
+    .then((urls) => receive(urls ?? [], onResult))
+    .catch(() => console.warn("Desktop sign-in callbacks unavailable"));
 }

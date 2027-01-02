@@ -1,3 +1,4 @@
+import { CONTROL_URL } from "../lib/env";
 import { cx } from "../lib/ui";
 
 const WHITESPACE_REGEX = /\s+/;
@@ -48,7 +49,11 @@ export function Avatar({
         alt={name}
         className={cx("rounded-full object-cover", className)}
         height={size}
-        src={image}
+        src={
+          image.startsWith("/profile-images/")
+            ? new URL(image, CONTROL_URL).href
+            : image
+        }
         width={size}
       />
     );

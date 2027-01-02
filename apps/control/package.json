@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "bun --env-file=../../.env --watch src/index.ts",
-    "build": "bun build src/index.ts --target bun --outdir ./dist --external @prisma/client --external better-auth",
+    "build": "bun build src/index.ts --target bun --outdir ./dist --external @prisma/client --external better-auth --external sharp",
     "check-types": "tsc --noEmit",
     "start": "NODE_ENV=production bun dist/index.js"
   },
@@ -25,6 +25,7 @@
     "ioredis": "^5.11.1",
     "meeting-mode": "workspace:*",
     "resend": "^6.16.0",
+    "sharp": "^0.35.6",
     "zod": "^4.4.3"
   },
   "devDependencies": {

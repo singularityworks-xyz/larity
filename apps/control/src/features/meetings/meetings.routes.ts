@@ -4,6 +4,7 @@ import {
   BriefForbiddenError,
   BriefNotFoundError,
 } from "meeting-mode";
+import { z } from "zod";
 import { requireAuth } from "../../middleware/auth";
 import {
   ForbiddenError,
@@ -20,12 +21,23 @@ import {
   meetingQuerySchema,
   updateMeetingSchema,
 } from "./meeting.validator";
+import { meetingAccess } from "./meeting-access";
+import {
+  briefHistoryQuery,
+  readBriefHistory,
+  saveBrief,
+  saveBriefSchema,
+} from "./review/brief-versions";
 import { MeetingInsightsService } from "./review/meeting-insights.service";
 import { TranscriptService } from "./review/transcript.service";
 import {
   createTranscriptSchema,
   updateTranscriptSchema,
 } from "./review/transcript.validator";
+import {
+  readTranscriptReview,
+  transcriptReviewQuery,
+} from "./review/transcript-review.service";
 import { MeetingParticipantService } from "./sessions/meeting-participant.service";
 import {
   inviteMeetingParticipantSchema,
@@ -57,16 +69,22 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id",
-    async ({ params, set, user }) => {
+    async ({ params, set, user, query }) => {
       set.headers["cache-control"] = "private, no-store";
-      const meeting = await MeetingService.findById(params.id, user?.id);
+      const meeting =
+        query.view === "header"
+          ? await MeetingService.findHeader(params.id, user?.id)
+          : await MeetingService.findById(params.id, user?.id);
       if (!meeting) {
         set.status = 404;
         return { success: false, error: "Meeting not found" };
       }
       return { success: true, data: meeting };
     },
-    { params: meetingIdSchema }
+    {
+      params: meetingIdSchema,
+      query: z.object({ view: z.literal("header").optional() }),
+    }
   )
   .get(
     "/:id/brief",
@@ -492,6 +510,70 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
       }
     },
     { params: meetingIdSchema }
+  )
+  .get(
+    "/:id/transcript-review",
+    async ({ params, query, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const access = await meetingAccess(params.id, user?.id);
+      if (!(access?.reviewScope && user?.id)) {
+        return missing(set);
+      }
+      const data = await readTranscriptReview(
+        params.id,
+        access.orgId,
+        user.id,
+        query
+      );
+      if (!data || data === "changed") {
+        set.status = data === "changed" ? 409 : 404;
+        return {
+          success: false,
+          error:
+            data === "changed" ? "Transcript changed" : "Transcript not found",
+        };
+      }
+      return { success: true, data };
+    },
+    { params: meetingIdSchema, query: transcriptReviewQuery }
+  )
+  .get(
+    "/:id/brief-versions",
+    async ({ params, query, user, set }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const access = await meetingAccess(params.id, user?.id);
+      if (!(access?.reviewScope && user?.id)) {
+        return missing(set);
+      }
+      return {
+        success: true,
+        data: await readBriefHistory(params.id, access.orgId, user.id, query),
+      };
+    },
+    { params: meetingIdSchema, query: briefHistoryQuery }
+  )
+  .post(
+    "/:id/brief-versions",
+    async ({ params, user, set, body }) => {
+      set.headers["cache-control"] = "private, no-store";
+      const access = await meetingAccess(params.id, user?.id);
+      if (!(access?.reviewScope && user?.id)) {
+        return missing(set);
+      }
+      const data = await saveBrief(params.id, access.orgId, user.id, body);
+      if (data === "missing" || data === "conflict") {
+        set.status = data === "missing" ? 404 : 409;
+        return {
+          success: false,
+          error:
+            data === "missing"
+              ? "Meeting not found"
+              : "A newer version is available. Copy your edits before reloading.",
+        };
+      }
+      return { success: true, data };
+    },
+    { params: meetingIdSchema, body: saveBriefSchema }
   )
   .get(
     "/:id/insights",

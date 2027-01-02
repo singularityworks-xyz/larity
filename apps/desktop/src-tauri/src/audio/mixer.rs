@@ -35,7 +35,12 @@ pub struct MixerMessage {
     pub samples: Vec<i16>,
 }
 
-fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]) -> Vec<u8> {
+pub(super) fn build_tagged_frame(
+    tag: u8,
+    timestamp_ms: u64,
+    sequence: u32,
+    samples: &[i16],
+) -> Vec<u8> {
     let mut payload = Vec::with_capacity(FRAME_HEADER_LEN + samples.len() * 2);
     payload.push(SEQUENCED_FRAME_FLAG | tag);
     payload
@@ -54,7 +59,7 @@ fn build_tagged_frame(tag: u8, timestamp_ms: u64, sequence: u32, samples: &[i16]
 
 pub struct AudioMixer {
     queue: BoundedMixerQueue,
-    forwarding: tokio::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    completion: Mutex<Option<tauri::async_runtime::JoinHandle<Result<usize, String>>>>,
 }
 
 /// Bounded mixer queue with drop-oldest backpressure (P4.3). Cloneable so
@@ -80,6 +85,7 @@ struct SharedQueue {
 struct QueueState {
     frames: VecDeque<(u32, MixerMessage)>,
     next_sequence: [u32; 2],
+    last_frame_ms: [Option<u64>; 2],
 }
 
 pub const MIXER_CHANNEL_CAPACITY: usize = 16;
@@ -91,6 +97,7 @@ impl BoundedMixerQueue {
                 state: Mutex::new(QueueState {
                     frames: VecDeque::with_capacity(MIXER_CHANNEL_CAPACITY),
                     next_sequence: [0; 2],
+                    last_frame_ms: [None; 2],
                 }),
                 notify: Notify::new(),
                 dropped: Arc::new(AtomicU64::new(0)),
@@ -101,6 +108,7 @@ impl BoundedMixerQueue {
 
     pub fn send_drop_oldest(&self, msg: MixerMessage) {
         let mut state = self.shared.state.lock().expect("mixer queue lock");
+        state.last_frame_ms[usize::from(msg.source.wire_tag())] = Some(msg.timestamp_ms);
         let next = &mut state.next_sequence[usize::from(msg.source.wire_tag())];
         let sequence = *next;
         *next = sequence.wrapping_add(1);
@@ -146,27 +154,27 @@ impl AudioMixer {
         let queue = BoundedMixerQueue::new();
         let shared = queue.shared.clone();
 
-        let forwarding = tauri::async_runtime::spawn(async move {
-            run_forward_loop(shared, on_audio_frame).await;
-        });
-
+        let task = tauri::async_runtime::spawn(run_forward_loop(shared, on_audio_frame));
         Self {
             queue,
-            forwarding: tokio::sync::Mutex::new(Some(forwarding)),
+            completion: Mutex::new(Some(task)),
         }
     }
 
-    pub async fn finish(&self) {
-        self.queue.close();
-        if let Some(task) = self.forwarding.lock().await.take() {
-            let _ = task.await;
-        }
+    pub fn take_completion(
+        &self,
+    ) -> Option<tauri::async_runtime::JoinHandle<Result<usize, String>>> {
+        self.completion.lock().expect("mixer completion").take()
     }
 
     pub fn send(&self, msg: MixerMessage) {
         self.queue.send_drop_oldest(msg);
     }
 
+    pub fn metrics(&self) -> (usize, [Option<u64>; 2]) {
+        let state = self.queue.shared.state.lock().expect("mixer queue lock");
+        (state.frames.len(), state.last_frame_ms)
+    }
     pub fn queue(&self) -> BoundedMixerQueue {
         self.queue.clone()
     }
@@ -186,14 +194,23 @@ impl Drop for AudioMixer {
     }
 }
 
-async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Response>) {
+async fn run_forward_loop(
+    shared: Arc<SharedQueue>,
+    on_audio_frame: Channel<Response>,
+) -> Result<usize, String> {
+    let mut sent = 0;
+    let mut failed = false;
     loop {
+        // Read close before draining so a last enqueue between drain and
+        // close cannot be mistaken for an already empty, closed queue.
+        let closed = shared.closed.load(Ordering::Acquire);
         let batch = shared.drain_frames();
         if batch.is_empty() {
-            if shared.closed.load(Ordering::Acquire) {
-                // The channel orders this empty frame after the final PCM.
-                let _ = on_audio_frame.send(Response::new(Vec::<u8>::new()));
-                return;
+            if closed {
+                if failed {
+                    return Err("Audio channel delivery failed".into());
+                }
+                return Ok(sent);
             }
             shared.notify.notified().await;
             continue;
@@ -205,7 +222,11 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
                 sequence,
                 &msg.samples,
             );
-            let _ = on_audio_frame.send(Response::new(payload));
+            if on_audio_frame.send(Response::new(payload)).is_ok() {
+                sent += 1;
+            } else {
+                failed = true;
+            }
         }
     }
 }
@@ -213,7 +234,18 @@ async fn run_forward_loop(shared: Arc<SharedQueue>, on_audio_frame: Channel<Resp
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri::ipc::InvokeResponseBody;
+
+    #[tokio::test]
+    async fn closing_drains_queued_frames_before_reporting_delivery() {
+        let queue = BoundedMixerQueue::new();
+        queue.send_drop_oldest(test_message(SourceType::Mic));
+        queue.send_drop_oldest(test_message(SourceType::Sys));
+        queue.close();
+        let count = run_forward_loop(queue.shared, Channel::new(|_| Ok(())))
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+    }
 
     fn test_message(source: SourceType) -> MixerMessage {
         MixerMessage {
@@ -221,31 +253,6 @@ mod tests {
             timestamp_ms: 1,
             samples: vec![0; 8],
         }
-    }
-
-    #[tokio::test]
-    async fn terminal_frame_follows_all_buffered_audio() {
-        let sent = Arc::new(Mutex::new(Vec::new()));
-        let channel = Channel::new({
-            let sent = sent.clone();
-            move |body| {
-                let InvokeResponseBody::Raw(bytes) = body else {
-                    panic!("expected raw audio");
-                };
-                sent.lock().unwrap().push(bytes);
-                Ok(())
-            }
-        });
-        let queue = BoundedMixerQueue::new();
-        queue.send_drop_oldest(test_message(SourceType::Mic));
-        queue.send_drop_oldest(test_message(SourceType::Sys));
-        queue.close();
-        run_forward_loop(queue.shared, channel).await;
-        let sent = sent.lock().unwrap();
-        assert_eq!(sent.len(), 3);
-        assert_eq!(sent[0][0], 0x80);
-        assert_eq!(sent[1][0], 0x81);
-        assert!(sent[2].is_empty());
     }
 
     #[test]

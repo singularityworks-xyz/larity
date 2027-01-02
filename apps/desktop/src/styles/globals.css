@@ -12,7 +12,24 @@
 @import "@fontsource/share-tech-mono/latin-400.css";
 @import "./meeting-mode.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@font-face {
+  font-family: "Space Grotesk";
+  font-weight: 500;
+  src: url("/fonts/auth/space-grotesk.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lora";
+  font-weight: 400;
+  src: url("/fonts/auth/lora.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-weight: 400;
+  src: url("/fonts/auth/dm-sans.woff2") format("woff2");
+  font-display: swap;
+}
 
 @theme {
   --color-bg: var(--bg);
@@ -61,6 +78,7 @@
     --bg-overlay: #f0f0ee;
 
     --border: rgba(15, 15, 15, 0.08);
+    --field-border: rgb(26 35 31 / 7%);
     --border-strong: rgba(15, 15, 15, 0.14);
 
     --text-primary: #1a1b1d;
@@ -83,37 +101,6 @@
 
     --ring: var(--accent);
     color-scheme: light;
-  }
-
-  .dark {
-    /* Dark Theme - Graphite & Signal */
-    --bg: #0b0c0e;
-    --bg-elevated: #141517;
-    --bg-overlay: #1c1e21;
-
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-
-    --text-primary: #f2f2f0;
-    --text-secondary: #9a9da3;
-    --text-tertiary: #6b6e73;
-
-    --accent: #a8d62e;
-    --accent-muted: rgba(168, 214, 46, 0.12);
-    --accent-fg: #1a2406;
-
-    --danger: #d9665a;
-    --warning: #d4a853;
-    --info: #7c9cb3;
-    --success: #8fae82;
-
-    --danger-bg: rgba(217, 102, 90, 0.1);
-    --warning-bg: rgba(212, 168, 83, 0.1);
-    --info-bg: rgba(124, 156, 179, 0.1);
-    --success-bg: rgba(143, 174, 130, 0.1);
-
-    --ring: var(--accent);
-    color-scheme: dark;
   }
 
   * {
@@ -144,13 +131,9 @@
     min-height: 100vh;
   }
 
-  :where(a):focus-visible,
-  :where(button):focus-visible,
-  :where(input):focus-visible,
-  :where(textarea):focus-visible,
-  :where(select):focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 1px var(--ring);
+  html:has(.desktop-window),
+  body:has(.desktop-window) {
+    background: transparent;
   }
 
   code,
@@ -271,4 +254,58 @@
 *[data-tauri-drag-region] {
   app-region: drag;
   -webkit-app-region: drag;
+}
+
+/* Keep evidence anchors and selectable text while skipping offscreen layout. */
+[id^="utterance-"] {
+  contain-intrinsic-block-size: auto 64px;
+  content-visibility: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* One focus outline for controls. Composite fields put it on their wrapper. */
+:where(a, button, input, textarea, select, [role="combobox"]):focus-visible,
+:where([data-field-focus]):focus-within {
+  outline: 2px solid
+    var(
+      --control-focus,
+      color-mix(in srgb, var(--accent) 48%, var(--text-primary))
+    );
+  outline-offset: 2px;
+}
+:where([data-field-focus]) :where(input):focus-visible {
+  outline: none;
+}
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  textarea,
+  select,
+  [role="combobox"]
+):focus-visible,
+:where([data-field-focus]):focus-within {
+  --field-focus-base: var(--control-focus, #30423a);
+  outline-color: color-mix(in srgb, var(--field-focus-base) 53%, white);
+  border-color: transparent;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --control-focus: Highlight;
+  }
+  :focus-visible,
+  :where([data-field-focus]):focus-within {
+    outline-color: Highlight;
+  }
+  button {
+    border: 1px solid ButtonText;
+  }
 }

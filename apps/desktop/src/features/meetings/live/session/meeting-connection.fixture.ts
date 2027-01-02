@@ -43,6 +43,9 @@ mock.module("react", () => ({
       },
     ];
   },
+  useEffectEvent(fn: unknown) {
+    return fn;
+  },
   useRef(initial: unknown) {
     const current = slot();
     current.value ??= { current: initial };
@@ -78,6 +81,7 @@ mock.module("@tauri-apps/api/core", () => ({
         await stop.promise;
       }
       active = false;
+      return { sent: 0, incomplete: false };
     }
     return name === "audio_capture_status" ? { active } : [];
   },
@@ -183,10 +187,10 @@ try {
     const capture = render();
     await idle();
     await capture.stopCapture();
-    capture.setMicDeviceId("new");
+    await capture.changeSources({ ...capture.sources, mic: "new" });
     const updated = render();
     await idle();
-    assert.deepEqual([connections, closed, active], [1, 0, false]);
+    assert.deepEqual([connections, closed, active], [1, 0, true]);
     await Promise.all([updated.startCapture(), updated.startCapture()]);
     assert.deepEqual(devices, [null, "new"]);
   }

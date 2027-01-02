@@ -28,6 +28,11 @@ export type Org = Prisma.OrgModel
  */
 export type Client = Prisma.ClientModel
 /**
+ * Model ClientPin
+ * 
+ */
+export type ClientPin = Prisma.ClientPinModel
+/**
  * Model User
  * 
  */
@@ -63,6 +68,11 @@ export type Verification = Prisma.VerificationModel
  */
 export type Meeting = Prisma.MeetingModel
 /**
+ * Model MeetingBriefVersion
+ * 
+ */
+export type MeetingBriefVersion = Prisma.MeetingBriefVersionModel
+/**
  * Model MeetingParticipant
  * 
  */
@@ -72,6 +82,16 @@ export type MeetingParticipant = Prisma.MeetingParticipantModel
  * 
  */
 export type Transcript = Prisma.TranscriptModel
+/**
+ * Model TranscriptReview
+ * 
+ */
+export type TranscriptReview = Prisma.TranscriptReviewModel
+/**
+ * Model TranscriptReviewTurn
+ * 
+ */
+export type TranscriptReviewTurn = Prisma.TranscriptReviewTurnModel
 /**
  * Model Decision
  * 
@@ -144,6 +164,6 @@ export type MeetingStage = Prisma.MeetingStageModel
 export type MeetingOutbox = Prisma.MeetingOutboxModel
 /**
  * Model MeetingAdmission
- *
+ * 
  */
 export type MeetingAdmission = Prisma.MeetingAdmissionModel

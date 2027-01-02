@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
 use tokio::sync::Mutex;
 
 pub mod amplitude;
@@ -12,6 +11,7 @@ pub mod macos_capture;
 pub mod mixer;
 pub mod processor;
 pub mod ring;
+pub mod test_tone;
 pub mod vad;
 
 pub const OVERLAY_WINDOW_LABEL: &str = "meeting-overlay";
@@ -31,34 +31,24 @@ pub struct AudioCaptureStatus {
     pub error: Option<String>,
     /// Mixer frames shed by the bounded drop-oldest queue (P4.3).
     pub mixer_drops: u64,
+    pub queue_depth: usize,
+    pub last_frame_ms: [Option<u64>; 2],
+    pub lost_samples: [u64; 2],
 }
 
-#[derive(Clone)]
+pub struct Capture {
+    pub owner: String,
+    pub handles: engine::CaptureHandles,
+}
+
+#[derive(Default)]
 pub struct AudioState {
-    pub is_capturing: Arc<Mutex<bool>>,
-    pub current_session: Arc<Mutex<Option<String>>>,
-    pub stop_tx: Arc<Mutex<Option<tokio::sync::oneshot::Sender<tokio::sync::oneshot::Sender<()>>>>>,
-    pub sys_active: Arc<Mutex<bool>>,
-    pub mixer_drops: Arc<Mutex<Option<Arc<AtomicU64>>>>,
-    pub sys_error: Arc<Mutex<Option<String>>>,
-}
-
-impl Default for AudioState {
-    fn default() -> Self {
-        Self {
-            is_capturing: Arc::new(Mutex::new(false)),
-            current_session: Arc::new(Mutex::new(None)),
-            stop_tx: Arc::new(Mutex::new(None)),
-            sys_active: Arc::new(Mutex::new(false)),
-            mixer_drops: Arc::new(Mutex::new(None)),
-            sys_error: Arc::new(Mutex::new(None)),
-        }
-    }
+    pub capture: Mutex<Option<Capture>>,
 }
 
 #[derive(Clone)]
 pub struct VadState {
-    pub vad_tx: Arc<Mutex<Option<vad::VadTx>>>,
+    pub vad_tx: Arc<Mutex<Option<(String, vad::VadTx)>>>,
     /// Refcounted amplitude listeners (P4.4). Toggled from JS via
     /// `vad_set_amplitude_listener`; gates `raw-mic-amplitude` (overlay)
     /// and `vad-amplitude` (main window) at ≤15 Hz.
@@ -73,3 +63,6 @@ impl Default for VadState {
         }
     }
 }
+
+#[cfg(test)]
+mod transport;

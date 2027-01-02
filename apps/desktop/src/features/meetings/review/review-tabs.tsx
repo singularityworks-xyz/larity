@@ -1,8 +1,5 @@
-import type { MeetingAnalysis } from "@larity/db/meeting-analysis.types";
 import {
   AlertTriangle,
-  BookOpen,
-  CheckCircle2,
   Clock,
   FileDigit,
   HelpCircle,
@@ -14,6 +11,8 @@ import {
 import type React from "react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { cx } from "../../../lib/ui";
+import { useAuthSession } from "../../auth/use-session";
+import { notesKey } from "../notes";
 import type {
   Decision,
   ImportantPoint,
@@ -22,10 +21,8 @@ import type {
   RecoveryReview,
   Task,
   TaskPriority,
-  TranscriptUtterance,
 } from "./types";
 import type { useMeetingInsights } from "./use-meeting-insights";
-import { useMeetingTranscript } from "./use-meeting-transcript";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -33,12 +30,6 @@ function formatDate(iso: string): string {
     day: "numeric",
     year: "numeric",
   });
-}
-
-function formatTimestamp(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 const SKELETON_ROW_KEYS = [
@@ -169,86 +160,6 @@ function CategoryChip({ category }: { category: ImportantPointCategory }) {
       <Icon className="h-3 w-3" />
       {category}
     </span>
-  );
-}
-
-const TranscriptRow = memo(function TranscriptRow({
-  utterance,
-  index,
-}: {
-  utterance: TranscriptUtterance;
-  index: number;
-}) {
-  return (
-    <div
-      className="group relative flex gap-4 overflow-hidden rounded-xl border border-border/50 bg-bg-elevated p-4 transition-all hover:border-border hover:shadow-md"
-      key={utterance.id ?? `u-${index}`}
-    >
-      <div className="absolute top-0 bottom-0 left-0 w-1 bg-gradient-to-b from-border to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-      <div className="flex w-24 shrink-0 flex-col gap-1 pt-0.5">
-        <span className="truncate font-bold font-heading text-fg text-sm tracking-tight">
-          {utterance.speaker}
-        </span>
-        {utterance.type && (
-          <span className="font-semibold text-[10px] text-accent uppercase tracking-wider">
-            {utterance.type === "TEAM" ? "Team" : "External"}
-          </span>
-        )}
-        <span className="flex items-center gap-1 font-mono text-fg-subtle text-xs">
-          <Clock className="h-3 w-3" />
-          {formatTimestamp(utterance.timestamp)}
-        </span>
-      </div>
-      <p className="m-0 flex-1 text-fg/90 text-sm leading-relaxed">
-        {utterance.text}
-      </p>
-    </div>
-  );
-});
-
-function TranscriptTab({ meetingId }: { meetingId: string }) {
-  const {
-    data: transcript,
-    isLoading,
-    error,
-  } = useMeetingTranscript(meetingId);
-
-  const utterances = useMemo(() => {
-    if (!transcript?.content) {
-      return [];
-    }
-    try {
-      return JSON.parse(transcript.content) as TranscriptUtterance[];
-    } catch {
-      return [];
-    }
-  }, [transcript?.content]);
-
-  if (isLoading) {
-    return <SkeletonRows count={6} />;
-  }
-  if (error || !transcript) {
-    return (
-      <p className="py-8 text-center font-medium text-fg-muted text-sm">
-        No transcript available.
-      </p>
-    );
-  }
-
-  if (utterances.length === 0) {
-    return (
-      <p className="py-8 text-center font-medium text-fg-muted text-sm">
-        Transcript is empty or could not be parsed.
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {utterances.map((u, i) => (
-        <TranscriptRow index={i} key={u.id ?? `u-${i}`} utterance={u} />
-      ))}
-    </div>
   );
 }
 
@@ -498,172 +409,20 @@ function ImportantPointsTab({ points }: { points: ImportantPoint[] }) {
   );
 }
 
-export function RecoveredRisks({ review }: { review?: RecoveryReview }) {
-  if (!(review?.incomplete || review?.findings.length)) {
-    return null;
-  }
-  return (
-    <section
-      aria-label="Risks found after live analysis"
-      className="mb-5 overflow-hidden rounded-xl border border-border/60 bg-bg-elevated"
-    >
-      <h3 className="flex items-center gap-2 px-5 py-4 font-heading font-semibold text-fg text-sm">
-        <AlertTriangle aria-hidden="true" className="h-4 w-4 text-warning" />
-        Follow-up review
-      </h3>
-      {review.incomplete && (
-        <p className="px-5 pb-4 text-fg-muted text-sm">
-          Some speech could not be checked. Review the transcript before relying
-          on these findings.
-        </p>
-      )}
-      {review.findings.length > 0 && (
-        <ul className="divide-y divide-border/50 border-border/50 border-t">
-          {review.findings.map((risk) => (
-            <li className="flex items-start gap-3 px-5 py-3" key={risk.id}>
-              <span className="pt-0.5 font-mono text-fg-subtle text-xs tabular-nums">
-                {formatTimestamp(risk.timestamp)}
-              </span>
-              <div className="min-w-0 flex-1">
-                {risk.personal && (
-                  <span className="mb-1 flex items-center gap-1 font-semibold text-accent text-xs">
-                    <LockKeyhole aria-hidden="true" className="h-3 w-3" />
-                    Only you
-                  </span>
-                )}
-                <p className="wrap-anywhere text-fg text-sm leading-relaxed">
-                  {risk.description}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function BriefTab({
-  analysis,
-}: {
-  analysis: MeetingAnalysis | null | undefined;
-}) {
-  if (!analysis) {
-    return (
-      <p className="py-8 text-center font-medium text-fg-muted text-sm">
-        No brief available.
-      </p>
-    );
-  }
-
-  const TONE_CLASSES: Record<string, string> = {
-    POSITIVE:
-      "border-success/30 bg-success/10 text-success shadow-[0_0_10px_rgba(var(--color-success),0.05)]",
-    NEUTRAL: "border-border bg-bg-subtle text-fg-muted",
-    MIXED:
-      "border-warning/30 bg-warning/10 text-warning shadow-[0_0_10px_rgba(var(--color-warning),0.05)]",
-    TENSE:
-      "border-danger/30 bg-danger/10 text-danger shadow-[0_0_10px_rgba(var(--color-danger),0.05)]",
-  };
-
-  const SENTIMENT_CLASSES: Record<string, string> = {
-    ENTHUSIASTIC:
-      "border-success/50 bg-success/20 text-success shadow-[0_0_12px_rgba(var(--color-success),0.15)]",
-    INTERESTED:
-      "border-info/30 bg-info/10 text-info shadow-[0_0_10px_rgba(var(--color-info),0.05)]",
-    NEUTRAL: "border-border bg-bg-subtle text-fg-muted",
-    SKEPTICAL:
-      "border-warning/30 bg-warning/10 text-warning shadow-[0_0_10px_rgba(var(--color-warning),0.05)]",
-    HOSTILE:
-      "border-danger/50 bg-danger/20 text-danger shadow-[0_0_12px_rgba(var(--color-danger),0.15)]",
-  };
-
-  const toneKey = (analysis.tone || "").toUpperCase();
-  const sentimentKey = (analysis.clientSentiment || "").toUpperCase();
-
-  const toneClass =
-    TONE_CLASSES[toneKey] ?? "border-border bg-bg-subtle text-fg-muted";
-  const sentimentClass =
-    SENTIMENT_CLASSES[sentimentKey] ??
-    "border-border bg-bg-subtle text-fg-muted";
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="relative overflow-hidden rounded-xl border border-border bg-bg-elevated p-4 shadow-sm">
-        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 transform-gpu rounded-full bg-accent/10 blur-[80px] will-change-transform" />
-        <h3 className="mb-3 flex items-center gap-2 font-bold font-heading text-base text-fg">
-          <BookOpen className="h-4 w-4 text-accent" />
-          Executive Summary
-        </h3>
-        <p className="whitespace-pre-wrap text-fg/90 text-sm leading-relaxed">
-          {analysis.prose}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {analysis.purpose && (
-          <div className="rounded-xl border border-border bg-bg-elevated p-4 shadow-sm transition-all hover:shadow-md">
-            <h4 className="mb-2 flex items-center gap-2 font-bold font-heading text-fg text-sm">
-              <Target className="h-4 w-4 text-info" /> Purpose
-            </h4>
-            <p className="text-fg/80 text-sm leading-relaxed">
-              {analysis.purpose}
-            </p>
-          </div>
-        )}
-        {analysis.outcome && (
-          <div className="rounded-xl border border-border bg-bg-elevated p-4 shadow-sm transition-all hover:shadow-md">
-            <h4 className="mb-2 flex items-center gap-2 font-bold font-heading text-fg text-sm">
-              <CheckCircle2 className="h-4 w-4 text-success" /> Outcome
-            </h4>
-            <p className="text-fg/80 text-sm leading-relaxed">
-              {analysis.outcome}
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <div
-          className={cx(
-            "flex items-center gap-2 rounded-lg border px-3 py-1.5 transition-all",
-            toneClass
-          )}
-        >
-          <span className="font-semibold text-[10px] uppercase tracking-wider opacity-70">
-            Tone
-          </span>
-          <span className="h-3 w-px bg-current/20" />
-          <span className="font-bold text-xs">{analysis.tone}</span>
-        </div>
-        <div
-          className={cx(
-            "flex items-center gap-2 rounded-lg border px-3 py-1.5 transition-all",
-            sentimentClass
-          )}
-        >
-          <span className="font-semibold text-[10px] uppercase tracking-wider opacity-70">
-            Sentiment
-          </span>
-          <span className="h-3 w-px bg-current/20" />
-          <span className="font-bold text-xs">{analysis.clientSentiment}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function NotesTab({ meetingId }: { meetingId: string }) {
+  const userId = useAuthSession().user?.id;
   const [notes, setNotes] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(`larity-meeting-notes-${meetingId}`);
+      const stored = userId
+        ? localStorage.getItem(notesKey(userId, meetingId))
+        : null;
       setNotes(stored || "");
     } catch {
       setNotes("");
     }
-  }, [meetingId]);
+  }, [meetingId, userId]);
 
   if (notes === null) {
     return <SkeletonRows count={1} />;
@@ -702,40 +461,24 @@ export type TabId =
   | "points"
   | "notes";
 
-export interface Tab {
-  count?: number;
-  icon: React.ElementType;
-  id: TabId;
-  label: string;
-}
-
 export function TabContent({
   activeTab,
   meetingId,
   insights,
   insightsLoading,
 }: {
-  activeTab: TabId;
+  activeTab: Exclude<TabId, "transcript" | "brief">;
   meetingId: string;
   insights: ReturnType<typeof useMeetingInsights>["data"];
   insightsLoading: boolean;
 }) {
-  const skeletonCount = activeTab === "brief" || activeTab === "points" ? 4 : 3;
+  const skeletonCount = activeTab === "points" ? 4 : 3;
 
-  if (insightsLoading && activeTab !== "transcript" && activeTab !== "notes") {
+  if (insightsLoading && activeTab !== "notes") {
     return <SkeletonRows count={skeletonCount} />;
   }
 
   switch (activeTab) {
-    case "brief":
-      return (
-        <>
-          <RecoveredRisks review={insights?.recovery} />
-          <BriefTab analysis={insights?.analysis} />
-        </>
-      );
-    case "transcript":
-      return <TranscriptTab meetingId={meetingId} />;
     case "notes":
       return <NotesTab meetingId={meetingId} />;
     case "decisions":
@@ -749,4 +492,49 @@ export function TabContent({
     default:
       return null;
   }
+}
+
+export function RecoveredRisks({ review }: { review?: RecoveryReview }) {
+  if (!(review?.incomplete || review?.findings.length)) {
+    return null;
+  }
+  return (
+    <section
+      aria-label="Risks found after live analysis"
+      className="mb-5 overflow-hidden rounded-xl border border-border/60 bg-bg-elevated"
+    >
+      <h3 className="flex items-center gap-2 px-5 py-4 font-heading font-semibold text-fg text-sm">
+        <AlertTriangle aria-hidden="true" className="h-4 w-4 text-warning" />
+        Follow-up review
+      </h3>
+      {review.incomplete && (
+        <p className="px-5 pb-4 text-fg-muted text-sm">
+          Some speech could not be checked. Review the transcript before relying
+          on these findings.
+        </p>
+      )}
+      {review.findings.length > 0 && (
+        <ul className="divide-y divide-border/50 border-border/50 border-t">
+          {review.findings.map((risk) => (
+            <li className="flex items-start gap-3 px-5 py-3" key={risk.id}>
+              <span className="pt-0.5 font-mono text-fg-subtle text-xs tabular-nums">
+                {`${Math.floor(risk.timestamp / 1000)}s`}
+              </span>
+              <div className="min-w-0 flex-1">
+                {risk.personal && (
+                  <span className="mb-1 flex items-center gap-1 font-semibold text-accent text-xs">
+                    <LockKeyhole aria-hidden="true" className="h-3 w-3" />
+                    Only you
+                  </span>
+                )}
+                <p className="wrap-anywhere text-fg text-sm leading-relaxed">
+                  {risk.description}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }

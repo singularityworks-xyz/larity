@@ -28,6 +28,9 @@ export class RecordingBuffer {
   get queued() {
     return this.pending.length;
   }
+  get awaitingConfirmation() {
+    return this.sent.length;
+  }
   get unconfirmed() {
     return this.sent.length > 0 || this.evicted[0] > 0 || this.evicted[1] > 0;
   }

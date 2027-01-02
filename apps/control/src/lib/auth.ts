@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
-import { bearer, organization } from "better-auth/plugins";
+import { bearer } from "better-auth/plugins";
 import { env } from "../env";
 import { prisma } from "./prisma";
 
@@ -45,7 +45,7 @@ export const auth = betterAuth({
       clientSecret: env.GITHUB_CLIENT_SECRET as string,
     },
   },
-  plugins: [organization(), bearer()],
+  plugins: [bearer()],
   trustedOrigins: env.FRONTEND_ORIGINS,
   hooks: {
     // biome-ignore lint/suspicious/useAwait: better-auth createAuthMiddleware signature requires Promise return

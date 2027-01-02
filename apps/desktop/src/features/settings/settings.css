@@ -1,0 +1,352 @@
+/* Settings shares the dashboard rail width and keeps its content independent. */
+.settings-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 2.75rem 0.5rem 1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.settings-back {
+  display: inline-flex;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.settings-nav-group > p {
+  padding: 0.125rem 0.625rem 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--workspace-secondary);
+  white-space: nowrap;
+}
+.settings-nav-item {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.84375rem;
+  line-height: 1.3;
+  border-radius: 8px;
+}
+.settings-nav-item svg {
+  flex: none;
+}
+.settings-nav-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav-item:hover,
+.settings-back:hover {
+  background: var(--workspace-hover);
+}
+.settings-nav-item[aria-current="page"] {
+  font-weight: 650;
+  background: color-mix(in srgb, white 78%, transparent);
+}
+.settings-panel {
+  min-width: 0;
+  background: color-mix(
+    in srgb,
+    var(--workspace-card) 98%,
+    var(--workspace-paper)
+  );
+  border-radius: 21px 0 0 21px;
+}
+.settings-content {
+  max-width: 52rem;
+  padding: 2.875rem clamp(0.875rem, 5vw, 3.75rem) 2rem;
+  margin-inline: auto;
+}
+.settings-header {
+  margin-bottom: 1.25rem;
+}
+.settings-header h1 {
+  font-family: "DM Sans", sans-serif;
+  font-size: clamp(1.55rem, 3.5vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.settings-header p {
+  margin-top: 0.375rem;
+}
+.settings-nav-group {
+  display: grid;
+  gap: 2px;
+}
+.settings-nav-group:last-child {
+  margin-top: auto;
+}
+.settings-shell[data-sidebar-collapsed]
+  :is(.settings-nav-item, .settings-back) {
+  justify-content: center;
+  min-block-size: 2rem;
+  padding-inline: 0;
+}
+.settings-back svg {
+  flex: none;
+}
+.settings-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-muted,
+.settings-row p {
+  color: var(--workspace-secondary);
+}
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.875rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+.settings-row h3,
+.settings-details summary {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.settings-row p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+}
+.settings-details {
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+.settings-details summary {
+  cursor: pointer;
+}
+
+.audio-settings {
+  display: grid;
+  gap: 0.875rem;
+}
+.audio-microphone,
+.audio-system {
+  min-width: 0;
+  padding-block: 0.875rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+.audio-card-heading,
+.audio-device {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+}
+.audio-card-heading {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.audio-device {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.audio-device h3 {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.audio-device p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+}
+.audio-device-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--workspace-strong);
+}
+.audio-action {
+  min-width: 8.75rem;
+  min-height: 2.25rem;
+  text-align: center;
+}
+.audio-meter {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 1.125rem;
+}
+.audio-meter-track {
+  height: 0.5625rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--workspace-strong) 11%, white);
+  border-radius: 4px;
+  mask-image: repeating-linear-gradient(
+    to right,
+    #000 0 calc(100% / 24 - 2px),
+    transparent 0 calc(100% / 24)
+  );
+}
+.audio-meter-fill {
+  height: 100%;
+  background: var(--workspace-strong);
+  transform-origin: left;
+  transition: transform 90ms ease-out;
+}
+.audio-test-status {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  min-height: 3.5rem;
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+}
+.audio-result-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--workspace-strong);
+}
+.audio-result-icon[data-result="detected"] {
+  color: var(--color-success-fg);
+}
+.audio-result-icon[data-result="silent"],
+.audio-result-icon[data-result="unavailable"] {
+  color: var(--workspace-warning-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .audio-meter-fill {
+    transition: none;
+  }
+}
+
+.settings-identity {
+  padding-block: 0.375rem 1.5rem;
+}
+.settings-field {
+  display: grid;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding-block: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-top: 1px dashed var(--workspace-line);
+}
+.settings-field input {
+  font-weight: 400;
+}
+@container (min-width: 430px) {
+  .settings-field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+  }
+}
+.settings-section-title {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.settings-dashed-list > * + *,
+.settings-rule:first-child {
+  border-top: 1px dashed var(--workspace-line);
+}
+.settings-rule {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.875rem;
+}
+.settings-switch {
+  display: flex;
+  flex: none;
+  width: 2.125rem;
+  height: 1.25rem;
+  padding: 2px;
+  cursor: pointer;
+  background: #c7cfcc;
+  border-radius: 999px;
+}
+.settings-switch[aria-checked="true"] {
+  background: var(--workspace-strong);
+}
+.settings-switch span {
+  width: 1rem;
+  height: 1rem;
+  background: white;
+  border-radius: 50%;
+  transition: transform 140ms ease;
+}
+.settings-switch[aria-checked="true"] span {
+  transform: translateX(0.875rem);
+}
+.settings-switch:disabled {
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch span {
+    transition: none;
+  }
+}
+.settings-image-actions {
+  flex: 1 0 100%;
+}
+@container (min-width: 430px) {
+  .settings-image-actions {
+    flex: 0 1 auto;
+    text-align: end;
+  }
+}
+
+.workspace-settings-section + .workspace-settings-section {
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
+  border-top: 1px dashed var(--workspace-line);
+}
+.workspace-settings-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  scroll-margin-block-start: 1rem;
+}
+
+.settings-rail-header {
+  display: flex;
+  gap: 0.2rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-rail-header .settings-back {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-rail-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 8px;
+}
+
+.settings-rail-toggle:hover {
+  background: var(--workspace-hover);
+}
+
+.settings-shell[data-sidebar-collapsed] .settings-rail-header {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+.settings-shell[data-sidebar-collapsed] .settings-rail-toggle {
+  align-self: center;
+}

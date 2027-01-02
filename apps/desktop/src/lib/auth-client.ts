@@ -11,6 +11,7 @@ export const authClient = createAuthClient({
   baseURL: controlUrl,
   basePath: "/auth",
   fetchOptions: {
+    timeout: 20_000,
     credentials: "include",
     auth: {
       type: "Bearer",

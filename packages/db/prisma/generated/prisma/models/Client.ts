@@ -32,6 +32,7 @@ export type ClientMinAggregateOutputType = {
   description: string | null
   status: $Enums.ClientStatus | null
   industry: string | null
+  image: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -44,6 +45,7 @@ export type ClientMaxAggregateOutputType = {
   description: string | null
   status: $Enums.ClientStatus | null
   industry: string | null
+  image: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -57,6 +59,7 @@ export type ClientCountAggregateOutputType = {
   status: number
   industry: number
   metadata: number
+  image: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -71,6 +74,7 @@ export type ClientMinAggregateInputType = {
   description?: true
   status?: true
   industry?: true
+  image?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -83,6 +87,7 @@ export type ClientMaxAggregateInputType = {
   description?: true
   status?: true
   industry?: true
+  image?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -96,6 +101,7 @@ export type ClientCountAggregateInputType = {
   status?: true
   industry?: true
   metadata?: true
+  image?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -182,6 +188,7 @@ export type ClientGroupByOutputType = {
   status: $Enums.ClientStatus
   industry: string | null
   metadata: runtime.JsonValue | null
+  image: string | null
   createdAt: Date
   updatedAt: Date
   _count: ClientCountAggregateOutputType | null
@@ -216,8 +223,10 @@ export type ClientWhereInput = {
   status?: Prisma.EnumClientStatusFilter<"Client"> | $Enums.ClientStatus
   industry?: Prisma.StringNullableFilter<"Client"> | string | null
   metadata?: Prisma.JsonNullableFilter<"Client">
+  image?: Prisma.StringNullableFilter<"Client"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Client"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Client"> | Date | string
+  pins?: Prisma.ClientPinListRelationFilter
   org?: Prisma.XOR<Prisma.OrgScalarRelationFilter, Prisma.OrgWhereInput>
   members?: Prisma.ClientMemberListRelationFilter
   meetings?: Prisma.MeetingListRelationFilter
@@ -240,8 +249,10 @@ export type ClientOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   industry?: Prisma.SortOrderInput | Prisma.SortOrder
   metadata?: Prisma.SortOrderInput | Prisma.SortOrder
+  image?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  pins?: Prisma.ClientPinOrderByRelationAggregateInput
   org?: Prisma.OrgOrderByWithRelationInput
   members?: Prisma.ClientMemberOrderByRelationAggregateInput
   meetings?: Prisma.MeetingOrderByRelationAggregateInput
@@ -268,8 +279,10 @@ export type ClientWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.EnumClientStatusFilter<"Client"> | $Enums.ClientStatus
   industry?: Prisma.StringNullableFilter<"Client"> | string | null
   metadata?: Prisma.JsonNullableFilter<"Client">
+  image?: Prisma.StringNullableFilter<"Client"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Client"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Client"> | Date | string
+  pins?: Prisma.ClientPinListRelationFilter
   org?: Prisma.XOR<Prisma.OrgScalarRelationFilter, Prisma.OrgWhereInput>
   members?: Prisma.ClientMemberListRelationFilter
   meetings?: Prisma.MeetingListRelationFilter
@@ -292,6 +305,7 @@ export type ClientOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   industry?: Prisma.SortOrderInput | Prisma.SortOrder
   metadata?: Prisma.SortOrderInput | Prisma.SortOrder
+  image?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ClientCountOrderByAggregateInput
@@ -311,6 +325,7 @@ export type ClientScalarWhereWithAggregatesInput = {
   status?: Prisma.EnumClientStatusWithAggregatesFilter<"Client"> | $Enums.ClientStatus
   industry?: Prisma.StringNullableWithAggregatesFilter<"Client"> | string | null
   metadata?: Prisma.JsonNullableWithAggregatesFilter<"Client">
+  image?: Prisma.StringNullableWithAggregatesFilter<"Client"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Client"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Client"> | Date | string
 }
@@ -323,8 +338,10 @@ export type ClientCreateInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -347,8 +364,10 @@ export type ClientUncheckedCreateInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -369,8 +388,10 @@ export type ClientUpdateInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -393,8 +414,10 @@ export type ClientUncheckedUpdateInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -416,6 +439,7 @@ export type ClientCreateManyInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -428,6 +452,7 @@ export type ClientUpdateManyMutationInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -441,6 +466,7 @@ export type ClientUncheckedUpdateManyInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -469,6 +495,7 @@ export type ClientCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   industry?: Prisma.SortOrder
   metadata?: Prisma.SortOrder
+  image?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -481,6 +508,7 @@ export type ClientMaxOrderByAggregateInput = {
   description?: Prisma.SortOrder
   status?: Prisma.SortOrder
   industry?: Prisma.SortOrder
+  image?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -493,6 +521,7 @@ export type ClientMinOrderByAggregateInput = {
   description?: Prisma.SortOrder
   status?: Prisma.SortOrder
   industry?: Prisma.SortOrder
+  image?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -549,12 +578,22 @@ export type ClientUncheckedUpdateManyWithoutOrgNestedInput = {
   deleteMany?: Prisma.ClientScalarWhereInput | Prisma.ClientScalarWhereInput[]
 }
 
-export type NullableStringFieldUpdateOperationsInput = {
-  set?: string | null
-}
-
 export type EnumClientStatusFieldUpdateOperationsInput = {
   set?: $Enums.ClientStatus
+}
+
+export type ClientCreateNestedOneWithoutPinsInput = {
+  create?: Prisma.XOR<Prisma.ClientCreateWithoutPinsInput, Prisma.ClientUncheckedCreateWithoutPinsInput>
+  connectOrCreate?: Prisma.ClientCreateOrConnectWithoutPinsInput
+  connect?: Prisma.ClientWhereUniqueInput
+}
+
+export type ClientUpdateOneRequiredWithoutPinsNestedInput = {
+  create?: Prisma.XOR<Prisma.ClientCreateWithoutPinsInput, Prisma.ClientUncheckedCreateWithoutPinsInput>
+  connectOrCreate?: Prisma.ClientCreateOrConnectWithoutPinsInput
+  upsert?: Prisma.ClientUpsertWithoutPinsInput
+  connect?: Prisma.ClientWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ClientUpdateToOneWithWhereWithoutPinsInput, Prisma.ClientUpdateWithoutPinsInput>, Prisma.ClientUncheckedUpdateWithoutPinsInput>
 }
 
 export type ClientCreateNestedOneWithoutMembersInput = {
@@ -709,8 +748,10 @@ export type ClientCreateWithoutOrgInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutClientInput
@@ -731,8 +772,10 @@ export type ClientUncheckedCreateWithoutOrgInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -783,8 +826,121 @@ export type ClientScalarWhereInput = {
   status?: Prisma.EnumClientStatusFilter<"Client"> | $Enums.ClientStatus
   industry?: Prisma.StringNullableFilter<"Client"> | string | null
   metadata?: Prisma.JsonNullableFilter<"Client">
+  image?: Prisma.StringNullableFilter<"Client"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Client"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Client"> | Date | string
+}
+
+export type ClientCreateWithoutPinsInput = {
+  id?: string
+  name: string
+  slug: string
+  description?: string | null
+  status?: $Enums.ClientStatus
+  industry?: string | null
+  metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  org: Prisma.OrgCreateNestedOneWithoutClientsInput
+  members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
+  meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
+  decisions?: Prisma.DecisionCreateNestedManyWithoutClientInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutClientInput
+  openQuestions?: Prisma.OpenQuestionCreateNestedManyWithoutClientInput
+  importantPoints?: Prisma.ImportantPointCreateNestedManyWithoutClientInput
+  documents?: Prisma.DocumentCreateNestedManyWithoutClientInput
+  reminders?: Prisma.ReminderCreateNestedManyWithoutClientInput
+  policyGuardrails?: Prisma.PolicyGuardrailCreateNestedManyWithoutClientInput
+  utterances?: Prisma.TranscriptUtteranceCreateNestedManyWithoutClientInput
+}
+
+export type ClientUncheckedCreateWithoutPinsInput = {
+  id?: string
+  orgId: string
+  name: string
+  slug: string
+  description?: string | null
+  status?: $Enums.ClientStatus
+  industry?: string | null
+  metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
+  meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
+  decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutClientInput
+  openQuestions?: Prisma.OpenQuestionUncheckedCreateNestedManyWithoutClientInput
+  importantPoints?: Prisma.ImportantPointUncheckedCreateNestedManyWithoutClientInput
+  documents?: Prisma.DocumentUncheckedCreateNestedManyWithoutClientInput
+  reminders?: Prisma.ReminderUncheckedCreateNestedManyWithoutClientInput
+  policyGuardrails?: Prisma.PolicyGuardrailUncheckedCreateNestedManyWithoutClientInput
+  utterances?: Prisma.TranscriptUtteranceUncheckedCreateNestedManyWithoutClientInput
+}
+
+export type ClientCreateOrConnectWithoutPinsInput = {
+  where: Prisma.ClientWhereUniqueInput
+  create: Prisma.XOR<Prisma.ClientCreateWithoutPinsInput, Prisma.ClientUncheckedCreateWithoutPinsInput>
+}
+
+export type ClientUpsertWithoutPinsInput = {
+  update: Prisma.XOR<Prisma.ClientUpdateWithoutPinsInput, Prisma.ClientUncheckedUpdateWithoutPinsInput>
+  create: Prisma.XOR<Prisma.ClientCreateWithoutPinsInput, Prisma.ClientUncheckedCreateWithoutPinsInput>
+  where?: Prisma.ClientWhereInput
+}
+
+export type ClientUpdateToOneWithWhereWithoutPinsInput = {
+  where?: Prisma.ClientWhereInput
+  data: Prisma.XOR<Prisma.ClientUpdateWithoutPinsInput, Prisma.ClientUncheckedUpdateWithoutPinsInput>
+}
+
+export type ClientUpdateWithoutPinsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
+  industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
+  members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
+  meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
+  decisions?: Prisma.DecisionUpdateManyWithoutClientNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutClientNestedInput
+  openQuestions?: Prisma.OpenQuestionUpdateManyWithoutClientNestedInput
+  importantPoints?: Prisma.ImportantPointUpdateManyWithoutClientNestedInput
+  documents?: Prisma.DocumentUpdateManyWithoutClientNestedInput
+  reminders?: Prisma.ReminderUpdateManyWithoutClientNestedInput
+  policyGuardrails?: Prisma.PolicyGuardrailUpdateManyWithoutClientNestedInput
+  utterances?: Prisma.TranscriptUtteranceUpdateManyWithoutClientNestedInput
+}
+
+export type ClientUncheckedUpdateWithoutPinsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  orgId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
+  industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
+  meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
+  decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutClientNestedInput
+  openQuestions?: Prisma.OpenQuestionUncheckedUpdateManyWithoutClientNestedInput
+  importantPoints?: Prisma.ImportantPointUncheckedUpdateManyWithoutClientNestedInput
+  documents?: Prisma.DocumentUncheckedUpdateManyWithoutClientNestedInput
+  reminders?: Prisma.ReminderUncheckedUpdateManyWithoutClientNestedInput
+  policyGuardrails?: Prisma.PolicyGuardrailUncheckedUpdateManyWithoutClientNestedInput
+  utterances?: Prisma.TranscriptUtteranceUncheckedUpdateManyWithoutClientNestedInput
 }
 
 export type ClientCreateWithoutMembersInput = {
@@ -795,8 +951,10 @@ export type ClientCreateWithoutMembersInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutClientInput
@@ -818,8 +976,10 @@ export type ClientUncheckedCreateWithoutMembersInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutClientInput
@@ -855,8 +1015,10 @@ export type ClientUpdateWithoutMembersInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutClientNestedInput
@@ -878,8 +1040,10 @@ export type ClientUncheckedUpdateWithoutMembersInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutClientNestedInput
@@ -899,8 +1063,10 @@ export type ClientCreateWithoutMeetingsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionCreateNestedManyWithoutClientInput
@@ -922,8 +1088,10 @@ export type ClientUncheckedCreateWithoutMeetingsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutClientInput
@@ -959,8 +1127,10 @@ export type ClientUpdateWithoutMeetingsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutClientNestedInput
@@ -982,8 +1152,10 @@ export type ClientUncheckedUpdateWithoutMeetingsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutClientNestedInput
@@ -1003,8 +1175,10 @@ export type ClientCreateWithoutDecisionsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1026,8 +1200,10 @@ export type ClientUncheckedCreateWithoutDecisionsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutClientInput
@@ -1063,8 +1239,10 @@ export type ClientUpdateWithoutDecisionsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1086,8 +1264,10 @@ export type ClientUncheckedUpdateWithoutDecisionsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutClientNestedInput
@@ -1107,8 +1287,10 @@ export type ClientCreateWithoutTasksInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1130,8 +1312,10 @@ export type ClientUncheckedCreateWithoutTasksInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1167,8 +1351,10 @@ export type ClientUpdateWithoutTasksInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1190,8 +1376,10 @@ export type ClientUncheckedUpdateWithoutTasksInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1211,8 +1399,10 @@ export type ClientCreateWithoutOpenQuestionsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1234,8 +1424,10 @@ export type ClientUncheckedCreateWithoutOpenQuestionsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1271,8 +1463,10 @@ export type ClientUpdateWithoutOpenQuestionsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1294,8 +1488,10 @@ export type ClientUncheckedUpdateWithoutOpenQuestionsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1315,8 +1511,10 @@ export type ClientCreateWithoutImportantPointsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1338,8 +1536,10 @@ export type ClientUncheckedCreateWithoutImportantPointsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1375,8 +1575,10 @@ export type ClientUpdateWithoutImportantPointsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1398,8 +1600,10 @@ export type ClientUncheckedUpdateWithoutImportantPointsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1419,8 +1623,10 @@ export type ClientCreateWithoutPolicyGuardrailsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1442,8 +1648,10 @@ export type ClientUncheckedCreateWithoutPolicyGuardrailsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1479,8 +1687,10 @@ export type ClientUpdateWithoutPolicyGuardrailsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1502,8 +1712,10 @@ export type ClientUncheckedUpdateWithoutPolicyGuardrailsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1523,8 +1735,10 @@ export type ClientCreateWithoutDocumentsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1546,8 +1760,10 @@ export type ClientUncheckedCreateWithoutDocumentsInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1583,8 +1799,10 @@ export type ClientUpdateWithoutDocumentsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1606,8 +1824,10 @@ export type ClientUncheckedUpdateWithoutDocumentsInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1627,8 +1847,10 @@ export type ClientCreateWithoutRemindersInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1650,8 +1872,10 @@ export type ClientUncheckedCreateWithoutRemindersInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1687,8 +1911,10 @@ export type ClientUpdateWithoutRemindersInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1710,8 +1936,10 @@ export type ClientUncheckedUpdateWithoutRemindersInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1731,8 +1959,10 @@ export type ClientCreateWithoutUtterancesInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinCreateNestedManyWithoutClientInput
   org: Prisma.OrgCreateNestedOneWithoutClientsInput
   members?: Prisma.ClientMemberCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingCreateNestedManyWithoutClientInput
@@ -1754,8 +1984,10 @@ export type ClientUncheckedCreateWithoutUtterancesInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  pins?: Prisma.ClientPinUncheckedCreateNestedManyWithoutClientInput
   members?: Prisma.ClientMemberUncheckedCreateNestedManyWithoutClientInput
   meetings?: Prisma.MeetingUncheckedCreateNestedManyWithoutClientInput
   decisions?: Prisma.DecisionUncheckedCreateNestedManyWithoutClientInput
@@ -1791,8 +2023,10 @@ export type ClientUpdateWithoutUtterancesInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   org?: Prisma.OrgUpdateOneRequiredWithoutClientsNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
@@ -1814,8 +2048,10 @@ export type ClientUncheckedUpdateWithoutUtterancesInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1835,6 +2071,7 @@ export type ClientCreateManyOrgInput = {
   status?: $Enums.ClientStatus
   industry?: string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1847,8 +2084,10 @@ export type ClientUpdateWithoutOrgInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUpdateManyWithoutClientNestedInput
@@ -1869,8 +2108,10 @@ export type ClientUncheckedUpdateWithoutOrgInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pins?: Prisma.ClientPinUncheckedUpdateManyWithoutClientNestedInput
   members?: Prisma.ClientMemberUncheckedUpdateManyWithoutClientNestedInput
   meetings?: Prisma.MeetingUncheckedUpdateManyWithoutClientNestedInput
   decisions?: Prisma.DecisionUncheckedUpdateManyWithoutClientNestedInput
@@ -1891,6 +2132,7 @@ export type ClientUncheckedUpdateManyWithoutOrgInput = {
   status?: Prisma.EnumClientStatusFieldUpdateOperationsInput | $Enums.ClientStatus
   industry?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  image?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1901,6 +2143,7 @@ export type ClientUncheckedUpdateManyWithoutOrgInput = {
  */
 
 export type ClientCountOutputType = {
+  pins: number
   members: number
   meetings: number
   decisions: number
@@ -1914,6 +2157,7 @@ export type ClientCountOutputType = {
 }
 
 export type ClientCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  pins?: boolean | ClientCountOutputTypeCountPinsArgs
   members?: boolean | ClientCountOutputTypeCountMembersArgs
   meetings?: boolean | ClientCountOutputTypeCountMeetingsArgs
   decisions?: boolean | ClientCountOutputTypeCountDecisionsArgs
@@ -1934,6 +2178,13 @@ export type ClientCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Exten
    * Select specific fields to fetch from the ClientCountOutputType
    */
   select?: Prisma.ClientCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * ClientCountOutputType without action
+ */
+export type ClientCountOutputTypeCountPinsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ClientPinWhereInput
 }
 
 /**
@@ -2016,8 +2267,10 @@ export type ClientSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   status?: boolean
   industry?: boolean
   metadata?: boolean
+  image?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  pins?: boolean | Prisma.Client$pinsArgs<ExtArgs>
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
   members?: boolean | Prisma.Client$membersArgs<ExtArgs>
   meetings?: boolean | Prisma.Client$meetingsArgs<ExtArgs>
@@ -2041,6 +2294,7 @@ export type ClientSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extens
   status?: boolean
   industry?: boolean
   metadata?: boolean
+  image?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
@@ -2055,6 +2309,7 @@ export type ClientSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extens
   status?: boolean
   industry?: boolean
   metadata?: boolean
+  image?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
@@ -2069,12 +2324,14 @@ export type ClientSelectScalar = {
   status?: boolean
   industry?: boolean
   metadata?: boolean
+  image?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ClientOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orgId" | "name" | "slug" | "description" | "status" | "industry" | "metadata" | "createdAt" | "updatedAt", ExtArgs["result"]["client"]>
+export type ClientOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "orgId" | "name" | "slug" | "description" | "status" | "industry" | "metadata" | "image" | "createdAt" | "updatedAt", ExtArgs["result"]["client"]>
 export type ClientInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  pins?: boolean | Prisma.Client$pinsArgs<ExtArgs>
   org?: boolean | Prisma.OrgDefaultArgs<ExtArgs>
   members?: boolean | Prisma.Client$membersArgs<ExtArgs>
   meetings?: boolean | Prisma.Client$meetingsArgs<ExtArgs>
@@ -2098,6 +2355,7 @@ export type ClientIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
 export type $ClientPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "Client"
   objects: {
+    pins: Prisma.$ClientPinPayload<ExtArgs>[]
     org: Prisma.$OrgPayload<ExtArgs>
     members: Prisma.$ClientMemberPayload<ExtArgs>[]
     meetings: Prisma.$MeetingPayload<ExtArgs>[]
@@ -2119,6 +2377,7 @@ export type $ClientPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
     status: $Enums.ClientStatus
     industry: string | null
     metadata: runtime.JsonValue | null
+    image: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["client"]>
@@ -2515,6 +2774,7 @@ readonly fields: ClientFieldRefs;
  */
 export interface Prisma__ClientClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  pins<T extends Prisma.Client$pinsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Client$pinsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ClientPinPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   org<T extends Prisma.OrgDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrgDefaultArgs<ExtArgs>>): Prisma.Prisma__OrgClient<runtime.Types.Result.GetResult<Prisma.$OrgPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   members<T extends Prisma.Client$membersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Client$membersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ClientMemberPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   meetings<T extends Prisma.Client$meetingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Client$meetingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MeetingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -2563,6 +2823,7 @@ export interface ClientFieldRefs {
   readonly status: Prisma.FieldRef<"Client", 'ClientStatus'>
   readonly industry: Prisma.FieldRef<"Client", 'String'>
   readonly metadata: Prisma.FieldRef<"Client", 'Json'>
+  readonly image: Prisma.FieldRef<"Client", 'String'>
   readonly createdAt: Prisma.FieldRef<"Client", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Client", 'DateTime'>
 }
@@ -2963,6 +3224,30 @@ export type ClientDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Intern
    * Limit how many Clients to delete.
    */
   limit?: number
+}
+
+/**
+ * Client.pins
+ */
+export type Client$pinsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ClientPin
+   */
+  select?: Prisma.ClientPinSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ClientPin
+   */
+  omit?: Prisma.ClientPinOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ClientPinInclude<ExtArgs> | null
+  where?: Prisma.ClientPinWhereInput
+  orderBy?: Prisma.ClientPinOrderByWithRelationInput | Prisma.ClientPinOrderByWithRelationInput[]
+  cursor?: Prisma.ClientPinWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ClientPinScalarFieldEnum | Prisma.ClientPinScalarFieldEnum[]
 }
 
 /**

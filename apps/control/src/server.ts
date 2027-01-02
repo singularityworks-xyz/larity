@@ -7,6 +7,8 @@ import { documentsRoutes } from "./features/documents/documents.routes";
 import { homeRoutes } from "./features/home/home.routes";
 import { authRoutes } from "./features/identity/auth/auth.routes";
 import { orgsRoutes } from "./features/identity/orgs/orgs.routes";
+import { identitySettingsRoutes } from "./features/identity/settings/identity-settings.routes";
+import { settingsImageRoutes } from "./features/identity/settings/settings-images";
 import { usersRoutes } from "./features/identity/users/users.routes";
 import { decisionsRoutes } from "./features/meeting-records/decisions/decisions.routes";
 import { importantPointsRoutes } from "./features/meeting-records/important-points/important-points.routes";
@@ -72,6 +74,7 @@ export const app = new Elysia()
   })
   .get("/health", () => ({ status: "ok", timestamp: new Date().toISOString() }))
   .use(authRoutes)
+  .use(settingsImageRoutes)
 
   .group("/api", (app) =>
     app
@@ -79,6 +82,7 @@ export const app = new Elysia()
       .use(orgsRoutes)
       .use(clientsRoutes)
       .use(usersRoutes)
+      .use(identitySettingsRoutes)
       .use(notificationsRoutes)
       .use(homeRoutes)
       .use(meetingsRoutes)

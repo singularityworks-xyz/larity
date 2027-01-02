@@ -4,6 +4,7 @@ import { prisma } from "../../../lib/prisma";
 import type { CreateOrgInviteInput } from "./org.validator";
 
 const DEFAULT_INVITE_TTL_HOURS = 24 * 7;
+const HISTORY_PAGE_SIZE = 25;
 const INVITE_CODE_BYTES = 6;
 const MAX_CODE_ATTEMPTS = 5;
 
@@ -114,7 +115,7 @@ export const orgInviteService = {
     );
   },
 
-  async listActive(orgId: string, actorUserId: string) {
+  async list(orgId: string, actorUserId: string, history?: { after?: string }) {
     const actor = await prisma.user.findUnique({
       where: { id: actorUserId },
       select: { orgId: true, role: true },
@@ -128,33 +129,47 @@ export const orgInviteService = {
       throw new OrgInviteError("Forbidden", "FORBIDDEN");
     }
 
-    return prisma.orgInvite.findMany({
+    const now = new Date();
+    const invites = await prisma.orgInvite.findMany({
       where: {
         orgId,
-        usedAt: null,
-        expiresAt: {
-          gt: new Date(),
-        },
+        ...(history
+          ? {
+              OR: [
+                { usedAt: { not: null } },
+                { revokedAt: { not: null } },
+                { expiresAt: { lte: now } },
+              ],
+            }
+          : { usedAt: null, revokedAt: null, expiresAt: { gt: now } }),
       },
       include: {
-        invitedByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
+        invitedByUser: { select: { name: true } },
+        usedByUser: { select: { name: true } },
       },
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(history && {
+        take: HISTORY_PAGE_SIZE + 1,
+        ...(history.after && { cursor: { id: history.after }, skip: 1 }),
+      }),
     });
+    return invites;
+  },
+
+  async listHistory(orgId: string, actorUserId: string, after?: string) {
+    const invites = await this.list(orgId, actorUserId, { after });
+    const items = invites.slice(0, HISTORY_PAGE_SIZE);
+    return {
+      items,
+      nextCursor:
+        invites.length > HISTORY_PAGE_SIZE ? items.at(-1)?.id : undefined,
+    };
   },
 
   async revoke(inviteId: string, actorUserId: string): Promise<void> {
     const invite = await prisma.orgInvite.findUnique({
       where: { id: inviteId },
-      select: { id: true, orgId: true, usedAt: true },
+      select: { id: true, orgId: true, usedAt: true, revokedAt: true },
     });
 
     if (!invite) {
@@ -178,9 +193,23 @@ export const orgInviteService = {
       throw new OrgInviteError("Invite already used", "INVITE_ALREADY_USED");
     }
 
-    await prisma.orgInvite.delete({
-      where: { id: inviteId },
+    if (invite.revokedAt) {
+      return;
+    }
+
+    const now = new Date();
+    const revoked = await prisma.orgInvite.updateMany({
+      where: {
+        id: inviteId,
+        usedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { revokedAt: now },
     });
+    if (revoked.count === 0) {
+      throw new OrgInviteError("Invite is no longer active", "INVITE_INACTIVE");
+    }
   },
 
   redeem(code: string, userId: string) {
@@ -245,7 +274,12 @@ export const orgInviteService = {
 
       return tx.orgInvite
         .update({
-          where: { id: invite.id, usedAt: null, expiresAt: { gt: new Date() } },
+          where: {
+            id: invite.id,
+            usedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
           data: {
             usedAt: new Date(),
             usedByUserId: userId,

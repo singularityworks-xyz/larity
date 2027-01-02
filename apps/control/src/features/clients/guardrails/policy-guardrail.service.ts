@@ -1,6 +1,6 @@
+import { DEFAULT_POLICY_GUARDRAILS } from "@larity/contracts/default-guardrails";
 import { prisma } from "../../../lib/prisma";
 import type { ClientAccess } from "../client-access";
-import { DEFAULT_POLICY_GUARDRAILS } from "./default-guardrails";
 import type {
   CreatePolicyGuardrailInput,
   UpdatePolicyGuardrailInput,

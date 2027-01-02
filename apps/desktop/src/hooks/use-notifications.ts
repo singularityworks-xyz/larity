@@ -1,50 +1,55 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { CONTROL_URL } from "../lib/env";
 
-const HTTP_PREFIX = /^http/;
+interface Update {
+  meetingId?: string;
+  message?: string;
+  type: string;
+}
 
 export function useNotifications(userId?: string, token?: string) {
   const queryClient = useQueryClient();
-
   useEffect(() => {
     if (!(userId && token)) {
       return;
     }
-    const wsControlUrl = CONTROL_URL.replace(HTTP_PREFIX, "ws");
-
-    const ws = new WebSocket(
-      `${wsControlUrl}/api/notifications?token=${token}`
-    );
-
-    ws.onopen = () => {
-      console.log("Connected to user notifications");
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "PRE_MEETING_BRIEF_READY") {
-          queryClient.invalidateQueries({
-            queryKey: ["meetings", data.meetingId, "brief"],
-          });
-
-          if (
-            "Notification" in window &&
-            Notification.permission === "granted"
-          ) {
-            new Notification("Meeting Brief Ready", {
-              body: data.message || "Your AI pre-meeting brief is ready.",
-            });
-          }
-        }
-      } catch (err) {
-        console.error("Failed to parse notification", err);
+    let active = true;
+    const owner = crypto.randomUUID();
+    const events = new Channel<Update>();
+    events.onmessage = (data) => {
+      if (!active) {
+        return;
+      }
+      if (data.type === "connected") {
+        queryClient.invalidateQueries({ queryKey: ["meetings"] });
+        return;
+      }
+      if (data.type !== "PRE_MEETING_BRIEF_READY" || !data.meetingId) {
+        return;
+      }
+      queryClient.invalidateQueries({
+        queryKey: ["meetings", data.meetingId, "brief"],
+      });
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("Meeting Brief Ready", {
+          body: data.message || "Your AI pre-meeting brief is ready.",
+        });
       }
     };
-
+    const start = invoke("notifications_start", {
+      owner,
+      origin: CONTROL_URL,
+      token,
+      events,
+    });
+    start.catch(() => console.warn("Notifications unavailable"));
     return () => {
-      ws.close();
+      active = false;
+      start
+        .then(() => invoke("notifications_stop", { owner }))
+        .catch(() => undefined);
     };
-  }, [queryClient, userId, token]);
+  }, [userId, token, queryClient]);
 }

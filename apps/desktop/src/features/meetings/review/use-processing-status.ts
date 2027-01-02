@@ -13,11 +13,12 @@ export function useProcessingStatus(meetingId: string) {
       viewer,
       Boolean(meetingId)
     ),
-    queryFn: () =>
-      api.get<ProcessingStatus>(`/meetings/${meetingId}/processing-status`),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
+    queryFn: ({ signal }) =>
+      api.get<ProcessingStatus>(`/meetings/${meetingId}/processing-status`, {
+        signal,
+      }),
     retry: retryReview,
+    refetchOnMount: "always",
     refetchInterval: (query) =>
       reviewRefresh(isProcessingSettled(query.state.data), query.state.error),
   });

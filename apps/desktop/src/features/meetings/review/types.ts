@@ -1,4 +1,4 @@
-import type { MeetingAnalysis } from "@larity/db/meeting-analysis.types";
+import type { MeetingAnalysis } from "@larity/contracts/meeting-analysis";
 
 export type DecisionStatus = "ACTIVE" | "SUPERSEDED" | "REVOKED";
 
@@ -104,24 +104,4 @@ export interface ProcessingStatus {
   errorReason?: string | null;
   sessionId: string | null;
   steps: ProcessingSteps;
-}
-
-export interface TranscriptUtterance {
-  channel: number;
-  duration: number;
-  id?: string;
-  speaker: string;
-  text: string;
-  timestamp: number;
-  type?: "TEAM" | "EXTERNAL";
-}
-
-export interface MeetingTranscript {
-  content: string;
-  createdAt: string;
-  duration: number | null;
-  format: "RAW" | "NORMALIZED" | "STRUCTURED";
-  id: string;
-  meetingId: string;
-  wordCount: number | null;
 }

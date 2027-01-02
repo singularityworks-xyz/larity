@@ -29,7 +29,7 @@ export const labelClass =
   "block text-[11px] font-medium leading-[1.45] text-fg-muted";
 
 const fieldClass =
-  "w-full rounded-[var(--radius-button)] border border-border bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:shadow-[0_0_0_1px_var(--accent)]";
+  "w-full rounded-[var(--radius-button)] border border-(--field-border) bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle";
 
 export const inputClass = cx(fieldClass, "h-7 min-h-7");
 
@@ -38,7 +38,7 @@ export const textareaClass = cx(fieldClass, "min-h-22 resize-y py-2");
 export const selectClass = cx(fieldClass, "h-7 min-h-7 cursor-pointer");
 
 export const errorInputClass =
-  "border-danger-fg focus:shadow-[0_0_0_1px_var(--danger-fg)]";
+  "border-danger-fg [--control-focus:var(--danger-fg)]";
 
 export const formErrorClass = "m-0 text-[11px] font-medium text-danger-fg";
 
@@ -108,15 +108,15 @@ export const authBrandInnerClass =
   "relative z-[1] flex h-full min-h-0 flex-col justify-end px-6 pt-[100px] pb-10 md:px-9";
 
 export const authBrandBgClass =
-  "absolute inset-0 z-0 animate-[brandPulse_8s_ease-in-out_infinite_alternate] bg-[radial-gradient(ellipse_at_30%_20%,rgba(0,0,0,0.05)_0%,transparent_55%),radial-gradient(ellipse_at_70%_75%,rgba(0,0,0,0.03)_0%,transparent_50%)] dark:bg-[radial-gradient(ellipse_at_30%_20%,rgba(255,255,255,0.28)_0%,transparent_55%),radial-gradient(ellipse_at_70%_75%,rgba(200,200,200,0.18)_0%,transparent_50%)]";
+  "absolute inset-0 z-0 animate-[brandPulse_8s_ease-in-out_infinite_alternate] bg-[radial-gradient(ellipse_at_30%_20%,rgba(0,0,0,0.05)_0%,transparent_55%),radial-gradient(ellipse_at_70%_75%,rgba(0,0,0,0.03)_0%,transparent_50%)]";
 
 export const authBrandLogoClass = "mb-4 flex items-center gap-3";
 
 export const authBrandLogoImageClass =
-  "drop-shadow-[0_0_16px_rgba(0,0,0,0.1)] invert dark:drop-shadow-[0_0_16px_rgba(255,255,255,0.5)] dark:invert-0";
+  "drop-shadow-[0_0_16px_rgba(0,0,0,0.1)] invert";
 
 export const authBrandWordmarkClass =
-  "font-['Share_Tech_Mono','Courier_New',monospace] text-lg font-normal tracking-[0.2em] text-fg [text-shadow:0_0_24px_rgba(0,0,0,0.1),0_0_6px_rgba(0,0,0,0.05)] dark:[text-shadow:0_0_24px_rgba(255,255,255,0.4),0_0_6px_rgba(255,255,255,0.15)]";
+  "font-['Share_Tech_Mono','Courier_New',monospace] text-lg font-normal tracking-[0.2em] text-fg [text-shadow:0_0_24px_rgba(0,0,0,0.1),0_0_6px_rgba(0,0,0,0.05)]";
 
 export const authBrandTaglineClass =
   "mt-0 mb-8 text-xs font-medium leading-normal tracking-[0.04em] text-fg-muted";

@@ -480,6 +480,7 @@ export function useMeetingLiveEvents({
     identityGuesses: identityGuesses.filter((g) => g.sessionId === sessionId),
     livePartial,
     participants,
+    setParticipants,
     pendingFinals,
     postProcessingMeetingId,
     setActiveTopicId,

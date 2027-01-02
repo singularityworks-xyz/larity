@@ -1,0 +1,403 @@
+.workspace-shell.meeting-setup {
+  --panel: color-mix(in srgb, var(--workspace-pigment) 7%, white);
+  --ink: var(--workspace-strong);
+  --gutter: clamp(20px, 4vw, 46px);
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) auto;
+  height: 100%;
+  font:
+    450 14px / 1.45 "DM Sans",
+    sans-serif;
+  color: var(--workspace-ink);
+  background: white;
+}
+.meeting-setup * {
+  min-width: 0;
+}
+.meeting-setup h1 {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--workspace-card-border);
+}
+.setup-scroll {
+  overflow: auto;
+}
+.setup-body {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: 100%;
+}
+.setup-fields {
+  justify-self: end;
+  width: 100%;
+  max-width: 680px;
+  padding: clamp(20px, 4vh, 36px) var(--gutter);
+}
+.setup-top,
+.setup-toggle,
+.meeting-setup footer,
+.sound-row,
+.month-head,
+.time-editor,
+.digits,
+.setup-shortcuts,
+.meeting-setup button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.meeting-setup button {
+  justify-content: center;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 8px;
+  transition: background-color 0.15s;
+}
+.meeting-setup button:hover:not(:disabled) {
+  background: var(--workspace-hover);
+}
+.meeting-setup button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.setup-toggle {
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  background: #edf0ee;
+  border-radius: 11px;
+}
+.setup-toggle button {
+  padding-inline: 13px;
+  font-weight: 600;
+}
+.setup-toggle button[aria-pressed="true"],
+.period button[aria-pressed="true"] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 4px #06291921;
+}
+.setup-fields textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  background: transparent;
+  border-radius: 6px;
+}
+.setup-fields textarea::placeholder {
+  color: #717e79;
+}
+.setup-title {
+  font-size: clamp(25px, 3.5vw, 35px);
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  line-height: 1.14;
+  margin: 24px 0 18px;
+  field-sizing: content;
+  min-height: 1.2em;
+  max-height: 3.5em;
+}
+.setup-row {
+  padding: 16px 0;
+  border-top: 1px dashed var(--workspace-line);
+}
+.setup-row > label,
+.setup-row h3,
+.meeting-setup small {
+  display: block;
+  font-size: 12px;
+  color: var(--workspace-secondary);
+}
+.setup-row > label,
+.setup-row h3 {
+  margin-bottom: 9px;
+  font-weight: 550;
+}
+.client-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+  font-weight: 650;
+  color: white;
+  background: var(--ink);
+  border-radius: 8px;
+}
+.meeting-setup .setup-client,
+.meeting-setup .input-picker {
+  justify-content: space-between;
+  width: 100%;
+  padding-inline: 4px;
+}
+.meeting-setup .setup-client {
+  font-size: 15px;
+  font-weight: 600;
+}
+.meeting-setup .attendee,
+.meeting-setup .add-contact {
+  font-size: 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 20px;
+}
+.meeting-setup .attendee {
+  padding: 3px 9px 3px 4px;
+  overflow-wrap: anywhere;
+}
+.meeting-setup .add-contact {
+  border-style: dashed;
+}
+.setup-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 20px clamp(20px, 3vw, 38px);
+  background: var(--panel);
+  border-left: 1px solid var(--workspace-card-border);
+}
+.setup-pane > section {
+  grid-area: 1 / 1;
+  align-self: center;
+  width: 100%;
+  max-width: 490px;
+  opacity: 1;
+}
+.setup-pane > section[inert] {
+  pointer-events: none;
+  opacity: 0;
+}
+.setup-pane h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.sound-row {
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px dashed var(--workspace-line);
+}
+.sound-row > div {
+  flex: 1;
+}
+.sound-row > svg {
+  flex: none;
+  width: 19px;
+  color: var(--ink);
+}
+.sound-row label {
+  display: block;
+  font-weight: 600;
+}
+.meeting-setup .input-picker {
+  min-height: 26px;
+  padding-left: 0;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--workspace-secondary);
+}
+.sound-row input {
+  flex: none;
+  width: 36px;
+  height: 21px;
+  appearance: none;
+  cursor: pointer;
+  background: #b8c3be;
+  border-radius: 18px;
+}
+.sound-row input:checked {
+  background: var(--ink);
+}
+.sound-row input:before {
+  display: block;
+  width: 17px;
+  height: 17px;
+  margin: 2px;
+  content: "";
+  background: white;
+  border-radius: 50%;
+}
+.sound-row input:checked:before {
+  transform: translateX(15px);
+}
+.input-wave {
+  display: flex;
+  gap: clamp(2px, 0.32vw, 4px);
+  align-items: center;
+  justify-content: center;
+  height: 142px;
+  contain: layout;
+}
+.input-wave i {
+  flex: 1;
+  max-width: 10px;
+  height: 6px;
+  background: var(--ink);
+  border-radius: 8px;
+}
+.month-head h2,
+.digits {
+  margin-right: auto;
+}
+.month-grid {
+  display: grid;
+  grid-template-rows: 20px repeat(6, clamp(29px, 5vh, 38px));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  margin: 10px 0 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.month-grid button {
+  position: relative;
+  width: clamp(27px, 4.7vh, 36px);
+  height: clamp(27px, 4.7vh, 36px);
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+.month-grid button[aria-current="date"]:after {
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+}
+.month-grid button[aria-pressed="true"],
+.month-grid button[aria-pressed="true"]:hover:not(:disabled) {
+  color: white;
+  background: var(--ink);
+}
+.setup-shortcuts {
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: space-between;
+}
+.setup-shortcuts button {
+  min-height: 28px;
+  padding: 4px 6px;
+  font-size: 12px;
+  letter-spacing: -0.02em;
+}
+.setup-shortcuts button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--workspace-tint);
+}
+.setup-time {
+  padding-top: 14px;
+  margin-top: 15px;
+  border-top: 1px dashed var(--workspace-line);
+}
+.time-editor {
+  margin-bottom: 9px;
+}
+.digits {
+  gap: 1px;
+  margin-right: 0;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+.time-digit {
+  width: 39px;
+  text-align: center;
+}
+.time-editor > div:nth-child(2) button {
+  min-height: 19px;
+  font-size: 10px;
+}
+.period {
+  padding: 3px;
+  margin-left: auto;
+  background: var(--workspace-hover);
+  border-radius: 10px;
+}
+.period button {
+  min-height: 28px;
+  font-size: 12px;
+}
+.meeting-setup footer {
+  justify-content: space-between;
+  padding: 16px var(--gutter);
+  border-top: 1px solid var(--workspace-card-border);
+}
+.meeting-setup footer strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.meeting-setup footer > button {
+  flex: none;
+  width: 195px;
+  height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: white;
+  background: var(--ink);
+  border-radius: 24px;
+}
+.meeting-setup footer > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 88%, white);
+}
+.meeting-setup [role="alert"] {
+  color: #99332a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .setup-pane > section {
+    transition:
+      opacity 0.18s ease-out,
+      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .setup-pane > section[inert] {
+    transform: translateY(4px);
+  }
+  .input-wave i {
+    transition: height 85ms linear;
+  }
+  .sound-row input:before {
+    transition: transform 0.17s;
+  }
+}
+@media (max-width: 700px) {
+  .setup-body {
+    grid-template-columns: 1fr;
+  }
+  .setup-fields {
+    padding-bottom: 0;
+  }
+  .setup-row {
+    padding-block: 10px;
+  }
+  .setup-pane {
+    border-left: 0;
+  }
+  .setup-pane > section {
+    justify-self: center;
+  }
+  .setup-toggle button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .setup-top > button {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 510px) {
+  .meeting-setup footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 10px;
+  }
+  .meeting-setup footer > button {
+    width: 100%;
+  }
+}

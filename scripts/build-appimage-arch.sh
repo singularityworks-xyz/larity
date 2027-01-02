@@ -4,16 +4,15 @@
 set -euo pipefail
 
 pacman -Syu --noconfirm --needed \
-  base-devel git curl wget file openssl pkg-config unzip bun \
+  base-devel git curl wget file openssl pkg-config unzip dbus \
   webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf alsa-lib \
   gst-plugins-base gst-plugins-good xdg-utils
 
-curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.93.1
 export PATH="$HOME/.cargo/bin:$PATH"
 
-# Prevent bun from self-switching (packageManager field vs pacman canary
-# build) which clobbers the binary as root.
-sed -i '/"packageManager":/d' package.json
+# CI mounts the pinned Bun executable read-only.
+test "$(bun --version)" = "1.3.14"
 
 # The mounted workspace is owned by the host uid; mark it safe so the
 # `prepare` hook's git calls do not abort install inside the container.
@@ -30,7 +29,7 @@ mkdir -p /usr/lib/gdk-pixbuf-2.0/2.10.0/loaders
 
 # Arch binaries use .relr.dyn ELF sections that linuxdeploy's bundled strip
 # cannot parse; skip stripping (the release build is already stripped).
-NO_STRIP=1 bun x tauri build --bundles appimage --verbose
+NO_STRIP=1 bun x tauri build --bundles appimage --verbose -- --locked
 
 cd /app
 chown -R "$HOST_UID:$HOST_GID" apps/desktop/src-tauri/target/release/bundle/appimage
