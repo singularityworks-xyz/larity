@@ -133,6 +133,58 @@ export function ConversationPanel({
     }
   }, [scrollKey, virtual, filtered, root?.revision]);
 
+  function turnOffset(index: number, viewportHeight: number) {
+    let start = 0;
+    let end = virtual.getTotalSize();
+    // Read logical row positions without clamping them to the old scroll range.
+    while (start <= end) {
+      const offset = Math.floor((start + end) / 2);
+      const row = virtual.getVirtualItemForOffset(offset);
+      if (!row) {
+        return;
+      }
+      if (row.index === index) {
+        return row.start + (row.size - viewportHeight) / 2;
+      }
+      if (row.index < index) {
+        start = offset + 1;
+      } else {
+        end = offset - 1;
+      }
+    }
+  }
+
+  async function scrollToTurn(index: number, signal: AbortSignal) {
+    const viewport = list.current;
+    if (!viewport) {
+      return;
+    }
+    const offset = turnOffset(index, viewport.clientHeight);
+    if (offset === undefined) {
+      return;
+    }
+    virtual.cancelScroll();
+    const destination = Math.max(
+      0,
+      Math.min(offset, virtual.getTotalSize() - viewport.clientHeight)
+    );
+    viewport.scrollTop = destination;
+    if (Math.abs(viewport.scrollTop - destination) > 2) {
+      await new Promise(requestAnimationFrame);
+      if (signal.aborted || list.current !== viewport) {
+        return;
+      }
+      viewport.scrollTop = destination;
+    }
+    // Let the virtualizer read the new position before loading more rows.
+    viewport.dispatchEvent(new Event("scroll"));
+    const row = viewport.querySelector<HTMLElement>(`[data-turn="${index}"]`);
+    if (row) {
+      row.focus({ preventScroll: true });
+      pendingFocus.current = null;
+    }
+  }
+
   async function showTurn(index: number, signal: AbortSignal) {
     timelineJump.current = true;
     try {
@@ -153,19 +205,7 @@ export function ConversationPanel({
       return;
     }
     pendingFocus.current = index;
-    const viewport = list.current;
-    const offset = virtual.getOffsetForIndex(index, "center")?.[0];
-    if (viewport && offset !== undefined) {
-      virtual.cancelScroll();
-      viewport.scrollTop = offset;
-      // Let the virtualizer read the new position before loading more rows.
-      viewport.dispatchEvent(new Event("scroll"));
-    }
-    const row = viewport?.querySelector<HTMLElement>(`[data-turn="${index}"]`);
-    if (row) {
-      row.focus({ preventScroll: true });
-      pendingFocus.current = null;
-    }
+    await scrollToTurn(index, signal);
   }
 
   async function jump(target: TimelineTarget) {
