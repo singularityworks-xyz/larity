@@ -8,6 +8,7 @@ import {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ApiError } from "../../../lib/api";
 import { briefItemText, type briefSections } from "./meeting-brief";
 import { renderBriefPdf } from "./render-brief-pdf";
 import { transcriptPage } from "./use-meeting-transcript";
@@ -210,6 +211,27 @@ async function saveTranscript(input: TranscriptExport) {
   }
 }
 
+async function exportTranscript(input: TranscriptExport) {
+  try {
+    return await saveTranscript(input);
+  } catch (error) {
+    if (
+      input.signal.aborted ||
+      !(error instanceof ApiError) ||
+      error.status !== 409
+    ) {
+      throw error;
+    }
+    // A replacement invalidates the old cursors. Start a fresh temporary file.
+    const first = await transcriptPage(input.meetingId, {}, input.signal);
+    if (!first.total) {
+      throw new Error("The replacement transcript is empty");
+    }
+    input.progress(0);
+    return await saveTranscript({ ...input, first });
+  }
+}
+
 async function save(file: {
   name: string;
   content: string | Uint8Array<ArrayBuffer>;
@@ -283,7 +305,7 @@ export function MeetingExport(
         active.current = controller;
         setProgress(0);
         setMessage(
-          await saveTranscript({
+          await exportTranscript({
             doc,
             format,
             first: doc.transcript,
