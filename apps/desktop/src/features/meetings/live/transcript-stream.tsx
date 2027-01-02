@@ -1,4 +1,11 @@
-import { Bell, ChevronsDown, FileText, ListChecks, Search } from "lucide-react";
+import {
+  Bell,
+  Bookmark,
+  ChevronsDown,
+  FileText,
+  ListChecks,
+  Search,
+} from "lucide-react";
 import {
   memo,
   useCallback,
@@ -73,10 +80,14 @@ const TranscriptRow = memo(function TranscriptRow({
   row,
   meetingStartedAtMs,
   showSpeaker = true,
+  bookmarked,
+  onBookmark,
 }: {
   row: LiveUtterance;
   meetingStartedAtMs: number;
   showSpeaker?: boolean;
+  bookmarked?: boolean;
+  onBookmark?: (id: string) => void;
 }) {
   return (
     <div
@@ -129,6 +140,17 @@ const TranscriptRow = memo(function TranscriptRow({
         <time className="font-mono text-[10px] text-fg-subtle tabular-nums">
           {formatUtteranceClock(meetingStartedAtMs, row.timestamp)}
         </time>
+        {onBookmark && (
+          <button
+            aria-label={`Bookmark at ${formatUtteranceClock(meetingStartedAtMs, row.timestamp)}`}
+            aria-pressed={bookmarked}
+            className="live-control ml-auto"
+            onClick={() => onBookmark(row.id)}
+            type="button"
+          >
+            <Bookmark fill={bookmarked ? "currentColor" : "none"} size={15} />
+          </button>
+        )}
         {row.isCommitment && (
           <span className="inline-flex h-[14px] items-center rounded-[2px] border border-success-fg/25 bg-success-bg px-1 font-medium text-[9px] text-success-fg">
             Commitment
@@ -143,7 +165,7 @@ const TranscriptRow = memo(function TranscriptRow({
   );
 });
 
-type StreamMode = "full" | "commitments" | "alerts";
+type StreamMode = "full" | "commitments" | "alerts" | "highlights";
 
 function captureChannelLabel(channel: number): string {
   return channel === 0 ? "Mic" : "System";
@@ -151,6 +173,7 @@ function captureChannelLabel(channel: number): string {
 
 interface TranscriptStreamProps {
   alertHistory?: MeetingAlert[];
+  bookmarkKey?: string;
   livePartial?: { text: string; ts: number; channel: number } | null;
   meetingStartedAtMs: number;
   onConsumedScrollTarget: () => void;
@@ -168,6 +191,7 @@ export function TranscriptStream({
   pendingFinals = [],
   livePartial = null,
   alertHistory = [],
+  bookmarkKey,
 }: TranscriptStreamProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
@@ -176,18 +200,56 @@ export function TranscriptStream({
   const [mode, setMode] = useState<StreamMode>("full");
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
+  const [bookmarks, setBookmarks] = useState<Set<string>>(() => {
+    if (bookmarkKey) {
+      try {
+        const stored: unknown = JSON.parse(
+          localStorage.getItem(bookmarkKey) ?? "[]"
+        );
+        if (Array.isArray(stored)) {
+          return new Set(
+            stored.filter((id): id is string => typeof id === "string")
+          );
+        }
+      } catch {
+        // The user can still bookmark during this session.
+      }
+    }
+    return new Set();
+  });
+  const [bookmarkError, setBookmarkError] = useState(false);
+  const toggleBookmark = useCallback(
+    (id: string) => {
+      const next = new Set(bookmarks);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      setBookmarks(next);
+      if (bookmarkKey) {
+        try {
+          localStorage.setItem(bookmarkKey, JSON.stringify([...next]));
+          setBookmarkError(false);
+        } catch {
+          setBookmarkError(true);
+        }
+      }
+    },
+    [bookmarkKey, bookmarks]
+  );
+
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query && mode !== "commitments") {
+    if (!query && mode === "full") {
       return utterances;
     }
     return utterances.filter(
       (row) =>
         (mode !== "commitments" || row.isCommitment) &&
+        (mode !== "highlights" || bookmarks.has(row.id)) &&
         (!query ||
           `${row.speakerName} ${row.text}`.toLowerCase().includes(query))
     );
-  }, [mode, search, utterances]);
+  }, [bookmarks, mode, search, utterances]);
 
   const showLiveTail =
     mode === "full" &&
@@ -291,10 +353,10 @@ export function TranscriptStream({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-border border-r">
       <div
         aria-label="Transcript view mode"
-        className="flex shrink-0 items-stretch gap-0 border-border-subtle border-b bg-bg-elevated"
+        className="flex shrink-0 flex-wrap items-stretch gap-0 border-border-subtle border-b bg-bg-elevated"
         role="tablist"
       >
-        {(["full", "commitments", "alerts"] as const).map((m) => (
+        {(["full", "commitments", "alerts", "highlights"] as const).map((m) => (
           <button
             aria-controls={`panel-${m}`}
             aria-selected={mode === m}
@@ -312,6 +374,7 @@ export function TranscriptStream({
           >
             {m === "full" && "Transcript"}
             {m === "commitments" && "Commitments"}
+            {m === "highlights" && "Highlights"}
             {m === "alerts" && (
               <>
                 Alerts
@@ -345,6 +408,11 @@ export function TranscriptStream({
         </span>
       </div>
 
+      {bookmarkError && (
+        <p className="px-3 text-danger-fg text-xs" role="alert">
+          Highlights couldn’t be saved on this device.
+        </p>
+      )}
       {searchOpen && (
         <input
           aria-label="Search this meeting"
@@ -393,6 +461,7 @@ export function TranscriptStream({
                     "Transcript appears as audio is processed."}
                   {mode === "commitments" && "No commitments classified yet."}
                   {mode === "alerts" && "No alerts have fired this session."}
+                  {mode === "highlights" && "No bookmarked moments."}
                 </p>
               </div>
             </div>
@@ -422,7 +491,7 @@ export function TranscriptStream({
             </div>
           )}
 
-          {!listIsEmpty && mode === "full" && (
+          {!listIsEmpty && (mode === "full" || mode === "highlights") && (
             <div className="py-2 pl-2">
               <div
                 aria-label="Final transcript"
@@ -431,13 +500,15 @@ export function TranscriptStream({
               >
                 {visible.map((row) => (
                   <TranscriptRow
+                    bookmarked={bookmarks.has(row.id)}
                     key={row.id}
                     meetingStartedAtMs={meetingStartedAtMs}
+                    onBookmark={bookmarkKey ? toggleBookmark : undefined}
                     row={row}
                   />
                 ))}
               </div>
-              {!search.trim() &&
+              {showLiveTail &&
                 pendingFinals.map((row) => (
                   <div
                     className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 opacity-60"
@@ -468,7 +539,7 @@ export function TranscriptStream({
                   </div>
                 ))}
 
-              {!search.trim() && livePartial?.text?.trim() && (
+              {showLiveTail && livePartial?.text?.trim() && (
                 <div className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3">
                   <div
                     aria-hidden

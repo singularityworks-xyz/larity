@@ -5,6 +5,20 @@
     var(--workspace-ink) 76%,
     var(--workspace-accent)
   );
+  --color-bg: white;
+  --color-bg-elevated: var(--live-paper);
+  --color-bg-elevated-a: var(--live-paper);
+  --color-bg-subtle: var(--workspace-row);
+  --color-fg: var(--workspace-ink);
+  --color-fg-muted: var(--workspace-secondary);
+  --color-fg-subtle: var(--workspace-secondary);
+  --color-border: var(--workspace-card-border);
+  --color-border-subtle: var(--workspace-card-border);
+  --color-accent: var(--live-accent);
+  --color-accent-subtle: var(--workspace-tint);
+  --color-danger-fg: #a13227;
+  --color-success-fg: #266440;
+  --color-warning-fg: #805018;
   --bg: white;
   --bg-elevated: var(--live-paper);
   --bg-subtle: var(--workspace-row);
@@ -259,4 +273,59 @@
 }
 .live-audio-sources input {
   accent-color: var(--live-accent);
+}
+
+.live-capture-meters {
+  display: grid;
+  gap: 2px;
+}
+.live-capture-meters meter {
+  width: 42px;
+  height: 6px;
+}
+.live-context progress {
+  height: 4px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--workspace-row);
+  border: 0;
+  border-radius: 8px;
+}
+.live-context progress::-webkit-progress-bar {
+  background: var(--workspace-row);
+}
+.live-context progress::-webkit-progress-value {
+  background: var(--live-accent);
+  border-radius: 8px;
+}
+.live-context progress::-moz-progress-bar {
+  background: var(--live-accent);
+  border-radius: 8px;
+}
+.live-agenda-item input[type="checkbox"],
+.live-audio-sources input {
+  accent-color: var(--live-accent);
+}
+.live-context .live-context-content > div > div + div {
+  margin-top: 8px;
+}
+.live-session-notices {
+  position: relative;
+  z-index: 28;
+}
+.live-technical-notices {
+  position: absolute;
+  inset: 4px 12px auto auto;
+  width: min(440px, calc(100% - 24px));
+  max-height: 25vh;
+  overflow: auto;
+  background: white;
+}
+.live-identity-notices {
+  position: absolute;
+  inset: auto 12px 12px auto;
+  z-index: 24;
+  width: min(330px, calc(100% - 24px));
+  max-height: 40%;
+  overflow: auto;
 }

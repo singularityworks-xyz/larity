@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ChevronDown, Crown, GitBranch, Pencil, UserCheck } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "../../../components/dropdown";
 import { cx, inputClass } from "../../../lib/ui";
 import { useClientMembers } from "../../clients/use-client-members";
@@ -13,7 +13,7 @@ import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { LiveAgenda } from "./live-agenda";
 import type { LivePanel } from "./live-workspace";
 import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
-import type { LiveCommitment, LiveParticipant } from "./types";
+import type { LiveCommitment, LiveParticipant, LiveUtterance } from "./types";
 
 const WHITESPACE_SPLIT = /\s+/;
 
@@ -112,6 +112,7 @@ interface MeetingSidebarProps {
   alertHistory?: MeetingAlert[];
   clientId?: string;
   commitments: LiveCommitment[];
+  initialNotes?: string;
   meetingId: string;
   meetingStartedAtMs: number;
   onChangeRole?: (speakerId: string, role: "TEAM" | "EXTERNAL") => void;
@@ -123,13 +124,16 @@ interface MeetingSidebarProps {
   preview?: boolean;
   sessionId: string;
   userId: string;
+  utterances?: LiveUtterance[];
 }
 
 export function MeetingSidebar({
   clientId,
   panel,
   alertHistory = [],
+  utterances = [],
   preview = false,
+  initialNotes = "",
   meetingId,
   userId,
   onSaveError,
@@ -142,6 +146,7 @@ export function MeetingSidebar({
   pendingAgenda = [],
 }: MeetingSidebarProps) {
   const storageKey = notesKey(userId, meetingId);
+  const notesField = useRef<HTMLTextAreaElement>(null);
   const [notes, setNotes] = useState("");
   const [notesSavedVersion, setNotesSavedVersion] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
@@ -154,11 +159,7 @@ export function MeetingSidebar({
 
   useEffect(() => {
     try {
-      const stored =
-        localStorage.getItem(storageKey) ??
-        (preview
-          ? "Pilot with engineering for two weeks.\nConfirm rollout owner before Friday."
-          : null);
+      const stored = localStorage.getItem(storageKey) ?? initialNotes;
       if (stored) {
         setNotes(stored);
         setNotesSavedVersion(stored);
@@ -166,7 +167,7 @@ export function MeetingSidebar({
     } catch {
       // localStorage may be unavailable
     }
-  }, [preview, storageKey]);
+  }, [initialNotes, storageKey]);
 
   useEffect(() => {
     if (!isTauri() || preview) {
@@ -422,15 +423,39 @@ export function MeetingSidebar({
             <h3 className="mb-3">Guardrail activity</h3>
             {alertHistory.length ? (
               alertHistory.map((alert) => (
-                <AlertCard
-                  alert={alert}
-                  expandedId={expandedAlert}
-                  isHistoryView
-                  key={alert.id}
-                  onToggleExpand={(id) =>
-                    setExpandedAlert(expandedAlert === id ? null : id)
-                  }
-                />
+                <div key={alert.id}>
+                  <AlertCard
+                    alert={alert}
+                    expandedId={expandedAlert}
+                    isHistoryView
+                    onToggleExpand={(id) =>
+                      setExpandedAlert(expandedAlert === id ? null : id)
+                    }
+                  />
+                  {(() => {
+                    const evidence = alert.evidence?.utterance?.trim();
+                    const row =
+                      evidence &&
+                      utterances.find(
+                        (candidate) => candidate.text.trim() === evidence
+                      );
+                    return (
+                      row && (
+                        <button
+                          className="live-control text-xs"
+                          onClick={() => onEvidenceClick(row.id)}
+                          type="button"
+                        >
+                          View transcript ·{" "}
+                          {formatEvidenceClock(
+                            meetingStartedAtMs,
+                            row.timestamp
+                          )}
+                        </button>
+                      )
+                    );
+                  })()}
+                </div>
               ))
             ) : (
               <p className="text-fg-muted text-sm">
@@ -520,9 +545,35 @@ export function MeetingSidebar({
               saveNotes(e.target.value);
             }}
             placeholder="Capture while the meeting runs…"
+            ref={notesField}
             value={notes}
           />
 
+          <button
+            className="live-control text-xs"
+            onClick={() => {
+              const field = notesField.current;
+              if (!field) {
+                return;
+              }
+              const stamp = `[${formatEvidenceClock(meetingStartedAtMs, Date.now())}] `;
+              const start = field.selectionStart;
+              const next =
+                notes.slice(0, start) + stamp + notes.slice(field.selectionEnd);
+              setNotes(next);
+              saveNotes(next);
+              field.focus();
+              requestAnimationFrame(() =>
+                field.setSelectionRange(
+                  start + stamp.length,
+                  start + stamp.length
+                )
+              );
+            }}
+            type="button"
+          >
+            Insert timestamp
+          </button>
           <div className="flex items-center justify-between">
             <span
               className={cx(

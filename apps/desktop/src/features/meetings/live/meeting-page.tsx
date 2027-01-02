@@ -1,6 +1,6 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
   useBlocker,
@@ -17,6 +17,12 @@ import { AmbientStatusBar } from "./ambient-status-bar";
 import { LiveAudioControls } from "./live-audio-controls";
 import { LiveWorkspace } from "./live-workspace";
 
+const LivePreview = import.meta.env.VITE_UI_PREVIEW
+  ? lazy(async () => ({
+      default: (await import("./live-preview")).LivePreview,
+    }))
+  : null;
+
 const UNIDENTIFIED_SPEAKER_REGEX = /^Speaker \d+$/i;
 
 import { api } from "../../../lib/api";
@@ -31,6 +37,7 @@ import {
 } from "../../../lib/ui";
 import { closeOverlayWindow } from "../overlay/window";
 import { AudioStreamingClient } from "./capture/audio-streaming";
+import { CaptureMeter } from "./capture/capture-meter";
 import { useAudioCapture } from "./capture/use-audio-capture";
 import { VadManager } from "./capture/vad";
 import { useMeetingLiveEvents } from "./events/use-meeting-live-events";
@@ -95,6 +102,19 @@ export function MeetingPage() {
   const { sessionId } = useParams();
   const { state } = useLocation();
   const { userId, status } = useLoaderData<typeof liveSessionLoader>();
+  if (LivePreview && sessionId === status.sessionId) {
+    return (
+      <LivePreview
+        clientName={state?.clientName}
+        key={status.meetingId}
+        meetingId={status.meetingId}
+        meetingTitle={state?.meetingTitle}
+        pendingAgenda={state?.pendingAgenda}
+        role={state?.role}
+      />
+    );
+  }
+
   if (
     !sessionId ||
     sessionId !== status.sessionId ||
@@ -219,6 +239,7 @@ function LiveSession({
     framesReceived,
     isStreamActive,
     lastTs,
+    levels,
     micDeviceId,
     outputs,
     sysDeviceId,
@@ -589,7 +610,7 @@ function LiveSession({
           )}
 
           {identityGuesses.length > 0 && (
-            <div className="absolute top-4 right-4 z-50 flex w-80 max-w-full flex-col gap-2">
+            <div className="live-identity-notices flex flex-col gap-2">
               {identityGuesses.map((guess) => (
                 <div
                   className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
@@ -667,6 +688,7 @@ function LiveSession({
       }
       audio={
         <>
+          <CaptureMeter active={isHost && isStreamActive} levels={levels} />
           <button className="live-control" onClick={openOverlay} type="button">
             Overlay
           </button>
@@ -795,6 +817,7 @@ function LiveSession({
 
           <TranscriptStream
             alertHistory={alertQueue.alertHistory}
+            bookmarkKey={`larity-live-highlights:${userId}:${meetingId}`}
             livePartial={livePartial}
             meetingStartedAtMs={meetingStartedAtMs}
             onConsumedScrollTarget={clearScrollTarget}
@@ -820,7 +843,7 @@ function LiveSession({
         />
       }
       sessionActions={
-        <>
+        <div className="live-session-notices">
           {endError ||
           endRequested ||
           closeRequested ||
@@ -835,7 +858,7 @@ function LiveSession({
               <span>
                 {endError ||
                   (isHost
-                    ? "End the meeting before leaving?"
+                    ? "End the meeting for everyone?"
                     : "Leave this meeting?")}
               </span>
               <button
@@ -874,48 +897,50 @@ function LiveSession({
             </div>
           ) : null}
 
-          {status?.error ? (
-            <div className={warningBannerClass} role="alert">
-              {status.error}
-            </div>
-          ) : null}
-          {warning ? (
-            <div
-              aria-live="polite"
-              className={cx(warningBannerClass, "rounded-none border-x-0")}
-            >
-              {warning}
-            </div>
-          ) : null}
+          <div className="live-technical-notices">
+            {status?.error ? (
+              <div className={warningBannerClass} role="alert">
+                {status.error}
+              </div>
+            ) : null}
+            {warning ? (
+              <div
+                aria-live="polite"
+                className={cx(warningBannerClass, "rounded-none border-x-0")}
+              >
+                {warning}
+              </div>
+            ) : null}
 
-          {systemEvents.length > 0 ? (
-            <div aria-live="assertive">
-              {systemEvents.map((event) => (
-                <div
-                  className={getSystemEventBannerClass(event.severity)}
-                  key={event.eventId}
-                >
-                  <span>
-                    <span className="font-semibold">
-                      [{getSystemEventSourceLabel(event.source)}]
-                    </span>{" "}
-                    {event.message}
-                  </span>
-                  {event.severity === "error" ? null : (
-                    <button
-                      aria-label="Dismiss"
-                      className="ml-2 shrink-0 text-xs opacity-60 hover:opacity-100"
-                      onClick={() => dismissSystemEvent(event.eventId)}
-                      type="button"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </>
+            {systemEvents.length > 0 ? (
+              <div aria-live="assertive">
+                {systemEvents.map((event) => (
+                  <div
+                    className={getSystemEventBannerClass(event.severity)}
+                    key={event.eventId}
+                  >
+                    <span>
+                      <span className="font-semibold">
+                        [{getSystemEventSourceLabel(event.source)}]
+                      </span>{" "}
+                      {event.message}
+                    </span>
+                    {event.severity === "error" ? null : (
+                      <button
+                        aria-label="Dismiss"
+                        className="ml-2 shrink-0 text-xs opacity-60 hover:opacity-100"
+                        onClick={() => dismissSystemEvent(event.eventId)}
+                        type="button"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
       }
       sidebar={(panel) =>
         meetingId &&
@@ -935,6 +960,7 @@ function LiveSession({
             pendingAgenda={state.pendingAgenda}
             sessionId={sessionId}
             userId={userId}
+            utterances={utterances}
           />
         )
       }

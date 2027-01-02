@@ -6,6 +6,8 @@ import {
   parseRawAudioFrame,
 } from "./audio-streaming";
 
+import type { CaptureSample } from "./capture-meter";
+
 const OUTPUT_PICKER_PLATFORM = /^(Win|Mac)/;
 export interface AudioDevice {
   id: string;
@@ -62,6 +64,10 @@ export function useAudioCapture({
     received: number;
     started: Promise<void>;
   } | null>(null);
+  const levels = useRef<[CaptureSample | null, CaptureSample | null]>([
+    null,
+    null,
+  ]);
   const stopping = useRef<Promise<void> | null>(null);
   const audioFrameCountsRef = useRef({
     lastTs: 0,
@@ -116,6 +122,23 @@ export function useAudioCapture({
         const counts = audioFrameCountsRef.current;
         counts.received += 1;
         counts.lastTs = frame.ts;
+        const receivedAt = performance.now();
+        const prior = levels.current[frame.tag];
+        if (!prior || receivedAt - prior.receivedAt >= 80) {
+          const samples = new DataView(
+            frame.samples.buffer,
+            frame.samples.byteOffset,
+            frame.samples.byteLength
+          );
+          let peak = 0;
+          for (let offset = 0; offset + 1 < samples.byteLength; offset += 16) {
+            peak = Math.max(peak, Math.abs(samples.getInt16(offset, true)));
+          }
+          levels.current[frame.tag === 0 ? 0 : 1] = {
+            receivedAt,
+            level: Math.min(1, peak / 16_384),
+          };
+        }
         streamingClient.handleRawAudioFrame(frame, sessionId);
       };
       streamingClient.beginCapture();
@@ -240,6 +263,7 @@ export function useAudioCapture({
   }, [streamingClient]);
 
   return {
+    levels,
     outputs,
     refreshingDevices,
     refreshDevices,

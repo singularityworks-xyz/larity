@@ -189,6 +189,16 @@ const fixtures = new Map<string, unknown>([
 
   ["/api/meetings/roadmap", meeting],
   [
+    "/api/meeting-session/atlas-live/status",
+    {
+      sessionId: "atlas-live",
+      meetingId: "roadmap",
+      status: "active",
+      startedAt: Date.now() - 1_458_000,
+    },
+  ],
+
+  [
     "/api/meetings/roadmap/brief",
     {
       meetingId: meeting.id,
@@ -1380,7 +1390,33 @@ function handlePreviewSettings(
   }
   return handleInvite(path, method, init);
 }
+const previewLiveMutation =
+  /^\/api\/meetings\/([^/]+)\/(preview-finish|speaker-mappings)$/;
+
+function finishLivePreview(id: string) {
+  const entry = previewMeetings.find((item) => item.id === id);
+  if (entry?.status === "LIVE") {
+    entry.status = "ENDED";
+    fixtures.set(`/api/meetings/${id}/transcript`, {
+      id,
+      meetingId: id,
+      format: "STRUCTURED",
+      duration: 180,
+      content: JSON.stringify(previewConversation(entry.title)),
+    });
+  }
+  return reply({ success: true, data: entry ?? null });
+}
+
 function previewMeetingResponse(url: URL, method: string, init?: RequestInit) {
+  const mutation =
+    method === "POST" ? previewLiveMutation.exec(url.pathname) : null;
+  if (mutation?.[1]) {
+    return mutation[2] === "preview-finish"
+      ? finishLivePreview(mutation[1])
+      : reply({ success: true, data: {} });
+  }
+
   if (url.pathname.endsWith("/brief-versions")) {
     return previewVersions(url, method, init);
   }
