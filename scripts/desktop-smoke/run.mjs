@@ -261,8 +261,11 @@ try {
 
 function summarize(samples) {
   return Object.fromEntries(
-    Object.keys(samples[0]).map((key) => {
-      const sorted = samples.map((sample) => sample[key]).sort((a, b) => a - b);
+    Array.from(new Set(samples.flatMap(Object.keys))).map((key) => {
+      const sorted = samples
+        .map((sample) => sample[key])
+        .filter(Number.isFinite)
+        .sort((a, b) => a - b);
       const half = sorted.length / 2;
       return [
         key,

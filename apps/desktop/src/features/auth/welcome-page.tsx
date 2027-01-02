@@ -121,9 +121,10 @@ export function AuthLayout() {
     };
     const animate = !reduced && from !== to;
     const tick = (now: number) => {
-      const p = animate
-        ? Math.max(0, Math.min(1, (now - start - wait) / 780))
-        : 1;
+      const p =
+        animate && !document.hidden
+          ? Math.max(0, Math.min(1, (now - start - wait) / 780))
+          : 1;
       const v = from + (to - from) * (1 - (1 - p) ** 3);
       if (progress.current !== v) {
         sizeAuthWindow(v, false, p === 1, setupSize.current);
@@ -133,8 +134,18 @@ export function AuthLayout() {
       applyStyles(v, p === 1);
       frame = p < 1 ? requestAnimationFrame(tick) : 0;
     };
+    const finishWhenHidden = () => {
+      if (document.hidden && frame) {
+        cancelAnimationFrame(frame);
+        tick(performance.now());
+      }
+    };
     tick(start);
-    return () => cancelAnimationFrame(frame);
+    document.addEventListener("visibilitychange", finishWhenHidden);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", finishWhenHidden);
+    };
   }, [intro]);
 
   useLayoutEffect(() => {

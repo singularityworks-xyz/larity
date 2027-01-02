@@ -193,6 +193,24 @@ async function expandToWorkspace(
   await animateFrame(win, from, await fitToMonitor(workspace), 460);
 }
 
+function nextWindowFrame() {
+  return new Promise<number | null>((resolve) => {
+    function settle(time: number | null) {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      resolve(time);
+    }
+    function onVisibilityChange() {
+      if (document.hidden) {
+        settle(null);
+      }
+    }
+    const frame = requestAnimationFrame(settle);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    onVisibilityChange();
+  });
+}
+
 async function animateFrame(
   win: ReturnType<typeof getCurrentWindow>,
   from: LogicalSize,
@@ -211,8 +229,8 @@ async function animateFrame(
   const start = performance.now();
   let current = from;
   while (!pending || (pending.progress === null && duration === 460)) {
-    const now = await new Promise<number>(requestAnimationFrame);
-    const fraction = Math.min(1, (now - start) / duration);
+    const now = await nextWindowFrame();
+    const fraction = now === null ? 1 : Math.min(1, (now - start) / duration);
     const eased = 1 - (1 - fraction) ** 3;
     const width = Math.round(from.width + (target.width - from.width) * eased);
     const height = Math.round(

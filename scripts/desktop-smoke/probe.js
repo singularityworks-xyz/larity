@@ -169,20 +169,38 @@ async function setup() {
   await report("devices");
 }
 async function measureScrollFrames(scroller) {
-  const requestFrame = () =>
-    new Promise((resolve) => requestAnimationFrame(resolve));
-  const intervals = [];
-  let previous = await requestFrame();
-  for (let frame = 0; frame < 36; frame++) {
-    scroller.scrollTop += 160;
-    const current = await requestFrame();
-    intervals.push(current - previous);
-    previous = current;
-  }
-  intervals.sort((a, b) => a - b);
-  return (
-    Math.round(intervals[Math.ceil(intervals.length * 0.95) - 1] * 10) / 10
-  );
+  return await new Promise((resolve) => {
+    const intervals = [];
+    let previous;
+    let frame;
+    function finish(p95) {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      resolve(p95);
+    }
+    function onVisibilityChange() {
+      if (document.hidden) {
+        finish(undefined);
+      }
+    }
+    function measure(now) {
+      if (previous !== undefined) {
+        intervals.push(now - previous);
+      }
+      if (intervals.length === 36) {
+        intervals.sort((a, b) => a - b);
+        const p95 = intervals[Math.ceil(intervals.length * 0.95) - 1];
+        finish(Math.round(p95 * 10) / 10);
+        return;
+      }
+      previous = now;
+      scroller.scrollTop += 160;
+      frame = requestAnimationFrame(measure);
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    frame = requestAnimationFrame(measure);
+    onVisibilityChange();
+  });
 }
 
 async function verifyLargeTranscript() {
@@ -327,6 +345,7 @@ async function main() {
       "overlay close"
     );
   }
+  await invoke("focus_meeting_panel");
   await verifyLargeTranscript();
   await verifyBriefPdf();
   await report("passed");
