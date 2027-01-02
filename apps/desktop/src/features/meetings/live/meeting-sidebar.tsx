@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ChevronDown, Crown, GitBranch, Pencil, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -5,8 +6,12 @@ import { Dropdown } from "../../../components/dropdown";
 import { cx, inputClass } from "../../../lib/ui";
 import { useClientMembers } from "../../clients/use-client-members";
 import { useCreateClientMember } from "../../clients/use-create-client-member";
+import { AlertCard } from "../alerts/alert-card";
+import type { MeetingAlert } from "../alerts/types";
 import { notesKey } from "../notes";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
+import { LiveAgenda } from "./live-agenda";
+import type { LivePanel } from "./live-workspace";
 import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
 import type { LiveCommitment, LiveParticipant } from "./types";
 
@@ -104,6 +109,7 @@ function formatEvidenceClock(meetingStartMs: number, ts: number): string {
 }
 
 interface MeetingSidebarProps {
+  alertHistory?: MeetingAlert[];
   clientId?: string;
   commitments: LiveCommitment[];
   meetingId: string;
@@ -111,14 +117,19 @@ interface MeetingSidebarProps {
   onChangeRole?: (speakerId: string, role: "TEAM" | "EXTERNAL") => void;
   onEvidenceClick: (utteranceId: string) => void;
   onSaveError: (error: boolean) => void;
+  panel: LivePanel;
   participants: LiveParticipant[];
   pendingAgenda?: Array<{ id: string; text: string }>;
+  preview?: boolean;
   sessionId: string;
   userId: string;
 }
 
 export function MeetingSidebar({
   clientId,
+  panel,
+  alertHistory = [],
+  preview = false,
   meetingId,
   userId,
   onSaveError,
@@ -134,6 +145,7 @@ export function MeetingSidebar({
   const [notes, setNotes] = useState("");
   const [notesSavedVersion, setNotesSavedVersion] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [expandedAlert, setExpandedAlert] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const { data: members = [] } = useClientMembers(clientId ?? "");
@@ -142,7 +154,11 @@ export function MeetingSidebar({
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(storageKey);
+      const stored =
+        localStorage.getItem(storageKey) ??
+        (preview
+          ? "Pilot with engineering for two weeks.\nConfirm rollout owner before Friday."
+          : null);
       if (stored) {
         setNotes(stored);
         setNotesSavedVersion(stored);
@@ -150,9 +166,12 @@ export function MeetingSidebar({
     } catch {
       // localStorage may be unavailable
     }
-  }, [storageKey]);
+  }, [preview, storageKey]);
 
   useEffect(() => {
+    if (!isTauri() || preview) {
+      return;
+    }
     let isMounted = true;
     let unlisten: (() => void) | null = null;
     listen<{
@@ -183,7 +202,7 @@ export function MeetingSidebar({
       isMounted = false;
       unlisten?.();
     };
-  }, [sessionId, members]);
+  }, [sessionId, members, preview]);
 
   const dirty = notes !== notesSavedVersion;
 
@@ -230,7 +249,7 @@ export function MeetingSidebar({
       >
         <div
           className={cx(
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border font-semibold text-[10px]",
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-semibold text-[10px]",
             p.isSelf
               ? "border-accent/30 bg-accent-subtle text-accent"
               : "border-border bg-bg-subtle text-fg"
@@ -345,136 +364,141 @@ export function MeetingSidebar({
   }
 
   return (
-    <aside
-      className={cx(
-        "flex w-[300px] shrink-0 flex-col overflow-y-auto",
-        "border-border border-l",
-        "bg-[linear-gradient(180deg,var(--bg-elevated)_0%,var(--bg)_100%)]"
-      )}
-    >
-      <CollapsibleSection badge={participants.length} title="Participants">
-        <div className="space-y-0">
-          <p className="mb-1.5 font-medium text-[9px] text-fg-subtle/60 uppercase tracking-[0.07em]">
-            Team · {team.length}
-          </p>
-          {team.length === 0 ? (
-            <p className="text-[11px] text-fg-subtle">No team speakers yet.</p>
-          ) : (
-            team.map(renderParticipantRow)
-          )}
-        </div>
-        <div className="mt-3 space-y-0 border-border-subtle border-t pt-3">
-          <p className="mb-1.5 font-medium text-[9px] text-fg-subtle/60 uppercase tracking-[0.07em]">
-            External · {external.length}
-          </p>
-          {external.length === 0 ? (
-            <p className="text-[11px] text-fg-subtle">
-              No external speakers yet.
+    <div>
+      <div hidden={panel !== "People"}>
+        <CollapsibleSection badge={participants.length} title="Participants">
+          <div className="space-y-0">
+            <p className="mb-1.5 font-medium text-[9px] text-fg-subtle/60 uppercase tracking-[0.07em]">
+              Team · {team.length}
+            </p>
+            {team.length === 0 ? (
+              <p className="text-[11px] text-fg-subtle">
+                No team speakers yet.
+              </p>
+            ) : (
+              team.map(renderParticipantRow)
+            )}
+          </div>
+          <div className="mt-3 space-y-0 border-border-subtle border-t pt-3">
+            <p className="mb-1.5 font-medium text-[9px] text-fg-subtle/60 uppercase tracking-[0.07em]">
+              External · {external.length}
+            </p>
+            {external.length === 0 ? (
+              <p className="text-[11px] text-fg-subtle">
+                No external speakers yet.
+              </p>
+            ) : (
+              external.map(renderParticipantRow)
+            )}
+            {clientId && (
+              <div className="mt-2 flex justify-center border-border-subtle/50 border-t pt-2">
+                <button
+                  className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-[10px] text-fg-subtle transition-colors hover:bg-bg-subtle hover:text-fg"
+                  onClick={() => {
+                    window.open(
+                      `/clients/${clientId}`,
+                      "_blank",
+                      "width=800,height=600"
+                    );
+                  }}
+                  type="button"
+                >
+                  Manage Client Members
+                </button>
+              </div>
+            )}
+          </div>
+        </CollapsibleSection>
+      </div>
+      <div hidden={panel !== "Agenda"}>
+        <LiveAgenda
+          initialItems={pendingAgenda}
+          storageKey={`larity-live-agenda:${userId}:${meetingId}`}
+        />
+      </div>
+      <div hidden={panel !== "Agenda" && panel !== "Insights"}>
+        {panel === "Insights" && (
+          <section className="px-3 pb-3">
+            <h3 className="mb-3">Guardrail activity</h3>
+            {alertHistory.length ? (
+              alertHistory.map((alert) => (
+                <AlertCard
+                  alert={alert}
+                  expandedId={expandedAlert}
+                  isHistoryView
+                  key={alert.id}
+                  onToggleExpand={(id) =>
+                    setExpandedAlert(expandedAlert === id ? null : id)
+                  }
+                />
+              ))
+            ) : (
+              <p className="text-fg-muted text-sm">
+                No alerts in this meeting.
+              </p>
+            )}
+          </section>
+        )}
+        <CollapsibleSection
+          badge={sortedCommitments.length}
+          title="Commitment ledger"
+        >
+          {sortedCommitments.length === 0 ? (
+            <p className="m-0 text-[11px] text-fg-subtle">
+              No commitments classified yet.
             </p>
           ) : (
-            external.map(renderParticipantRow)
+            <ul className="m-0 grid list-none gap-0 p-0">
+              {sortedCommitments.map((c) => (
+                <li
+                  className="commitment-row-enter grid gap-1.5 border-border-subtle border-b py-2.5 last:border-b-0"
+                  key={c.id}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <CommitmentStatusBadge status={c.status} />
+                    <button
+                      className="font-mono text-[10px] text-accent hover:underline"
+                      onClick={() => onEvidenceClick(c.sourceUtteranceId)}
+                      title="Jump to transcript"
+                      type="button"
+                    >
+                      [{formatEvidenceClock(meetingStartedAtMs, c.timestamp)}]
+                    </button>
+                    {c.speakerName && (
+                      <>
+                        <span className="text-[9px] text-fg-subtle/40">·</span>
+                        <span className="font-medium text-[10px] text-fg-muted">
+                          {c.speakerName}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <p className="m-0 text-[12px] text-fg leading-snug">
+                    {c.text}
+                  </p>
+                  {c.status === "CONTRADICTED" &&
+                    c.contradictedAtTimestamp != null && (
+                      <p className="m-0 flex items-start gap-1 text-[11px] text-danger-fg/80">
+                        <GitBranch
+                          className="mt-0.5 h-3 w-3 shrink-0"
+                          strokeWidth={1.5}
+                        />
+                        Contradicted at [{" "}
+                        {formatEvidenceClock(
+                          meetingStartedAtMs,
+                          c.contradictedAtTimestamp
+                        )}
+                        ]
+                      </p>
+                    )}
+                </li>
+              ))}
+            </ul>
           )}
-          {clientId && (
-            <div className="mt-2 flex justify-center border-border-subtle/50 border-t pt-2">
-              <button
-                className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-[10px] text-fg-subtle transition-colors hover:bg-bg-subtle hover:text-fg"
-                onClick={() => {
-                  window.open(
-                    `/clients/${clientId}`,
-                    "_blank",
-                    "width=800,height=600"
-                  );
-                }}
-                type="button"
-              >
-                Manage Client Members
-              </button>
-            </div>
-          )}
-        </div>
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        badge={sortedCommitments.length}
-        title="Commitment ledger"
-      >
-        {sortedCommitments.length === 0 ? (
-          <p className="m-0 text-[11px] text-fg-subtle">
-            No commitments classified yet.
-          </p>
-        ) : (
-          <ul className="m-0 grid list-none gap-0 p-0">
-            {sortedCommitments.map((c) => (
-              <li
-                className="commitment-row-enter grid gap-1.5 border-border-subtle border-b py-2.5 last:border-b-0"
-                key={c.id}
-              >
-                <div className="flex items-center gap-1.5">
-                  <CommitmentStatusBadge status={c.status} />
-                  <button
-                    className="font-mono text-[10px] text-accent hover:underline"
-                    onClick={() => onEvidenceClick(c.sourceUtteranceId)}
-                    title="Jump to transcript"
-                    type="button"
-                  >
-                    [{formatEvidenceClock(meetingStartedAtMs, c.timestamp)}]
-                  </button>
-                  {c.speakerName && (
-                    <>
-                      <span className="text-[9px] text-fg-subtle/40">·</span>
-                      <span className="font-medium text-[10px] text-fg-muted">
-                        {c.speakerName}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <p className="m-0 text-[12px] text-fg leading-snug">{c.text}</p>
-                {c.status === "CONTRADICTED" &&
-                  c.contradictedAtTimestamp != null && (
-                    <p className="m-0 flex items-start gap-1 text-[11px] text-danger-fg/80">
-                      <GitBranch
-                        className="mt-0.5 h-3 w-3 shrink-0"
-                        strokeWidth={1.5}
-                      />
-                      Contradicted at [{" "}
-                      {formatEvidenceClock(
-                        meetingStartedAtMs,
-                        c.contradictedAtTimestamp
-                      )}
-                      ]
-                    </p>
-                  )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </CollapsibleSection>
-
-      {pendingAgenda.length > 0 && (
-        <CollapsibleSection
-          badge={pendingAgenda.length}
-          defaultOpen={true}
-          title="Agenda"
-        >
-          <ul className="flex flex-col gap-2">
-            {pendingAgenda.map((item, i) => (
-              <li
-                className="flex items-start gap-2.5 rounded-[var(--radius-panel)] border border-border bg-bg-elevated p-2 shadow-sm"
-                key={item.id}
-              >
-                <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sharp)] border border-border bg-bg font-mono text-[9px] text-fg-muted">
-                  {i + 1}
-                </div>
-                <span className="pt-[1px] text-[12px] text-fg leading-snug">
-                  {item.text}
-                </span>
-              </li>
-            ))}
-          </ul>
         </CollapsibleSection>
-      )}
-
-      <CollapsibleSection defaultOpen={false} title="Notes">
+      </div>
+      <section className="px-3 pt-1" hidden={panel !== "Notes"}>
+        <h3 className="mb-3">Personal notes</h3>
         <div className="space-y-2">
           <label
             className="font-medium text-[9px] text-fg-subtle/60 uppercase tracking-[0.07em]"
@@ -485,7 +509,7 @@ export function MeetingSidebar({
 
           <textarea
             className={cx(
-              "w-full resize-none rounded-[5px] border border-border bg-bg px-2.5 py-2",
+              "w-full resize-y rounded-[5px] border border-border bg-bg px-2.5 py-2",
               "font-mono text-[12px] text-fg leading-relaxed placeholder:text-fg-subtle/40",
               "transition-colors duration-100",
               "min-h-[100px]"
@@ -521,8 +545,8 @@ export function MeetingSidebar({
             )}
           </div>
         </div>
-      </CollapsibleSection>
-    </aside>
+      </section>
+    </div>
   );
 }
 

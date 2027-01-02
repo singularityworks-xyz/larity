@@ -1,0 +1,94 @@
+import { AudioLines, PanelRight, ShieldAlert } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { defaultAppearance, readAppearance } from "../../auth/appearance";
+import { workspaceThemeStyle } from "../../home/workspace-theme";
+import "./live-workspace.css";
+
+const tabs = ["Agenda", "Notes", "Insights", "People"] as const;
+export type LivePanel = (typeof tabs)[number];
+
+export function LiveWorkspace({
+  header,
+  alerts,
+  alertCount = 0,
+  conversation,
+  sidebar,
+  audio,
+  sessionActions,
+}: {
+  header: ReactNode;
+  alerts?: ReactNode;
+  alertCount?: number;
+  conversation: ReactNode;
+  sidebar: (panel: LivePanel) => ReactNode;
+  audio?: ReactNode;
+  sessionActions?: ReactNode;
+}) {
+  const [panel, setPanel] = useState<LivePanel>("Agenda");
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <main
+      className="workspace-shell live-workspace"
+      style={workspaceThemeStyle(
+        readAppearance()?.appearance ?? defaultAppearance
+      )}
+    >
+      {header}
+      {sessionActions}
+      <div className="live-workspace-grid" data-collapsed={collapsed}>
+        <section aria-label="Conversation" className="live-conversation">
+          <div className="live-section-heading">
+            <h2>Conversation</h2>
+            <button
+              aria-controls="live-context"
+              aria-expanded={!collapsed}
+              aria-label={
+                collapsed ? "Show meeting sidebar" : "Hide meeting sidebar"
+              }
+              className="live-control"
+              onClick={() => setCollapsed(!collapsed)}
+              type="button"
+            >
+              <PanelRight size={17} />
+            </button>
+          </div>
+          {conversation}
+        </section>
+        <aside className="live-context" hidden={collapsed} id="live-context">
+          <nav aria-label="Meeting context">
+            {tabs.map((tab) => (
+              <button
+                aria-pressed={panel === tab}
+                key={tab}
+                onClick={() => setPanel(tab)}
+                type="button"
+              >
+                {tab}
+              </button>
+            ))}
+          </nav>
+          <div className="live-context-content">{sidebar(panel)}</div>
+        </aside>
+        {alerts}
+      </div>
+      <footer className="live-workspace-footer">
+        <div className="live-audio-label">
+          <AudioLines size={17} />
+          {audio || "Listening to the meeting"}
+        </div>
+        <button
+          className="live-control"
+          onClick={() => {
+            setPanel("Insights");
+            setCollapsed(false);
+          }}
+          type="button"
+        >
+          <ShieldAlert size={16} /> Guardrails{" "}
+          {alertCount > 0 && <span className="live-count">{alertCount}</span>}
+        </button>
+      </footer>
+    </main>
+  );
+}

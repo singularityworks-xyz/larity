@@ -1,4 +1,4 @@
-import { Bell, ChevronsDown, FileText, ListChecks } from "lucide-react";
+import { Bell, ChevronsDown, FileText, ListChecks, Search } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -80,13 +80,21 @@ const TranscriptRow = memo(function TranscriptRow({
 }) {
   return (
     <div
-      className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 last:border-b-0 hover:bg-bg-subtle/60"
+      className="live-transcript-row grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
       id={`utterance-${row.id}`}
     >
       <div
         aria-hidden
-        className="col-start-1 row-span-2 flex w-5 shrink-0 flex-col items-center gap-1 pt-1"
+        className="col-start-1 row-span-2 flex w-8 shrink-0 flex-col items-center gap-1 pt-1"
       >
+        <span className="flex size-8 items-center justify-center rounded-full bg-accent-subtle font-semibold text-[11px]">
+          {row.speakerName
+            .split(" ")
+            .slice(0, 2)
+            .map((part) => part[0])
+            .join("")
+            .toUpperCase() || "?"}
+        </span>
         {row.hasMemory && (
           <span
             className="h-[5px] w-[5px] rounded-[1px] bg-accent"
@@ -163,19 +171,27 @@ export function TranscriptStream({
 }: TranscriptStreamProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [mode, setMode] = useState<StreamMode>("full");
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
-  const visible = useMemo(
-    () =>
-      mode === "commitments"
-        ? utterances.filter((u) => u.isCommitment)
-        : utterances,
-    [mode, utterances]
-  );
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query && mode !== "commitments") {
+      return utterances;
+    }
+    return utterances.filter(
+      (row) =>
+        (mode !== "commitments" || row.isCommitment) &&
+        (!query ||
+          `${row.speakerName} ${row.text}`.toLowerCase().includes(query))
+    );
+  }, [mode, search, utterances]);
 
   const showLiveTail =
     mode === "full" &&
+    !search.trim() &&
     (pendingFinals.length > 0 || Boolean(livePartial?.text?.trim()));
 
   const listIsEmpty =
@@ -206,6 +222,12 @@ export function TranscriptStream({
     if (!scrollTargetId) {
       return;
     }
+    if (mode !== "full" || search) {
+      setMode("full");
+      setSearch("");
+      return;
+    }
+    setPinnedToBottom(false);
     const node = document.getElementById(`utterance-${scrollTargetId}`);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       node?.scrollIntoView({ block: "center" });
@@ -224,7 +246,7 @@ export function TranscriptStream({
       { duration: 1400, easing: "ease-out", fill: "both" }
     );
     onConsumedScrollTarget();
-  }, [scrollTargetId, onConsumedScrollTarget]);
+  }, [scrollTargetId, onConsumedScrollTarget, mode, search]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: visible.length, pendingFinals.length and livePartial trigger refire on new content
   useEffect(() => {
@@ -302,7 +324,19 @@ export function TranscriptStream({
             )}
           </button>
         ))}
-        <span className="ml-auto flex items-center pr-3">
+        <button
+          aria-expanded={searchOpen}
+          aria-label="Search transcript"
+          className="live-control ml-auto"
+          onClick={() => {
+            setSearchOpen(!searchOpen);
+            setSearch("");
+          }}
+          type="button"
+        >
+          <Search size={15} />
+        </button>
+        <span className="flex items-center pr-3">
           {!pinnedToBottom && (
             <span className="inline-flex items-center gap-1 rounded-[3px] bg-accent-subtle px-1.5 py-0.5 font-medium text-[9px] text-accent">
               Scrolled up
@@ -311,10 +345,20 @@ export function TranscriptStream({
         </span>
       </div>
 
+      {searchOpen && (
+        <input
+          aria-label="Search this meeting"
+          className="mx-3 my-2 rounded-lg border border-border px-3 py-2"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search this meeting"
+          type="search"
+          value={search}
+        />
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           aria-labelledby={`tab-${mode}`}
-          className="h-full overflow-y-auto bg-bg"
+          className="live-transcript-scroll h-full overflow-y-auto bg-bg"
           id={`panel-${mode}`}
           onScroll={handleScroll}
           ref={rootRef}
@@ -393,37 +437,38 @@ export function TranscriptStream({
                   />
                 ))}
               </div>
-              {pendingFinals.map((row) => (
-                <div
-                  className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 opacity-60"
-                  key={row.key}
-                >
+              {!search.trim() &&
+                pendingFinals.map((row) => (
                   <div
-                    aria-hidden
-                    className="flex w-5 shrink-0 flex-col items-center pt-1"
+                    className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 opacity-60"
+                    key={row.key}
                   >
-                    <span className="h-[5px] w-[5px] animate-pulse rounded-[1px] bg-fg-subtle/40" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cx(
-                        "inline-flex h-[18px] items-center gap-[5px] rounded-[3px] border border-border-strong border-dashed bg-transparent px-[6px] font-medium font-sans text-[11px] text-fg-subtle leading-none"
-                      )}
+                    <div
+                      aria-hidden
+                      className="flex w-5 shrink-0 flex-col items-center pt-1"
                     >
-                      <span className="inline-block h-[5px] w-[5px] shrink-0 rounded-[1px] bg-fg-subtle" />
-                      Processing · {captureChannelLabel(row.channel)}
-                    </span>
-                    <time className="font-mono text-[10px] text-fg-subtle tabular-nums">
-                      {formatUtteranceClock(meetingStartedAtMs, row.ts)}
-                    </time>
+                      <span className="h-[5px] w-[5px] animate-pulse rounded-[1px] bg-fg-subtle/40" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cx(
+                          "inline-flex h-[18px] items-center gap-[5px] rounded-[3px] border border-border-strong border-dashed bg-transparent px-[6px] font-medium font-sans text-[11px] text-fg-subtle leading-none"
+                        )}
+                      >
+                        <span className="inline-block h-[5px] w-[5px] shrink-0 rounded-[1px] bg-fg-subtle" />
+                        Processing · {captureChannelLabel(row.channel)}
+                      </span>
+                      <time className="font-mono text-[10px] text-fg-subtle tabular-nums">
+                        {formatUtteranceClock(meetingStartedAtMs, row.ts)}
+                      </time>
+                    </div>
+                    <p className="col-start-2 m-0 font-mono text-[13px] text-fg-muted leading-relaxed">
+                      {row.text}
+                    </p>
                   </div>
-                  <p className="col-start-2 m-0 font-mono text-[13px] text-fg-muted leading-relaxed">
-                    {row.text}
-                  </p>
-                </div>
-              ))}
+                ))}
 
-              {livePartial?.text?.trim() && (
+              {!search.trim() && livePartial?.text?.trim() && (
                 <div className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3">
                   <div
                     aria-hidden

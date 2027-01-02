@@ -51,6 +51,7 @@ function App() {
     ) ||
     matchPath("/clients/*", location.pathname) ||
     matchPath("/meeting/:sessionId/waiting-room", location.pathname) ||
+    matchPath("/meeting/:sessionId", location.pathname) ||
     matchPath("/meeting-post/:meetingId", location.pathname)
   ) {
     return (

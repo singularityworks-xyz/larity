@@ -9,12 +9,13 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { Dropdown } from "../../../components/dropdown";
 import { useAuthSession } from "../../auth/use-session";
 import { AlertCard } from "../alerts/alert-card";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { useOverlaySnapshot } from "../overlay/snapshot";
 import { AmbientStatusBar } from "./ambient-status-bar";
+import { LiveAudioControls } from "./live-audio-controls";
+import { LiveWorkspace } from "./live-workspace";
 
 const UNIDENTIFIED_SPEAKER_REGEX = /^Speaker \d+$/i;
 
@@ -22,13 +23,9 @@ import { api } from "../../../lib/api";
 import { WS_URL } from "../../../lib/env";
 import {
   buttonClass,
-  codeClass,
-  controlRowClass,
   cx,
-  labelClass,
   panelClass,
   preClass,
-  selectClass,
   statsGridClass,
   warningBannerClass,
 } from "../../../lib/ui";
@@ -65,6 +62,10 @@ import { useClientMembers } from "../../clients/use-client-members";
 import { useConfirmSpeakerMapping } from "../use-confirm-speaker-mapping";
 import { useMeeting } from "../use-meeting";
 import { matchesAdmission } from "./session/admission";
+
+function audioOutputPlatform() {
+  return navigator.platform.startsWith("Win") ? "windows" : "linux";
+}
 
 function getSystemEventBannerClass(
   severity: "info" | "warning" | "error"
@@ -203,6 +204,12 @@ function LiveSession({
 
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   const [alertsMuted, setAlertsMuted] = useState(false);
+  const [microphone, setMicrophone] = useState(state.microphone ?? true);
+  const [systemAudio, setSystemAudio] = useState(state.systemAudio ?? true);
+  const [changingCapture, setChangingCapture] = useState(false);
+  const platform = navigator.platform.startsWith("Mac")
+    ? "mac"
+    : audioOutputPlatform();
   const [warning, setWarning] = useState("");
   const {
     devices,
@@ -224,8 +231,8 @@ function LiveSession({
   } = useAudioCapture({
     initialOutput: state.output?.id,
     initialInput: state.inputId,
-    microphone: state.microphone,
-    systemAudio: state.systemAudio,
+    microphone,
+    systemAudio,
     role,
     sessionId,
     setWarning,
@@ -329,6 +336,7 @@ function LiveSession({
 
   const leaving = useRef(false);
   const finished = useRef(false);
+  const [endRequested, setEndRequested] = useState(false);
   const [closeRequested, setCloseRequested] = useState(false);
   const [endError, setEndError] = useState("");
   const [saveError, setSaveError] = useState(false);
@@ -560,217 +568,48 @@ function LiveSession({
   }
 
   return (
-    <main className="fixed inset-x-0 top-9 bottom-0 z-10 flex flex-col overflow-hidden bg-bg">
-      <MeetingHeader
-        alertsMuted={alertsMuted}
-        allowNameCustomization={allowNameCustomization}
-        clientName={clientDisplayName}
-        isEndingBusy={isBusy}
-        isHost={isHost}
-        isStreamActive={isStreamActive}
-        meetingTitle={meetingDisplayTitle}
-        onEndMeeting={() => {
-          leaveMeeting().catch(() => {
-            // handled via warning state
-          });
-        }}
-        onMuteAlertsToggle={() => setAlertsMuted((previous) => !previous)}
-        onToggleNameCustomization={handleToggleNameCustomization}
-        startedAtMs={meetingStartedAtMs}
-      />
-
-      {endError || closeRequested || route.state === "blocked" ? (
-        <div
-          className={cx(
-            warningBannerClass,
-            "flex flex-wrap items-center gap-3"
-          )}
-          role="alert"
-        >
-          <span>
-            {endError ||
-              (isHost
-                ? "End the meeting before leaving?"
-                : "Leave this meeting?")}
-          </span>
-          <button
-            className={buttonClass()}
-            disabled={isBusy}
-            onClick={() => leaveMeeting()}
-            type="button"
-          >
-            {endError ? "Retry" : "Finish and leave"}
-          </button>
-          {discardAllowed && endError ? (
-            <button
-              className={buttonClass()}
-              disabled={isBusy}
-              onClick={() => leaveMeeting(true)}
-              type="button"
-            >
-              End with missing audio
-            </button>
-          ) : null}
-          {endError ? null : (
-            <button
-              disabled={isBusy}
-              onClick={() => {
-                if (route.state === "blocked") {
-                  route.reset();
-                }
-                setCloseRequested(false);
-              }}
-              type="button"
-            >
-              Stay
-            </button>
-          )}
-        </div>
-      ) : null}
-
-      <div className="flex justify-end px-3">
-        <button
-          className="text-fg-muted text-xs underline"
-          onClick={openOverlay}
-          type="button"
-        >
-          Show meeting overlay
-        </button>
-      </div>
-      {status?.error ? (
-        <div className={warningBannerClass} role="alert">
-          {status.error}
-        </div>
-      ) : null}
-      {warning ? (
-        <div
-          aria-live="polite"
-          className={cx(warningBannerClass, "rounded-none border-x-0")}
-        >
-          {warning}
-        </div>
-      ) : null}
-
-      {systemEvents.length > 0 ? (
-        <div aria-live="assertive">
-          {systemEvents.map((event) => (
-            <div
-              className={getSystemEventBannerClass(event.severity)}
-              key={event.eventId}
-            >
-              <span>
-                <span className="font-semibold">
-                  [{getSystemEventSourceLabel(event.source)}]
-                </span>{" "}
-                {event.message}
-              </span>
-              {event.severity === "error" ? null : (
-                <button
-                  aria-label="Dismiss"
-                  className="ml-2 shrink-0 text-xs opacity-60 hover:opacity-100"
-                  onClick={() => dismissSystemEvent(event.eventId)}
-                  type="button"
-                >
-                  ✕
-                </button>
-              )}
+    <LiveWorkspace
+      alertCount={alertQueue.alertHistory.length}
+      alerts={
+        <>
+          {!alertsMuted && alertQueue.visibleAlerts.length > 0 && (
+            <div className="live-notifications flex flex-col gap-2">
+              {alertQueue.visibleAlerts.map((alert) => (
+                <AlertCard
+                  alert={alert}
+                  expandedId={expandedAlertId}
+                  key={alert.id}
+                  onDismiss={() => alertQueue.dismissAlert(alert.id)}
+                  onToggleExpand={(id) =>
+                    setExpandedAlertId((prev) => (prev === id ? null : id))
+                  }
+                />
+              ))}
             </div>
-          ))}
-        </div>
-      ) : null}
+          )}
 
-      <AmbientStatusBar
-        constraintCount={constraintCount}
-        contradictionCount={contradictionCount}
-        currentTopic={ambientTopic}
-        externalCommitmentCount={externalCommitmentCount}
-        isStreamActive={isStreamActive}
-        participants={participants}
-        teamCommitmentCount={teamCommitmentCount}
-      />
-
-      <TopicsTimeline
-        activeTopicId={activeTopicId}
-        meetingStartedAtMs={meetingStartedAtMs}
-        onSelectTopic={handleTopicSelect}
-        topics={topics}
-      />
-
-      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        <TranscriptStream
-          alertHistory={alertQueue.alertHistory}
-          livePartial={livePartial}
-          meetingStartedAtMs={meetingStartedAtMs}
-          onConsumedScrollTarget={clearScrollTarget}
-          pendingFinals={pendingFinals}
-          scrollTargetId={scrollTargetId}
-          utterances={utterances}
-        />
-
-        {!alertsMuted && alertQueue.visibleAlerts.length > 0 && (
-          <div className="absolute top-4 left-1/2 z-50 flex w-80 max-w-full -translate-x-1/2 flex-col gap-2 px-4 md:left-4 md:translate-x-0">
-            {alertQueue.visibleAlerts.map((alert) => (
-              <AlertCard
-                alert={alert}
-                expandedId={expandedAlertId}
-                key={alert.id}
-                onDismiss={() => alertQueue.dismissAlert(alert.id)}
-                onToggleExpand={(id) =>
-                  setExpandedAlertId((prev) => (prev === id ? null : id))
-                }
-              />
-            ))}
-          </div>
-        )}
-
-        {identityGuesses.length > 0 && (
-          <div className="absolute top-4 right-4 z-50 flex w-80 max-w-full flex-col gap-2">
-            {identityGuesses.map((guess) => (
-              <div
-                className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
-                key={guess.id}
-              >
-                <p className="text-fg text-sm">
-                  Map Speaker {guess.index} to Client Member{" "}
-                  {members.find((m) => m.id === guess.memberId)?.name ??
-                    guess.memberId}
-                  ?
-                </p>
-                {cardErrors[guess.id] && (
-                  <p className="text-danger-fg text-xs">
-                    {cardErrors[guess.id]}
+          {identityGuesses.length > 0 && (
+            <div className="absolute top-4 right-4 z-50 flex w-80 max-w-full flex-col gap-2">
+              {identityGuesses.map((guess) => (
+                <div
+                  className="flex flex-col gap-2 rounded-lg border border-border bg-bg p-3 shadow-md"
+                  key={guess.id}
+                >
+                  <p className="text-fg text-sm">
+                    Map Speaker {guess.index} to Client Member{" "}
+                    {members.find((m) => m.id === guess.memberId)?.name ??
+                      guess.memberId}
+                    ?
                   </p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <button
-                    className="rounded bg-bg-subtle px-2 py-1 text-fg text-xs hover:bg-bg-hover"
-                    onClick={() => {
-                      dismissIdentityGuess(guess.id);
-                      if (cardErrors[guess.id]) {
-                        setCardErrors((prev) => {
-                          const next = { ...prev };
-                          delete next[guess.id];
-                          return next;
-                        });
-                      }
-                    }}
-                    type="button"
-                  >
-                    Dismiss
-                  </button>
-                  <button
-                    className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
-                    disabled={!meetingId}
-                    onClick={async () => {
-                      if (!meetingId) {
-                        return;
-                      }
-                      try {
-                        await confirmSpeakerMapping.mutateAsync({
-                          meetingId,
-                          deepgramIndex: guess.index,
-                          clientMemberId: guess.memberId,
-                        });
+                  {cardErrors[guess.id] && (
+                    <p className="text-danger-fg text-xs">
+                      {cardErrors[guess.id]}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-2">
+                    <button
+                      className="rounded bg-bg-subtle px-2 py-1 text-fg text-xs hover:bg-bg-hover"
+                      onClick={() => {
                         dismissIdentityGuess(guess.id);
                         if (cardErrors[guess.id]) {
                           setCardErrors((prev) => {
@@ -779,28 +618,310 @@ function LiveSession({
                             return next;
                           });
                         }
-                      } catch (err) {
-                        console.error("Failed to map speaker:", err);
-                        const msg =
-                          err instanceof Error ? err.message : String(err);
-                        setCardErrors((prev) => ({
-                          ...prev,
-                          [guess.id]: `Failed to confirm speaker mapping: ${msg}`,
-                        }));
-                      }
-                    }}
-                    type="button"
-                  >
-                    Confirm
-                  </button>
+                      }}
+                      type="button"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      className="rounded bg-accent px-2 py-1 text-on-accent text-xs hover:bg-accent-hover disabled:opacity-50"
+                      disabled={!meetingId}
+                      onClick={async () => {
+                        if (!meetingId) {
+                          return;
+                        }
+                        try {
+                          await confirmSpeakerMapping.mutateAsync({
+                            meetingId,
+                            deepgramIndex: guess.index,
+                            clientMemberId: guess.memberId,
+                          });
+                          dismissIdentityGuess(guess.id);
+                          if (cardErrors[guess.id]) {
+                            setCardErrors((prev) => {
+                              const next = { ...prev };
+                              delete next[guess.id];
+                              return next;
+                            });
+                          }
+                        } catch (err) {
+                          console.error("Failed to map speaker:", err);
+                          const msg =
+                            err instanceof Error ? err.message : String(err);
+                          setCardErrors((prev) => ({
+                            ...prev,
+                            [guess.id]: `Failed to confirm speaker mapping: ${msg}`,
+                          }));
+                        }
+                      }}
+                      type="button"
+                    >
+                      Confirm
+                    </button>
+                  </div>
                 </div>
+              ))}
+            </div>
+          )}
+        </>
+      }
+      audio={
+        <>
+          <button className="live-control" onClick={openOverlay} type="button">
+            Overlay
+          </button>
+          {isHost ? (
+            <details className="live-audio-menu">
+              <summary className="cursor-pointer select-none px-4 py-2 font-medium text-[11px] text-fg-muted">
+                Audio sources
+              </summary>
+              <div className="live-device-panel">
+                <LiveAudioControls
+                  active={Boolean(status?.active)}
+                  busy={isBusy || changingCapture}
+                  mic={{
+                    enabled: microphone,
+                    selected: micDeviceId ?? "",
+                    devices,
+                    setEnabled: setMicrophone,
+                    select: setMicDeviceId,
+                  }}
+                  onRefresh={refreshDevices}
+                  onToggleCapture={async () => {
+                    setChangingCapture(true);
+                    setWarning("");
+                    try {
+                      await (status?.active ? stopCapture() : startCapture());
+                    } catch {
+                      // Capture helpers report the failure and preserve upload safeguards.
+                    } finally {
+                      setChangingCapture(false);
+                    }
+                  }}
+                  platform={platform}
+                  refreshing={refreshingDevices}
+                  system={{
+                    enabled: systemAudio,
+                    selected: sysDeviceId,
+                    devices: outputs,
+                    setEnabled: setSystemAudio,
+                    select: setSysDeviceId,
+                  }}
+                  systemName={
+                    sysDeviceId === state.output?.id
+                      ? state.output.name
+                      : undefined
+                  }
+                />
+                <details className="mt-4">
+                  <summary className="live-control">Diagnostics</summary>
+                  <section className={cx(panelClass, statsGridClass, "mt-3")}>
+                    <div>
+                      <h3 className="mt-0 font-medium text-fg text-sm">
+                        Capture status
+                      </h3>
+                      <pre className={preClass}>
+                        {JSON.stringify(status, null, 2)}
+                      </pre>
+                    </div>
+                    <div>
+                      <h3 className="mt-0 font-medium text-fg text-sm">
+                        Streaming metrics
+                      </h3>
+                      <p className="text-xs">
+                        Frames received from Rust: {framesReceived}
+                      </p>
+                      <p className="text-xs">
+                        Frames sent (including retries): {upload.framesSent}
+                      </p>
+                      <p className="text-xs">
+                        Frames missing or dropped: {upload.framesDropped}
+                      </p>
+                      <p className="text-xs">
+                        Queued: {upload.pending} · Awaiting confirmation:{" "}
+                        {upload.unconfirmed}
+                      </p>
+                      <p className="text-xs">
+                        Next sequence acknowledged (mic / system):{" "}
+                        {upload.confirmed.join(" / ")}
+                      </p>
+                      <p className="text-xs">
+                        Reconnect attempts since stable connection:{" "}
+                        {upload.reconnectAttempts}
+                      </p>
+                      <p className="text-xs">
+                        Last frame timestamp: {lastTs || "none"}
+                      </p>
+                      {import.meta.env.DEV ? (
+                        <>
+                          <p className="text-xs">
+                            WS recv → render (partial, avg ms):{" "}
+                            {wsPartialMs === null
+                              ? "—"
+                              : wsPartialMs.toFixed(1)}
+                          </p>
+                          <p className="text-xs">
+                            WS recv → render (final, avg ms):{" "}
+                            {wsFinalMs === null ? "—" : wsFinalMs.toFixed(1)}
+                          </p>
+                        </>
+                      ) : null}
+                    </div>
+                  </section>
+                </details>
               </div>
-            ))}
-          </div>
-        )}
+            </details>
+          ) : null}
+        </>
+      }
+      conversation={
+        <>
+          <AmbientStatusBar
+            constraintCount={constraintCount}
+            contradictionCount={contradictionCount}
+            currentTopic={ambientTopic}
+            externalCommitmentCount={externalCommitmentCount}
+            isStreamActive={isStreamActive}
+            participants={participants}
+            teamCommitmentCount={teamCommitmentCount}
+          />
 
-        {meetingId && session.user && (
+          <TopicsTimeline
+            activeTopicId={activeTopicId}
+            meetingStartedAtMs={meetingStartedAtMs}
+            onSelectTopic={handleTopicSelect}
+            topics={topics}
+          />
+
+          <TranscriptStream
+            alertHistory={alertQueue.alertHistory}
+            livePartial={livePartial}
+            meetingStartedAtMs={meetingStartedAtMs}
+            onConsumedScrollTarget={clearScrollTarget}
+            pendingFinals={pendingFinals}
+            scrollTargetId={scrollTargetId}
+            utterances={utterances}
+          />
+        </>
+      }
+      header={
+        <MeetingHeader
+          alertsMuted={alertsMuted}
+          allowNameCustomization={allowNameCustomization}
+          clientName={clientDisplayName}
+          isEndingBusy={isBusy || changingCapture}
+          isHost={isHost}
+          isStreamActive={isStreamActive}
+          meetingTitle={meetingDisplayTitle}
+          onEndMeeting={() => setEndRequested(true)}
+          onMuteAlertsToggle={() => setAlertsMuted((previous) => !previous)}
+          onToggleNameCustomization={handleToggleNameCustomization}
+          startedAtMs={meetingStartedAtMs}
+        />
+      }
+      sessionActions={
+        <>
+          {endError ||
+          endRequested ||
+          closeRequested ||
+          route.state === "blocked" ? (
+            <div
+              className={cx(
+                warningBannerClass,
+                "flex flex-wrap items-center gap-3"
+              )}
+              role="alert"
+            >
+              <span>
+                {endError ||
+                  (isHost
+                    ? "End the meeting before leaving?"
+                    : "Leave this meeting?")}
+              </span>
+              <button
+                className={buttonClass()}
+                disabled={isBusy}
+                onClick={() => leaveMeeting()}
+                type="button"
+              >
+                {endError ? "Retry" : "Finish and leave"}
+              </button>
+              {discardAllowed && endError ? (
+                <button
+                  className={buttonClass()}
+                  disabled={isBusy}
+                  onClick={() => leaveMeeting(true)}
+                  type="button"
+                >
+                  End with missing audio
+                </button>
+              ) : null}
+              {endError ? null : (
+                <button
+                  disabled={isBusy}
+                  onClick={() => {
+                    if (route.state === "blocked") {
+                      route.reset();
+                    }
+                    setCloseRequested(false);
+                    setEndRequested(false);
+                  }}
+                  type="button"
+                >
+                  Stay
+                </button>
+              )}
+            </div>
+          ) : null}
+
+          {status?.error ? (
+            <div className={warningBannerClass} role="alert">
+              {status.error}
+            </div>
+          ) : null}
+          {warning ? (
+            <div
+              aria-live="polite"
+              className={cx(warningBannerClass, "rounded-none border-x-0")}
+            >
+              {warning}
+            </div>
+          ) : null}
+
+          {systemEvents.length > 0 ? (
+            <div aria-live="assertive">
+              {systemEvents.map((event) => (
+                <div
+                  className={getSystemEventBannerClass(event.severity)}
+                  key={event.eventId}
+                >
+                  <span>
+                    <span className="font-semibold">
+                      [{getSystemEventSourceLabel(event.source)}]
+                    </span>{" "}
+                    {event.message}
+                  </span>
+                  {event.severity === "error" ? null : (
+                    <button
+                      aria-label="Dismiss"
+                      className="ml-2 shrink-0 text-xs opacity-60 hover:opacity-100"
+                      onClick={() => dismissSystemEvent(event.eventId)}
+                      type="button"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      }
+      sidebar={(panel) =>
+        meetingId &&
+        session.user && (
           <MeetingSidebar
+            alertHistory={alertQueue.alertHistory}
             clientId={meetingData?.clientId}
             commitments={commitments}
             key={meetingId}
@@ -809,200 +930,14 @@ function LiveSession({
             onChangeRole={handleRoleChange}
             onEvidenceClick={handleEvidenceClick}
             onSaveError={setSaveError}
+            panel={panel}
             participants={participants}
             pendingAgenda={state.pendingAgenda}
             sessionId={sessionId}
             userId={userId}
           />
-        )}
-      </div>
-
-      {isHost ? (
-        <details className="shrink-0 border-border border-t bg-bg-subtle">
-          <summary className="cursor-pointer select-none px-4 py-2 font-medium text-[11px] text-fg-muted">
-            Audio diagnostics &amp; controls
-          </summary>
-          <div className="border-border-subtle border-t px-4 py-3">
-            <section className={panelClass}>
-              <p className="mt-0 mb-2 font-medium text-fg-muted text-xs">
-                Role: <strong className="text-fg">{role}</strong>
-              </p>
-              <p className="mt-0 mb-3 font-medium text-fg-muted text-xs">
-                Session ID:{" "}
-                <code className={codeClass}>{sessionId || "—"}</code>
-              </p>
-
-              <div className={controlRowClass}>
-                <button
-                  className={buttonClass()}
-                  disabled={status?.active || isBusy}
-                  onClick={() => {
-                    startCapture().catch(() => {
-                      // noop
-                    });
-                  }}
-                  type="button"
-                >
-                  Start capture
-                </button>
-                <button
-                  className={buttonClass()}
-                  disabled={!status?.active || isBusy}
-                  onClick={() => {
-                    stopCapture().catch(() => {
-                      // noop
-                    });
-                  }}
-                  type="button"
-                >
-                  Stop capture
-                </button>
-                <button
-                  className={buttonClass()}
-                  disabled={refreshingDevices || isBusy}
-                  onClick={refreshDevices}
-                  type="button"
-                >
-                  {refreshingDevices ? "Checking devices…" : "Refresh devices"}
-                </button>
-              </div>
-
-              {devices.length ||
-              micDeviceId ||
-              outputs.length ||
-              (navigator.platform.startsWith("Win") && sysDeviceId) ? (
-                <div className={cx(controlRowClass, "mt-4")}>
-                  <label className={labelClass} htmlFor="meeting-mic-device">
-                    Microphone:
-                    <Dropdown
-                      className={cx(selectClass, "ml-2 w-auto")}
-                      disabled={status?.active || isBusy}
-                      id="meeting-mic-device"
-                      onValueChange={setMicDeviceId}
-                      options={[
-                        { value: "", label: "OS default" },
-                        ...(micDeviceId &&
-                        !devices.some((device) => device.id === micDeviceId)
-                          ? [
-                              {
-                                value: micDeviceId,
-                                label: "Selected microphone unavailable",
-                                disabled: true,
-                              },
-                            ]
-                          : []),
-                        ...devices.map((device) => ({
-                          value: device.id,
-                          label: device.name,
-                        })),
-                      ]}
-                      value={micDeviceId || ""}
-                    />
-                  </label>
-                  {navigator.platform.startsWith("Win") ? (
-                    <label
-                      className={labelClass}
-                      htmlFor="meeting-output-device"
-                    >
-                      System audio
-                      <Dropdown
-                        className={cx(selectClass, "ml-2 w-auto")}
-                        disabled={status?.active || isBusy}
-                        id="meeting-output-device"
-                        onValueChange={setSysDeviceId}
-                        options={[
-                          {
-                            value: "",
-                            label: [
-                              "Default output",
-                              outputs.find((device) => device.is_default)?.name,
-                            ]
-                              .filter(Boolean)
-                              .join(" · "),
-                          },
-                          ...(sysDeviceId &&
-                          !outputs.some((device) => device.id === sysDeviceId)
-                            ? [
-                                {
-                                  value: sysDeviceId,
-                                  label: "Selected output unavailable",
-                                  disabled: true,
-                                },
-                              ]
-                            : []),
-                          ...outputs.map((device) => ({
-                            value: device.id,
-                            label: device.name,
-                          })),
-                        ]}
-                        value={sysDeviceId}
-                      />
-                    </label>
-                  ) : (
-                    <span className={labelClass}>
-                      {state.output
-                        ? `System audio limited to ${state.output.name}`
-                        : "System capture can include sound from other apps."}
-                    </span>
-                  )}
-                </div>
-              ) : null}
-            </section>
-
-            <section className={cx(panelClass, statsGridClass, "mt-3")}>
-              <div>
-                <h3 className="mt-0 font-medium text-fg text-sm">
-                  Capture status
-                </h3>
-                <pre className={preClass}>
-                  {JSON.stringify(status, null, 2)}
-                </pre>
-              </div>
-              <div>
-                <h3 className="mt-0 font-medium text-fg text-sm">
-                  Streaming metrics
-                </h3>
-                <p className="text-xs">
-                  Frames received from Rust: {framesReceived}
-                </p>
-                <p className="text-xs">
-                  Frames sent (including retries): {upload.framesSent}
-                </p>
-                <p className="text-xs">
-                  Frames missing or dropped: {upload.framesDropped}
-                </p>
-                <p className="text-xs">
-                  Queued: {upload.pending} · Awaiting confirmation:{" "}
-                  {upload.unconfirmed}
-                </p>
-                <p className="text-xs">
-                  Next sequence acknowledged (mic / system):{" "}
-                  {upload.confirmed.join(" / ")}
-                </p>
-                <p className="text-xs">
-                  Reconnect attempts since stable connection:{" "}
-                  {upload.reconnectAttempts}
-                </p>
-                <p className="text-xs">
-                  Last frame timestamp: {lastTs || "none"}
-                </p>
-                {import.meta.env.DEV ? (
-                  <>
-                    <p className="text-xs">
-                      WS recv → render (partial, avg ms):{" "}
-                      {wsPartialMs === null ? "—" : wsPartialMs.toFixed(1)}
-                    </p>
-                    <p className="text-xs">
-                      WS recv → render (final, avg ms):{" "}
-                      {wsFinalMs === null ? "—" : wsFinalMs.toFixed(1)}
-                    </p>
-                  </>
-                ) : null}
-              </div>
-            </section>
-          </div>
-        </details>
-      ) : null}
-    </main>
+        )
+      }
+    />
   );
 }

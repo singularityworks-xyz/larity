@@ -53,6 +53,7 @@ export function MeetingHeader({
   onEndMeeting,
   onToggleNameCustomization,
 }: MeetingHeaderProps) {
+  const idleLabel = isHost ? "Capture inactive" : "In meeting";
   const [elapsedMs, setElapsedMs] = useState(0);
 
   useEffect(() => {
@@ -68,19 +69,14 @@ export function MeetingHeader({
   );
 
   return (
-    <header className="meeting-header relative sticky top-0 z-20 flex h-[52px] shrink-0 items-center gap-4 border-border border-b bg-bg px-4">
+    <header className="live-header flex shrink-0 items-center gap-4 border-border border-b bg-bg px-4">
       <div className="relative z-[1] flex min-w-0 flex-1 items-center gap-2.5">
         <LiveIndicator isActive={isStreamActive} />
         <div className="min-w-0">
           <p className="truncate font-medium text-[10px] text-fg-subtle uppercase tracking-[0.06em]">
             {clientName}
           </p>
-          <h1
-            className="truncate font-medium text-[15px] text-fg leading-tight"
-            style={{ fontFamily: "var(--font-display, var(--font-sans))" }}
-          >
-            {meetingTitle}
-          </h1>
+          <h1 className="truncate text-fg">{meetingTitle}</h1>
         </div>
       </div>
 
@@ -88,6 +84,9 @@ export function MeetingHeader({
         className="relative z-[1] shrink-0 font-mono text-[12px] text-fg-muted tabular-nums"
         dateTime={`PT${Math.floor(elapsedMs / 1000)}S`}
       >
+        <span className="mr-2 font-sans">
+          {isStreamActive ? "Capturing audio" : idleLabel}
+        </span>
         {formatElapsed(elapsedMs)}
       </time>
 
@@ -127,11 +126,11 @@ export function MeetingHeader({
         <button
           aria-busy={isEndingBusy}
           className={cx(
-            "inline-flex h-7 items-center gap-1.5 rounded-[5px] px-3",
+            "inline-flex items-center gap-1.5",
             "font-semibold text-[11px] transition-all duration-150",
             isHost
-              ? "border border-transparent bg-danger text-danger-fg shadow-sm hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-50"
-              : "border border-border bg-bg-subtle text-fg-muted hover:bg-bg-emphasis hover:text-fg active:scale-95 disabled:pointer-events-none disabled:opacity-50"
+              ? "live-end disabled:opacity-50"
+              : "live-control disabled:opacity-50"
           )}
           disabled={isEndingBusy}
           onClick={onEndMeeting}

@@ -6,6 +6,7 @@ import {
   parseRawAudioFrame,
 } from "./audio-streaming";
 
+const OUTPUT_PICKER_PLATFORM = /^(Win|Mac)/;
 export interface AudioDevice {
   id: string;
   is_default: boolean;
@@ -207,7 +208,7 @@ export function useAudioCapture({
       const inputs = invoke<AudioDevice[]>("audio_capture_list_devices")
         .then(setDevices)
         .catch((e) => setWarning(`Failed to list devices: ${String(e)}`));
-      const outputsTask = navigator.platform.startsWith("Win")
+      const outputsTask = OUTPUT_PICKER_PLATFORM.test(navigator.platform)
         ? invoke<AudioDevice[]>("audio_capture_list_devices", { outputs: true })
             .then(setOutputs)
             .catch((e) => setWarning(`Failed to list outputs: ${String(e)}`))
