@@ -48,7 +48,8 @@ function App() {
   if (
     ["/home", "/meetings", "/meetings/start", "/settings"].includes(
       location.pathname
-    )
+    ) ||
+    matchPath("/meeting/:sessionId/waiting-room", location.pathname)
   ) {
     return (
       <div className={cx(windowClass, "overflow-clip")} ref={frame}>

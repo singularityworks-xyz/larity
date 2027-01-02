@@ -334,7 +334,7 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.meeting-setup footer button {
+.meeting-setup footer > button {
   flex: none;
   width: 195px;
   height: 44px;
@@ -344,7 +344,7 @@
   background: var(--ink);
   border-radius: 24px;
 }
-.meeting-setup footer button:hover:not(:disabled) {
+.meeting-setup footer > button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 88%, white);
 }
 .meeting-setup [role="alert"] {
@@ -396,7 +396,7 @@
     align-items: stretch;
     padding-block: 10px;
   }
-  .meeting-setup footer button {
+  .meeting-setup footer > button {
     width: 100%;
   }
 }

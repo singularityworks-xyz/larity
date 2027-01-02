@@ -8,6 +8,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./app";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { RouteErrorBoundary } from "./components/route-error-boundary";
+import { WaitingRoomPage } from "./features/meetings/setup/waiting-room-page";
 
 const AuthLayout = React.lazy(async () => ({
   default: (await import("./features/auth/welcome-page")).AuthLayout,
@@ -42,10 +43,6 @@ const JoinMeetingPage = React.lazy(async () => ({
 const StartMeetingPage = React.lazy(async () => ({
   default: (await import("./features/meetings/setup/start-page"))
     .StartMeetingPage,
-}));
-const WaitingRoomPage = React.lazy(async () => ({
-  default: (await import("./features/meetings/setup/waiting-room-page"))
-    .WaitingRoomPage,
 }));
 const SettingsPage = React.lazy(async () => ({
   default: (await import("./features/settings/settings-page")).SettingsPage,

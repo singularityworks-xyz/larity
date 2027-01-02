@@ -23,14 +23,14 @@ export function MeetingAudio({
   choices,
   children,
   compact = false,
-  showSystemAudio = true,
+  systemAudioSource,
   onChange,
 }: {
   active: boolean;
   choices: AudioChoices;
   children?: ReactNode;
   compact?: boolean;
-  showSystemAudio?: boolean;
+  systemAudioSource?: string;
   onChange: (choices: AudioChoices) => void;
 }) {
   const { microphone, systemAudio, inputId } = choices;
@@ -163,23 +163,21 @@ export function MeetingAudio({
           type="checkbox"
         />
       </div>
-      {showSystemAudio && (
-        <div className="sound-row">
-          <Volume2 />
-          <div>
-            <label htmlFor="enable-system">System audio</label>
-            <small>Voices from your meeting app</small>
-          </div>
-          <input
-            aria-checked={systemAudio}
-            checked={systemAudio}
-            id="enable-system"
-            onChange={() => onChange({ ...choices, systemAudio: !systemAudio })}
-            role="switch"
-            type="checkbox"
-          />
+      <div className="sound-row">
+        <Volume2 />
+        <div>
+          <label htmlFor="enable-system">System audio</label>
+          <small>Voices from your meeting app</small>
         </div>
-      )}
+        <input
+          aria-checked={systemAudio}
+          checked={systemAudio}
+          id="enable-system"
+          onChange={() => onChange({ ...choices, systemAudio: !systemAudio })}
+          role="switch"
+          type="checkbox"
+        />
+      </div>
       <div className="flex min-h-12 items-center justify-between gap-1">
         <small role="status">{microphone ? status : "Microphone off"}</small>
         <button
@@ -211,11 +209,7 @@ export function MeetingAudio({
                   (inputId ? "Selected microphone" : "System microphone"))
                 : "Microphone off"}
             </strong>
-            <small>
-              {showSystemAudio && systemAudio
-                ? "System audio on"
-                : "Audio settings"}
-            </small>
+            <small>{audioSummary(choices, systemAudioSource)}</small>
           </div>
           <ChevronDown size={14} />
         </summary>
@@ -235,4 +229,14 @@ export function MeetingAudio({
       {controls}
     </section>
   );
+}
+
+function audioSummary(
+  { microphone, systemAudio }: AudioChoices,
+  source?: string
+) {
+  if (systemAudio) {
+    return source ?? "System audio on";
+  }
+  return microphone ? "Audio settings" : "Enable an audio source to join";
 }

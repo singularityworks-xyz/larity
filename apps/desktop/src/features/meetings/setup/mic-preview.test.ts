@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { monitorInput } from "./mic-preview";
+import { monitorInput, waitForNativeMicPreview } from "./mic-preview";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 const originalTauri = Object.getOwnPropertyDescriptor(globalThis, "isTauri");
@@ -87,4 +87,31 @@ test("a rejected preview never stops another capture", async () => {
     monitorInput("", () => undefined, new AbortController().signal)
   ).rejects.toThrow("busy");
   expect(commands).toEqual(["audio_capture_start"]);
+});
+
+test("joining waits until native preview has released the device", async () => {
+  const abort = new AbortController();
+  const stopping = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  mockIPC(async (command, args) => {
+    if (command === "audio_capture_start") {
+      const { onAudio } = args as { onAudio: Channel<ArrayBuffer> };
+      onAudio.onmessage(new Float32Array([0.25]).buffer);
+    }
+    if (command === "audio_capture_stop") {
+      stopping.resolve();
+      await stopped.promise;
+    }
+  });
+  const preview = monitorInput("", () => abort.abort(), abort.signal);
+  await stopping.promise;
+  let canJoin = false;
+  const handoff = waitForNativeMicPreview().then(() => {
+    canJoin = true;
+  });
+  await Promise.resolve();
+  expect(canJoin).toBe(false);
+  stopped.resolve();
+  await Promise.all([preview, handoff]);
+  expect(canJoin).toBe(true);
 });
