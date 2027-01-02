@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertRegion } from "./alert-region";
 import { AmbientStrip } from "./ambient-strip";
 import { OverlayFooter } from "./overlay-footer";
+import { RecentAlerts } from "./recent-alerts";
 import { useIsland } from "./use-island";
 import { useOverlayData } from "./use-overlay-data";
 
@@ -124,16 +125,22 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
               }
               pendingCount={data.pendingCount}
             />
+            <RecentAlerts alerts={data.dismissed} />
           </section>
         )}
-        <AlertRegion
-          autoExpiryEnabled={data.autoExpiryEnabled}
-          exitingIds={data.exitingIds}
-          expandedAlertId={data.expandedAlertId}
-          onDismiss={data.dismissAlert}
-          onToggleExpand={data.setExpandedAlertId}
-          visibleAlerts={data.visibleAlerts}
-        />
+        <div
+          className="notice-list"
+          data-compact={open && data.dismissed.length > 0}
+        >
+          <AlertRegion
+            autoExpiryEnabled={data.autoExpiryEnabled}
+            exitingIds={data.exitingIds}
+            expandedAlertId={data.expandedAlertId}
+            onDismiss={data.dismissAlert}
+            onToggleExpand={data.setExpandedAlertId}
+            visibleAlerts={data.visibleAlerts}
+          />
+        </div>
 
         {data.identityGuesses.length > 0 && (
           <div className="island-panel flex flex-col gap-2 p-2">

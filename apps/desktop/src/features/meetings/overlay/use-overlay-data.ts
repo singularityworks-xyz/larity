@@ -1,6 +1,7 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mapBackendAlertToMeetingAlert } from "../alerts/mapper";
+import type { MeetingAlert } from "../alerts/types";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { mapSpeakerToParticipant } from "../live/mappers";
 import type { LiveParticipant } from "../live/types";
@@ -75,8 +76,27 @@ export function useOverlayData(params: OverlayWindowParams) {
     [participants]
   );
 
+  const [dismissed, setDismissed] = useState<MeetingAlert[]>([]);
+  const currentQueue = useRef(alertQueue);
+  currentQueue.current = alertQueue;
+  const clearAlerts = useCallback(() => {
+    const queue = currentQueue.current;
+    const recent = queue.visibleAlerts
+      .filter((alert) => !queue.exitingIds.has(alert.id))
+      .reverse();
+    setDismissed((previous) => [...recent, ...previous]);
+    setExpandedAlertId(null);
+    queue.clearAll();
+  }, []);
   const dismissAlert = useCallback(
     (id: string) => {
+      const item = alertQueue.visibleAlerts.find((alert) => alert.id === id);
+      if (item && !alertQueue.exitingIds.has(id)) {
+        setDismissed((previous) => [
+          item,
+          ...previous.filter((alert) => alert.id !== id),
+        ]);
+      }
       alertQueue.dismissAlert(id);
       setExpandedAlertId((current) => (current === id ? null : current));
     },
@@ -84,7 +104,7 @@ export function useOverlayData(params: OverlayWindowParams) {
   );
 
   const hiddenRef = useRef(false);
-  const clearAlerts = alertQueue.clearAll;
+
   const addAlertRef = useRef(alertQueue.addAlert);
   addAlertRef.current = alertQueue.addAlert;
 
@@ -247,6 +267,10 @@ export function useOverlayData(params: OverlayWindowParams) {
         }
         setCaptureActive(payload.captureActive);
         setParticipants(payload.participants);
+        if (payload.dismissed) {
+          const history = payload.dismissed;
+          setDismissed((previous) => (previous.length ? previous : history));
+        }
         setConstraintCount(payload.constraintCount);
         setCurrentTopic(payload.topic);
         for (const id of payload.commitmentIds) {
@@ -343,7 +367,8 @@ export function useOverlayData(params: OverlayWindowParams) {
     alertsMuted,
     visibleAlerts,
     captureActive,
-    clearAlerts: alertQueue.clearAll,
+    clearAlerts,
+    dismissed,
     pendingCount: Math.max(0, alertQueue.visibleAlerts.length - 2),
     exitingIds: alertQueue.exitingIds,
     identityGuesses,

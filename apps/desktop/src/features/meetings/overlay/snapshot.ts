@@ -8,6 +8,7 @@ export interface OverlaySnapshot {
   captureActive: boolean;
   commitmentIds: string[];
   constraintCount: number;
+  dismissed?: MeetingAlert[];
   participants: LiveParticipant[];
   sessionId: string;
   topic: string | null;

@@ -8,6 +8,7 @@ import {
   type OverlayWindowParams,
 } from "../overlay/window";
 import { BrowserAlerts } from "./browser-alerts";
+import { previewHistory } from "./preview-history";
 
 // A meeting can unmount while Tauri is still constructing its windows.
 let lifecycle = Promise.resolve();
@@ -36,6 +37,7 @@ function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
   useOverlaySnapshot(sessionId, snapshot.captureActive, () => ({
     ...snapshot,
     alerts: [],
+    dismissed: previewHistory(Date.now()),
   }));
   const [index, setIndex] = useState(0);
   function notify() {

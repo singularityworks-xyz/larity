@@ -36,7 +36,24 @@ function Notice({
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [remaining, setRemaining] = useState(ALERT_EXPIRY_MS[alert.severity]);
-  const paused = expanded || hover || focus;
+  const card = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!card.current) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) {
+          setInView(entry.intersectionRatio >= 0.5);
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, []);
+  const paused = expanded || hover || focus || !inView;
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   useEffect(() => {
@@ -68,6 +85,7 @@ function Notice({
   return (
     <motion.div
       layout={reduced ? false : "position"}
+      ref={card}
       transition={{ layout: { type: "spring", stiffness: 405, damping: 40 } }}
     >
       <motion.div
