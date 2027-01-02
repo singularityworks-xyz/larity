@@ -8,6 +8,7 @@ use tauri::{
 
 pub mod audio;
 mod credentials;
+mod meeting_export;
 mod notifications;
 
 #[cfg(target_os = "linux")]
@@ -554,6 +555,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            meeting_export::export_meeting,
             resize_auth_frame,
             audio_preflight,
             create_overlay_window,
