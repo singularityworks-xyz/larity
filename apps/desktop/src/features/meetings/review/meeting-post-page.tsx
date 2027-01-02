@@ -72,7 +72,7 @@ function Review({ meetingId }: { meetingId: string }) {
 
   const title = meeting?.title || state?.meetingTitle || "Meeting review";
   const date = meeting?.scheduledAt || meeting?.createdAt;
-  const duration = transcript.data?.duration;
+  const duration = data.duration || null;
   const metrics = [
     { id: "decisions", label: "Decisions", value: insights?.decisions.length },
     { id: "tasks", label: "Tasks", value: insights?.tasks.length },
@@ -85,11 +85,6 @@ function Review({ meetingId }: { meetingId: string }) {
       id: "points",
       label: "Highlights",
       value: insights?.importantPoints.length,
-    },
-    {
-      id: "brief",
-      label: "Client sentiment",
-      value: insights?.analysis?.clientSentiment?.toLowerCase(),
     },
   ] as const;
   const active = metrics.find((metric) => metric.id === activeTab);
@@ -136,7 +131,7 @@ function Review({ meetingId }: { meetingId: string }) {
           {(["transcript", "brief", "notes"] as const).map((tab) => (
             <button
               aria-pressed={activeTab === tab}
-              key={tab.charAt(0).toUpperCase() + tab.slice(1)}
+              key={tab}
               onClick={() => setActiveTab(tab)}
               type="button"
             >
@@ -151,34 +146,42 @@ function Review({ meetingId }: { meetingId: string }) {
         reprocess={reprocess}
         status={status}
       />
-      <div className="review-metrics">
-        {metrics.map((metric) => (
-          <button
-            aria-pressed={activeTab === metric.id}
-            key={metric.id}
-            onClick={() => setActiveTab(metric.id)}
-            type="button"
-          >
-            <span>
-              {metric.label}
-              <ArrowUpRight size={14} />
-            </span>
-            <strong>{metric.value ?? "—"}</strong>
-          </button>
-        ))}
-      </div>
       <div className="review-body">
         <aside>
+          <section className="review-recap">
+            <h2>Meeting brief</h2>
+            <p>{insights?.analysis?.prose || "No summary available yet."}</p>
+            <button onClick={() => setActiveTab("brief")} type="button">
+              Read brief <ArrowUpRight size={14} />
+            </button>
+          </section>
+          <div className="review-metrics">
+            {metrics.map((metric) => (
+              <button
+                aria-pressed={activeTab === metric.id}
+                key={metric.id}
+                onClick={() => setActiveTab(metric.id)}
+                type="button"
+              >
+                <span>
+                  {metric.label}
+                  <ArrowUpRight size={14} />
+                </span>
+                <strong>{metric.value ?? "—"}</strong>
+              </button>
+            ))}
+          </div>
+
           <section>
             <h2>Speakers</h2>
             <small>
               {data.timed ? "Share of speaking time" : "Share of words"}
             </small>
-            {data.people.map((person) => (
+            {data.people.map((person, index) => (
               <button
                 aria-pressed={speaker === person.name}
                 className="review-speaker"
-                data-side={person.side}
+                data-color={index % 4}
                 key={person.name}
                 onClick={() => {
                   setSpeaker(speaker === person.name ? "" : person.name);

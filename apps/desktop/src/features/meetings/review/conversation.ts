@@ -44,7 +44,7 @@ function readTurns(transcript?: MeetingTranscript): TranscriptUtterance[] {
 }
 
 export function conversation(transcript?: MeetingTranscript) {
-  const rows = readTurns(transcript);
+  const rows = readTurns(transcript).sort((a, b) => a.timestamp - b.timestamp);
   const timed = rows.every(
     (row) => Number.isFinite(row.duration) && row.duration > 0
   );
@@ -69,31 +69,69 @@ export function conversation(transcript?: MeetingTranscript) {
     side: sides.get(name),
     share: Math.round((100 * value) / (total || 1)),
   }));
-  const bars: { first: (typeof turns)[number]; weight: number }[] = [];
-  const stride = Math.max(1, Math.ceil(turns.length / 100));
-  for (let i = 0; i < turns.length; i += stride) {
-    const group = turns.slice(i, i + stride);
-    const first = group[0];
-    if (first) {
-      bars.push({ first, weight: group.reduce((sum, t) => sum + t.weight, 0) });
-    }
-  }
-  return {
-    turns,
-    people,
-    timed,
-    bars,
-    peak: Math.max(1, ...bars.map((bar) => bar.weight)),
-  };
+  const duration = turns.reduce(
+    (end, turn) =>
+      Math.max(end, turn.timestamp + (turn.duration > 0 ? turn.duration : 0)),
+    transcript?.duration ?? 0
+  );
+  return { turns, people, timed, duration };
 }
 
-export function wordLengths(text: string) {
-  return text
-    .trim()
-    .split(whitespace)
-    .slice(0, 60)
-    .map((word, index) => ({
-      key: `${index}-${word}`,
-      height: Math.min(100, 12 + word.length * 8),
-    }));
+type Turn = ReturnType<typeof conversation>["turns"][number];
+
+export function turnAt(turns: Turn[], time: number) {
+  let low = 0;
+  let high = turns.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((turns[mid]?.timestamp ?? Number.POSITIVE_INFINITY) <= time) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  const next = turns[low];
+  for (let i = low - 1; i >= 0; i--) {
+    const turn = turns[i];
+    if (turn && turn.timestamp + turn.duration > time) {
+      return turn;
+    }
+  }
+  const last = turns[low - 1];
+  if (!(last && next)) {
+    return last ?? next;
+  }
+  return time - (last.timestamp + (last.duration || 0)) <= next.timestamp - time
+    ? last
+    : next;
+}
+
+export function speechBins(turns: Turn[], duration: number, count: number) {
+  const step = duration / count;
+  const bins = Array.from({ length: count }, (_, index) => ({
+    index,
+    activity: 0,
+    speaker: "",
+  }));
+  if (!step) {
+    return [];
+  }
+  for (const turn of turns) {
+    const end = turn.timestamp + Math.max(0, turn.duration || 0);
+    const start = Math.min(count - 1, Math.floor(turn.timestamp / step));
+    const stop = Math.min(count - 1, Math.floor(end / step));
+    const words = turn.text.trim().split(whitespace).length;
+    const rate = turn.duration > 0 ? words / turn.duration : 1;
+    for (let i = start; i <= stop; i++) {
+      const bin = bins[i];
+      const overlap =
+        Math.min(end, (i + 1) * step) - Math.max(turn.timestamp, i * step);
+      const activity = turn.duration > 0 ? (rate * overlap) / step : 1;
+      if (bin && activity > bin.activity) {
+        bin.activity = activity;
+        bin.speaker = turn.speaker;
+      }
+    }
+  }
+  return bins;
 }
