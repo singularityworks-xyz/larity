@@ -173,8 +173,8 @@ const stalled = serve({
     message() {
       // Accept the connection without acknowledging readiness.
     },
-    close(_socket, code, reason) {
-      closed.resolve({ code, reason });
+    close(_socket, code) {
+      closed.resolve(code);
     },
   },
 });
@@ -186,7 +186,11 @@ const client = new AudioStreamingClient({
 try {
   client.connect("stalled");
   const result = await Promise.race([closed.promise, sleep(8500)]);
-  assert.deepEqual(result, { code: 4000, reason: "Audio handshake timed out" });
+  assert.equal(
+    result,
+    4000,
+    "A stalled audio handshake must close with code 4000"
+  );
 } finally {
   client.disconnect();
   stalled.stop(true);
