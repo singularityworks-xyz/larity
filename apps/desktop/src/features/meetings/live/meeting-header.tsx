@@ -1,13 +1,17 @@
 import { Bell, BellOff, PhoneOff, UserCog } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { cx } from "../../../lib/ui";
+import { LiveAvatar } from "./live-avatar";
+import { LiveActions } from "./live-workspace";
+import type { LiveParticipant } from "./types";
 
 function formatElapsed(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const hours = h ? `${String(h).padStart(2, "0")}:` : "";
+  return `${hours}${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function LiveIndicator({ isActive }: { isActive: boolean }) {
@@ -37,10 +41,12 @@ interface MeetingHeaderProps {
   onEndMeeting: () => void;
   onMuteAlertsToggle: () => void;
   onToggleNameCustomization: () => void;
+  participants: LiveParticipant[];
   startedAtMs: number;
 }
 
 export function MeetingHeader({
+  participants,
   clientName,
   meetingTitle,
   startedAtMs,
@@ -53,8 +59,11 @@ export function MeetingHeader({
   onEndMeeting,
   onToggleNameCustomization,
 }: MeetingHeaderProps) {
+  const actions = useContext(LiveActions);
   const idleLabel = isHost ? "Capture inactive" : "In meeting";
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [elapsedMs, setElapsedMs] = useState(() =>
+    Math.max(0, Date.now() - startedAtMs)
+  );
 
   useEffect(() => {
     const tick = () => setElapsedMs(Math.max(0, Date.now() - startedAtMs));
@@ -71,11 +80,20 @@ export function MeetingHeader({
   return (
     <header className="live-header flex shrink-0 items-center gap-4 border-border border-b bg-bg px-4">
       <div className="relative z-[1] flex min-w-0 flex-1 items-center gap-2.5">
-        <LiveIndicator isActive={isStreamActive} />
+        <span className="live-client-mark">
+          {import.meta.env.VITE_UI_PREVIEW && clientName === "Atlas Labs" ? (
+            <svg aria-hidden="true" height="26" viewBox="0 0 30 30" width="26">
+              <path
+                d="M1 26 13 4h6L7 26zm10 0 9-17 9 17h-6l-3-6-3 6z"
+                fill="currentColor"
+              />
+            </svg>
+          ) : (
+            clientName.slice(0, 2).toUpperCase()
+          )}
+        </span>
         <div className="min-w-0">
-          <p className="truncate font-medium text-[10px] text-fg-subtle uppercase tracking-[0.06em]">
-            {clientName}
-          </p>
+          <p className="truncate text-fg-muted text-xs">{clientName}</p>
           <h1 className="truncate text-fg">{meetingTitle}</h1>
         </div>
       </div>
@@ -84,13 +102,27 @@ export function MeetingHeader({
         className="relative z-[1] shrink-0 font-mono text-[12px] text-fg-muted tabular-nums"
         dateTime={`PT${Math.floor(elapsedMs / 1000)}S`}
       >
-        <span className="mr-2 font-sans">
-          {isStreamActive ? "Capturing audio" : idleLabel}
+        <LiveIndicator isActive={isStreamActive} />
+        <span className="font-semibold">
+          {isStreamActive ? "Live" : idleLabel}
         </span>
         {formatElapsed(elapsedMs)}
       </time>
 
       <div className="relative z-[1] flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <button
+          aria-label="People"
+          className="live-people"
+          onClick={() => actions?.openPanel("People")}
+          title="Manage participants"
+          type="button"
+        >
+          {participants.slice(0, 4).map((person) => (
+            <LiveAvatar key={person.id} name={person.name} />
+          ))}
+          {participants.length === 0 && "People"}
+          {participants.length > 4 && `+${participants.length - 4}`}
+        </button>
         {isHost && (
           <button
             aria-label={
@@ -98,6 +130,7 @@ export function MeetingHeader({
                 ? "Disable name customization"
                 : "Enable name customization"
             }
+            aria-pressed={allowNameCustomization}
             className={ghostButtonClass}
             onClick={onToggleNameCustomization}
             title={

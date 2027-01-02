@@ -1,5 +1,6 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ChevronDown, Mic, Volume2 } from "lucide-react";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
@@ -694,8 +695,20 @@ function LiveSession({
           </button>
           {isHost ? (
             <details className="live-audio-menu">
-              <summary className="cursor-pointer select-none px-4 py-2 font-medium text-[11px] text-fg-muted">
-                Audio sources
+              <summary
+                aria-label="Audio sources"
+                className="live-source-toggle"
+              >
+                <span>
+                  <Mic size={17} />
+                  {microphone ? "Microphone" : "Mic off"}
+                  <ChevronDown size={13} />
+                </span>
+                <span>
+                  <Volume2 size={17} />
+                  {systemAudio ? "System audio" : "System off"}
+                  <ChevronDown size={13} />
+                </span>
               </summary>
               <div className="live-device-panel">
                 <LiveAudioControls
@@ -798,16 +811,6 @@ function LiveSession({
       }
       conversation={
         <>
-          <AmbientStatusBar
-            constraintCount={constraintCount}
-            contradictionCount={contradictionCount}
-            currentTopic={ambientTopic}
-            externalCommitmentCount={externalCommitmentCount}
-            isStreamActive={isStreamActive}
-            participants={participants}
-            teamCommitmentCount={teamCommitmentCount}
-          />
-
           <TopicsTimeline
             activeTopicId={activeTopicId}
             meetingStartedAtMs={meetingStartedAtMs}
@@ -839,6 +842,7 @@ function LiveSession({
           onEndMeeting={() => setEndRequested(true)}
           onMuteAlertsToggle={() => setAlertsMuted((previous) => !previous)}
           onToggleNameCustomization={handleToggleNameCustomization}
+          participants={participants}
           startedAtMs={meetingStartedAtMs}
         />
       }
@@ -963,6 +967,17 @@ function LiveSession({
             utterances={utterances}
           />
         )
+      }
+      summary={
+        <AmbientStatusBar
+          constraintCount={constraintCount}
+          contradictionCount={contradictionCount}
+          currentTopic={ambientTopic}
+          externalCommitmentCount={externalCommitmentCount}
+          isStreamActive={isStreamActive}
+          participants={participants}
+          teamCommitmentCount={teamCommitmentCount}
+        />
       }
     />
   );

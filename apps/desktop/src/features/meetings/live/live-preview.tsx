@@ -1,3 +1,4 @@
+import { ChevronDown, Mic, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
@@ -29,11 +30,16 @@ const roster: LiveParticipant[] = (
   isSelf: id === "alex",
 }));
 
+function teamSide(person: LiveParticipant) {
+  return person.isSelf ? "team_self" : "team";
+}
+
 const agenda = [
-  "Confirm the teams in the pilot",
-  "Review rollout requirements",
-  "Discuss pricing and scope",
-  "Agree on owners and next steps",
+  "Introductions",
+  "Rollout requirements",
+  "Pricing discussion",
+  "Integration timeline",
+  "Next steps",
 ].map((text, index) => ({ id: `preview-${index}`, text, done: index < 2 }));
 
 const lines = [
@@ -65,7 +71,7 @@ const lines = [
   [
     0,
     1388,
-    "I’ll send a revised proposal by Friday with monthly and annual pricing.",
+    "I’ll send you a revised proposal by Friday with both the monthly and annual pricing.",
   ],
   [
     3,
@@ -144,7 +150,7 @@ export function LivePreview({
         id: `preview-line-${index}`,
         speakerId: person.id,
         speakerName: person.name,
-        speakerType: person.type === "EXTERNAL" ? "external" : "team",
+        speakerType: person.type === "EXTERNAL" ? "external" : teamSide(person),
         timestamp: started + offset * 1000,
         text,
         isCommitment: index === 1 || index === 5,
@@ -159,7 +165,10 @@ export function LivePreview({
       speakerId: row.speakerId,
       speakerName: row.speakerName,
       status: "CONFIRMED",
-      text: row.text,
+      text:
+        row.speakerId === "alex"
+          ? "Send revised proposal"
+          : "Share security checklist",
       timestamp: row.timestamp,
     }));
   const topics = ["Introductions", "Pilot rollout", "Pricing and scope"].map(
@@ -244,46 +253,69 @@ export function LivePreview({
       }
       audio={
         isHost ? (
-          <details className="live-audio-menu">
-            <summary className="live-control">Audio sources</summary>
-            <div className="live-device-panel">
-              <LiveAudioControls
-                active={active}
-                busy={false}
-                mic={{
-                  enabled: mic,
-                  setEnabled: setMic,
-                  selected: micId,
-                  select: setMicId,
-                  devices: inputs,
-                }}
-                onRefresh={() => setRefreshing(true)}
-                onToggleCapture={() => setActive(!active)}
-                platform="mac"
-                refreshing={refreshing}
-                system={{
-                  enabled: sys,
-                  setEnabled: setSys,
-                  selected: sysId,
-                  select: setSysId,
-                  devices: outputs,
-                }}
-              />
-            </div>
-          </details>
+          <>
+            <details className="live-audio-menu">
+              <summary
+                aria-label="Audio sources"
+                className="live-source-toggle"
+              >
+                <span>
+                  <Mic size={17} />
+                  {mic ? "Microphone" : "Mic off"}
+                  <ChevronDown size={13} />
+                </span>
+                <span>
+                  <Volume2 size={17} />
+                  {sys ? "System audio" : "System off"}
+                  <ChevronDown size={13} />
+                </span>
+              </summary>
+              <div className="live-device-panel">
+                <LiveAudioControls
+                  active={active}
+                  busy={false}
+                  mic={{
+                    enabled: mic,
+                    setEnabled: setMic,
+                    selected: micId,
+                    select: setMicId,
+                    devices: inputs,
+                  }}
+                  onRefresh={() => setRefreshing(true)}
+                  onToggleCapture={() => setActive(!active)}
+                  platform="mac"
+                  refreshing={refreshing}
+                  system={{
+                    enabled: sys,
+                    setEnabled: setSys,
+                    selected: sysId,
+                    select: setSysId,
+                    devices: outputs,
+                  }}
+                />
+              </div>
+            </details>
+            {active && (
+              <span
+                aria-label="Simulated audio"
+                className="live-demo-wave"
+                role="img"
+              >
+                {[4, 9, 16, 8, 20, 13, 6, 14, 22, 12, 7, 15, 10, 5].map(
+                  (height, i) => (
+                    <i
+                      key={height}
+                      style={{ height, animationDelay: `${-i * 0.37}s` }}
+                    />
+                  )
+                )}
+              </span>
+            )}
+          </>
         ) : undefined
       }
       conversation={
         <>
-          <AmbientStatusBar
-            constraintCount={1}
-            contradictionCount={0}
-            currentTopic="Pricing and scope"
-            externalCommitmentCount={1}
-            isStreamActive={active}
-            participants={participants}
-            teamCommitmentCount={1}
-          />
           <TopicsTimeline
             activeTopicId={topic}
             meetingStartedAtMs={started}
@@ -300,11 +332,11 @@ export function LivePreview({
             alertHistory={alerts}
             bookmarkKey={`larity-live-highlights:demo:${meetingId}`}
             livePartial={
-              active && length === 8
+              active && length === 9
                 ? {
-                    text: "I’ll check with our pricing team…",
+                    text: "That works. I’ll ask Finance…",
                     channel: 0,
-                    ts: started + 1_458_000,
+                    ts: started + 1_470_000,
                   }
                 : null
             }
@@ -327,6 +359,7 @@ export function LivePreview({
           onEndMeeting={() => setEnd(true)}
           onMuteAlertsToggle={() => setMuted(!muted)}
           onToggleNameCustomization={() => setNames(!names)}
+          participants={participants}
           startedAtMs={started}
         />
       }
@@ -389,6 +422,17 @@ export function LivePreview({
           utterances={utterances}
         />
       )}
+      summary={
+        <AmbientStatusBar
+          constraintCount={1}
+          contradictionCount={0}
+          currentTopic="Pricing and scope"
+          externalCommitmentCount={1}
+          isStreamActive={active}
+          participants={participants}
+          teamCommitmentCount={1}
+        />
+      }
     />
   );
 }

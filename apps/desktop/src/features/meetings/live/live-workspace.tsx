@@ -1,14 +1,21 @@
-import { AudioLines, PanelRight, ShieldAlert } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { PanelRight, ShieldAlert } from "lucide-react";
+import { createContext, type ReactNode, useState } from "react";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
+import "../../home/workspace-appearance.css";
 import "./live-workspace.css";
 
-const tabs = ["Agenda", "Notes", "Insights", "People"] as const;
-export type LivePanel = (typeof tabs)[number];
+const tabs = ["Agenda", "Notes", "Insights"] as const;
+export type LivePanel = (typeof tabs)[number] | "People";
+export const LiveActions = createContext<{
+  openPanel: (panel: LivePanel) => void;
+  toolbar: HTMLDivElement | null;
+  footer: HTMLDivElement | null;
+} | null>(null);
 
 export function LiveWorkspace({
   header,
+  summary,
   alerts,
   alertCount = 0,
   conversation,
@@ -17,6 +24,7 @@ export function LiveWorkspace({
   sessionActions,
 }: {
   header: ReactNode;
+  summary: ReactNode;
   alerts?: ReactNode;
   alertCount?: number;
   conversation: ReactNode;
@@ -27,68 +35,81 @@ export function LiveWorkspace({
   const [panel, setPanel] = useState<LivePanel>("Agenda");
   const [collapsed, setCollapsed] = useState(false);
 
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  function openPanel(next: LivePanel) {
+    setPanel(next);
+    setCollapsed(false);
+  }
   return (
-    <main
-      className="workspace-shell live-workspace"
-      style={workspaceThemeStyle(
-        readAppearance()?.appearance ?? defaultAppearance
-      )}
-    >
-      {header}
-      {sessionActions}
-      <div className="live-workspace-grid" data-collapsed={collapsed}>
-        <section aria-label="Conversation" className="live-conversation">
-          <div className="live-section-heading">
-            <h2>Conversation</h2>
-            <button
-              aria-controls="live-context"
-              aria-expanded={!collapsed}
-              aria-label={
-                collapsed ? "Show meeting sidebar" : "Hide meeting sidebar"
-              }
-              className="live-control"
-              onClick={() => setCollapsed(!collapsed)}
-              type="button"
-            >
-              <PanelRight size={17} />
-            </button>
-          </div>
-          {conversation}
-        </section>
-        <aside className="live-context" hidden={collapsed} id="live-context">
-          <nav aria-label="Meeting context">
-            {tabs.map((tab) => (
+    <LiveActions.Provider value={{ openPanel, toolbar, footer }}>
+      <main
+        className="workspace-shell live-workspace"
+        style={workspaceThemeStyle(
+          readAppearance()?.appearance ?? defaultAppearance
+        )}
+      >
+        <div className="live-window-label">Live meeting</div>
+        {header}
+        {sessionActions}
+        <div className="live-workspace-grid" data-collapsed={collapsed}>
+          <section aria-label="Conversation" className="live-conversation">
+            <div className="live-section-heading">
+              <h2>Conversation</h2>
+              <div className="live-tools" ref={setToolbar} />
               <button
-                aria-pressed={panel === tab}
-                key={tab}
-                onClick={() => setPanel(tab)}
+                aria-controls="live-context"
+                aria-expanded={!collapsed}
+                aria-label={
+                  collapsed ? "Show meeting sidebar" : "Hide meeting sidebar"
+                }
+                className="live-control"
+                onClick={() => setCollapsed(!collapsed)}
                 type="button"
               >
-                {tab}
+                <PanelRight size={17} />
               </button>
-            ))}
-          </nav>
-          <div className="live-context-content">{sidebar(panel)}</div>
-        </aside>
-        {alerts}
-      </div>
-      <footer className="live-workspace-footer">
-        <div className="live-audio-label">
-          <AudioLines size={17} />
-          {audio || "Listening to the meeting"}
+            </div>
+            {conversation}
+          </section>
+          <aside className="live-context" hidden={collapsed} id="live-context">
+            <nav aria-label="Meeting context">
+              {tabs.map((tab) => (
+                <button
+                  aria-pressed={panel === tab}
+                  key={tab}
+                  onClick={() => setPanel(tab)}
+                  type="button"
+                >
+                  {tab}
+                </button>
+              ))}
+            </nav>
+            <div className="live-context-content">
+              {panel === "Insights" && summary}
+              {sidebar(panel)}
+            </div>
+          </aside>
+          {alerts}
         </div>
-        <button
-          className="live-control"
-          onClick={() => {
-            setPanel("Insights");
-            setCollapsed(false);
-          }}
-          type="button"
-        >
-          <ShieldAlert size={16} /> Guardrails{" "}
-          {alertCount > 0 && <span className="live-count">{alertCount}</span>}
-        </button>
-      </footer>
-    </main>
+        <footer className="live-workspace-footer">
+          <div className="live-audio-label">
+            {audio || "Listening to the meeting"}
+          </div>
+          <div className="ml-auto" ref={setFooter} />
+          <button
+            className="live-control"
+            onClick={() => {
+              setPanel("Insights");
+              setCollapsed(false);
+            }}
+            type="button"
+          >
+            <ShieldAlert size={16} /> Guardrails{" "}
+            {alertCount > 0 && <span className="live-count">{alertCount}</span>}
+          </button>
+        </footer>
+      </main>
+    </LiveActions.Provider>
   );
 }

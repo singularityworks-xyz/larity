@@ -58,6 +58,7 @@ export function LiveAgenda({
     }
   }
 
+  const current = items.findIndex((item) => !item.done);
   return (
     <section className="px-3 pb-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -67,16 +68,19 @@ export function LiveAgenda({
         </span>
       </div>
       {items.length > 0 && (
-        <progress
-          aria-label="Agenda progress"
-          className="my-2 w-full accent-[var(--live-accent)]"
-          max={items.length}
-          value={complete}
-        />
+        <div aria-hidden className="live-progress">
+          {items.map((item) => (
+            <span data-done={!!item.done} key={item.id} />
+          ))}
+        </div>
       )}
       <ul>
         {items.map((item, index) => (
-          <li className="live-agenda-item" key={item.id}>
+          <li
+            className="live-agenda-item"
+            data-current={index === current}
+            key={item.id}
+          >
             <input
               aria-label={`Complete ${item.text}`}
               checked={Boolean(item.done)}
@@ -133,7 +137,7 @@ export function LiveAgenda({
         ))}
       </ul>
       <form
-        className="mt-3 flex items-center gap-2"
+        className="live-add-row"
         onSubmit={(event) => {
           event.preventDefault();
           if (newItem.trim()) {
@@ -150,7 +154,7 @@ export function LiveAgenda({
           className="min-w-0 flex-1 rounded-md border border-border px-2 py-1"
           maxLength={180}
           onChange={(event) => setNewItem(event.target.value)}
-          placeholder="Add an item"
+          placeholder="Add agenda item"
           value={newItem}
         />
         <button

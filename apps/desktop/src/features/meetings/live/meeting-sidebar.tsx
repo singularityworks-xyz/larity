@@ -1,6 +1,13 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronDown, Crown, GitBranch, Pencil, UserCheck } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Crown,
+  GitBranch,
+  Pencil,
+  UserCheck,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "../../../components/dropdown";
 import { cx, inputClass } from "../../../lib/ui";
@@ -41,7 +48,7 @@ function CollapsibleSection({
         type="button"
       >
         <div className="flex items-center gap-2">
-          <span className="font-medium text-[10px] text-fg-subtle uppercase tracking-[0.07em]">
+          <span className="font-semibold text-[16px] tracking-tight">
             {title}
           </span>
           {badge !== undefined && badge > 0 && (
@@ -466,7 +473,7 @@ export function MeetingSidebar({
         )}
         <CollapsibleSection
           badge={sortedCommitments.length}
-          title="Commitment ledger"
+          title="Commitments"
         >
           {sortedCommitments.length === 0 ? (
             <p className="m-0 text-[11px] text-fg-subtle">
@@ -476,31 +483,27 @@ export function MeetingSidebar({
             <ul className="m-0 grid list-none gap-0 p-0">
               {sortedCommitments.map((c) => (
                 <li
-                  className="commitment-row-enter grid gap-1.5 border-border-subtle border-b py-2.5 last:border-b-0"
+                  className="commitment-row-enter grid gap-1.5 py-2"
                   key={c.id}
                 >
-                  <div className="flex items-center gap-1.5">
+                  <button
+                    className="live-commitment"
+                    onClick={() => onEvidenceClick(c.sourceUtteranceId)}
+                    title="Jump to transcript"
+                    type="button"
+                  >
+                    <span>
+                      {c.text}
+                      <small>
+                        {c.speakerName} ·{" "}
+                        {formatEvidenceClock(meetingStartedAtMs, c.timestamp)}
+                      </small>
+                    </span>
+                    <ArrowUpRight size={16} />
+                  </button>
+                  {(panel === "Insights" || c.status !== "CONFIRMED") && (
                     <CommitmentStatusBadge status={c.status} />
-                    <button
-                      className="font-mono text-[10px] text-accent hover:underline"
-                      onClick={() => onEvidenceClick(c.sourceUtteranceId)}
-                      title="Jump to transcript"
-                      type="button"
-                    >
-                      [{formatEvidenceClock(meetingStartedAtMs, c.timestamp)}]
-                    </button>
-                    {c.speakerName && (
-                      <>
-                        <span className="text-[9px] text-fg-subtle/40">·</span>
-                        <span className="font-medium text-[10px] text-fg-muted">
-                          {c.speakerName}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <p className="m-0 text-[12px] text-fg leading-snug">
-                    {c.text}
-                  </p>
+                  )}
                   {c.status === "CONTRADICTED" &&
                     c.contradictedAtTimestamp != null && (
                       <p className="m-0 flex items-start gap-1 text-[11px] text-danger-fg/80">

@@ -2,6 +2,7 @@ import {
   Bell,
   Bookmark,
   ChevronsDown,
+  CircleCheck,
   FileText,
   ListChecks,
   Search,
@@ -9,16 +10,20 @@ import {
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { Dropdown } from "../../../components/dropdown";
 import { cx } from "../../../lib/ui";
 import { AlertCard } from "../alerts/alert-card";
 import type { MeetingAlert } from "../alerts/types";
-import { IDENTIFICATION_CONFIDENCE_THRESHOLD } from "./participant-avatars";
+import { LiveAvatar } from "./live-avatar";
+import { LiveActions } from "./live-workspace";
 import type { LivePendingUtterance, LiveUtterance } from "./types";
 
 function formatUtteranceClock(meetingStartMs: number, ts: number): string {
@@ -28,53 +33,6 @@ function formatUtteranceClock(meetingStartMs: number, ts: number): string {
   const s = totalSec % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
-
-const SpeakerChip = memo(function SpeakerChip({
-  confidence,
-  name,
-  speakerType,
-}: {
-  confidence?: number;
-  name: string;
-  speakerType: LiveUtterance["speakerType"] | "unknown";
-}) {
-  let dot = "bg-fg-subtle";
-  if (confidence !== undefined) {
-    if (confidence >= 0.85) {
-      dot = "bg-success-fg";
-    } else if (confidence >= IDENTIFICATION_CONFIDENCE_THRESHOLD) {
-      dot = "bg-warning-fg";
-    }
-  } else if (speakerType === "team_self") {
-    dot = "bg-accent";
-  }
-
-  const chipClass =
-    {
-      team_self: "bg-accent-subtle text-accent border-0",
-      team: "bg-white/[0.06] text-fg border border-white/[0.08]",
-      external: "bg-transparent text-fg-muted border border-border-strong",
-      unknown:
-        "bg-transparent text-fg-subtle border border-dashed border-border-strong",
-    }[speakerType] ?? "bg-transparent text-fg-subtle border border-border";
-
-  return (
-    <span
-      className={cx(
-        "inline-flex h-[18px] items-center gap-[5px] rounded-[3px] px-[6px] font-medium font-sans text-[11px] leading-none",
-        chipClass
-      )}
-    >
-      <span
-        className={cx(
-          "inline-block h-[5px] w-[5px] shrink-0 rounded-[1px]",
-          dot
-        )}
-      />
-      {name}
-    </span>
-  );
-});
 
 const TranscriptRow = memo(function TranscriptRow({
   row,
@@ -89,79 +47,64 @@ const TranscriptRow = memo(function TranscriptRow({
   bookmarked?: boolean;
   onBookmark?: (id: string) => void;
 }) {
+  const clock = formatUtteranceClock(meetingStartedAtMs, row.timestamp);
+  const actions = useContext(LiveActions);
   return (
-    <div
-      className="live-transcript-row grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
-      id={`utterance-${row.id}`}
-    >
-      <div
-        aria-hidden
-        className="col-start-1 row-span-2 flex w-8 shrink-0 flex-col items-center gap-1 pt-1"
-      >
-        <span className="flex size-8 items-center justify-center rounded-full bg-accent-subtle font-semibold text-[11px]">
-          {row.speakerName
-            .split(" ")
-            .slice(0, 2)
-            .map((part) => part[0])
-            .join("")
-            .toUpperCase() || "?"}
-        </span>
-        {row.hasMemory && (
-          <span
-            className="h-[5px] w-[5px] rounded-[1px] bg-accent"
-            title="Remembered"
-          />
-        )}
-        {row.hasAlert && (
-          <span
-            className="h-[5px] w-[5px] rounded-[1px] bg-warning-fg"
-            title="Alert triggered"
-          />
-        )}
+    <article className="live-transcript-row" id={`utterance-${row.id}`}>
+      <LiveAvatar name={row.speakerName} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3">
+          {showSpeaker && (
+            <strong
+              className="truncate"
+              title={
+                row.confidence === undefined
+                  ? undefined
+                  : "Speaker confidence " +
+                    Math.round(row.confidence * 100) +
+                    "%"
+              }
+            >
+              {row.speakerName || "Unknown speaker"}
+            </strong>
+          )}
+          {row.speakerType === "team_self" && <small>You</small>}
+          <time>{clock}</time>
+          {onBookmark && (
+            <button
+              aria-label={`Bookmark at ${clock}`}
+              aria-pressed={bookmarked}
+              className="live-bookmark"
+              onClick={() => onBookmark(row.id)}
+              type="button"
+            >
+              <Bookmark fill={bookmarked ? "currentColor" : "none"} size={16} />
+            </button>
+          )}
+        </div>
+        <p>{row.text}</p>
         {row.isCommitment && (
-          <span
-            className="h-[5px] w-[5px] rounded-[1px] bg-success-fg"
-            title="Commitment"
-          />
-        )}
-        {!(row.hasMemory || row.hasAlert || row.isCommitment) && (
-          <span className="h-[5px] w-[5px] opacity-0" />
-        )}
-      </div>
-
-      <div className="col-start-2 flex flex-wrap items-center gap-2">
-        {showSpeaker && (
-          <SpeakerChip
-            confidence={row.confidence}
-            name={row.speakerName || "Unknown"}
-            speakerType={row.speakerType || "unknown"}
-          />
-        )}
-        <time className="font-mono text-[10px] text-fg-subtle tabular-nums">
-          {formatUtteranceClock(meetingStartedAtMs, row.timestamp)}
-        </time>
-        {onBookmark && (
           <button
-            aria-label={`Bookmark at ${formatUtteranceClock(meetingStartedAtMs, row.timestamp)}`}
-            aria-pressed={bookmarked}
-            className="live-control ml-auto"
-            onClick={() => onBookmark(row.id)}
+            className="live-reference"
+            onClick={() => actions?.openPanel("Insights")}
             type="button"
           >
-            <Bookmark fill={bookmarked ? "currentColor" : "none"} size={15} />
+            <CircleCheck size={14} />
+            Commitment captured
           </button>
         )}
-        {row.isCommitment && (
-          <span className="inline-flex h-[14px] items-center rounded-[2px] border border-success-fg/25 bg-success-bg px-1 font-medium text-[9px] text-success-fg">
-            Commitment
-          </span>
+        {row.hasMemory && <small className="ml-2">Remembered</small>}
+        {row.hasAlert && (
+          <button
+            className="live-reference"
+            onClick={() => actions?.openPanel("Insights")}
+            type="button"
+          >
+            View alert
+          </button>
         )}
       </div>
-
-      <p className="col-start-2 m-0 font-mono text-[13px] text-fg leading-relaxed">
-        {row.text}
-      </p>
-    </div>
+    </article>
   );
 });
 
@@ -193,7 +136,7 @@ export function TranscriptStream({
   alertHistory = [],
   bookmarkKey,
 }: TranscriptStreamProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -324,6 +267,25 @@ export function TranscriptStream({
     livePartial?.text,
   ]);
 
+  useLayoutEffect(() => {
+    const viewport = rootRef.current;
+    if (
+      !(viewport && pinnedToBottom) ||
+      mode !== "full" ||
+      search ||
+      scrollTargetId
+    ) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(viewport);
+    if (viewport.firstElementChild) {
+      observer.observe(viewport.firstElementChild);
+    }
+    return () => observer.disconnect();
+  }, [mode, pinnedToBottom, search, scrollTargetId]);
   const showJump = !pinnedToBottom && (visible.length > 0 || showLiveTail);
 
   const commitmentsByBlock: { speaker: string; rows: typeof visible }[] = [];
@@ -349,65 +311,65 @@ export function TranscriptStream({
     }
   }
 
+  const actions = useContext(LiveActions);
+  // biome-ignore lint/style/useAtIndex: desktop targets ES2021.
+  const latest = utterances[utterances.length - 1];
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-border border-r">
-      <div
-        aria-label="Transcript view mode"
-        className="flex shrink-0 flex-wrap items-stretch gap-0 border-border-subtle border-b bg-bg-elevated"
-        role="tablist"
-      >
-        {(["full", "commitments", "alerts", "highlights"] as const).map((m) => (
-          <button
-            aria-controls={`panel-${m}`}
-            aria-selected={mode === m}
-            className={cx(
-              "relative flex h-8 items-center px-3 font-medium text-[11px] transition-colors duration-100",
-              mode === m
-                ? "text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-accent"
-                : "text-fg-muted hover:text-fg"
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {actions?.toolbar &&
+        createPortal(
+          <>
+            <Dropdown<StreamMode>
+              aria-label="Transcript view"
+              className="live-view-picker"
+              onValueChange={(value) => {
+                setMode(value);
+                setSearch("");
+                setSearchOpen(false);
+              }}
+              options={[
+                { value: "full", label: "Transcript" },
+                { value: "commitments", label: "Commitments" },
+                { value: "alerts", label: `Alerts · ${alertHistory.length}` },
+                { value: "highlights", label: "Highlights" },
+              ]}
+              value={mode}
+            />
+            {mode !== "alerts" && (
+              <button
+                aria-expanded={searchOpen}
+                aria-label="Search transcript"
+                className="live-control"
+                onClick={() => {
+                  setSearchOpen(!searchOpen);
+                  setSearch("");
+                }}
+                type="button"
+              >
+                <Search size={17} />
+              </button>
             )}
-            id={`tab-${m}`}
-            key={m}
-            onClick={() => setMode(m)}
-            role="tab"
+          </>,
+          actions.toolbar
+        )}
+      {actions?.footer &&
+        latest &&
+        bookmarkKey &&
+        createPortal(
+          <button
+            aria-pressed={bookmarks.has(latest.id)}
+            className="live-control"
+            onClick={() => toggleBookmark(latest.id)}
             type="button"
           >
-            {m === "full" && "Transcript"}
-            {m === "commitments" && "Commitments"}
-            {m === "highlights" && "Highlights"}
-            {m === "alerts" && (
-              <>
-                Alerts
-                {alertHistory.length > 0 && (
-                  <span className="ml-1.5 inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-[2px] bg-bg-subtle px-1 font-mono text-[9px] text-fg-muted tabular-nums">
-                    {alertHistory.length}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
-        ))}
-        <button
-          aria-expanded={searchOpen}
-          aria-label="Search transcript"
-          className="live-control ml-auto"
-          onClick={() => {
-            setSearchOpen(!searchOpen);
-            setSearch("");
-          }}
-          type="button"
-        >
-          <Search size={15} />
-        </button>
-        <span className="flex items-center pr-3">
-          {!pinnedToBottom && (
-            <span className="inline-flex items-center gap-1 rounded-[3px] bg-accent-subtle px-1.5 py-0.5 font-medium text-[9px] text-accent">
-              Scrolled up
-            </span>
-          )}
-        </span>
-      </div>
-
+            <Bookmark
+              fill={bookmarks.has(latest.id) ? "currentColor" : "none"}
+              size={16}
+            />
+            {bookmarks.has(latest.id) ? "Highlighted" : "Highlight"}
+          </button>,
+          actions.footer
+        )}
       {bookmarkError && (
         <p className="px-3 text-danger-fg text-xs" role="alert">
           Highlights couldn’t be saved on this device.
@@ -416,6 +378,7 @@ export function TranscriptStream({
       {searchOpen && (
         <input
           aria-label="Search this meeting"
+          autoFocus
           className="mx-3 my-2 rounded-lg border border-border px-3 py-2"
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search this meeting"
@@ -424,13 +387,12 @@ export function TranscriptStream({
         />
       )}
       <div className="relative min-h-0 flex-1">
-        <div
-          aria-labelledby={`tab-${mode}`}
+        <section
+          aria-label="Conversation results"
           className="live-transcript-scroll h-full overflow-y-auto bg-bg"
           id={`panel-${mode}`}
           onScroll={handleScroll}
           ref={rootRef}
-          role="tabpanel"
         >
           {listIsEmpty && (
             <div className="flex flex-1 items-center justify-center py-12">
@@ -492,7 +454,7 @@ export function TranscriptStream({
           )}
 
           {!listIsEmpty && (mode === "full" || mode === "highlights") && (
-            <div className="py-2 pl-2">
+            <div className="live-feed">
               <div
                 aria-label="Final transcript"
                 aria-relevant="additions"
@@ -511,7 +473,7 @@ export function TranscriptStream({
               {showLiveTail &&
                 pendingFinals.map((row) => (
                   <div
-                    className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3 opacity-60"
+                    className="live-tail grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 py-2 opacity-60"
                     key={row.key}
                   >
                     <div
@@ -540,7 +502,7 @@ export function TranscriptStream({
                 ))}
 
               {showLiveTail && livePartial?.text?.trim() && (
-                <div className="group grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-3">
+                <div className="live-tail grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 py-2">
                   <div
                     aria-hidden
                     className="flex w-5 shrink-0 flex-col items-center pt-1"
@@ -580,10 +542,7 @@ export function TranscriptStream({
               {commitmentsByBlock.map(({ speaker, rows }, i) => (
                 <div key={`${speaker}-${rows[0]?.id ?? i}`}>
                   <div className="sticky top-0 z-10 flex items-center gap-2 border-border-subtle border-b bg-bg px-5 py-1.5">
-                    <SpeakerChip
-                      name={speaker}
-                      speakerType={rows[0]?.speakerType || "unknown"}
-                    />
+                    <strong>{speaker}</strong>
                     <span className="font-mono text-[10px] text-fg-subtle">
                       {rows.length} commitment{rows.length === 1 ? "" : "s"}
                     </span>
@@ -602,7 +561,7 @@ export function TranscriptStream({
               ))}
             </div>
           )}
-        </div>
+        </section>
 
         {showJump && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
