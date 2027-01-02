@@ -78,6 +78,7 @@
     --bg-overlay: #f0f0ee;
 
     --border: rgba(15, 15, 15, 0.08);
+    --field-border: rgb(26 35 31 / 7%);
     --border-strong: rgba(15, 15, 15, 0.14);
 
     --text-primary: #1a1b1d;
@@ -291,12 +292,18 @@
   [role="combobox"]
 ):focus-visible,
 :where([data-field-focus]):focus-within {
+  --field-focus-base: var(--control-focus, #30423a);
+  outline-color: color-mix(in srgb, var(--field-focus-base) 53%, white);
   border-color: transparent;
 }
 
 @media (forced-colors: active) {
   :root {
     --control-focus: Highlight;
+  }
+  :focus-visible,
+  :where([data-field-focus]):focus-within {
+    outline-color: Highlight;
   }
   button {
     border: 1px solid ButtonText;

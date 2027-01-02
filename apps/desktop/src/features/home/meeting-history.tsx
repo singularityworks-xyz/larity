@@ -294,7 +294,7 @@ export function MeetingHistory({
             ))}
           </div>
           <label
-            className="flex min-w-0 @min-[620px]:max-w-64 flex-1 basis-52 items-center gap-2 rounded-xl border border-(--workspace-card-border) px-3 py-2"
+            className="flex min-w-0 @min-[620px]:max-w-64 flex-1 basis-52 items-center gap-2 rounded-xl border border-(--field-border) px-3 py-2"
             data-field-focus
           >
             <Search size={15} />

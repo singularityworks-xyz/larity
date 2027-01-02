@@ -38,7 +38,7 @@ const dayFormatter = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 const fieldStyle =
-  "w-full rounded-lg border border-(--workspace-line) bg-(--workspace-tint) px-3 py-2 text-sm";
+  "w-full rounded-lg border border-(--field-border) bg-(--workspace-tint) px-3 py-2 text-sm";
 const dialogButton =
   "rounded-lg bg-(--workspace-strong) px-3 py-1.5 font-semibold text-(color:--workspace-on-strong) text-xs hover:brightness-110 disabled:opacity-60";
 const nameSeparator = /\s+/;

@@ -275,7 +275,7 @@ export function JoinMeetingPage() {
                   Session ID <span className="text-danger">*</span>
                 </label>
                 <input
-                  className="h-11 w-full rounded-full border border-border bg-bg-subtle px-4 font-medium text-fg text-sm transition-colors placeholder:text-fg-subtle hover:border-border-strong"
+                  className="h-11 w-full rounded-full border border-(--field-border) bg-bg-subtle px-4 font-medium text-fg text-sm transition-colors placeholder:text-fg-subtle hover:border-border-strong"
                   id="manual-session-id"
                   onChange={(event) => setManualSessionId(event.target.value)}
                   placeholder="Paste your session ID here"

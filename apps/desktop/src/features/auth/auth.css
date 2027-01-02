@@ -371,7 +371,7 @@
     sans-serif;
   color: #1a372c;
   background: #ffffffae;
-  border: 1px solid #123c3329;
+  border: 1px solid var(--field-border);
   border-radius: 12px;
 }
 .auth-shell .login .foot {

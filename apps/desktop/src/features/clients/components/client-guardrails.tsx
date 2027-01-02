@@ -248,7 +248,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                   Policy Name
                 </label>
                 <input
-                  className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
+                  className="rounded-md border border-(--field-border) bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
                   id="policy-name"
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. exclusive contract terms"
@@ -266,7 +266,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                     Rule Type
                   </label>
                   <Dropdown
-                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors"
+                    className="rounded-md border border-(--field-border) bg-bg px-3 py-2 text-fg text-sm transition-colors"
                     id="rule-type"
                     onValueChange={(selected) => setNewType(selected)}
                     options={[
@@ -288,7 +288,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                     Severity
                   </label>
                   <Dropdown
-                    className="rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors"
+                    className="rounded-md border border-(--field-border) bg-bg px-3 py-2 text-fg text-sm transition-colors"
                     id="severity"
                     onValueChange={(selected) => setNewSeverity(selected)}
                     options={[
@@ -310,7 +310,7 @@ export function ClientGuardrails({ clientId }: { clientId: string }) {
                 Enforcement Criteria
               </label>
               <textarea
-                className="resize-none rounded-md border border-border bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
+                className="resize-none rounded-md border border-(--field-border) bg-bg px-3 py-2 text-fg text-sm transition-colors placeholder:text-fg-subtle"
                 id="enforcement-criteria"
                 onChange={(e) => setNewDesc(e.target.value)}
                 placeholder="Describe the exact criteria for this rule. The LLM will use this to evaluate live speech and generate compliance alerts."

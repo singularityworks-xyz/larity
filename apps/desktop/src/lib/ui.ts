@@ -29,7 +29,7 @@ export const labelClass =
   "block text-[11px] font-medium leading-[1.45] text-fg-muted";
 
 const fieldClass =
-  "w-full rounded-[var(--radius-button)] border border-border bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle";
+  "w-full rounded-[var(--radius-button)] border border-(--field-border) bg-bg-elevated px-2.5 font-sans text-[13px] font-medium text-fg transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] placeholder:text-fg-subtle";
 
 export const inputClass = cx(fieldClass, "h-7 min-h-7");
 

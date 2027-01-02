@@ -10,7 +10,7 @@ import type { OrgInfo } from "../orgs/use-org";
 import { settingsAction, settingsPrimary } from "./settings-styles";
 
 export const settingsInput =
-  "w-full min-w-0 rounded-lg border border-(--workspace-line) bg-white px-3 py-2 text-sm";
+  "w-full min-w-0 rounded-lg border border-(--field-border) bg-white px-3 py-2 text-sm";
 
 interface Profile {
   image: string | null;
