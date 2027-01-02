@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
@@ -9,6 +10,7 @@ import { LiveAudioControls } from "./live-audio-controls";
 import { LiveWorkspace } from "./live-workspace";
 import { MeetingHeader } from "./meeting-header";
 import { MeetingSidebar } from "./meeting-sidebar";
+import { PreviewOverlay } from "./preview-overlay";
 import { TopicsTimeline } from "./topics-timeline";
 import { TranscriptStream } from "./transcript-stream";
 import type { LiveCommitment, LiveParticipant, LiveUtterance } from "./types";
@@ -240,33 +242,76 @@ export function LivePreview({
         )
       }
       audio={
-        isHost ? (
-          <>
-            <LiveAudioControls
-              inputs={inputs}
-              onChange={setSources}
-              outputs={outputs}
-              platform="mac"
-              sources={sources}
+        <>
+          {isTauri() && (
+            <PreviewOverlay
+              onEnd={() => setEnd(true)}
+              params={{
+                clientName,
+                meetingTitle,
+                userId: "alex",
+                role: isHost ? "host" : "participant",
+                sessionId: meetingId,
+                startedAt: started,
+              }}
+              snapshot={{
+                sessionId: meetingId,
+                captureActive: active,
+                participants,
+                topic: topics.find((item) => item.id === topic)?.label ?? null,
+                commitmentIds: commitments.map((item) => item.id),
+                constraintCount: 1,
+                alerts: alerts.flatMap((alert) => [
+                  {
+                    ...alert,
+                    id: "preview-pilot",
+                    category: "scope_creep" as const,
+                    severity: "medium" as const,
+                    timestamp: started + 1_410_000,
+                    title: "Pilot scope",
+                    message: "The pilot is outside the original scope.",
+                    suggestion:
+                      "Agree on a team size and end date before adding it to the proposal.",
+                    evidence: {
+                      utterance: lines[6][2],
+                      reasoning:
+                        "The first proposal covered the annual rollout only.",
+                    },
+                  },
+                  alert,
+                ]),
+              }}
             />
-            {active && (
-              <span
-                aria-label="Simulated audio"
-                className="live-demo-wave"
-                role="img"
-              >
-                {[4, 9, 16, 8, 20, 13, 6, 14, 22, 12, 7, 15, 10, 5].map(
-                  (height, i) => (
-                    <i
-                      key={height}
-                      style={{ height, animationDelay: `${-i * 0.37}s` }}
-                    />
-                  )
-                )}
-              </span>
-            )}
-          </>
-        ) : undefined
+          )}
+          {isHost && (
+            <>
+              {" "}
+              <LiveAudioControls
+                inputs={inputs}
+                onChange={setSources}
+                outputs={outputs}
+                platform="mac"
+                sources={sources}
+              />
+              {active && (
+                <span
+                  aria-label="Simulated audio"
+                  className="live-demo-wave"
+                  role="img"
+                >
+                  {[4, 9, 16, 8, 20, 13, 6, 14, 22, 12, 7, 15, 10, 5].map(
+                    (height, i) => (
+                      <i
+                        key={height}
+                        style={{ height, animationDelay: `${-i * 0.37}s` }}
+                      />
+                    )
+                  )}
+                </span>
+              )}
+            </>
+          )}
+        </>
       }
       conversation={
         <>

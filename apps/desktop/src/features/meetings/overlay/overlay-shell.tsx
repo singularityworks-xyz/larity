@@ -36,12 +36,21 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
   const [isEndingBusy, setIsEndingBusy] = useState(false);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
+  const { ref, open } = useIsland({
+    active: data.captureActive,
+    muted: data.alertsMuted,
+    commitments: data.commitmentCount,
+    topic: data.currentTopic,
+  });
   useEffect(() => {
+    if (!open) {
+      return;
+    }
     const tick = () => setElapsedMs(Math.max(0, Date.now() - data.startedAtMs));
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [data.startedAtMs]);
+  }, [data.startedAtMs, open]);
 
   useEffect(() => {
     const unlisten = listen("meeting:ended", () => {
@@ -78,12 +87,6 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
     invoke("focus_meeting_panel").catch(() => setIsEndingBusy(false));
   }, []);
 
-  const { ref, open } = useIsland({
-    active: data.captureActive,
-    muted: data.alertsMuted,
-    commitments: data.commitmentCount,
-    topic: data.currentTopic,
-  });
   return (
     <div className="island-scroll">
       <div className="island-stack" ref={ref}>

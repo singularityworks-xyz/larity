@@ -77,14 +77,16 @@ function Notice({
           <X size={15} />
         </button>
       </div>
-      <h3>{alert.message || alert.title}</h3>
+      <h3 aria-live="polite">{alert.message || alert.title}</h3>
       {alert.suggestion && <p>{alert.suggestion}</p>}
       {expanded && (
         <div className="notice-evidence">
           {alert.evidence?.utterance && <q>{alert.evidence.utterance}</q>}
           {alert.evidence?.reasoning && <p>{alert.evidence.reasoning}</p>}
           <small>
-            {alert.routing === "shared" ? "Shared with team" : "Personal alert"}{" "}
+            {alert.routing === "personal"
+              ? "Personal alert"
+              : "Shared with team"}{" "}
             · {new Date(alert.timestamp).toLocaleTimeString()}
           </small>
         </div>
