@@ -446,7 +446,7 @@ export function ClientDetailPage() {
   const { pins, update: updatePin } = useClientPins();
   const pinned = pins.data?.includes(clientId) ?? false;
   const client = query.data;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(location.state?.edit === true);
   const start = `/meetings/start?clientId=${encodeURIComponent(clientId)}`;
   return (
     <ClientWorkspace>
@@ -562,7 +562,7 @@ export function ClientDetailPage() {
               Could not update the pin.
             </p>
           )}
-          {editing && (
+          {canManage && editing && (
             <EditClient client={client} close={() => setEditing(false)} />
           )}
         </>

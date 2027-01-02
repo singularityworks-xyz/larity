@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Plus, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Avatar } from "../../components/avatar";
 import { Dropdown } from "../../components/dropdown";
 import { api } from "../../lib/api";
@@ -9,6 +9,7 @@ import { buttonClass, inputClass } from "../../lib/ui";
 import { useAuthSession } from "../auth/use-session";
 import { ClientWorkspace } from "./components/client-workspace";
 import type { Client } from "./types";
+import { useUpdateClient } from "./use-update-client";
 
 const pageSize = 25;
 const statusOptions = [
@@ -22,6 +23,60 @@ const sortOptions = [
   { value: "name", label: "Name A–Z" },
   { value: "created", label: "Newest added" },
 ];
+
+function ClientRowActions({
+  client,
+  directory,
+}: {
+  client: Client;
+  directory: string;
+}) {
+  const navigate = useNavigate();
+  const update = useUpdateClient();
+  const base = `/meetings/start?clientId=${encodeURIComponent(client.id)}`;
+  const options = [
+    ...(client.status === "ACTIVE"
+      ? [
+          { value: "start", label: "Start meeting" },
+          { value: "schedule", label: "Schedule meeting" },
+        ]
+      : []),
+    { value: "edit", label: "Edit client" },
+    {
+      value: "status",
+      label: client.status === "ARCHIVED" ? "Restore client" : "Archive client",
+    },
+  ];
+  function choose(action: string) {
+    if (action === "status") {
+      update.mutate({
+        id: client.id,
+        data: { status: client.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" },
+      });
+    } else if (action === "edit") {
+      navigate(`/clients/${client.id}`, { state: { directory, edit: true } });
+    } else {
+      navigate(action === "schedule" ? `${base}&mode=schedule` : base);
+    }
+  }
+  return (
+    <div className="grid gap-1">
+      <Dropdown
+        aria-label={`Actions for ${client.name}`}
+        disabled={update.isPending}
+        onValueChange={choose}
+        options={options}
+        placeholder="Actions"
+        value={null}
+      />
+      {update.isError && (
+        <p className="text-danger-fg text-xs" role="alert">
+          Could not change status.
+        </p>
+      )}
+    </div>
+  );
+}
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: directory loading, error, empty and pagination states.
 export function ClientsPage() {
@@ -227,14 +282,11 @@ export function ClientsPage() {
                 <span className="rounded-full bg-bg-subtle px-2 py-1 text-fg-muted text-xs capitalize">
                   {client.status.toLowerCase()}
                 </span>
-                {canManage && client.status === "ACTIVE" && (
-                  <Link
-                    aria-label={`Start a meeting with ${client.name}`}
-                    className="rounded-lg p-1.5 hover:bg-bg-emphasis"
-                    to={`/meetings/start?clientId=${encodeURIComponent(client.id)}`}
-                  >
-                    <ArrowUpRight size={15} />
-                  </Link>
+                {canManage && (
+                  <ClientRowActions
+                    client={client}
+                    directory={`/clients?${params}`}
+                  />
                 )}
               </div>
             </div>
