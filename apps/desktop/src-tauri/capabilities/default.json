@@ -43,7 +43,7 @@
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "meeting-overlay",
     "description": "Overlay window capabilities",
-    "windows": ["meeting-overlay"],
+    "windows": ["meeting-overlay", "meeting-pill"],
     "permissions": [
       "core:default",
       "core:window:allow-close",

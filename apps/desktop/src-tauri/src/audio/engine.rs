@@ -194,11 +194,7 @@ fn run_capture_worker(
                 {
                     last_display_amp = display_amp;
                     last_amp_emit_ms = ts;
-                    let _ = app.emit_to(
-                        crate::audio::OVERLAY_WINDOW_LABEL,
-                        "raw-mic-amplitude",
-                        display_amp,
-                    );
+                    let _ = app.emit_to(crate::overlay::PILL, "raw-mic-amplitude", display_amp);
                 }
             }
 

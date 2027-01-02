@@ -2,7 +2,7 @@ use audio::engine::CaptureMode;
 use audio::{AudioCaptureStatus, AudioDevice, VadState};
 
 use tauri::{
-    AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Manager, State,
     ipc::{Channel, Response},
 };
 
@@ -10,6 +10,7 @@ pub mod audio;
 mod credentials;
 mod meeting_export;
 mod notifications;
+mod overlay;
 
 #[cfg(target_os = "linux")]
 fn restrict_webkit_media(app: &tauri::App) -> Result<(), String> {
@@ -355,46 +356,10 @@ async fn create_overlay_window(
         return Err("Overlay already open".into());
     }
     *state.lock().map_err(|_| "Overlay busy")? = Some(params);
-    // Start hidden: show only after the page has painted to avoid white flash.
-    // On Windows, WebView2's .build() must NOT be called from a sync command
-    // handler — it blocks the IPC thread causing a deadlock → blank window.
-    // Making the command `async` moves it off the IPC thread, fixing this.
-    // on_page_load is a *builder* method in Tauri 2.x (not a window method).
-    let _window = WebviewWindowBuilder::new(
-        &app,
-        "meeting-overlay",
-        WebviewUrl::App("overlay.html".into()),
-    )
-    .title("Larity Meeting")
-    .inner_size(376.0, 480.0)
-    .min_inner_size(320.0, 360.0)
-    .max_inner_size(420.0, 540.0)
-    .decorations(false)
-    .always_on_top(true)
-    .resizable(true)
-    .transparent(true)
-    .focused(false)
-    .visible(false)
-    .on_page_load(|win, payload| {
-        use tauri::webview::PageLoadEvent;
-        if payload.event() == PageLoadEvent::Finished {
-            let _ = win.show();
-        }
-    })
-    .build()
-    .map_err(|e| e.to_string())?;
-
-    #[cfg(target_os = "macos")]
-    let _ = window_vibrancy::apply_vibrancy(
-        &_window,
-        window_vibrancy::NSVisualEffectMaterial::HudWindow,
-        None,
-        None,
-    );
-
-    #[cfg(target_os = "windows")]
-    let _ = window_vibrancy::apply_blur(&_window, Some((18, 18, 18, 125)));
-
+    if let Err(error) = overlay::build(&app, audio::OVERLAY_WINDOW_LABEL) {
+        *state.lock().map_err(|_| "Overlay busy")? = None;
+        return Err(error.to_string());
+    }
     Ok(())
 }
 
@@ -540,6 +505,16 @@ pub fn run() {
                 && let Ok(mut state) = window.state::<OverlayState>().lock()
             {
                 *state = None;
+                drop(state);
+                if let Some(pill) = window.get_webview_window(overlay::PILL) {
+                    let _ = pill.close();
+                }
+            }
+            if window.label() == overlay::PILL && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<VadState>().amplitude_listeners.release();
+                if let Some(stack) = window.get_webview_window(audio::OVERLAY_WINDOW_LABEL) {
+                    let _ = stack.close();
+                }
             }
 
             if window.label() == audio::MAIN_WINDOW_LABEL
@@ -564,6 +539,8 @@ pub fn run() {
             resize_auth_frame,
             audio_preflight,
             create_overlay_window,
+            overlay::open_meeting_pill,
+            overlay::fit_meeting_overlay,
             focus_meeting_panel,
             credentials::session_credential,
             notifications::notifications_start,
