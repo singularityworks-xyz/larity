@@ -6,6 +6,7 @@ import {
 } from "meeting-mode";
 import { z } from "zod";
 import { isOwnerOrAdmin, requireAuth } from "../../middleware/auth";
+import { ClientService } from "../clients/client.service";
 import {
   ForbiddenError,
   MeetingService,
@@ -120,7 +121,16 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, user, set }) => {
+      if (
+        !(
+          user?.orgId &&
+          (await ClientService.findById(body.clientId, user.orgId))
+        )
+      ) {
+        set.status = 404;
+        return { success: false, error: "Client not found" };
+      }
       try {
         const meeting = await MeetingService.create(body);
         return { success: true, data: meeting };

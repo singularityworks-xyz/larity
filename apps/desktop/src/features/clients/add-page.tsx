@@ -106,7 +106,7 @@ export function AddClientPage() {
           name,
           description: read("description") || undefined,
           industry: read("industry") || undefined,
-          status,
+          status: setupKey ? "ACTIVE" : status,
           metadata: {
             website: website || undefined,
             notes: read("notes") || undefined,
@@ -298,16 +298,18 @@ export function AddClientPage() {
             Additional preferences
           </summary>
           <div className="mt-4 grid gap-3">
-            <Dropdown
-              aria-label="Client status"
-              onValueChange={setStatus}
-              options={[
-                { value: "ACTIVE", label: "Active" },
-                { value: "INACTIVE", label: "Inactive" },
-                { value: "ARCHIVED", label: "Archived" },
-              ]}
-              value={status}
-            />
+            {!setupKey && (
+              <Dropdown
+                aria-label="Client status"
+                onValueChange={setStatus}
+                options={[
+                  { value: "ACTIVE", label: "Active" },
+                  { value: "INACTIVE", label: "Inactive" },
+                  { value: "ARCHIVED", label: "Archived" },
+                ]}
+                value={status}
+              />
+            )}
             <textarea
               aria-label="Internal notes"
               className={textareaClass}

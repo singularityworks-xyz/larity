@@ -496,8 +496,8 @@ export function ClientDetailPage() {
             >
               {pinned ? "Unpin client" : "Pin client"}
             </button>
-            {canManage && (
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
+              {canManage && (
                 <button
                   className={buttonClass({ variant: "secondary" })}
                   onClick={() => setEditing(true)}
@@ -505,21 +505,21 @@ export function ClientDetailPage() {
                 >
                   Edit client
                 </button>
-                {client.status === "ACTIVE" && (
-                  <>
-                    <Link
-                      className={buttonClass({ variant: "secondary" })}
-                      to={`${start}&mode=schedule`}
-                    >
-                      <CalendarDays size={15} /> Schedule
-                    </Link>
-                    <Link className={buttonClass()} to={start}>
-                      <Video size={15} /> Start meeting
-                    </Link>
-                  </>
-                )}
-              </div>
-            )}
+              )}
+              {client.status === "ACTIVE" && (
+                <>
+                  <Link
+                    className={buttonClass({ variant: "secondary" })}
+                    to={`${start}&mode=schedule`}
+                  >
+                    <CalendarDays size={15} /> Schedule
+                  </Link>
+                  <Link className={buttonClass()} to={start}>
+                    <Video size={15} /> Start meeting
+                  </Link>
+                </>
+              )}
+            </div>
           </header>
           <nav
             aria-label="Client sections"
