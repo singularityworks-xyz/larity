@@ -312,8 +312,36 @@
   max-height: 40%;
   overflow: auto;
 }
+.restore-island {
+  position: fixed;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 20px;
+  font:
+    600 12px / 1 "DM Sans",
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  background: #122625;
+  color: white;
+  -webkit-app-region: no-drag;
+}
+.restore-island:hover {
+  background: #214441;
+}
+.restore-island svg {
+  pointer-events: none;
+}
 .live-window-label {
   flex: none;
+  height: 36px;
   font-size: 12px;
   font-weight: 600;
   line-height: 36px;

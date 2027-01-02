@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api";
 import type { MeetingAlert } from "../alerts/types";
+import { usePillControls } from "../overlay/use-pill-controls";
 import { AmbientStatusBar } from "./ambient-status-bar";
 import type { AudioSources } from "./capture/use-audio-capture";
 import { LiveAlert } from "./live-alert";
@@ -135,6 +136,14 @@ export function LivePreview({
   const [end, setEnd] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [sources, setSources] = useState<AudioSources>({ mic: "", system: "" });
+  const restoreIsland = usePillControls({
+    sessionId: meetingId,
+    isHost,
+    sources,
+    changeSources: setSources,
+    busy: endBusy,
+    onEnd: () => setEnd(true),
+  });
   const active = sources.mic !== null || sources.system !== null;
   const clearFocus = useCallback(() => setFocus(null), []);
   const utterances: LiveUtterance[] = lines
@@ -225,7 +234,7 @@ export function LivePreview({
     <LiveWorkspace
       alertCount={alerts.length}
       alerts={
-        !muted &&
+        !(restoreIsland || muted) &&
         visibleAlert &&
         alerts[0] && (
           <div className="live-notifications">
@@ -244,6 +253,7 @@ export function LivePreview({
         <>
           <PreviewOverlay
             onEnd={() => setEnd(true)}
+            onRestore={restoreIsland}
             params={{
               clientName,
               meetingTitle,
@@ -372,6 +382,14 @@ export function LivePreview({
           participants={participants}
           startedAtMs={started}
         />
+      }
+      onRestoreIsland={
+        restoreIsland
+          ? () => {
+              setMuted(false);
+              restoreIsland();
+            }
+          : undefined
       }
       sessionActions={
         end && (

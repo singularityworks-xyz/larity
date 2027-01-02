@@ -1,11 +1,19 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import {
+  defaultAppearance,
+  palettes,
+  readAppearance,
+} from "../../auth/appearance";
+import type { PillAction, PillControls } from "./use-pill-controls";
 import { usePillMotion } from "./use-pill-motion";
 
 export interface IslandState {
   active: boolean;
   commitments: number;
+  controls: PillControls;
   muted: boolean;
   open: boolean;
   topic: string | null;
@@ -49,6 +57,13 @@ function Wave() {
 
 export function Island() {
   const [state, setState] = useState<IslandState>({
+    controls: {
+      sessionId: "",
+      isHost: false,
+      hidden: false,
+      micOff: false,
+      busy: false,
+    },
     open: false,
     active: false,
     muted: false,
@@ -58,7 +73,30 @@ export function Island() {
   const [hover, setHover] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [message, setMessage] = useState("");
-  const expanded = hover || keyboard || state.open || Boolean(message);
+  const { hidden, busy, isHost, micOff, sessionId } = state.controls;
+  const expanded =
+    !hidden && (hover || keyboard || state.open || Boolean(message));
+  const [palette, setPalette] = useState(
+    () => readAppearance()?.appearance.palette ?? defaultAppearance.palette
+  );
+  useEffect(() => {
+    const refresh = (e: StorageEvent) => {
+      if (e.key !== "larity.appearance") {
+        return;
+      }
+      try {
+        const next = JSON.parse(e.newValue ?? "null")?.appearance?.palette;
+        if (Object.keys(palettes).includes(next)) {
+          setPalette(next);
+        }
+      } catch {
+        return;
+      }
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
+  const [, highlight, , pigment] = palettes[palette];
   const listening = state.active
     ? message || "Larity is listening"
     : "Audio paused";
@@ -80,6 +118,11 @@ export function Island() {
         clearTimeout(timer);
         timer = window.setTimeout(() => setMessage(""), 2000);
       }
+      if (payload.controls.hidden) {
+        setHover(false);
+        setKeyboard(false);
+        setMessage("");
+      }
       previous = payload;
       setState(payload);
     });
@@ -89,23 +132,56 @@ export function Island() {
       release.then((fn) => fn());
     };
   }, []);
-  const { capsule, label, reduced } = usePillMotion(expanded);
+  const { capsule, label, reduced, left, right } = usePillMotion(
+    expanded,
+    hidden
+  );
+  const command = (action: PillAction["action"]) =>
+    emitTo("main", "island:action", { action, sessionId } satisfies PillAction);
+  const micLabel = micOff
+    ? "Unmute Larity microphone"
+    : "Mute Larity microphone";
+  const endLabel = isHost ? "End meeting" : "Leave meeting";
+  if (hidden) {
+    return null;
+  }
   const toggle = () => emitTo("meeting-overlay", "island:toggle");
   return (
     <div
       className="island-host"
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setKeyboard(false);
+        }
+      }}
+      onFocusCapture={(e) => setKeyboard(e.target.matches(":focus-visible"))}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
+      style={
+        {
+          "--wave-top": `#${highlight}`,
+          "--wave-bottom": `#${pigment}`,
+        } as React.CSSProperties
+      }
     >
+      <motion.button
+        aria-label="Dismiss Larity notifications"
+        className="pill-action pill-dismiss"
+        inert={!expanded}
+        onClick={() => command("dismiss")}
+        style={left}
+        title="Dismiss Larity notifications"
+        type="button"
+      >
+        <X size={17} />
+      </motion.button>
       <motion.button
         aria-expanded={state.open}
         aria-label={text}
         className="island"
         data-muted={state.muted || !state.active}
         data-wide={expanded}
-        onBlur={() => setKeyboard(false)}
         onClick={toggle}
-        onFocus={(e) => setKeyboard(e.currentTarget.matches(":focus-visible"))}
         onKeyDown={(e) => {
           if (e.key === "Escape" && state.open) {
             toggle();
@@ -122,6 +198,29 @@ export function Island() {
         </motion.span>
         <Wave />
       </motion.button>
+      <motion.div className="pill-right" inert={!expanded} style={right}>
+        <button
+          aria-label={micLabel}
+          aria-pressed={micOff}
+          className="pill-action"
+          disabled={busy}
+          onClick={() => command("mic")}
+          title={micLabel}
+          type="button"
+        >
+          {micOff ? <MicOff size={17} /> : <Mic size={17} />}
+        </button>
+        <button
+          aria-label={endLabel}
+          className="pill-action pill-end"
+          disabled={busy}
+          onClick={() => command("end")}
+          title={endLabel}
+          type="button"
+        >
+          <PhoneOff size={17} />
+        </button>
+      </motion.div>
     </div>
   );
 }

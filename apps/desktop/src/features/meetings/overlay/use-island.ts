@@ -5,6 +5,7 @@ import type { IslandState } from "./island";
 import { fit } from "./window";
 
 export function useIsland({
+  controls,
   active,
   muted,
   topic,
@@ -34,6 +35,7 @@ export function useIsland({
   useEffect(() => {
     if (ready) {
       emitTo("meeting-pill", "island:state", {
+        controls,
         open,
         active,
         topic,
@@ -41,8 +43,15 @@ export function useIsland({
         muted,
       }).catch(() => undefined);
     }
-  }, [ready, open, active, topic, commitments, muted]);
+  }, [controls, ready, open, active, topic, commitments, muted]);
   useLayoutEffect(() => {
+    if (controls.hidden) {
+      if (last.current !== 0) {
+        fit(0);
+      }
+      last.current = 0;
+      return;
+    }
     const el = ref.current;
     if (!el) {
       return;
@@ -60,6 +69,11 @@ export function useIsland({
     observer.observe(el);
     return () => observer.disconnect();
   });
+  useEffect(() => {
+    if (controls.hidden) {
+      setOpen(false);
+    }
+  }, [controls.hidden]);
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {

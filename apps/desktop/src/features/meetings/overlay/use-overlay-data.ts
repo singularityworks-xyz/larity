@@ -6,6 +6,7 @@ import { mapSpeakerToParticipant } from "../live/mappers";
 import type { LiveParticipant } from "../live/types";
 import type { OverlaySnapshot } from "./snapshot";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
+import type { PillControls } from "./use-pill-controls";
 import type { OverlayWindowParams } from "./window";
 
 const WHITESPACE_RE = /\s+/;
@@ -43,6 +44,13 @@ export function useOverlayData(params: OverlayWindowParams) {
   const [constraintCount, setConstraintCount] = useState(0);
   const [commitmentCount, setCommitmentCount] = useState(0);
   const [isMicActive, setIsMicActive] = useState(false);
+  const [controls, setControls] = useState<PillControls>({
+    sessionId: params.sessionId,
+    isHost: params.role === "host",
+    hidden: false,
+    micOff: false,
+    busy: false,
+  });
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [identityGuesses, setIdentityGuesses] = useState<
     Array<{ id: string; index: string; memberId: string }>
@@ -75,6 +83,8 @@ export function useOverlayData(params: OverlayWindowParams) {
     [alertQueue]
   );
 
+  const hiddenRef = useRef(false);
+  const clearAlerts = alertQueue.clearAll;
   const addAlertRef = useRef(alertQueue.addAlert);
   addAlertRef.current = alertQueue.addAlert;
 
@@ -82,7 +92,7 @@ export function useOverlayData(params: OverlayWindowParams) {
 
   useEffect(() => {
     function handleAlert(payload: Record<string, unknown> | undefined): void {
-      if (!payload) {
+      if (!payload || hiddenRef.current) {
         return;
       }
       const alert = mapBackendAlertToMeetingAlert(payload);
@@ -213,6 +223,19 @@ export function useOverlayData(params: OverlayWindowParams) {
     });
 
     let mounted = true;
+    const controlListener = listen<PillControls>(
+      "island:controls",
+      ({ payload }) => {
+        if (payload.sessionId === params.sessionId) {
+          if (payload.hidden && !hiddenRef.current) {
+            clearAlerts();
+            setExpandedAlertId(null);
+          }
+          hiddenRef.current = payload.hidden;
+          setControls(payload);
+        }
+      }
+    );
     const capture = listen<boolean>("island:capture", (e) =>
       setCaptureActive(e.payload)
     );
@@ -230,12 +253,15 @@ export function useOverlayData(params: OverlayWindowParams) {
           seenCommitmentIdsRef.current.add(id);
         }
         setCommitmentCount(seenCommitmentIdsRef.current.size);
+        if (hiddenRef.current) {
+          return;
+        }
         for (const alert of payload.alerts) {
           addAlertRef.current(alert);
         }
       }
     );
-    Promise.all([unlisten, snapshot, capture])
+    Promise.all([unlisten, snapshot, capture, controlListener])
       .then(() => {
         if (mounted) {
           return emitTo("main", "overlay:ready", params.sessionId);
@@ -244,11 +270,11 @@ export function useOverlayData(params: OverlayWindowParams) {
       .catch(() => undefined);
     return () => {
       mounted = false;
-      for (const pending of [unlisten, snapshot, capture]) {
+      for (const pending of [unlisten, snapshot, capture, controlListener]) {
         pending.then((f) => f()).catch(() => undefined);
       }
     };
-  }, [params.userId, params.sessionId]);
+  }, [params.userId, params.sessionId, clearAlerts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -298,6 +324,7 @@ export function useOverlayData(params: OverlayWindowParams) {
   }, [isMicActive, currentSpeaker, params.clientName]);
 
   return {
+    controls,
     clientName: params.clientName,
     commitmentCount,
     connectedTeammates,

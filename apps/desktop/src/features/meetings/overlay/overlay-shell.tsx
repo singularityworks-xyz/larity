@@ -37,6 +37,7 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
   const { ref, open } = useIsland({
+    controls: data.controls,
     active: data.captureActive,
     muted: data.alertsMuted,
     commitments: data.commitmentCount,
@@ -87,6 +88,9 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
     invoke("focus_meeting_panel").catch(() => setIsEndingBusy(false));
   }, []);
 
+  if (data.controls.hidden) {
+    return null;
+  }
   return (
     <div className="island-scroll">
       <div className="island-stack" ref={ref}>

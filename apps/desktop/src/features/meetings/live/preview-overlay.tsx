@@ -19,6 +19,7 @@ function schedule(task: () => Promise<void>) {
 
 interface PreviewProps {
   onEnd: () => void;
+  onRestore?: () => void;
   params: OverlayWindowParams;
   snapshot: OverlaySnapshot;
 }
@@ -28,7 +29,7 @@ export function PreviewOverlay(props: PreviewProps) {
   }
   return <DesktopOverlay {...props} />;
 }
-function DesktopOverlay({ params, snapshot, onEnd }: PreviewProps) {
+function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
   const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
   const { sessionId } = params;
@@ -124,6 +125,10 @@ function DesktopOverlay({ params, snapshot, onEnd }: PreviewProps) {
       <button
         className="live-control"
         onClick={async () => {
+          if (onRestore) {
+            onRestore();
+            return;
+          }
           setError(false);
           try {
             await schedule(() => createOverlayWindow(params));
@@ -135,7 +140,7 @@ function DesktopOverlay({ params, snapshot, onEnd }: PreviewProps) {
       >
         {error ? "Retry overlay" : "Overlay"}
       </button>
-      {ready && (
+      {ready && !onRestore && (
         <button className="live-control" onClick={notify} type="button">
           Preview alert
         </button>

@@ -1,5 +1,6 @@
-import { PanelRight, ShieldAlert } from "lucide-react";
+import { Bell, PanelRight, ShieldAlert } from "lucide-react";
 import { createContext, type ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
 import { defaultAppearance, readAppearance } from "../../auth/appearance";
 import { workspaceThemeStyle } from "../../home/workspace-theme";
 import "../../home/workspace-appearance.css";
@@ -14,6 +15,7 @@ export const LiveActions = createContext<{
 } | null>(null);
 
 export function LiveWorkspace({
+  onRestoreIsland,
   header,
   summary,
   alerts,
@@ -24,6 +26,7 @@ export function LiveWorkspace({
   audio,
   sessionActions,
 }: {
+  onRestoreIsland?: () => void;
   header: ReactNode;
   summary: ReactNode;
   identityPrompts?: ReactNode;
@@ -51,7 +54,21 @@ export function LiveWorkspace({
           readAppearance()?.appearance ?? defaultAppearance
         )}
       >
-        <div className="live-window-label">Live meeting</div>
+        <div className="live-window-label">
+          {onRestoreIsland
+            ? createPortal(
+                <button
+                  className="restore-island"
+                  onClick={onRestoreIsland}
+                  type="button"
+                >
+                  <Bell size={14} />
+                  Enable Larity notifications
+                </button>,
+                document.body
+              )
+            : "Live meeting"}
+        </div>
         {header}
         {sessionActions}
         <div className="live-workspace-grid" data-collapsed={collapsed}>

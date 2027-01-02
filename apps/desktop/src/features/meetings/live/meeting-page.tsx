@@ -12,6 +12,7 @@ import {
 import { useAuthSession } from "../../auth/use-session";
 import { useAlertQueue } from "../alerts/use-alert-queue";
 import { useOverlaySnapshot } from "../overlay/snapshot";
+import { usePillControls } from "../overlay/use-pill-controls";
 import { AmbientStatusBar } from "./ambient-status-bar";
 import { LiveAlert } from "./live-alert";
 import { LiveAudioControls } from "./live-audio-controls";
@@ -526,6 +527,14 @@ function LiveSession({
     alertQueue.addAlert,
   ]);
 
+  const restoreIsland = usePillControls({
+    sessionId,
+    isHost,
+    sources,
+    changeSources,
+    busy: isBusy || changingCapture,
+    onEnd: () => setEndRequested(true),
+  });
   useOverlaySnapshot(sessionId, isStreamActive, () => ({
     captureActive: isStreamActive,
     sessionId,
@@ -591,7 +600,7 @@ function LiveSession({
     <LiveWorkspace
       alertCount={alertQueue.alertHistory.length}
       alerts={
-        !alertsMuted &&
+        !(restoreIsland || alertsMuted) &&
         alertQueue.visibleAlerts.length > 0 && (
           <div className="live-notifications flex flex-col gap-2">
             {alertQueue.visibleAlerts.map((alert) => (
@@ -611,7 +620,11 @@ function LiveSession({
       audio={
         <>
           <CaptureMeter active={isHost && isStreamActive} levels={levels} />
-          <button className="live-control" onClick={openOverlay} type="button">
+          <button
+            className="live-control"
+            onClick={restoreIsland ?? openOverlay}
+            type="button"
+          >
             Overlay
           </button>
           {isHost ? (
@@ -817,6 +830,14 @@ function LiveSession({
             ))}
           </div>
         )
+      }
+      onRestoreIsland={
+        restoreIsland
+          ? () => {
+              setAlertsMuted(false);
+              restoreIsland();
+            }
+          : undefined
       }
       sessionActions={
         <div className="live-session-notices">

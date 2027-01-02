@@ -58,7 +58,7 @@ fn bounds(
     let width = px(if !pill {
         348
     } else if expanded {
-        258
+        432
     } else {
         96
     })
@@ -86,7 +86,7 @@ pub async fn fit_meeting_overlay(
         return Err("Overlay required".into());
     }
     // A hidden native window has no hit target, unlike a transparent webview.
-    if !pill && height == 0 {
+    if height == 0 {
         return window.hide().map_err(|e| e.to_string());
     }
     let monitor = window
@@ -102,6 +102,12 @@ pub async fn fit_meeting_overlay(
         expanded,
         height,
     );
+    if pill
+        && window.is_visible().map_err(|e| e.to_string())?
+        && window.inner_size().map_err(|e| e.to_string())? == size
+    {
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     if pill && window.is_visible().map_err(|e| e.to_string())? {
         // Separate size/position writes briefly leave the pill anchored on the left.

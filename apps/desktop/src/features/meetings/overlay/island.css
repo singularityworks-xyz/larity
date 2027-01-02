@@ -7,7 +7,7 @@ html.island-window #root {
   --bg: #101213;
   --bg-subtle: #ffffff13;
   --bg-hover: #ffffff29;
-  --accent: #92ebce;
+  --accent: var(--wave-top);
   --border: #ffffff24;
   --border-subtle: #ffffff1c;
   --danger-fg: #ffaaa4;
@@ -21,6 +21,7 @@ html.island-window #root {
   background: transparent;
 }
 .island-host {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,13 +41,7 @@ html.island-window #root {
   overflow: hidden;
   color: white;
   cursor: pointer;
-  background:
-    radial-gradient(
-      ellipse 47px 30px at calc(100% - 31px) 50%,
-      #12251f,
-      transparent
-    ),
-    #090b0b;
+  background: #090b0b;
   border: 0;
   border-radius: 40px;
   appearance: none;
@@ -76,13 +71,17 @@ html.island-window #root {
 }
 .island-wave i {
   width: 3px;
-  background: linear-gradient(#cbffe4, #69dfba);
+  background: linear-gradient(
+    to bottom,
+    var(--wave-top),
+    color-mix(in srgb, var(--wave-bottom) 78%, white)
+  );
   border-radius: 4px;
   transform: scaleY(0.56);
   transition: transform 135ms cubic-bezier(0.18, 0.74, 0.32, 1);
 }
 .island[data-muted="true"] i {
-  background: #ffc093;
+  opacity: 0.55;
 }
 .island-window button:not(.island):focus-visible {
   outline: 2px solid #91e6ca;
@@ -96,10 +95,12 @@ html.island-window #root {
   transition: transform 160ms ease-out;
 }
 .island:focus-visible .island-logo {
-  filter: drop-shadow(0 0 4px #92ebce);
+  outline: 1px solid var(--wave-top);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 .island:focus-visible .island-label {
-  color: #92ebce;
+  color: var(--wave-top);
 }
 
 .island-scroll {
@@ -318,4 +319,67 @@ html.island-window #root {
 .browser-alerts .island-notice {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+.pill-action {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: white;
+  cursor: pointer;
+  background: #090b0b;
+  border: none;
+  border-radius: 50%;
+  transition:
+    background-color 120ms,
+    scale 150ms;
+}
+.pill-action:hover {
+  background: #333537;
+}
+.pill-action:active {
+  scale: 0.92;
+}
+.pill-action[aria-pressed="true"] {
+  color: #191b1a;
+  background: #fff;
+}
+.pill-dismiss,
+.pill-right {
+  position: absolute;
+  top: 4px;
+}
+.pill-dismiss {
+  right: calc(50% + 134px);
+}
+.pill-right {
+  left: calc(50% + 134px);
+  display: flex;
+  gap: 7px;
+}
+.pill-end {
+  background: #dd3935;
+}
+.pill-end:hover {
+  background: #ef4944;
+}
+.pill-action:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+@media (min-width: 97px) and (max-width: 425px) {
+  .island-host .island {
+    max-width: max(96px, 100vw - 178px);
+  }
+  .island-host .island-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill-dismiss {
+    right: calc(100% - 79px);
+  }
+  .pill-right {
+    right: 2px;
+    left: auto;
+  }
 }
