@@ -28,6 +28,7 @@ import type { HomeData } from "./types";
 import { useWorkspaceSidebar } from "./use-workspace-sidebar";
 import { workspaceThemeStyle } from "./workspace-theme";
 import "./workspace-appearance.css";
+import "../settings/settings.css";
 import { useHome } from "./use-home";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 
@@ -366,76 +367,81 @@ export function HomePage({ meetings = false }: { meetings?: boolean }) {
         orgName={organization.data?.name ?? "Workspace"}
         profileImage={user?.image}
       />
-      <main className="workspace-content workspace-main @container relative isolate rounded-l-[22px] pt-10">
-        <div
-          className="workspace-scroll dashboard-scroll px-3 pb-5 min-[760px]:px-4"
-          ref={dashboard}
-        >
-          {meetings ? (
+      {meetings ? (
+        <main className="settings-panel workspace-scroll">
+          <div className="settings-content @container">
+            <header className="settings-header relative z-10 flex flex-wrap items-center justify-between gap-3">
+              <h1>Meetings</h1>
+              <MeetingPill canManage={canManage} />
+            </header>
             <MeetingHistory canManage={canManage} timezone={user?.timezone} />
-          ) : (
-            <>
-              {" "}
-              <DashboardHeader
-                canManage={canManage}
-                data={data}
-                name={user?.name.trim().split(nameSeparator)[0]}
-                onSearch={() => setDialog("search")}
-                orgName={organization.data?.name ?? "Workspace"}
-                timezone={user?.timezone}
-              />
-              {home.isPending && (
-                <p
-                  className="text-(color:--workspace-secondary) py-4 text-sm"
-                  role="status"
+          </div>
+        </main>
+      ) : (
+        <main className="workspace-content workspace-main @container relative isolate rounded-l-[22px] pt-10">
+          <div
+            className="workspace-scroll dashboard-scroll px-3 pb-5 min-[760px]:px-4"
+            ref={dashboard}
+          >
+            <DashboardHeader
+              canManage={canManage}
+              data={data}
+              name={user?.name.trim().split(nameSeparator)[0]}
+              onSearch={() => setDialog("search")}
+              orgName={organization.data?.name ?? "Workspace"}
+              timezone={user?.timezone}
+            />
+            {home.isPending && (
+              <p
+                className="text-(color:--workspace-secondary) py-4 text-sm"
+                role="status"
+              >
+                Loading your workspace…
+              </p>
+            )}
+            {home.error && (
+              <div
+                className="text-(color:--workspace-warning-text) mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-(--workspace-warning-surface) p-3 text-sm"
+                role="alert"
+              >
+                <span>
+                  {data
+                    ? "Could not refresh your dashboard."
+                    : "Could not load your dashboard."}
+                </span>
+                <button
+                  className={dialogButton}
+                  onClick={() => home.refetch()}
+                  type="button"
                 >
-                  Loading your workspace…
-                </p>
-              )}
-              {home.error && (
-                <div
-                  className="text-(color:--workspace-warning-text) mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-(--workspace-warning-surface) p-3 text-sm"
-                  role="alert"
-                >
-                  <span>
-                    {data
-                      ? "Could not refresh your dashboard."
-                      : "Could not load your dashboard."}
-                  </span>
-                  <button
-                    className={dialogButton}
-                    onClick={() => home.refetch()}
-                    type="button"
-                  >
-                    Retry
-                  </button>
+                  Retry
+                </button>
+              </div>
+            )}
+            {data && (
+              <div className="grid @min-[560px]:grid-cols-[minmax(0,1.9fr)_minmax(174px,1fr)] items-start gap-3 [&_section]:scroll-mt-10">
+                <div className="grid min-w-0 gap-3">
+                  <Recaps items={data.recentActivity} />
+                  <FollowUps
+                    commitments={data.openCommitments}
+                    kind="upcoming"
+                    onViewAll={() => setDialog("upcoming")}
+                    queue={data.dueTasks}
+                  />
                 </div>
-              )}
-              {data && (
-                <div className="grid @min-[560px]:grid-cols-[minmax(0,1.9fr)_minmax(174px,1fr)] items-start gap-3 [&_section]:scroll-mt-10">
-                  <div className="grid min-w-0 gap-3">
-                    <Recaps items={data.recentActivity} />
-                    <FollowUps
-                      commitments={data.openCommitments}
-                      kind="upcoming"
-                      onViewAll={() => setDialog("upcoming")}
-                      queue={data.dueTasks}
-                    />
-                  </div>
-                  <div className="grid min-w-0 gap-3">
-                    <FollowUps
-                      kind="overdue"
-                      onViewAll={() => setDialog("overdue")}
-                      queue={data.overdueTasks}
-                    />
-                    <Agenda canManage={canManage} data={data} />
-                  </div>
+                <div className="grid min-w-0 gap-3">
+                  <FollowUps
+                    kind="overdue"
+                    onViewAll={() => setDialog("overdue")}
+                    queue={data.overdueTasks}
+                  />
+                  <Agenda canManage={canManage} data={data} />
                 </div>
-              )}
-            </>
-          )}{" "}
-        </div>
-      </main>
+              </div>
+            )}
+          </div>
+        </main>
+      )}
       {dialog === "search" && (
         <WorkspaceSearch
           clients={activeClients}

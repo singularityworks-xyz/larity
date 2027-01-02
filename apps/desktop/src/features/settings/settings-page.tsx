@@ -22,6 +22,7 @@ import {
   saveAppearance,
 } from "../auth/appearance";
 import { useAuthSession } from "../auth/use-session";
+import { MeetingHistory } from "../home/meeting-history";
 import { useWorkspaceSidebar } from "../home/use-workspace-sidebar";
 import { workspaceThemeStyle } from "../home/workspace-theme";
 import { TeamInvites } from "../org-invites/team-invites";
@@ -387,11 +388,7 @@ export function SettingsPage() {
                   {canManage ? "Create meeting" : "Join meeting"}
                 </Link>
               </SettingsRow>
-              <SettingsRow label="Meeting recaps">
-                <Link className={settingsAction} to="/meetings">
-                  View recaps
-                </Link>
-              </SettingsRow>
+              <MeetingHistory canManage={canManage} timezone={user?.timezone} />
             </>
           )}
           {tab.id === "privacy" && (

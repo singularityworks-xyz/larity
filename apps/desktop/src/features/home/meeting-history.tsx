@@ -17,8 +17,8 @@ import { api } from "../../lib/api";
 import { cx } from "../../lib/ui";
 import { useActiveSessions } from "../meetings/use-active-sessions";
 import type { Meeting } from "../meetings/use-meetings";
-import { MeetingPill } from "./dashboard-meetings";
-import { boardClass } from "./dashboard-queues";
+import { settingsAction } from "../settings/settings-styles";
+
 import { HomeDialog } from "./home-dialog";
 
 const filters = [
@@ -173,14 +173,14 @@ function MeetingRow({
       <span className="text-(color:--workspace-link) @min-[420px]:grid hidden size-10 shrink-0 place-items-center rounded-xl bg-(--workspace-tint)">
         <Icon size={18} />
       </span>
-      <span className="min-w-0 flex-1 basis-40">
+      <span className="min-w-0 flex-1 basis-36">
         <span className="block break-words font-semibold text-sm">{title}</span>
         <span className={cx(secondary, "mt-1 block break-words")}>
           {details(entry, fmt)}
         </span>
       </span>
       {ended && (
-        <span className={cx(secondary, "@min-[690px]:block hidden")}>
+        <span className={cx(secondary, "@min-[660px]:block hidden")}>
           {_count.tasks} task{_count.tasks === 1 ? "" : "s"} ·{" "}
           {_count.decisions} decision{_count.decisions === 1 ? "" : "s"}
         </span>
@@ -200,7 +200,12 @@ function MeetingRow({
           to={meetingPath(entry, sessionId)}
         >
           {content}
-          <span className="text-(color:--workspace-link) flex items-center gap-1.5 rounded-full bg-(--workspace-row) px-3 py-2 font-semibold text-xs group-hover:bg-(--workspace-tint)">
+          <span
+            className={cx(
+              settingsAction,
+              "gap-1.5 group-hover:bg-(--workspace-tint)"
+            )}
+          >
             {
               {
                 ENDED: "Post-meeting brief",
@@ -267,19 +272,12 @@ export function MeetingHistory({
   const fmt = useMemo(() => dateFormat(timezone), [timezone]);
   return (
     <>
-      <header className="workspace-hero relative z-10 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[24px] @min-[620px]:p-6 p-5">
-        <div aria-hidden className="workspace-hero-gradient" />
-        <h1 className="font-semibold text-[clamp(1.7rem,5cqw,2.5rem)] leading-tight tracking-[-0.055em]">
-          Meetings
-        </h1>
-        <MeetingPill canManage={canManage} />
-      </header>
       <section
         aria-label="Workspace meetings"
-        className={cx(boardClass, "bg-(--workspace-card)")}
+        className="border-(--workspace-line) border-t border-dashed"
       >
         <div className="sticky top-0 z-[1] flex flex-wrap items-center justify-between gap-3 bg-(--workspace-card) py-2">
-          <div className="flex flex-wrap gap-1">
+          <div className="@min-[332px]:flex grid @min-[332px]:w-auto w-full grid-cols-2 gap-1">
             {filters.map(([value, label]) => (
               <button
                 aria-pressed={status === value}
