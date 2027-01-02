@@ -377,7 +377,11 @@ async function main() {
     await closeOverlayWindow();
     const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     await until(
-      async () => !(await WebviewWindow.getByLabel("meeting-overlay")),
+      async () =>
+        !(
+          (await WebviewWindow.getByLabel("meeting-overlay")) ||
+          (await WebviewWindow.getByLabel("meeting-pill"))
+        ),
       "overlay close"
     );
   }
@@ -389,6 +393,15 @@ async function main() {
 async function overlay() {
   if (location.search || location.hash) {
     throw new Error("Unexpected overlay URL data");
+  }
+  if (getCurrentWindow().label === "meeting-pill") {
+    const pill = await whenRendered(
+      () => document.querySelector(".island"),
+      "compact pill"
+    );
+    await until(() => getCurrentWindow().isVisible(), "visible pill");
+    pill.click();
+    return;
   }
   const { sessionId } = await invoke("overlay_snapshot");
   await whenRendered(
@@ -406,6 +419,54 @@ async function overlay() {
   if (!rejected) {
     throw new Error("Overlay could list devices");
   }
+  await until(() => getCurrentWindow().isVisible(), "open panel");
+  const { emitTo } = await import("@tauri-apps/api/event");
+  await emitTo("meeting-overlay", "island:toggle");
+  await until(
+    async () => !(await getCurrentWindow().isVisible()),
+    "click-through empty stack"
+  );
+  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const pill = await WebviewWindow.getByLabel("meeting-pill");
+  if (!(pill && (await pill.isVisible()))) {
+    throw new Error("Pill hidden with stack");
+  }
+  await emitTo("meeting-overlay", "overlay:snapshot", {
+    sessionId,
+    topic: null,
+    participants: [],
+    commitmentIds: [],
+    constraintCount: 0,
+    captureActive: true,
+    alerts: [1, 2, 3].map((id) => ({
+      id: String(id),
+      title: "Reminder",
+      category: "policy_violation",
+      severity: "high",
+      timestamp: Date.now() + id,
+      message: `Approval ${id}`,
+    })),
+  });
+  await until(
+    async () =>
+      (await getCurrentWindow().isVisible()) &&
+      document.querySelectorAll(".island-notice").length === 2,
+    "two visible notices"
+  );
+  document.querySelector('[aria-label="Dismiss alert"]').click();
+  await whenRendered(
+    () => document.body.innerText.includes("Approval 3"),
+    "queued alert"
+  );
+  for (const button of document.querySelectorAll(
+    '[aria-label="Dismiss alert"]'
+  )) {
+    button.click();
+  }
+  await until(
+    async () => !(await getCurrentWindow().isVisible()),
+    "dismissed stack hidden"
+  );
   await report(sessionId);
 }
 const test = getCurrentWindow().label === "main" ? main : overlay;
