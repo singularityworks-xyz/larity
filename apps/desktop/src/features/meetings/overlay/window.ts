@@ -21,7 +21,7 @@ export async function createOverlayWindow(
     const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     const existing = await WebviewWindow.getByLabel(OVERLAY_LABEL);
     if (existing) {
-      await existing.setFocus();
+      await existing.emitTo(OVERLAY_LABEL, "island:open");
       return;
     }
     await invoke("create_overlay_window", { params });
@@ -42,4 +42,21 @@ export async function closeOverlayWindow(): Promise<void> {
   } catch {
     // window may already be closed
   }
+}
+
+// Serialize native mutations so a slow show cannot overtake a later hide.
+let pending = Promise.resolve();
+export function fit(height: number, expanded = false) {
+  pending = pending
+    .then(() =>
+      invoke<void>("fit_meeting_overlay", {
+        expanded,
+        height: Math.ceil(height),
+      })
+    )
+    .catch((error) =>
+      logger.error("Could not position meeting overlay", {
+        message: String(error),
+      })
+    );
 }

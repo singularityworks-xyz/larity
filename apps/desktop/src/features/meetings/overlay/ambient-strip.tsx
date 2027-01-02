@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cx } from "../../../lib/ui";
 import type { OverlaySpeaker, OverlayTeammate } from "./types";
-import { VoiceDotMatrix } from "./voice-dot-matrix";
 
 const MAX_VISIBLE_TEAMMATES = 4;
 
@@ -151,7 +150,7 @@ export function AmbientStrip({
         <TeammateAvatars teammates={connectedTeammates} />
       </div>
       <div className="flex w-full min-w-0 items-center gap-2.5">
-        <VoiceDotMatrix isSpeaking={isVisuallySpeaking} />
+        {isVisuallySpeaking && <span className="text-xs">Speaking</span>}
         <SpeakerIndicator speaker={currentSpeaker} />
       </div>
       <div

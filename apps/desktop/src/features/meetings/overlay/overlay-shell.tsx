@@ -2,12 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
-import { cx } from "../../../lib/ui";
 import { AlertRegion } from "./alert-region";
 import { AmbientStrip } from "./ambient-strip";
 import { OverlayFooter } from "./overlay-footer";
+import { useIsland } from "./use-island";
 import { useOverlayData } from "./use-overlay-data";
-import { VoiceGradient } from "./voice-gradient";
+
 import type { OverlayWindowParams } from "./window";
 
 function formatElapsed(ms: number): string {
@@ -78,65 +78,58 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
     invoke("focus_meeting_panel").catch(() => setIsEndingBusy(false));
   }, []);
 
-  const isVisuallySpeaking = data.isMicActive;
-
+  const { ref, open } = useIsland({
+    active: data.captureActive,
+    muted: data.alertsMuted,
+    commitments: data.commitmentCount,
+    topic: data.currentTopic,
+  });
   return (
-    <div
-      className={cx(
-        "relative flex h-screen w-screen select-none flex-col overflow-hidden",
-        "rounded-[12px] border border-border",
-        "bg-bg/50",
-        "shadow-2xl"
-      )}
-      data-tauri-drag-region
-    >
-      <VoiceGradient
-        alertSeverity={data.visibleAlerts[0]?.severity ?? null}
-        alertsMuted={data.alertsMuted}
-        hasActiveAlert={data.visibleAlerts.length > 0}
-        isSpeaking={isVisuallySpeaking}
-      />
+    <div className="island-scroll">
+      <div className="island-stack" ref={ref}>
+        {open && (
+          <section className="island-panel">
+            <div className="island-title">
+              <strong>
+                {data.clientName} · {data.meetingTitle}
+              </strong>
+              <time>{formatElapsed(elapsedMs)}</time>
+            </div>
+            <AmbientStrip
+              connectedTeammates={data.connectedTeammates}
+              constraintCount={data.constraintCount}
+              currentSpeaker={data.currentSpeaker}
+              currentTopic={data.currentTopic}
+              isMicActive={data.isMicActive}
+              isVisuallySpeaking={data.isMicActive}
+            />
 
-      <div className="relative z-[1] flex flex-1 flex-col overflow-hidden">
-        <div
-          className="flex h-7 items-center justify-between border-border-subtle border-b bg-bg-subtle/50 px-3"
-          data-tauri-drag-region
-        >
-          <div
-            className="flex min-w-0 items-center gap-1.5"
-            data-tauri-drag-region
-          >
-            <span className="relative inline-flex h-[5px] w-[5px] shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-50" />
-              <span className="relative inline-flex h-[5px] w-[5px] rounded-full bg-accent" />
-            </span>
-            <span className="truncate font-medium text-[9px] text-fg-subtle">
-              {data.clientName}
-            </span>
-            <span className="text-[9px] text-fg-subtle/40">&middot;</span>
-            <span className="truncate font-medium text-[10px] text-fg-muted">
-              {data.meetingTitle}
-            </span>
-          </div>
-          <time
-            className="shrink-0 font-mono text-[10px] text-fg-subtle tabular-nums"
-            dateTime={`PT${Math.floor(elapsedMs / 1000)}S`}
-          >
-            {formatElapsed(elapsedMs)}
-          </time>
-        </div>
-
-        <AmbientStrip
-          connectedTeammates={data.connectedTeammates}
-          constraintCount={data.constraintCount}
-          currentSpeaker={data.currentSpeaker}
-          currentTopic={data.currentTopic}
-          isMicActive={data.isMicActive}
-          isVisuallySpeaking={isVisuallySpeaking}
-        />
-
+            <OverlayFooter
+              alertsMuted={data.alertsMuted}
+              autoExpiryEnabled={data.autoExpiryEnabled}
+              isEndingBusy={isEndingBusy}
+              isHost={data.role === "host"}
+              onEndMeeting={handleEndMeeting}
+              onExpandToPanel={handleExpandToPanel}
+              onMuteAlerts={() => data.setAlertsMuted(!data.alertsMuted)}
+              onToggleAutoExpiry={() =>
+                data.setAutoExpiryEnabled(!data.autoExpiryEnabled)
+              }
+              pendingCount={data.pendingCount}
+            />
+            {data.visibleAlerts.length > 0 && (
+              <button
+                className="clear-notices"
+                onClick={data.clearAlerts}
+                type="button"
+              >
+                Dismiss all alerts
+              </button>
+            )}
+          </section>
+        )}
         <AlertRegion
-          alertsMuted={data.alertsMuted}
+          autoExpiryEnabled={data.autoExpiryEnabled}
           exitingIds={data.exitingIds}
           expandedAlertId={data.expandedAlertId}
           onDismiss={data.dismissAlert}
@@ -145,7 +138,7 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
         />
 
         {data.identityGuesses.length > 0 && (
-          <div className="absolute top-8 right-2 z-50 flex w-64 flex-col gap-2">
+          <div className="island-panel flex flex-col gap-2 p-2">
             {data.identityGuesses.map((guess) => (
               <div
                 className="flex flex-col gap-2 rounded border border-border bg-bg/80 p-2 shadow-lg backdrop-blur"
@@ -227,20 +220,6 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
             ))}
           </div>
         )}
-
-        <OverlayFooter
-          alertsMuted={data.alertsMuted}
-          autoExpiryEnabled={data.autoExpiryEnabled}
-          isEndingBusy={isEndingBusy}
-          isHost={data.role === "host"}
-          onEndMeeting={handleEndMeeting}
-          onExpandToPanel={handleExpandToPanel}
-          onMuteAlerts={() => data.setAlertsMuted(!data.alertsMuted)}
-          onToggleAutoExpiry={() =>
-            data.setAutoExpiryEnabled(!data.autoExpiryEnabled)
-          }
-          pendingCount={data.pendingCount}
-        />
       </div>
     </div>
   );

@@ -1,75 +1,113 @@
-import { useEffect, useRef } from "react";
-import { AlertCard } from "../alerts/alert-card";
-import type { MeetingAlert } from "../alerts/types";
-
-const EMPTY_EXITING_SET = new Set<string>();
+import { ChevronDown, ShieldAlert, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ALERT_CATEGORY_META,
+  ALERT_EXPIRY_MS,
+  type MeetingAlert,
+} from "../alerts/types";
 
 interface AlertRegionProps {
-  alertsMuted: boolean;
-  exitingIds?: Set<string>;
+  autoExpiryEnabled: boolean;
+  exitingIds: Set<string>;
   expandedAlertId: string | null;
   onDismiss: (id: string) => void;
   onToggleExpand: (id: string | null) => void;
   visibleAlerts: MeetingAlert[];
 }
 
-export function AlertRegion({
-  visibleAlerts,
-  exitingIds = EMPTY_EXITING_SET,
-  alertsMuted,
-  expandedAlertId,
-  onDismiss,
-  onToggleExpand,
-}: AlertRegionProps) {
-  const containerRef = useRef<HTMLElement>(null);
-  const prevLengthRef = useRef(visibleAlerts.length);
-
+function Notice({
+  alert,
+  controls,
+}: {
+  alert: MeetingAlert;
+  controls: AlertRegionProps;
+}) {
+  const {
+    autoExpiryEnabled,
+    exitingIds,
+    expandedAlertId,
+    onDismiss,
+    onToggleExpand,
+  } = controls;
+  const expanded = expandedAlertId === alert.id;
+  const exiting = exitingIds.has(alert.id);
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [remaining, setRemaining] = useState(ALERT_EXPIRY_MS[alert.severity]);
+  const paused = expanded || hover || focus;
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
+    if (paused || !autoExpiryEnabled || exiting) {
       return;
     }
-
-    if (visibleAlerts.length > prevLengthRef.current) {
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
-    }
-    prevLengthRef.current = visibleAlerts.length;
-  }, [visibleAlerts]);
-
-  if (alertsMuted) {
-    return (
-      <section aria-live="polite" className="flex-1 overflow-y-auto px-3 py-2">
-        <span className="sr-only">Alerts muted</span>
-      </section>
+    const start = performance.now();
+    const timer = window.setTimeout(
+      () => {
+        if (remaining <= 1000) {
+          dismiss.current(alert.id);
+        } else {
+          setRemaining(Math.max(0, remaining - (performance.now() - start)));
+        }
+      },
+      Math.min(1000, remaining)
     );
-  }
-
+    return () => clearTimeout(timer);
+  }, [alert.id, remaining, autoExpiryEnabled, paused, exiting]);
+  const countdown = paused ? "Paused" : `${Math.ceil(remaining / 1000)}s`;
   return (
-    <section
-      aria-live="polite"
-      className="z-[1] flex-1 overflow-y-auto px-3 py-2"
-      ref={containerRef}
+    <div
+      className="island-notice"
+      data-exiting={exiting}
+      data-severity={alert.severity}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}
     >
-      <div className="grid gap-2">
-        {visibleAlerts.map((alert, index) => (
-          <AlertCard
-            alert={alert}
-            expandedId={expandedAlertId}
-            isExiting={exitingIds.has(alert.id)}
-            key={alert.id}
-            onDismiss={() => onDismiss(alert.id)}
-            onToggleExpand={() =>
-              onToggleExpand(expandedAlertId === alert.id ? null : alert.id)
-            }
-            style={{ animationDelay: `${index * 50}ms` }}
-          />
-        ))}
+      <div className="notice-line">
+        <ShieldAlert size={17} />
+        <strong>{ALERT_CATEGORY_META[alert.category].title}</strong>
+        <span className="notice-level">{alert.severity}</span>
+        <button
+          aria-label="Dismiss alert"
+          onBlur={() => setFocus(false)}
+          onClick={() => onDismiss(alert.id)}
+          onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
+          type="button"
+        >
+          <X size={15} />
+        </button>
       </div>
-    </section>
+      <h3>{alert.message || alert.title}</h3>
+      {alert.suggestion && <p>{alert.suggestion}</p>}
+      {expanded && (
+        <div className="notice-evidence">
+          {alert.evidence?.utterance && <q>{alert.evidence.utterance}</q>}
+          {alert.evidence?.reasoning && <p>{alert.evidence.reasoning}</p>}
+          <small>
+            {alert.routing === "shared" ? "Shared with team" : "Personal alert"}{" "}
+            · {new Date(alert.timestamp).toLocaleTimeString()}
+          </small>
+        </div>
+      )}
+      <div className="notice-foot">
+        <button
+          aria-expanded={expanded}
+          onBlur={() => setFocus(false)}
+          onClick={() => onToggleExpand(expanded ? null : alert.id)}
+          onFocus={(e) => setFocus(e.currentTarget.matches(":focus-visible"))}
+          type="button"
+        >
+          {expanded ? "Show less" : "Why this alert?"}
+          <ChevronDown size={13} />
+        </button>
+        <span aria-hidden>{autoExpiryEnabled ? countdown : "Persistent"}</span>
+      </div>
+    </div>
   );
+}
+
+export function AlertRegion(controls: AlertRegionProps) {
+  return controls.visibleAlerts.map((alert) => (
+    <Notice alert={alert} controls={controls} key={alert.id} />
+  ));
 }

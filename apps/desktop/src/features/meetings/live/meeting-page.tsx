@@ -526,7 +526,8 @@ function LiveSession({
     alertQueue.addAlert,
   ]);
 
-  useOverlaySnapshot(sessionId, () => ({
+  useOverlaySnapshot(sessionId, isStreamActive, () => ({
+    captureActive: isStreamActive,
     sessionId,
     participants,
     topic: ambientTopic,

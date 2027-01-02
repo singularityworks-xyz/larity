@@ -5,6 +5,7 @@ import type { LiveParticipant } from "../live/types";
 
 export interface OverlaySnapshot {
   alerts: MeetingAlert[];
+  captureActive: boolean;
   commitmentIds: string[];
   constraintCount: number;
   participants: LiveParticipant[];
@@ -13,9 +14,14 @@ export interface OverlaySnapshot {
 }
 export function useOverlaySnapshot(
   sessionId: string,
+  active: boolean,
   read: () => OverlaySnapshot
 ) {
   const current = useEffectEvent(read);
+
+  useEffect(() => {
+    emitTo("meeting-overlay", "island:capture", active).catch(() => undefined);
+  }, [active]);
   useEffect(() => {
     let active = true;
     const release = listen<string>("overlay:ready", (event) => {

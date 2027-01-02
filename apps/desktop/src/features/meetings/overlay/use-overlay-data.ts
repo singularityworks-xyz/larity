@@ -47,15 +47,16 @@ export function useOverlayData(params: OverlayWindowParams) {
   const [identityGuesses, setIdentityGuesses] = useState<
     Array<{ id: string; index: string; memberId: string }>
   >([]);
-  const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(false);
+  const [autoExpiryEnabled, setAutoExpiryEnabled] = useState(true);
+  const [captureActive, setCaptureActive] = useState(false);
 
-  const alertQueue = useAlertQueue(999, true, !autoExpiryEnabled);
+  const alertQueue = useAlertQueue(Number.POSITIVE_INFINITY, true, true);
 
   const visibleAlerts = useMemo(() => {
     if (alertsMuted) {
       return [];
     }
-    return alertQueue.visibleAlerts;
+    return alertQueue.visibleAlerts.slice(0, 2).reverse();
   }, [alertQueue.visibleAlerts, alertsMuted]);
 
   const connectedTeammates = useMemo(
@@ -69,7 +70,7 @@ export function useOverlayData(params: OverlayWindowParams) {
   const dismissAlert = useCallback(
     (id: string) => {
       alertQueue.dismissAlert(id);
-      setExpandedAlertId(null);
+      setExpandedAlertId((current) => (current === id ? null : current));
     },
     [alertQueue]
   );
@@ -212,12 +213,16 @@ export function useOverlayData(params: OverlayWindowParams) {
     });
 
     let mounted = true;
+    const capture = listen<boolean>("island:capture", (e) =>
+      setCaptureActive(e.payload)
+    );
     const snapshot = listen<OverlaySnapshot>(
       "overlay:snapshot",
       ({ payload }) => {
         if (!mounted || payload.sessionId !== params.sessionId) {
           return;
         }
+        setCaptureActive(payload.captureActive);
         setParticipants(payload.participants);
         setConstraintCount(payload.constraintCount);
         setCurrentTopic(payload.topic);
@@ -230,7 +235,7 @@ export function useOverlayData(params: OverlayWindowParams) {
         }
       }
     );
-    Promise.all([unlisten, snapshot])
+    Promise.all([unlisten, snapshot, capture])
       .then(() => {
         if (mounted) {
           return emitTo("main", "overlay:ready", params.sessionId);
@@ -239,7 +244,7 @@ export function useOverlayData(params: OverlayWindowParams) {
       .catch(() => undefined);
     return () => {
       mounted = false;
-      for (const pending of [unlisten, snapshot]) {
+      for (const pending of [unlisten, snapshot, capture]) {
         pending.then((f) => f()).catch(() => undefined);
       }
     };
@@ -310,7 +315,9 @@ export function useOverlayData(params: OverlayWindowParams) {
     startedAtMs: params.startedAt,
     alertsMuted,
     visibleAlerts,
-    pendingCount: alertQueue.pendingCount,
+    captureActive,
+    clearAlerts: alertQueue.clearAll,
+    pendingCount: Math.max(0, alertQueue.visibleAlerts.length - 2),
     exitingIds: alertQueue.exitingIds,
     identityGuesses,
     setIdentityGuesses,
