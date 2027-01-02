@@ -1,6 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -13,6 +13,7 @@ import type { AgendaItem } from "../types";
 import { useMeeting } from "../use-meeting";
 import { useMeetingBrief } from "../use-meeting-brief";
 import { useMeetingSessionStatus } from "../use-meeting-session-status";
+import { AgendaRow } from "./agenda-row";
 import { type AudioChoices, MeetingAudio } from "./meeting-audio";
 import {
   agendaDraftKey,
@@ -139,20 +140,31 @@ function WaitingRoom({ sessionId }: { sessionId: string }) {
           <div className="waiting-agenda-list">
             {agenda.length ? (
               <ol>
-                {agenda.map((item) => (
-                  <li key={item.id}>
-                    <span>{item.text}</span>
-                    <button
-                      aria-label={`Remove ${item.text}`}
-                      onClick={() => {
-                        toggle(item);
-                        document.getElementById(customInputId)?.focus();
-                      }}
-                      type="button"
-                    >
-                      <X size={16} />
-                    </button>
-                  </li>
+                {agenda.map((item, index) => (
+                  <AgendaRow
+                    first={index === 0}
+                    item={item}
+                    key={item.id}
+                    last={index === agenda.length - 1}
+                    onEdit={(text) =>
+                      setAgenda((items) =>
+                        items.map((candidate) =>
+                          candidate.id === item.id
+                            ? { ...candidate, text }
+                            : candidate
+                        )
+                      )
+                    }
+                    onMove={(offset) =>
+                      setAgenda((items) =>
+                        moveAgendaItem(items, item.id, offset)
+                      )
+                    }
+                    onRemove={() => {
+                      toggle(item);
+                      document.getElementById(customInputId)?.focus();
+                    }}
+                  />
                 ))}
               </ol>
             ) : (
@@ -185,13 +197,34 @@ function WaitingRoom({ sessionId }: { sessionId: string }) {
   );
 }
 
+function moveAgendaItem(items: AgendaItem[], id: string, offset: -1 | 1) {
+  const from = items.findIndex((item) => item.id === id);
+  const to = from + offset;
+  const current = items[from];
+  const neighbor = items[to];
+  if (!(current && neighbor)) {
+    return items;
+  }
+  const reordered = [...items];
+  [reordered[from], reordered[to]] = [neighbor, current];
+  return reordered;
+}
+
+const previewAgenda: AgendaItem[] = import.meta.env.VITE_UI_PREVIEW
+  ? [
+      { id: "preview-agenda-1", text: "Review the updated prototype" },
+      { id: "preview-agenda-2", text: "Decide on the launch date" },
+      { id: "preview-agenda-3", text: "Assign owners for follow-ups" },
+    ]
+  : [];
+
 function useAgendaDraft(sessionId: string, setupLocationKey?: string) {
   const cache = useQueryClient();
   const key = agendaDraftKey(sessionId);
   const { data: agenda = [] } = useQuery<AgendaItem[]>({
     queryKey: key,
     queryFn: skipToken,
-    initialData: [],
+    initialData: previewAgenda,
     gcTime: MEETING_DRAFT_GC_TIME,
   });
   return {
