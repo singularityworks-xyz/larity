@@ -85,16 +85,22 @@ export function ConversationPanel({
   useEffect(() => () => jumpRequest.current?.abort(), []);
   const scrollKey = `${root?.revision ?? ""}\u001f${query}\u001f${speaker}`;
   const previousScrollKey = useRef(scrollKey);
+  const unfilteredAnchor = useRef({ revision: root?.revision, index: 0 });
+  const filtered = Boolean(query || speaker);
   useLayoutEffect(() => {
     if (previousScrollKey.current === scrollKey) {
       return;
     }
     previousScrollKey.current = scrollKey;
-    if (list.current) {
+    virtual.measure();
+    const anchor = unfilteredAnchor.current;
+    const restore = !filtered && anchor.revision === root?.revision;
+    if (restore && anchor.index > 0) {
+      virtual.scrollToIndex(anchor.index, { align: "start" });
+    } else if (list.current) {
       list.current.scrollTop = 0;
     }
-    virtual.measure();
-  }, [scrollKey, virtual]);
+  }, [scrollKey, virtual, filtered, root?.revision]);
 
   async function jump(time: number) {
     if (!root) {
@@ -188,7 +194,23 @@ export function ConversationPanel({
           </p>
         )}
       </div>
-      <div className="review-lines" ref={list}>
+      <div
+        className="review-lines"
+        onScroll={(event) => {
+          if (!filtered) {
+            const row = virtual.getVirtualItemForOffset(
+              event.currentTarget.scrollTop
+            );
+            if (row) {
+              unfilteredAnchor.current = {
+                revision: root?.revision,
+                index: row.index,
+              };
+            }
+          }
+        }}
+        ref={list}
+      >
         {failure && !changed && (
           <p className="review-message">
             Couldn’t load transcript results.{" "}

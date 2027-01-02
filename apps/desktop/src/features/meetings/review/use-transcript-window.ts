@@ -2,7 +2,8 @@ import type {
   ReviewTurn,
   TranscriptReviewPage,
 } from "@larity/contracts/transcript";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { transcriptBlockSize, transcriptPage } from "./use-meeting-transcript";
 
 export function useTranscriptResults(
@@ -68,6 +69,33 @@ async function transcriptBlock(
   return turns;
 }
 
+function useBoundedTranscriptCache(meetingId: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    const cache = client.getQueryCache();
+    function trim() {
+      const inactive = cache.findAll({
+        queryKey: ["transcript-block", meetingId],
+        type: "inactive",
+      });
+      inactive.sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+      for (const query of inactive.slice(8)) {
+        cache.remove(query);
+      }
+    }
+    trim();
+    return cache.subscribe((event) => {
+      if (
+        event.type === "observerRemoved" &&
+        event.query.queryKey[0] === "transcript-block" &&
+        event.query.queryKey[1] === meetingId
+      ) {
+        trim();
+      }
+    });
+  }, [client, meetingId]);
+}
+
 export function useTranscriptWindow({
   meetingId,
   first,
@@ -94,6 +122,7 @@ export function useTranscriptWindow({
       blocks.push(start);
     }
   }
+  useBoundedTranscriptCache(meetingId);
   const pages = useQueries({
     queries: blocks.map((start) => ({
       queryKey: [
