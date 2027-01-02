@@ -64,9 +64,9 @@ async fn audio_preflight(
         let mode = if play_test_tone {
             CaptureMode::ProbeSystemTone
         } else if system {
-            CaptureMode::ProbeSystem
+            CaptureMode::SystemOnly
         } else {
-            CaptureMode::ProbeMicrophone
+            CaptureMode::MicrophoneOnly
         };
         let _streams = audio::engine::start_capture(app, None, None, mode, sink)?;
         let _playback = if play_test_tone {
@@ -181,6 +181,9 @@ async fn audio_capture_start(
     let app = window.app_handle().clone();
     let mode = match role.as_str() {
         "host" => CaptureMode::Host,
+        "host-mic" => CaptureMode::MicrophoneOnly,
+        "host-system" => CaptureMode::SystemOnly,
+        "preview" => CaptureMode::Preview,
         "participant" => CaptureMode::Participant,
         _ => return Err("Invalid capture role".into()),
     };

@@ -57,6 +57,7 @@ pub struct StreamWorker {
 }
 
 struct WorkerParams {
+    preview: Option<Channel<Response>>,
     amplitude: AmplitudeListeners,
     app: AppHandle,
     is_mic: bool,
@@ -79,6 +80,7 @@ impl StreamWorker {
 
     fn spawn(params: WorkerParams) -> Self {
         let WorkerParams {
+            preview,
             amplitude,
             app,
             is_mic,
@@ -102,6 +104,7 @@ impl StreamWorker {
                     mixer,
                     source,
                     is_mic,
+                    preview,
                     amplitude,
                 );
             })
@@ -133,6 +136,7 @@ fn run_capture_worker(
     mixer: Option<Arc<AudioMixer>>,
     source: SourceType,
     is_mic: bool,
+    preview: Option<Channel<Response>>,
     amplitude: AmplitudeListeners,
 ) {
     let mut work = vec![0.0f32; WORK_QUANTUM];
@@ -156,13 +160,6 @@ fn run_capture_worker(
             let ts = clock.next(now_ms());
 
             if is_mic {
-                if let Some(vad_state) = app.try_state::<VadState>()
-                    && let Ok(guard) = vad_state.vad_tx.try_lock()
-                    && let Some((_, vad_tx)) = &*guard
-                {
-                    vad_tx.send(chunk.clone());
-                }
-
                 let sum_sq: f32 = chunk
                     .iter()
                     .map(|&x| {
@@ -171,6 +168,21 @@ fn run_capture_worker(
                     })
                     .sum();
                 let rms = (sum_sq / chunk.len() as f32).sqrt();
+                // Preview owns a private channel. No samples reach VAD, the mixer or the overlay.
+                if let Some(levels) = &preview {
+                    if ts.saturating_sub(last_amp_emit_ms) >= 48 {
+                        last_amp_emit_ms = ts;
+                        let _ = levels.send(Response::new(rms.to_le_bytes().to_vec()));
+                    }
+                    continue;
+                }
+                if let Some(vad_state) = app.try_state::<VadState>()
+                    && let Ok(guard) = vad_state.vad_tx.try_lock()
+                    && let Some((_, vad_tx)) = &*guard
+                {
+                    vad_tx.send(chunk.clone());
+                }
+
                 let display_amp = (rms * 2.5).min(1.0);
 
                 // P4.4: ≤15 Hz, overlay window only (the sole consumer),
@@ -380,8 +392,9 @@ fn build_pcm_stream(
 pub enum CaptureMode {
     Host,
     Participant,
-    ProbeMicrophone,
-    ProbeSystem,
+    Preview,
+    MicrophoneOnly,
+    SystemOnly,
     ProbeSystemTone,
 }
 
@@ -394,10 +407,10 @@ pub fn start_capture(
 ) -> Result<CaptureHandles, String> {
     let host = cpal::default_host();
 
-    let mixer = if mode != CaptureMode::Participant {
-        Some(Arc::new(AudioMixer::new(on_audio_frame)))
-    } else {
-        None
+    let (mixer, preview) = match mode {
+        CaptureMode::Participant => (None, None),
+        CaptureMode::Preview => (None, Some(on_audio_frame)),
+        _ => (Some(Arc::new(AudioMixer::new(on_audio_frame))), None),
     };
 
     let mic_failed = Arc::new(AtomicBool::new(false));
@@ -409,79 +422,78 @@ pub fn start_capture(
         .try_state::<VadState>()
         .map(|state| state.amplitude_listeners.clone())
         .unwrap_or_default();
-    let (mic_stream, mic_worker) = if matches!(
-        mode,
-        CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
-    ) {
-        (None, None)
-    } else {
-        let mic_device = if let Some(id) = mic_device_id {
-            let devices = host.input_devices().map_err(|e| e.to_string())?;
-            let mut found = None;
-            for d in devices {
-                if d.id()
-                    .map(|did| did.to_string())
-                    .map_err(|e| e.to_string())?
-                    == id
-                {
-                    found = Some(d);
-                    break;
-                }
-            }
-            found.ok_or("Selected microphone unavailable. Choose another input.")?
+    let (mic_stream, mic_worker) =
+        if matches!(mode, CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone) {
+            (None, None)
         } else {
-            host.default_input_device()
-                .ok_or("No default input device available")?
+            let mic_device = if let Some(id) = mic_device_id {
+                let devices = host.input_devices().map_err(|e| e.to_string())?;
+                let mut found = None;
+                for d in devices {
+                    if d.id()
+                        .map(|did| did.to_string())
+                        .map_err(|e| e.to_string())?
+                        == id
+                    {
+                        found = Some(d);
+                        break;
+                    }
+                }
+                found.ok_or("Selected microphone unavailable. Choose another input.")?
+            } else {
+                host.default_input_device()
+                    .ok_or("No default input device available")?
+            };
+
+            let mic_id = mic_device
+                .id()
+                .map(|id| id.to_string())
+                .map_err(|e| e.to_string())?;
+            println!("Using Mic device (hash): {}", short_hash(&mic_id));
+            let mic_config = mic_device
+                .default_input_config()
+                .map_err(|e| e.to_string())?;
+
+            let mic_format = mic_config.sample_format();
+            let mic_config: cpal::StreamConfig = mic_config.into();
+
+            let mic_processor = AudioProcessor::new(
+                mic_config.sample_rate as usize,
+                mic_config.channels as usize,
+            );
+
+            let mic_ring = Arc::new(SpscRing::interleaved(
+                RING_CAPACITY,
+                mic_config.channels as usize,
+            ));
+            let mic_running = Arc::new(AtomicBool::new(true));
+            let mic_worker = StreamWorker::spawn(WorkerParams {
+                amplitude: amplitude.clone(),
+                app: app.clone(),
+                is_mic: true,
+                preview,
+                mixer: mixer.clone(),
+                name: "larity-mic-capture",
+                processor: mic_processor,
+                ring: mic_ring.clone(),
+                running: mic_running,
+                source: SourceType::Mic,
+            });
+            let mic_unpark = mic_worker.thread_handle();
+
+            let mic_stream = build_pcm_stream(
+                mic_format,
+                &mic_device,
+                &mic_config,
+                &mic_ring,
+                &mic_unpark,
+                &mic_failed,
+            )?;
+
+            mic_stream.play().map_err(|e| e.to_string())?;
+
+            (Some(mic_stream), Some(mic_worker))
         };
-
-        let mic_id = mic_device
-            .id()
-            .map(|id| id.to_string())
-            .map_err(|e| e.to_string())?;
-        println!("Using Mic device (hash): {}", short_hash(&mic_id));
-        let mic_config = mic_device
-            .default_input_config()
-            .map_err(|e| e.to_string())?;
-
-        let mic_format = mic_config.sample_format();
-        let mic_config: cpal::StreamConfig = mic_config.into();
-
-        let mic_processor = AudioProcessor::new(
-            mic_config.sample_rate as usize,
-            mic_config.channels as usize,
-        );
-
-        let mic_ring = Arc::new(SpscRing::interleaved(
-            RING_CAPACITY,
-            mic_config.channels as usize,
-        ));
-        let mic_running = Arc::new(AtomicBool::new(true));
-        let mic_worker = StreamWorker::spawn(WorkerParams {
-            amplitude: amplitude.clone(),
-            app: app.clone(),
-            is_mic: true,
-            mixer: mixer.clone(),
-            name: "larity-mic-capture",
-            processor: mic_processor,
-            ring: mic_ring.clone(),
-            running: mic_running,
-            source: SourceType::Mic,
-        });
-        let mic_unpark = mic_worker.thread_handle();
-
-        let mic_stream = build_pcm_stream(
-            mic_format,
-            &mic_device,
-            &mic_config,
-            &mic_ring,
-            &mic_unpark,
-            &mic_failed,
-        )?;
-
-        mic_stream.play().map_err(|e| e.to_string())?;
-
-        (Some(mic_stream), Some(mic_worker))
-    };
 
     #[cfg(target_os = "macos")]
     let mut mac_capture = None;
@@ -499,7 +511,7 @@ pub fn start_capture(
     // Errors are collected and reported via `audio_capture_status`.
     if matches!(
         mode,
-        CaptureMode::Host | CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
+        CaptureMode::Host | CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone
     ) && let Some(m) = &mixer
     {
         let setup: Result<(), String> = (|| {
@@ -521,6 +533,7 @@ pub fn start_capture(
                         amplitude: amplitude.clone(),
                         app: app.clone(),
                         is_mic: false,
+                        preview: None,
                         mixer: Some(m.clone()),
                         name: "larity-sys-capture",
                         processor: AudioProcessor::new(48000, 1),
@@ -575,6 +588,7 @@ pub fn start_capture(
                     amplitude: amplitude.clone(),
                     app: app.clone(),
                     is_mic: false,
+                    preview: None,
                     mixer: Some(m.clone()),
                     name: "larity-sys-capture",
                     processor: sys_processor,
@@ -601,10 +615,7 @@ pub fn start_capture(
             Ok(())
         })();
         if let Err(e) = setup {
-            if matches!(
-                mode,
-                CaptureMode::ProbeSystem | CaptureMode::ProbeSystemTone
-            ) {
+            if matches!(mode, CaptureMode::SystemOnly | CaptureMode::ProbeSystemTone) {
                 return Err(e);
             }
             sys_error = Some(e.clone());

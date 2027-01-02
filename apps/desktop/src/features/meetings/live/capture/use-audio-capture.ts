@@ -12,14 +12,37 @@ export interface AudioDevice {
   name: string;
 }
 
+export function captureRole(
+  role: "host" | "participant",
+  microphone: boolean,
+  systemAudio: boolean
+) {
+  if (role === "participant") {
+    return role;
+  }
+  if (!(microphone || systemAudio)) {
+    throw new Error("Choose an audio source");
+  }
+  if (!microphone) {
+    return "host-system";
+  }
+  return systemAudio ? "host" : "host-mic";
+}
+
 export function useAudioCapture({
   initialOutput,
+  initialInput,
+  microphone = true,
+  systemAudio = true,
   role,
   sessionId,
   setWarning,
   streamingClient,
 }: {
   initialOutput?: string;
+  initialInput?: string;
+  microphone?: boolean;
+  systemAudio?: boolean;
   role: "host" | "participant";
   sessionId: string;
   setWarning: (warning: string) => void;
@@ -46,7 +69,9 @@ export function useAudioCapture({
   const [outputs, setOutputs] = useState<AudioDevice[]>([]);
   const [sysDeviceId, setSysDeviceId] = useState(initialOutput ?? "");
   const [devices, setDevices] = useState<AudioDevice[]>([]);
-  const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
+  const [micDeviceId, setMicDeviceId] = useState<string | null>(
+    initialInput || null
+  );
 
   const refreshStatus = useCallback(async (): Promise<void> => {
     try {
@@ -98,7 +123,7 @@ export function useAudioCapture({
         owner: current.owner,
         sysDeviceId: sysDeviceId || null,
         micDeviceId: micDeviceId || null,
-        role,
+        role: captureRole(role, microphone, systemAudio),
         onAudio: audioChannel,
       });
       await current.started;
@@ -119,6 +144,8 @@ export function useAudioCapture({
     streamingClient,
     sysDeviceId,
     micDeviceId,
+    microphone,
+    systemAudio,
     role,
     setWarning,
   ]);

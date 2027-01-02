@@ -48,12 +48,15 @@ import type { LiveTopic, LiveUtterance } from "./types";
 interface MeetingLocationState {
   allowNameCustomization?: boolean;
   clientName?: string;
+  inputId?: string;
   meetingId?: string;
   meetingTitle?: string;
+  microphone?: boolean;
   output?: { id: string; name: string };
   pendingAgenda?: Array<{ id: string; text: string }>;
   role?: "host" | "participant";
   startedAt?: number;
+  systemAudio?: boolean;
   websocketUrl?: string;
 }
 
@@ -220,6 +223,9 @@ function LiveSession({
     syncFrameMetrics,
   } = useAudioCapture({
     initialOutput: state.output?.id,
+    initialInput: state.inputId,
+    microphone: state.microphone,
+    systemAudio: state.systemAudio,
     role,
     sessionId,
     setWarning,
