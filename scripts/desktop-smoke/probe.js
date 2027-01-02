@@ -55,8 +55,8 @@ function fill(selector, value) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 async function signIn() {
-  fill("#login-email", "fixture@example.invalid");
-  fill("#login-password", "fixture-only");
+  fill('form input[autocomplete="email"]', "fixture@example.invalid");
+  fill('form input[autocomplete="current-password"]', "fixture-only");
   await pause();
   const submit = document.querySelector('form button[type="submit"]');
   submit.click();
@@ -69,12 +69,20 @@ async function signIn() {
 }
 async function register() {
   document.querySelector('a[href="/register"]').click();
-  await until(() => document.querySelector("#register-name"), "registration");
-  fill("#register-name", "Test User");
-  fill("#register-email", "fixture@example.invalid");
-  fill("#register-password", "fixture-only");
-  fill("#register-confirm", "fixture-only");
-  fill("#register-org-name", "Taken");
+  await until(
+    () => document.querySelector('form input[autocomplete="name"]'),
+    "registration"
+  );
+  fill('form input[autocomplete="name"]', "Test User");
+  fill('form input[autocomplete="email"]', "fixture@example.invalid");
+  fill('form input[placeholder="At least 8 characters"]', "fixture-only");
+  fill("form label:last-of-type input", "fixture-only");
+  document.querySelector('form button[type="submit"]').click();
+  await until(
+    () => document.querySelector('form input[placeholder="Studio North"]'),
+    "register organization"
+  );
+  fill('form input[placeholder="Studio North"]', "Taken");
   const submit = await until(
     () => document.querySelector('form button[type="submit"]:enabled'),
     "valid registration"
@@ -98,23 +106,32 @@ async function setup() {
   await until(
     () =>
       location.pathname === "/onboarding" &&
-      document.body.innerText.includes("Choose your organization"),
+      document.body.innerText.includes("Your organization"),
     "authenticated organization setup"
   );
   await report("onboarding");
   fill("form input", "Fixture Workspace");
   await pause();
   document.querySelector('form button[type="submit"]').click();
-  await until(
-    () => document.body.innerText.includes("Check your meeting devices"),
-    "device setup"
+  const appearance = await until(
+    () =>
+      document.body.innerText.includes("Make Larity yours") &&
+      Array.from(document.querySelectorAll("main button")).find(
+        (button) => button.textContent.trim() === "Continue"
+      ),
+    "appearance setup"
   );
-  const next = Array.from(document.querySelectorAll("button")).find((item) =>
-    item.textContent.includes("Continue")
+  appearance.click();
+  const skip = await until(
+    () =>
+      document.body.innerText.includes("Check your devices") &&
+      Array.from(document.querySelectorAll("main button")).find(
+        (button) => button.textContent.trim() === "Skip for now"
+      ),
+    "optional device setup"
   );
-  if (!next?.disabled) {
-    throw new Error("Device setup did not require a microphone check");
-  }
+  skip.click();
+  await until(() => location.pathname === "/home", "workspace after setup");
   await report("devices");
 }
 async function verifyLargeTranscript() {
@@ -193,11 +210,14 @@ async function main() {
   const button = await until(
     () =>
       location.pathname === "/welcome" &&
-      document.querySelector("#root button:not(:disabled)"),
+      document.querySelector("#root button.begin:not(:disabled)"),
     "welcome"
   );
   button.click();
-  await until(() => document.querySelector("#login-email"), "login form");
+  await until(
+    () => document.querySelector('form input[autocomplete="current-password"]'),
+    "login form"
+  );
   await report("login");
   await setup();
   for (const id of ["alpha", "bravo"]) {
