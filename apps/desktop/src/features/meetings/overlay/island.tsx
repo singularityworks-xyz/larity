@@ -63,7 +63,9 @@ export function Island() {
       isHost: false,
       hidden: false,
       micOff: false,
+      alertsMuted: false,
       busy: false,
+      confirming: false,
     },
     open: false,
     active: false,
@@ -74,7 +76,8 @@ export function Island() {
   const [hover, setHover] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [message, setMessage] = useState("");
-  const { hidden, busy, isHost, micOff, sessionId } = state.controls;
+  const { busy, isHost, micOff, sessionId } = state.controls;
+  const hidden = state.controls.hidden || state.controls.confirming;
   const expanded =
     !hidden && (hover || keyboard || state.open || Boolean(message));
   const [palette, setPalette] = useState(
@@ -119,7 +122,7 @@ export function Island() {
         clearTimeout(timer);
         timer = window.setTimeout(() => setMessage(""), 2000);
       }
-      if (payload.controls.hidden) {
+      if (payload.controls.hidden || payload.controls.confirming) {
         setHover(false);
         setKeyboard(false);
         setMessage("");

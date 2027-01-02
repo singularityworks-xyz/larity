@@ -137,10 +137,13 @@ export function LivePreview({
   const [saveError, setSaveError] = useState(false);
   const [sources, setSources] = useState<AudioSources>({ mic: "", system: "" });
   const restoreIsland = usePillControls({
+    confirming: end,
     sessionId: meetingId,
     isHost,
     sources,
     changeSources: setSources,
+    alertsMuted: muted,
+    onToggleAlerts: () => setMuted((value) => !value),
     busy: endBusy,
     onEnd: () => setEnd(true),
   });
@@ -252,7 +255,8 @@ export function LivePreview({
       audio={
         <>
           <PreviewOverlay
-            onEnd={() => setEnd(true)}
+            micOff={sources.mic === null}
+            muted={muted}
             onRestore={restoreIsland}
             params={{
               clientName,
@@ -383,14 +387,7 @@ export function LivePreview({
           startedAtMs={started}
         />
       }
-      onRestoreIsland={
-        restoreIsland
-          ? () => {
-              setMuted(false);
-              restoreIsland();
-            }
-          : undefined
-      }
+      onRestoreIsland={restoreIsland}
       sessionActions={
         end && (
           <div

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertRegion } from "./alert-region";
 import { AmbientStrip } from "./ambient-strip";
 import { OverlayFooter } from "./overlay-footer";
@@ -34,10 +34,10 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
   const data = useOverlayData(params);
   const [mapping, setMapping] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [isEndingBusy, setIsEndingBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
-  const { ref, open } = useIsland({
+  const { ref, open, close } = useIsland({
     controls: data.controls,
     active: data.captureActive,
     muted: data.alertsMuted,
@@ -65,31 +65,26 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!isEndingBusy) {
-      return;
-    }
-    const id = window.setTimeout(() => {
-      setIsEndingBusy(false);
-      invoke("focus_meeting_panel").catch(() => undefined);
-    }, 5000);
-    return () => window.clearTimeout(id);
-  }, [isEndingBusy]);
-
-  const handleEndMeeting = useCallback(async () => {
-    setIsEndingBusy(true);
+  async function request(action: "end" | "alerts" | "focus") {
+    setActionError("");
     try {
-      await emit("overlay:end-meeting", { sessionId: data.sessionId });
+      if (action === "focus") {
+        await invoke("focus_meeting_panel");
+      } else {
+        await emitTo("main", "island:action", {
+          sessionId: data.sessionId,
+          action,
+        });
+      }
+      if (action !== "alerts") {
+        close();
+      }
     } catch {
-      await closeSelf();
+      setActionError("Couldn’t reach the meeting. Try again.");
     }
-  }, [data.sessionId]);
+  }
 
-  const handleExpandToPanel = useCallback(() => {
-    invoke("focus_meeting_panel").catch(() => setIsEndingBusy(false));
-  }, []);
-
-  if (data.controls.hidden) {
+  if (data.controls.hidden || data.controls.confirming) {
     return null;
   }
   return (
@@ -114,17 +109,22 @@ export function OverlayShell({ params }: { params: OverlayWindowParams }) {
             <OverlayFooter
               alertsMuted={data.alertsMuted}
               autoExpiryEnabled={data.autoExpiryEnabled}
-              isEndingBusy={isEndingBusy}
+              isEndingBusy={data.controls.busy}
               isHost={data.role === "host"}
               onClear={data.visibleAlerts.length ? data.clearAlerts : undefined}
-              onEndMeeting={handleEndMeeting}
-              onExpandToPanel={handleExpandToPanel}
-              onMuteAlerts={() => data.setAlertsMuted(!data.alertsMuted)}
+              onEndMeeting={() => request("end")}
+              onExpandToPanel={() => request("focus")}
+              onMuteAlerts={() => request("alerts")}
               onToggleAutoExpiry={() =>
                 data.setAutoExpiryEnabled(!data.autoExpiryEnabled)
               }
               pendingCount={data.pendingCount}
             />
+            {actionError && (
+              <p className="px-4 pb-2" role="alert">
+                {actionError}
+              </p>
+            )}
             <RecentAlerts alerts={data.dismissed} />
           </section>
         )}

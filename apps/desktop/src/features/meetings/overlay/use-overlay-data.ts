@@ -50,9 +50,11 @@ export function useOverlayData(params: OverlayWindowParams) {
     isHost: params.role === "host",
     hidden: false,
     micOff: false,
+    alertsMuted: false,
     busy: false,
+    confirming: false,
   });
-  const [alertsMuted, setAlertsMuted] = useState(false);
+  const alertsMuted = controls.alertsMuted;
   const [identityGuesses, setIdentityGuesses] = useState<
     Array<{ id: string; index: string; memberId: string }>
   >([]);
@@ -361,7 +363,7 @@ export function useOverlayData(params: OverlayWindowParams) {
     meetingTitle: params.meetingTitle,
     role: params.role,
     sessionId: params.sessionId,
-    setAlertsMuted,
+
     setExpandedAlertId,
     startedAtMs: params.startedAt,
     alertsMuted,

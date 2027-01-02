@@ -45,7 +45,7 @@ export function useIsland({
     }
   }, [controls, ready, open, active, topic, commitments, muted]);
   useLayoutEffect(() => {
-    if (controls.hidden) {
+    if (controls.hidden || controls.confirming) {
       if (last.current !== 0) {
         fit(0);
       }
@@ -70,10 +70,10 @@ export function useIsland({
     return () => observer.disconnect();
   });
   useEffect(() => {
-    if (controls.hidden) {
+    if (controls.hidden || controls.confirming) {
       setOpen(false);
     }
-  }, [controls.hidden]);
+  }, [controls.hidden, controls.confirming]);
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -83,5 +83,5 @@ export function useIsland({
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
   }, []);
-  return { ref, open };
+  return { ref, open, close: () => setOpen(false) };
 }

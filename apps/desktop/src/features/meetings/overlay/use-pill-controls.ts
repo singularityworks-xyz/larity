@@ -4,14 +4,16 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AudioSources } from "../live/capture/use-audio-capture";
 
 export interface PillControls {
+  alertsMuted: boolean;
   busy: boolean;
+  confirming: boolean;
   hidden: boolean;
   isHost: boolean;
   micOff: boolean;
   sessionId: string;
 }
 export interface PillAction {
-  action: "dismiss" | "mic" | "end";
+  action: "dismiss" | "mic" | "end" | "alerts";
   sessionId: string;
 }
 
@@ -20,6 +22,9 @@ export function usePillControls({
   isHost,
   sources,
   changeSources,
+  confirming,
+  alertsMuted,
+  onToggleAlerts,
   busy,
   onEnd,
 }: {
@@ -27,6 +32,9 @@ export function usePillControls({
   isHost: boolean;
   sources: AudioSources;
   changeSources: (sources: AudioSources) => void;
+  alertsMuted: boolean;
+  onToggleAlerts: () => void;
+  confirming: boolean;
   busy: boolean;
   onEnd: () => void;
 }) {
@@ -34,33 +42,48 @@ export function usePillControls({
   const lastMic = useRef("");
   const micOff = sources.mic === null;
   const publish = useEffectEvent(() => {
-    const controls: PillControls = { sessionId, isHost, hidden, micOff, busy };
+    const controls: PillControls = {
+      sessionId,
+      isHost,
+      hidden,
+      micOff,
+      busy,
+      confirming,
+      alertsMuted,
+    };
     emitTo("meeting-overlay", "island:controls", controls).catch(
       () => undefined
     );
   });
   const handle = useEffectEvent((command: PillAction) => {
-    if (command.sessionId !== sessionId || hidden) {
+    if (command.sessionId !== sessionId || hidden || confirming) {
       return;
     }
-    if (command.action === "dismiss") {
-      setHidden(true);
-      return;
-    }
-    if (busy) {
-      return;
-    }
-    if (command.action === "end") {
-      onEnd();
-      invoke("focus_meeting_panel").catch(() => undefined);
-    } else if (command.action === "mic") {
-      if (sources.mic !== null) {
-        lastMic.current = sources.mic;
-      }
-      changeSources({
-        mic: micOff ? lastMic.current : null,
-        system: isHost ? sources.system : null,
-      });
+    switch (command.action) {
+      case "dismiss":
+        setHidden(true);
+        break;
+      case "alerts":
+        onToggleAlerts();
+        break;
+      case "end":
+        onEnd();
+        invoke("focus_meeting_panel").catch(() => undefined);
+        break;
+      case "mic":
+        if (busy) {
+          return;
+        }
+        if (sources.mic !== null) {
+          lastMic.current = sources.mic;
+        }
+        changeSources({
+          mic: micOff ? lastMic.current : null,
+          system: isHost ? sources.system : null,
+        });
+        break;
+      default:
+        break;
     }
   });
   useEffect(() => {
@@ -85,10 +108,25 @@ export function usePillControls({
     if (!isTauri()) {
       return;
     }
-    const controls: PillControls = { sessionId, isHost, hidden, micOff, busy };
+    const controls: PillControls = {
+      sessionId,
+      isHost,
+      hidden,
+      micOff,
+      busy,
+      confirming,
+      alertsMuted,
+    };
     emitTo("meeting-overlay", "island:controls", controls).catch(
       () => undefined
     );
-  }, [sessionId, isHost, hidden, micOff, busy]);
-  return hidden ? () => setHidden(false) : undefined;
+  }, [sessionId, isHost, hidden, micOff, busy, confirming, alertsMuted]);
+  return hidden
+    ? () => {
+        if (alertsMuted) {
+          onToggleAlerts();
+        }
+        setHidden(false);
+      }
+    : undefined;
 }

@@ -451,35 +451,6 @@ function LiveSession({
   );
 
   useEffect(() => {
-    if (!sessionId) {
-      return;
-    }
-
-    let isMounted = true;
-    let unlisten: (() => void) | null = null;
-
-    listen<{ sessionId: string }>("overlay:end-meeting", (evt) => {
-      if (evt.payload.sessionId !== sessionId) {
-        return;
-      }
-      leaveMeeting().catch(() => {
-        /* meeting already ended */
-      });
-    }).then((fn) => {
-      if (isMounted) {
-        unlisten = fn;
-      } else {
-        fn();
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      unlisten?.();
-    };
-  }, [sessionId, leaveMeeting]);
-
-  useEffect(() => {
     if (!(sessionId && isHost)) {
       return;
     }
@@ -528,10 +499,13 @@ function LiveSession({
   ]);
 
   const restoreIsland = usePillControls({
+    confirming: endRequested || closeRequested || route.state === "blocked",
     sessionId,
     isHost,
     sources,
     changeSources,
+    alertsMuted,
+    onToggleAlerts: () => setAlertsMuted((value) => !value),
     busy: isBusy || changingCapture,
     onEnd: () => setEndRequested(true),
   });
@@ -831,14 +805,7 @@ function LiveSession({
           </div>
         )
       }
-      onRestoreIsland={
-        restoreIsland
-          ? () => {
-              setAlertsMuted(false);
-              restoreIsland();
-            }
-          : undefined
-      }
+      onRestoreIsland={restoreIsland}
       sessionActions={
         <div className="live-session-notices">
           {endError ||

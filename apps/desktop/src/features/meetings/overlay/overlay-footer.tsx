@@ -80,6 +80,7 @@ export function OverlayFooter({
       )}
       <button
         aria-busy={isEndingBusy}
+        aria-label={isHost ? "End meeting" : "Leave meeting"}
         className="island-end"
         disabled={isEndingBusy}
         onClick={onEndMeeting}

@@ -1,4 +1,4 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type OverlaySnapshot, useOverlaySnapshot } from "../overlay/snapshot";
@@ -19,18 +19,25 @@ function schedule(task: () => Promise<void>) {
 }
 
 interface PreviewProps {
-  onEnd: () => void;
+  micOff: boolean;
+  muted: boolean;
   onRestore?: () => void;
   params: OverlayWindowParams;
   snapshot: OverlaySnapshot;
 }
 export function PreviewOverlay(props: PreviewProps) {
   if (!isTauri()) {
-    return <BrowserAlerts alerts={props.snapshot.alerts} />;
+    return <BrowserAlerts alerts={props.snapshot.alerts} muted={props.muted} />;
   }
   return <DesktopOverlay {...props} />;
 }
-function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
+function DesktopOverlay({
+  params,
+  snapshot,
+  muted,
+  micOff,
+  onRestore,
+}: PreviewProps) {
   const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
   const { sessionId } = params;
@@ -63,22 +70,7 @@ function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
       clearTimeout(second);
     };
   }, [ready]);
-  const end = useEffectEvent(onEnd);
   const initialParams = useEffectEvent(() => params);
-  useEffect(() => {
-    const release = listen<{ sessionId: string }>(
-      "overlay:end-meeting",
-      (e) => {
-        if (e.payload.sessionId === sessionId) {
-          end();
-          invoke("focus_meeting_panel").catch(() => setError(true));
-        }
-      }
-    );
-    return () => {
-      release.then((fn) => fn());
-    };
-  }, [sessionId]);
   useEffect(() => {
     let mounted = true;
     let started = false;
@@ -110,7 +102,7 @@ function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
     };
   }, [sessionId]);
   useEffect(() => {
-    if (!(ready && snapshot.captureActive)) {
+    if (micOff || onRestore || !(ready && snapshot.captureActive)) {
       return;
     }
     const timer = setInterval(
@@ -121,7 +113,7 @@ function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
       110
     );
     return () => clearInterval(timer);
-  }, [ready, snapshot.captureActive]);
+  }, [ready, snapshot.captureActive, micOff, onRestore]);
   return (
     <>
       <button
@@ -143,7 +135,13 @@ function DesktopOverlay({ params, snapshot, onEnd, onRestore }: PreviewProps) {
         {error ? "Retry overlay" : "Overlay"}
       </button>
       {ready && !onRestore && (
-        <button className="live-control" onClick={notify} type="button">
+        <button
+          className="live-control"
+          disabled={muted}
+          onClick={notify}
+          title={muted ? "Unmute alerts to preview" : undefined}
+          type="button"
+        >
           Preview alert
         </button>
       )}
