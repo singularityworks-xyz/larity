@@ -5,8 +5,10 @@ import type { ProcessingStatus } from "./types";
 export function useProcessingStatus(meetingId: string) {
   return useQuery({
     queryKey: ["processing-status", meetingId],
-    queryFn: () =>
-      api.get<ProcessingStatus>(`/meetings/${meetingId}/processing-status`),
+    queryFn: ({ signal }) =>
+      api.get<ProcessingStatus>(`/meetings/${meetingId}/processing-status`, {
+        signal,
+      }),
     refetchInterval: (query) =>
       isProcessingSettled(query.state.data) ? false : 3000,
     enabled: Boolean(meetingId),

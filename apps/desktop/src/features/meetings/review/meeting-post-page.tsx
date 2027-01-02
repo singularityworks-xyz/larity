@@ -25,7 +25,6 @@ import { ProcessingBanner } from "./processing-banner";
 import { TabContent, type TabId } from "./review-tabs";
 import { useMeetingInsights } from "./use-meeting-insights";
 import {
-  isProcessingComplete,
   isProcessingSettled,
   useProcessingStatus,
 } from "./use-processing-status";
@@ -51,27 +50,46 @@ function Review({ meetingId }: { meetingId: string }) {
     useMeetingInsights(meetingId);
   const reprocess = useReprocess(meetingId);
 
-  const { data: status } = useProcessingStatus(meetingId);
-
+  const { data: status, dataUpdatedAt } = useProcessingStatus(meetingId);
   const settled = isProcessingSettled(status);
-  const complete = isProcessingComplete(status);
-  const hasInvalidatedRef = useRef(false);
+  const previous = useRef<typeof status>(undefined);
+  const reprocessedAt = useRef<number | null>(null);
 
   useEffect(() => {
-    if (complete && !hasInvalidatedRef.current) {
-      hasInvalidatedRef.current = true;
+    const before = previous.current;
+    previous.current = status;
+    const reprocessed =
+      reprocessedAt.current !== null &&
+      dataUpdatedAt > reprocessedAt.current &&
+      settled;
+    if (reprocessed) {
+      reprocessedAt.current = null;
+    }
+    if (
+      reprocessed ||
+      (before &&
+        before.steps.summary !== "done" &&
+        status?.steps.summary === "done")
+    ) {
       queryClient.invalidateQueries({
         queryKey: ["meeting-insights", meetingId],
       });
+    }
+    if (
+      reprocessed ||
+      (before &&
+        before.steps.transcribe !== "done" &&
+        status?.steps.transcribe === "done")
+    ) {
       queryClient.invalidateQueries({
         queryKey: ["meeting-transcript", meetingId],
       });
     }
-  }, [complete, meetingId, queryClient]);
+  }, [status, dataUpdatedAt, settled, meetingId, queryClient]);
 
   const handleReprocessSuccess = useCallback(() => {
-    hasInvalidatedRef.current = false;
-  }, []);
+    reprocessedAt.current = dataUpdatedAt;
+  }, [dataUpdatedAt]);
 
   const clientName = meeting?.client?.name || state?.clientName;
   const title = meeting?.title || state?.meetingTitle || "Meeting review";

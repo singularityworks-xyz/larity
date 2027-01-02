@@ -5,7 +5,8 @@ import type { MeetingInsights } from "./types";
 export function useMeetingInsights(meetingId: string) {
   return useQuery({
     queryKey: ["meeting-insights", meetingId],
-    queryFn: () => api.get<MeetingInsights>(`/meetings/${meetingId}/insights`),
+    queryFn: ({ signal }) =>
+      api.get<MeetingInsights>(`/meetings/${meetingId}/insights`, { signal }),
     staleTime: 5 * 60 * 1000,
     enabled: Boolean(meetingId),
   });

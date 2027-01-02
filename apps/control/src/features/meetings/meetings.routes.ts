@@ -4,6 +4,7 @@ import {
   BriefForbiddenError,
   BriefNotFoundError,
 } from "meeting-mode";
+import { z } from "zod";
 import { isOwnerOrAdmin, requireAuth } from "../../middleware/auth";
 import {
   ForbiddenError,
@@ -57,15 +58,25 @@ export const meetingsRoutes = new Elysia({ prefix: "/meetings" })
   )
   .get(
     "/:id",
-    async ({ params, set }) => {
-      const meeting = await MeetingService.findById(params.id);
+    async ({ params, query, user, set }) => {
+      if (query.view === "header" && !user?.orgId) {
+        set.status = 403;
+        return { success: false, error: "Workspace required" };
+      }
+      const meeting =
+        query.view === "header"
+          ? await MeetingService.findHeader(params.id, user?.orgId ?? "")
+          : await MeetingService.findById(params.id);
       if (!meeting) {
         set.status = 404;
         return { success: false, error: "Meeting not found" };
       }
       return { success: true, data: meeting };
     },
-    { params: meetingIdSchema }
+    {
+      params: meetingIdSchema,
+      query: z.object({ view: z.literal("header").optional() }),
+    }
   )
   .get(
     "/:id/brief",

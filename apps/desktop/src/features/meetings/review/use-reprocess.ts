@@ -14,9 +14,6 @@ export function useReprocess(meetingId: string) {
       api.post<ReprocessResult>(`/meetings/${meetingId}/reprocess`),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["meeting-insights", meetingId],
-      });
-      queryClient.invalidateQueries({
         queryKey: ["processing-status", meetingId],
       });
     },

@@ -29,7 +29,7 @@ export class ForbiddenError extends Error {
 }
 
 function hasValidTranscript(
-  transcript: { content: string; wordCount: number | null } | null | undefined
+  transcript: { content?: string; wordCount: number | null } | null | undefined
 ): boolean {
   if (!transcript) {
     return false;
@@ -38,7 +38,7 @@ function hasValidTranscript(
     return transcript.wordCount > 0;
   }
   try {
-    const utterances = JSON.parse(transcript.content);
+    const utterances = JSON.parse(transcript.content ?? "");
     return Array.isArray(utterances) && utterances.length > 0;
   } catch {
     return false;
@@ -51,6 +51,31 @@ export const MeetingService = {
       data,
       include: {
         client: { select: { id: true, name: true, slug: true } },
+      },
+    });
+  },
+
+  findHeader(id: string, orgId: string) {
+    return prisma.meeting.findFirst({
+      where: { id, client: { orgId } },
+      select: {
+        id: true,
+        title: true,
+        clientId: true,
+        description: true,
+        status: true,
+        scheduledAt: true,
+        createdAt: true,
+        client: { select: { id: true, name: true, slug: true } },
+        participants: {
+          select: {
+            id: true,
+            role: true,
+            externalName: true,
+            externalEmail: true,
+            user: { select: { id: true, name: true, email: true } },
+          },
+        },
       },
     });
   },
@@ -336,8 +361,10 @@ export const MeetingService = {
   async getProcessingStatus(meetingId: string) {
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
-      include: {
-        transcript: true,
+      select: {
+        status: true,
+        summary: true,
+        transcript: { select: { wordCount: true } },
         runtime: {
           include: {
             stages: {
@@ -355,6 +382,14 @@ export const MeetingService = {
       return null;
     }
 
+    const transcript =
+      meeting.transcript?.wordCount === null
+        ? await prisma.transcript.findUnique({
+            where: { meetingId },
+            select: { content: true, wordCount: true },
+          })
+        : meeting.transcript;
+
     const stage = meeting.runtime?.stages[0];
     if (stage && meeting.runtime?.sessionId) {
       const sessionId = meeting.runtime.sessionId;
@@ -362,7 +397,7 @@ export const MeetingService = {
         stage.revision === 1
           ? sessionId
           : `${sessionId}:summary:${stage.revision}`;
-      const valid = hasValidTranscript(meeting.transcript);
+      const valid = hasValidTranscript(transcript);
       const current = await redis.get(
         redisKeys.meetingJobStatus(statusId, "summary")
       );
@@ -383,7 +418,7 @@ export const MeetingService = {
       return this.getActiveSessionStatus(meetingId, sessionId);
     }
 
-    return this.getDbSessionStatus(meeting);
+    return this.getDbSessionStatus({ ...meeting, transcript });
   },
 
   async getActiveSessionStatus(meetingId: string, sessionId: string) {

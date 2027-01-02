@@ -5,8 +5,10 @@ import type { MeetingTranscript } from "./types";
 export function useMeetingTranscript(meetingId: string) {
   return useQuery({
     queryKey: ["meeting-transcript", meetingId],
-    queryFn: () =>
-      api.get<MeetingTranscript>(`/meetings/${meetingId}/transcript`),
+    queryFn: ({ signal }) =>
+      api.get<MeetingTranscript>(`/meetings/${meetingId}/transcript`, {
+        signal,
+      }),
     staleTime: 10 * 60 * 1000,
     enabled: Boolean(meetingId),
     retry: (failureCount, error) => {
