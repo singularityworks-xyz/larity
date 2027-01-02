@@ -1182,3 +1182,20 @@ test("decision diagnostics distinguish silence, schema and evidence failures wit
     { kind: "self_contradiction", ref: 900, claim: 0, status: "evidence" },
   ]);
 });
+
+test("a detached fragment cannot create an unexplained entitlement warning", async () => {
+  const ctx = delivery();
+  const prior = ctx.recentUtterances[0];
+  assert(prior);
+  prior.text = "We cover inspection and the lab fees are included.";
+  ctx.utterance = "Your team pays the inspection fees.";
+  const nomination = {
+    ...conflict,
+    comparison: {
+      ...proof,
+      attribute: "entitlement",
+      currentStatus: "assertion",
+    },
+  };
+  expect((await decide([nomination], ctx)).result.responses).toHaveLength(0);
+});

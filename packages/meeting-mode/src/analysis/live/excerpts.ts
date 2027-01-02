@@ -4,7 +4,7 @@ import { type ClaimSpan, claimSpans } from "./claims";
 const sentenceEnd = /[.!?।]$/u;
 const qualifier =
   /^(?:but (?:only|not|never|unless|if|except|without)|and (?:only|not|never|unless|if|without))\b/iu;
-const neutral =
+export const neutral =
   "Check the original statement and its conditions before relying on these terms.";
 const numeric = /[\d$€£₹%]/u;
 

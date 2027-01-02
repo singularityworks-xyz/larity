@@ -64,7 +64,7 @@ import {
 import { DecisionRequests } from "./decision-requests";
 import { supportsDisclosure } from "./disclosure";
 import { recentEvidence } from "./evidence";
-import { pairedReason, sentence } from "./excerpts";
+import { neutral, pairedReason, sentence } from "./excerpts";
 import {
   type FollowUp,
   type FollowUpTrace,
@@ -741,29 +741,37 @@ function buildComparison(
     },
     { ...cited, text: prior.text }
   );
-  return response
-    ? {
-        ...response,
-        issue: comparisonIssue(
-          context,
-          cited,
-          prior,
-          span,
-          risk.comparison.attribute,
-          risk.kind
-        ),
-        surfaceReason: pairedReason(response, context.utterance, span, {
-          text: cited.text,
-          span: prior,
-          numericVerified:
-            risk.comparison.quantity === "supported" &&
-            risk.comparison.attribute !== "deadline",
-        }),
-        claimIndex: span.index,
-        evidenceId: cited.id,
-        evidenceClause: prior.index,
-      }
-    : null;
+  if (!response) {
+    return null;
+  }
+  const surfaceReason = pairedReason(response, context.utterance, span, {
+    text: cited.text,
+    span: prior,
+    numericVerified:
+      risk.comparison.quantity === "supported" &&
+      risk.comparison.attribute !== "deadline",
+  });
+  if (
+    risk.comparison.attribute === "entitlement" &&
+    surfaceReason === neutral
+  ) {
+    return null;
+  }
+  return {
+    ...response,
+    issue: comparisonIssue(
+      context,
+      cited,
+      prior,
+      span,
+      risk.comparison.attribute,
+      risk.kind
+    ),
+    surfaceReason,
+    claimIndex: span.index,
+    evidenceId: cited.id,
+    evidenceClause: prior.index,
+  };
 }
 
 function repeatedPressure(

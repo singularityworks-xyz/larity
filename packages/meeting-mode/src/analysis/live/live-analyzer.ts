@@ -45,6 +45,7 @@ export type CandidateTrace = Partial<ReviewedRisk> & {
     | "below_threshold"
     | "private"
     | "validated"
+    | "stale"
     | "deadline"
     | "provider"
     | "invalid_json"

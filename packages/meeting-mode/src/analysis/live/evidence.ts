@@ -521,6 +521,17 @@ export function recheckComparisons(
   incrementCounter("pipeline.live_stale_comparison_total");
   return {
     ...analysis,
+    decisionTrace: analysis.decisionTrace?.map((item) =>
+      item.status === "validated" &&
+      stale.some(
+        (r) =>
+          r.alertType === item.kind &&
+          r.claimIndex === item.claim &&
+          r.evidenceClause === item.priorClause
+      )
+        ? { ...item, status: "stale" }
+        : item
+    ),
     responses,
     response: responses[0] ?? null,
     incomplete: true,
