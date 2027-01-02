@@ -254,7 +254,10 @@ test("only grouped jobs project recovered corrections from the scheduled review"
         clientId: "c",
         revision: 1,
       },
-      { onCommitmentSource: expect.any(Function) }
+      {
+        commitmentUtteranceIds: new Set([commitments[0].utteranceId]),
+        onCommitmentSource: expect.any(Function),
+      }
     );
     expect(ledger.sources).toEqual([]);
     expect(ledger.commitments).toEqual([]);

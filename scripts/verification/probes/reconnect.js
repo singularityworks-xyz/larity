@@ -1,6 +1,7 @@
 import { mock } from "bun:test";
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { encodeAudio } from "@larity/contracts/audio";
+import { TTL } from "@larity/db/redis/ttl";
 import { check } from "../check.js";
 
 const restored = [];
@@ -21,6 +22,7 @@ const records = [];
 let claims = 0;
 let seals = 0;
 mock.module("@larity/db/redis", () => ({
+  TTL,
   redis: { mget: () => [null, null], srem: () => 1 },
 }));
 mock.module("@larity/stt/local-events", () => ({

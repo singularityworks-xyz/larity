@@ -191,7 +191,9 @@ mock.module(
   () => ({ generateMeetingAnalysis: () => ({}) })
 );
 mock.module("../../../apps/workers/src/jobs/summary/embeddings", () => ({
-  generateEmbedding: () => [],
+  generateEmbedding: () => Promise.resolve([]),
+  usableEmbedding: (vector) =>
+    vector.length === 768 && vector.every(Number.isFinite),
 }));
 mock.module("../../../apps/workers/src/jobs/summary/extraction-llm", () => ({
   extractInsightsFromTranscriptChunk: () => {
