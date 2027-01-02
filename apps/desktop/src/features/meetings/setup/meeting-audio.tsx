@@ -23,7 +23,7 @@ export function MeetingAudio({
   const { microphone, systemAudio, inputId } = choices;
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [attempt, retry] = useState(0);
-  const [status, setStatus] = useState("Starting microphone…");
+  const [status, setStatus] = useState("Waiting for microphone access…");
   const wave = useRef<HTMLDivElement>(null);
   const refresh = useCallback(() => {
     listInputs()
@@ -56,7 +56,7 @@ export function MeetingAudio({
     window.addEventListener("pagehide", stop);
     let ready = false;
     const samples = new Float32Array(17);
-    setStatus("Starting microphone…");
+    setStatus("Waiting for microphone access…");
     monitorInput(
       inputId,
       (rms) => {
@@ -82,14 +82,23 @@ export function MeetingAudio({
         }
       },
       controller.signal
-    ).catch(() => {
+    ).catch((error: unknown) => {
       if (controller.signal.aborted) {
         return;
       }
       for (const node of nodes) {
         node.style.height = "6px";
       }
-      setStatus("Check microphone access or choose another input.");
+      const message = String(error);
+      if (message.includes("Capture is already running")) {
+        setStatus(
+          "Another Larity session is using the microphone. Stop it and retry."
+        );
+      } else if (message.includes("Selected microphone unavailable")) {
+        setStatus("Selected microphone disconnected. Choose another input.");
+      } else {
+        setStatus("Check microphone access or choose another input.");
+      }
     });
     return () => {
       window.removeEventListener("pagehide", stop);
