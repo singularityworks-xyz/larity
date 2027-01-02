@@ -400,6 +400,7 @@ async function overlay() {
       "compact pill"
     );
     await until(() => getCurrentWindow().isVisible(), "visible pill");
+    await report("overlay-pill-visible");
     pill.click();
     return;
   }
@@ -420,6 +421,7 @@ async function overlay() {
     throw new Error("Overlay could list devices");
   }
   await until(() => getCurrentWindow().isVisible(), "open panel");
+  await report("overlay-panel-visible");
   const { emitTo } = await import("@tauri-apps/api/event");
   await emitTo("meeting-overlay", "island:toggle");
   await until(

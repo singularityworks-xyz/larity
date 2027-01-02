@@ -135,6 +135,25 @@ impl Anchor {
     }
 }
 
+fn overlay_monitor(window: &WebviewWindow) -> Result<tauri::Monitor, String> {
+    if let Some(monitor) = window.primary_monitor().map_err(|e| e.to_string())? {
+        return Ok(monitor);
+    }
+    // Wayland does not require a compositor to designate a primary monitor.
+    // A hidden overlay also has no current monitor until its first show.
+    if let Some(main) = window.get_webview_window(audio::MAIN_WINDOW_LABEL)
+        && let Some(monitor) = main.current_monitor().map_err(|e| e.to_string())?
+    {
+        return Ok(monitor);
+    }
+    window
+        .available_monitors()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "No display".into())
+}
+
 #[tauri::command]
 pub async fn move_meeting_overlay(
     window: WebviewWindow,
@@ -146,10 +165,7 @@ pub async fn move_meeting_overlay(
     }
     let placement = window.state::<Placement>();
     let mut anchor = placement.lock().await;
-    let monitor = window
-        .primary_monitor()
-        .map_err(|e| e.to_string())?
-        .ok_or("No display")?;
+    let monitor = overlay_monitor(&window)?;
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
     let cursor = window.cursor_position().map_err(|e| e.to_string())?;
@@ -214,10 +230,7 @@ pub async fn fit_meeting_overlay(
         }
         return window.hide().map_err(|e| e.to_string());
     }
-    let monitor = window
-        .primary_monitor()
-        .map_err(|e| e.to_string())?
-        .ok_or("No display")?;
+    let monitor = overlay_monitor(&window)?;
     let area = monitor.work_area();
     anchor.constrain((area.size.width, area.size.height), monitor.scale_factor());
     let (position, size) = anchor.frame(&monitor, pill);
