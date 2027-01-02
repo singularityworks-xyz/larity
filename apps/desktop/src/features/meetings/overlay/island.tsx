@@ -21,7 +21,7 @@ function Wave() {
       history.push(Math.sqrt(Math.min(1, Math.max(0, amplitude))));
       for (const [index, bar] of bars.entries()) {
         const level = history[index] ?? 0;
-        bar.style.transform = `scaleY(${0.22 + 0.78 * level})`;
+        bar.style.transform = `scaleY(${0.3 + 0.7 * level})`;
       }
     };
     const release = listen<number>("raw-mic-amplitude", ({ payload }) => {
@@ -95,7 +95,10 @@ export function Island() {
       fit(44, expanded);
       return;
     }
-    const timer = window.setTimeout(() => fit(44, false), 240);
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const timer = window.setTimeout(() => fit(44, false), reduced ? 0 : 280);
     return () => clearTimeout(timer);
   }, [expanded]);
   const toggle = () => emitTo("meeting-overlay", "island:toggle");

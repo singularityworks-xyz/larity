@@ -102,6 +102,31 @@ pub async fn fit_meeting_overlay(
         expanded,
         height,
     );
+    #[cfg(target_os = "macos")]
+    if pill && window.is_visible().map_err(|e| e.to_string())? {
+        // Separate size/position writes briefly leave the pill anchored on the left.
+        let scale = monitor.scale_factor();
+        let (done, result) = tokio::sync::oneshot::channel();
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let update = target.ns_window().map(|handle| {
+                    // SAFETY: Tauri owns the NSWindow. All AppKit calls run on its main thread.
+                    let native = unsafe { &*handle.cast::<objc2_app_kit::NSWindow>() };
+                    let mut frame = native.frame();
+                    let width = f64::from(size.width) / scale;
+                    frame.origin.x += (frame.size.width - width) * 0.5;
+                    frame.size.width = width;
+                    native.setFrame_display(frame, true);
+                });
+                let _ = done.send(update);
+            })
+            .map_err(|e| e.to_string())?;
+        return result
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string());
+    }
     window.set_size(size).map_err(|e| e.to_string())?;
     window.set_position(position).map_err(|e| e.to_string())?;
     if !window.is_visible().map_err(|e| e.to_string())? {

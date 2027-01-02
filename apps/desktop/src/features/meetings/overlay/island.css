@@ -21,8 +21,9 @@ html.island-window #root {
   background: transparent;
 }
 .island-host {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 44px;
   overflow: hidden;
@@ -42,23 +43,50 @@ html.island-window #root {
   background: #0b0d0e;
   border: 0;
   border-radius: 40px;
-  transition: width 0.22s cubic-bezier(0.22, 0.75, 0.23, 1);
+  appearance: none;
+  box-shadow: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: width 260ms cubic-bezier(0.32, 0, 0.14, 1);
 }
-.island[data-wide="true"] {
-  width: 258px;
-}
+
 .island-label {
   position: absolute;
   left: 48%;
   font-size: 14px;
   white-space: nowrap;
+  pointer-events: none;
   opacity: 0;
-  transform: translateX(-50%);
-  transition: opacity 0.09s;
+  transform: translate(-50%, 3px);
+  transition:
+    opacity 75ms ease-out,
+    transform 110ms ease-out;
 }
-.island[data-wide="true"] .island-label {
-  opacity: 1;
-  transition-delay: 0.1s;
+/* Wait for the native viewport to expand before opening the capsule. */
+@media (min-width: 257px) {
+  .island[data-wide="true"] {
+    width: 258px;
+    transition: width 380ms cubic-bezier(0.18, 0.83, 0.2, 1);
+    transition-timing-function: linear(
+      0,
+      0.105 5%,
+      0.32 11%,
+      0.612 19%,
+      0.803 27%,
+      0.92 36%,
+      0.987 48%,
+      1 59%,
+      0.994 73%,
+      1
+    );
+  }
+  .island[data-wide="true"] .island-label {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    transition:
+      opacity 155ms ease-out 110ms,
+      transform 225ms cubic-bezier(0.18, 0.86, 0.25, 1) 90ms;
+  }
 }
 .island-wave {
   display: flex;
@@ -69,16 +97,32 @@ html.island-window #root {
   width: 3px;
   background: #92ebce;
   border-radius: 4px;
-  transform: scaleY(0.22);
+  transform: scaleY(0.3);
   transition: transform 0.12s ease-out;
 }
 .island[data-muted="true"] i {
   background: #ffc093;
 }
-.island-window button:focus-visible {
+.island-window button:not(.island):focus-visible {
   outline: 2px solid #91e6ca;
   outline-offset: -3px;
 }
+.island-logo {
+  width: 20px;
+  height: 19px;
+  background: url("/images/larity-logo-dark.svg") center / contain no-repeat;
+  transition: transform 160ms ease-out;
+}
+.island:focus-visible .island-logo {
+  filter: drop-shadow(0 0 4px #92ebce);
+}
+.island:focus-visible .island-label {
+  color: #92ebce;
+}
+.island:active .island-logo {
+  transform: scale(0.9);
+}
+
 .island-scroll {
   max-height: 100vh;
   overflow: auto;
@@ -96,7 +140,7 @@ html.island-window #root {
   border-radius: 23px;
   box-shadow: inset 0 1px 0 #ffffff2b;
   transform-origin: 50% 0;
-  animation: island-pop 0.37s cubic-bezier(0.2, 1.25, 0.35, 1);
+  animation: island-pop 390ms cubic-bezier(0.17, 0.9, 0.22, 1.07) both;
 }
 .island-title {
   display: flex;
@@ -186,12 +230,12 @@ html.island-window #root {
 }
 .island-notice[data-exiting="true"] {
   pointer-events: none;
-  animation: island-out 0.22s ease-in forwards;
+  animation: island-out 220ms cubic-bezier(0.4, 0, 0.9, 0.55) forwards;
 }
 @keyframes island-pop {
   from {
     opacity: 0;
-    transform: translateY(-20px) scale(0.69, 0.4);
+    transform: translateY(-18px) scale(0.93);
   }
 }
 @keyframes island-out {
@@ -205,11 +249,6 @@ html.island-window #root {
     transition: none !important;
     animation: none !important;
   }
-}
-.island-logo {
-  width: 20px;
-  height: 19px;
-  background: url("/images/larity-logo-dark.svg") center / contain no-repeat;
 }
 .island-actions,
 .island-context,
