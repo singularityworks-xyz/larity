@@ -54,6 +54,7 @@
         "@fontsource/share-tech-mono": "^5.2.7",
         "@larity/contracts": "workspace:*",
         "@tanstack/react-query": "^5.109.0",
+        "@tanstack/react-virtual": "^3.15.7",
         "@tauri-apps/api": "~2.13.0",
         "@tauri-apps/plugin-deep-link": "~2.6.3",
         "@tauri-apps/plugin-http": "~2.9.0",
@@ -783,6 +784,10 @@
     "@tanstack/query-core": ["@tanstack/query-core@5.109.0", "", {}, "sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg=="],
 
     "@tanstack/react-query": ["@tanstack/react-query@5.109.0", "", { "dependencies": { "@tanstack/query-core": "5.109.0" }, "peerDependencies": { "@types/react": "^18 || ^19", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg=="],
+
+    "@tanstack/react-virtual": ["@tanstack/react-virtual@3.15.7", "", { "dependencies": { "@tanstack/virtual-core": "3.22.5" }, "peerDependencies": { "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "react-dom": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-d3+QdklZVIhdq4jWveW15ggk9BcV0KMH5zgUuMT2grOf8UuZv0Mt+F5jIISPCIQZGE6xHY7dTCOOo7DERiNZEA=="],
+
+    "@tanstack/virtual-core": ["@tanstack/virtual-core@3.22.5", "", {}, "sha512-S29PH98XNywoUuA0nTIu17KFoxWEfz6LqerMTIoSW8UPzWlgZcIixgUd1EgaOpVXOrL3epcOSX75TplSlMal+w=="],
 
     "@tauri-apps/api": ["@tauri-apps/api@2.13.0", "", {}, "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="],
 

@@ -1,3 +1,4 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -32,30 +33,46 @@ export function ConversationPanel({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const query = search.trim().toLocaleLowerCase();
-  const matches = data.turns.filter(
-    (turn) =>
-      (!speaker || speaker === turn.speaker) &&
-      `${turn.speaker} ${turn.text}`.toLocaleLowerCase().includes(query)
+  const matches = useMemo(
+    () =>
+      data.turns.filter(
+        (turn) =>
+          (!speaker || speaker === turn.speaker) &&
+          (!query ||
+            `${turn.speaker} ${turn.text}`.toLocaleLowerCase().includes(query))
+      ),
+    [data.turns, speaker, query]
   );
+  const colors = useMemo(
+    () => new Map(data.people.map((person, index) => [person.name, index % 4])),
+    [data.people]
+  );
+  const pendingFocus = useRef<number | null>(null);
+  const virtual = useVirtualizer({
+    count: matches.length,
+    getScrollElement: () => list.current,
+    getItemKey: (index) => matches[index]?.key ?? index,
+    estimateSize: () => 92,
+    overscan: 6,
+  });
 
   function jump(index: number) {
-    if (!matches.some((turn) => turn.index === index)) {
+    let position = matches.findIndex((turn) => turn.index === index);
+    if (position < 0) {
       flushSync(() => {
         setSearch("");
         clearSpeaker();
       });
+      position = index;
     }
+    pendingFocus.current = index;
+    virtual.scrollToIndex(position, { align: "center" });
     const target = list.current?.querySelector<HTMLElement>(
       `[data-turn="${index}"]`
     );
-    target?.focus({ preventScroll: true });
-    const viewport = list.current;
-    if (target && viewport) {
-      const offset =
-        target.getBoundingClientRect().top -
-        viewport.getBoundingClientRect().top;
-      viewport.scrollTop +=
-        offset - Math.max(0, (viewport.clientHeight - target.clientHeight) / 2);
+    if (target) {
+      target.focus({ preventScroll: true });
+      pendingFocus.current = null;
     }
   }
   if (loading) {
@@ -112,34 +129,50 @@ export function ConversationPanel({
             </button>
           </p>
         )}
-        {matches.map((turn) => (
-          <div
-            className="review-turn"
-            data-turn={turn.index}
-            key={turn.key}
-            tabIndex={-1}
-          >
-            <div className="review-person">
-              <span
-                data-color={
-                  data.people.findIndex(
-                    (person) => person.name === turn.speaker
-                  ) % 4
-                }
+        <div style={{ position: "relative", height: virtual.getTotalSize() }}>
+          {virtual.getVirtualItems().map((row) => {
+            const turn = matches[row.index];
+            if (!turn) {
+              return null;
+            }
+            return (
+              <div
+                className="review-turn"
+                data-index={row.index}
+                data-turn={turn.index}
+                key={row.key}
+                ref={(element) => {
+                  virtual.measureElement(element);
+                  if (element && pendingFocus.current === turn.index) {
+                    pendingFocus.current = null;
+                    element.focus({ preventScroll: true });
+                  }
+                }}
+                style={{
+                  position: "absolute",
+                  insetInline: 0,
+                  top: 0,
+                  transform: `translateY(${row.start}px)`,
+                }}
+                tabIndex={-1}
               >
-                {getInitials(turn.speaker)}
-              </span>
-              <div>
-                <strong>{turn.speaker}</strong>
-                <small>{timestamp(turn.timestamp)}</small>
+                <div className="review-person">
+                  <span data-color={colors.get(turn.speaker)}>
+                    {getInitials(turn.speaker)}
+                  </span>
+                  <div>
+                    <strong>{turn.speaker}</strong>
+                    <small>{timestamp(turn.timestamp)}</small>
+                  </div>
+                </div>
+                <p>{turn.text}</p>
+                {turn.text.trim().endsWith("?") && (
+                  <small className="review-question">Question</small>
+                )}
               </div>
-            </div>
-            <p>{turn.text}</p>
-            {turn.text.trim().endsWith("?") && (
-              <small className="review-question">Question</small>
-            )}
-          </div>
-        ))}
+            );
+          })}
+        </div>
       </div>
     </>
   );

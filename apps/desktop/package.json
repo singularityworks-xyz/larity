@@ -19,6 +19,7 @@
     "@fontsource/share-tech-mono": "^5.2.7",
     "@larity/contracts": "workspace:*",
     "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-virtual": "^3.15.7",
     "@tauri-apps/api": "~2.13.0",
     "@tauri-apps/plugin-deep-link": "~2.6.3",
     "@tauri-apps/plugin-http": "~2.9.0",
