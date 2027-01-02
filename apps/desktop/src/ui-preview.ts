@@ -4,6 +4,7 @@ import {
   conversation,
   type MeetingTranscript,
   transcriptOverview,
+  transcriptPageLimit,
   turnAt,
 } from "@larity/contracts/transcript";
 import type { Client } from "./features/clients/types";
@@ -600,7 +601,10 @@ function previewTranscriptPage(url: URL) {
   }
   const { data, overview } = snapshot;
   const params = url.searchParams;
-  const limit = Math.min(100, Number(params.get("limit") ?? 50));
+  const limit = Math.min(
+    transcriptPageLimit,
+    Number(params.get("limit") ?? 50)
+  );
   const after = Number(params.get("after") ?? -1);
   const skip = Number(params.get("skip") ?? 0);
   const q = params.get("q")?.toLocaleLowerCase();

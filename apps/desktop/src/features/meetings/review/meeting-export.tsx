@@ -3,6 +3,7 @@ import {
   type ReviewTurn,
   type TranscriptReviewPage,
   timestamp,
+  transcriptPageLimit,
 } from "@larity/contracts/transcript";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
@@ -150,7 +151,11 @@ async function* transcriptChunks({
     }
     page = await transcriptPage(
       meetingId,
-      { revision: first.revision, after: page.next, limit: 100 },
+      {
+        revision: first.revision,
+        after: page.next,
+        limit: transcriptPageLimit,
+      },
       signal
     );
   }

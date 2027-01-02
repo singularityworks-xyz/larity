@@ -18,6 +18,8 @@ export interface MeetingTranscript {
   wordCount: number | null;
 }
 
+export const transcriptPageLimit = 500;
+
 const whitespace = /\s+/;
 
 export function timestamp(seconds: number) {

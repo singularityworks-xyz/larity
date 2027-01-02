@@ -1,7 +1,8 @@
-import type {
-  ReviewTurn,
-  TranscriptOverview,
-  TranscriptReviewPage,
+import {
+  type ReviewTurn,
+  type TranscriptOverview,
+  type TranscriptReviewPage,
+  transcriptPageLimit,
 } from "@larity/contracts/transcript";
 import type { Prisma } from "@larity/db/prisma";
 import { prepareTranscriptReview } from "@larity/db/transcript-review";
@@ -10,7 +11,7 @@ import { prisma } from "../../../lib/prisma";
 
 export const transcriptReviewQuery = z.object({
   after: z.coerce.number().int().min(-1).max(2_147_483_647).default(-1),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(transcriptPageLimit).default(50),
   q: z.string().trim().max(512).default(""),
   skip: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
   revision: z.uuid().optional(),
